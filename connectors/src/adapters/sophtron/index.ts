@@ -8,8 +8,8 @@ import type {
 import { addDays } from '@manaclaude/shared';
 import { HttpClient } from '../../http';
 import { encodeCursor, parseCursor, readSince, sinceCursor } from '../../util/cursor';
-import { todayUtc, toLocalDate, windowStart } from '../../util/dates';
-import { toMinor } from '../../util/decimal';
+import { todayUtc, toLocalDate, windowStart, type BankHistoryWindow } from '../../util/dates';
+import { toDecimalString, toMinor } from '../../util/decimal';
 import { fromBase64, hmac, toBase64 } from '../../util/crypto';
 import {
   appSecret,
@@ -203,6 +203,7 @@ function client(ctx: ConnectorContext): HttpClient {
 export async function syncSophtron(
   ctx: ConnectorContext,
   connection: Connection,
+  history?: BankHistoryWindow,
 ): Promise<SyncResult> {
   const http = client(ctx);
   const userInstitutionId = connectionSecret(ctx, 'SOPHTRON_USER_INSTITUTION_ID', 'Sophtron');
@@ -229,7 +230,7 @@ export async function syncSophtron(
   for (const a of accounts) {
     const id = str(pick(a, 'AccountID', 'account_id', 'id'));
     const name = str(pick(a, 'AccountName', 'account_name', 'name'));
-    if (!id || !name) continue;
+    if (!id || !name || (history && id !== history.accountExternalId)) continue;
     const status = (
       str(pick(a, 'AccountStatus', 'account_status', 'status')) ?? 'active'
     ).toLowerCase();
@@ -247,7 +248,7 @@ export async function syncSophtron(
     );
 
     // Ask Sophtron to pull fresh data first, except on the very first sync.
-    if (since) {
+    if (since && !history) {
       const job = await http.post('/UserInstitutionAccount/RefreshUserInstitutionAccount', {
         AccountID: id,
       });
@@ -256,23 +257,24 @@ export async function syncSophtron(
       }
     }
 
-    const rows = arrayFrom(
-      await http.post('/Transaction/GetTransactionsByTransactionDate', {
-        AccountID: id,
-        StartDate: start,
-        EndDate: addDays(today, 1),
-      }),
-      'transactions',
-      'Transactions',
-    );
+    const response = await http.post('/Transaction/GetTransactionsByTransactionDate', {
+      AccountID: id,
+      StartDate: history?.start ?? start,
+      EndDate: history?.endExclusive ?? addDays(today, 1),
+    });
+    if (history && (!response || (!Array.isArray(response) && !Object.keys(response).length)))
+      throw new ProviderDataError('Sophtron', 'missing historical transaction list');
+    const rows = arrayFrom(response, 'transactions', 'Transactions');
 
     const liability = type === 'credit_card' || type === 'loan' || type === 'mortgage';
     let view: LiabilitySignView | null = null;
     if (liability) {
+      const historyView = history ? knownViews[id] : undefined;
       view =
         forcedView === 'customer' || forcedView === 'bank'
           ? forcedView
-          : (liabilitySignView(
+          : (historyView ??
+            liabilitySignView(
               type,
               rows.map((t) => ({
                 amount: Number(str(pick(t, 'Amount', 'amount')) ?? 0),
@@ -282,6 +284,8 @@ export async function syncSophtron(
             ) ??
             knownViews[id] ??
             null);
+      if (history && rows.length && !view)
+        throw new ProviderDataError('Sophtron', 'unconfirmed liability transaction signs');
       if (view) knownViews[id] = view;
     }
 
@@ -313,7 +317,14 @@ export async function syncSophtron(
         pick(t, 'TransactionID', 'TransactionId', 'transaction_id', 'transactionId', 'ID', 'id'),
       );
       const date = toLocalDate(str(pick(t, 'TransactionDate', 'transaction_date', 'Date', 'date')));
-      if (!txId || !date) continue;
+      if (!txId || !date) {
+        if (history) {
+          throw new ProviderDataError('Sophtron', 'missing transaction identity or date');
+        }
+        continue;
+      }
+      if (history && toDecimalString(str(pick(t, 'Amount', 'amount'))) === null)
+        throw new ProviderDataError('Sophtron', 'invalid transaction amount');
       const txCurrency = (str(pick(t, 'Currency', 'currency')) ?? currency).toUpperCase();
       const description = str(pick(t, 'Description', 'description')) ?? '';
       const merchant = str(pick(t, 'Merchant', 'merchant'))?.trim() || null;

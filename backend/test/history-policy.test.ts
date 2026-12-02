@@ -45,6 +45,8 @@ describe('policy calendar and authenticated contract', () => {
     for (const [method, path] of [
       ['GET', '/v1/history-policy'],
       ['POST', '/v1/history-policy/preview'],
+      ['POST', '/v1/history-policy/backfill/preview'],
+      ['POST', '/v1/history-policy/backfill/commit'],
       ['PUT', '/v1/history-policy'],
       ['GET', '/v1/history-policy/bank-reviews'],
       ['POST', '/v1/history-policy/bank-reviews/unknown'],
