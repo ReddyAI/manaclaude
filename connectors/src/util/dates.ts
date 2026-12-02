@@ -1,6 +1,12 @@
 import type { IsoDateTime, LocalDate } from '@manaclaude/shared';
 import { addDays } from '@manaclaude/shared';
 
+export interface BankHistoryWindow {
+  accountExternalId: string;
+  start: LocalDate;
+  endExclusive: LocalDate;
+}
+
 /**
  * Provider date or timestamp to a LocalDate.
  * - "2026-10-30" stays as is

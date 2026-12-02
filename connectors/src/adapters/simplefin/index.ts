@@ -8,7 +8,7 @@ import type {
 import { addDays } from '@manaclaude/shared';
 import { HttpClient } from '../../http';
 import { readSince, sinceCursor } from '../../util/cursor';
-import { todayUtc, toLocalDate, windowStart } from '../../util/dates';
+import { todayUtc, toLocalDate, windowStart, type BankHistoryWindow } from '../../util/dates';
 import { toDecimalString, toMinor, toMinorOrNull } from '../../util/decimal';
 import { inferAccountType, normalizeLiabilityBalance } from '../../util/accountTypes';
 import {
@@ -200,6 +200,7 @@ export function mapSimplefinHoldings(a: SfAccount): ProviderHolding[] {
 export async function syncSimplefin(
   ctx: ConnectorContext,
   connection: Connection,
+  history?: BankHistoryWindow,
 ): Promise<SyncResult> {
   const http = client(ctx);
   const cardSign = optionalSecret(ctx, 'SIMPLEFIN_CARD_BALANCE_SIGN');
@@ -210,11 +211,15 @@ export async function syncSimplefin(
   });
   const toEpoch = (d: string): number => Math.floor(Date.parse(`${d}T00:00:00Z`) / 1000);
 
-  const resp = await http.get<{ errors?: string[]; accounts?: SfAccount[] }>('/accounts', {
+  const resp = await http.get<{
+    errors?: string[];
+    errlist?: unknown[];
+    accounts?: SfAccount[];
+  }>('/accounts', {
     version: 2,
-    'start-date': toEpoch(start),
-    'end-date': toEpoch(addDays(today, 1)),
-    pending: 1,
+    'start-date': toEpoch(history?.start ?? start),
+    'end-date': toEpoch(history?.endExclusive ?? addDays(today, 1)),
+    ...(history ? { account: history.accountExternalId } : { pending: 1 }),
   });
   if (!resp || !Array.isArray(resp.accounts)) throw new ProviderDataError('SimpleFIN', 'accounts');
   if (
@@ -225,10 +230,15 @@ export async function syncSimplefin(
   }
 
   const result = emptyResult();
+  if (history && (resp.errors?.length || resp.errlist?.length))
+    throw new ProviderDataError('SimpleFIN', 'incomplete history response');
   for (const a of resp.accounts as SfAccount[]) {
+    if (history && a.id !== history.accountExternalId) continue;
+    if (history && !Array.isArray(a.transactions))
+      throw new ProviderDataError('SimpleFIN', 'missing transaction list');
     const mapped = mapSimplefinAccount(a, cardSign);
     result.accounts.push(mapped);
-    result.holdings.push(...mapSimplefinHoldings(a));
+    if (!history) result.holdings.push(...mapSimplefinHoldings(a));
     // Optional aggregator holdings carry no per-account completeness signal.
     holdingsSnapshot(result, a.id, a.holdings === undefined ? 'unavailable' : 'unknown');
     const currency = mapped.currency;
@@ -236,8 +246,13 @@ export async function syncSimplefin(
       mapped.type === 'credit_card' || mapped.type === 'loan' || mapped.type === 'mortgage';
     for (const t of a.transactions ?? []) {
       const pending = isSimplefinPending(t);
+      if (history && pending) continue;
+      if (history && toDecimalString(t.amount) === null)
+        throw new ProviderDataError('SimpleFIN', 'invalid transaction amount');
       const posted = epoch(t.posted) > 0 ? toLocalDate(epoch(t.posted)) : null;
       const transacted = epoch(t.transacted_at) > 0 ? toLocalDate(epoch(t.transacted_at)) : null;
+      if (history && !pending && !posted && !transacted)
+        throw new ProviderDataError('SimpleFIN', 'undated historical transaction');
       // Cards and loans are dated by purchase day, everything else by posting day.
       const date = (isLiability ? (transacted ?? posted) : (posted ?? transacted)) ?? today;
       const payee = t.payee?.trim();

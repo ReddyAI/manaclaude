@@ -75,6 +75,7 @@ import {
   policySaveSchema,
 } from '../history/service';
 import { bankReviewList, resolveBankReview, bankReviewSchema } from '../history/reviews';
+import { backfillBankMonth, backfillCommitSchema, backfillPreviewSchema } from '../history/backfill';
 import { registerEditRoutes } from './edits';
 import { isPublicLinkCallback, registerLinkRoutes } from './link';
 import { ApiError, badRequest, notFound } from '../util/errors';
@@ -333,6 +334,12 @@ export function createApp(deps: AppDeps = {}) {
   registerLinkRoutes(app);
   registerEditRoutes(app);
   app.get('/v1/history-policy', async (c) => c.json(await getHistoryPolicy(c.env.DB)));
+  app.post('/v1/history-policy/backfill/preview', async (c) =>
+    c.json(await backfillBankMonth(c.env, await body(c, backfillPreviewSchema), c.get('deps'))),
+  );
+  app.post('/v1/history-policy/backfill/commit', async (c) =>
+    c.json(await backfillBankMonth(c.env, await body(c, backfillCommitSchema), c.get('deps'))),
+  );
   app.post('/v1/history-policy/preview', async (c) => {
     const input = await body(c, policyPreviewSchema);
     const { snapshot: _snapshot, ...review } = await previewHistoryPolicy(c.env.DB, input.policy);
