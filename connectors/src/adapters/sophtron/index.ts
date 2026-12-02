@@ -269,10 +269,11 @@ export async function syncSophtron(
     const liability = type === 'credit_card' || type === 'loan' || type === 'mortgage';
     let view: LiabilitySignView | null = null;
     if (liability) {
+      const historyView = history ? knownViews[id] : undefined;
       view =
         forcedView === 'customer' || forcedView === 'bank'
           ? forcedView
-          : ((history ? knownViews[id] : undefined) ??
+          : (historyView ??
             liabilitySignView(
               type,
               rows.map((t) => ({
@@ -317,7 +318,9 @@ export async function syncSophtron(
       );
       const date = toLocalDate(str(pick(t, 'TransactionDate', 'transaction_date', 'Date', 'date')));
       if (!txId || !date) {
-        if (history) throw new ProviderDataError('Sophtron', 'missing transaction identity or date');
+        if (history) {
+          throw new ProviderDataError('Sophtron', 'missing transaction identity or date');
+        }
         continue;
       }
       if (history && toDecimalString(str(pick(t, 'Amount', 'amount'))) === null)

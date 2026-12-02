@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fetchBankHistory } from '@manaclaude/connectors';
-import { backfillBankMonth, backfillCommitSchema, backfillPreviewSchema } from '../src/history/backfill';
+import {
+  backfillBankMonth,
+  backfillCommitSchema,
+  backfillPreviewSchema,
+} from '../src/history/backfill';
 import { saveCredentials } from '../src/sync/credentials';
 import { activate, bank, beforeBatch, connection, NOW, policy } from './history-fixtures';
 import { addTxn, allTxns, db, freshDb, testEnv } from './helpers';
@@ -53,7 +57,8 @@ describe('selected bank history month', () => {
     const input = { accountId: 'example', month };
     expect(backfillCommitSchema.safeParse(input).success).toBe(false);
     expect(backfillPreviewSchema.safeParse({ ...input, month: '2024-13' }).success).toBe(false);
-    expect(backfillCommitSchema.safeParse({ ...input, previewToken: 'a'.repeat(64) }).success).toBe(true);
+    const confirmed = { ...input, previewToken: 'a'.repeat(64) };
+    expect(backfillCommitSchema.safeParse(confirmed).success).toBe(true);
   });
   it('only adds new posted rows and preserves the sync cursor and current balance', async () => {
     const { a, c, input } = await setup();
