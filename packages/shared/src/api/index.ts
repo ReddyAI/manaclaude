@@ -855,11 +855,17 @@ export interface BankHistoryDecisionResponse {
   replayed: boolean;
 }
 
-/** `preview.historyPolicy` of a Monefy import under an active policy. */
+/** `preview.historyPolicy` of a Monefy import, or a statement into a governed account, under an active policy. */
 export interface ImportHistoryPolicyInfo {
   version: number;
   excludedCount: number;
-  excludedRows: (ImportPreviewRow & { exclusionReason: 'bank_cutoff' | 'replacement_month' })[];
+  /**
+   * A Monefy file: rows on dates the bank owns (`bank_cutoff`, `replacement_month`).
+   * A bank statement: rows on dates Monefy owns (`monefy_period`).
+   */
+  excludedRows: (ImportPreviewRow & {
+    exclusionReason: 'bank_cutoff' | 'replacement_month' | 'monefy_period';
+  })[];
   /** Positive totals in original minor units. */
   excludedTotals: {
     accountId: Id;

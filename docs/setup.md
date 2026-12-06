@@ -206,7 +206,7 @@ Months where Monefy has few or no entries can come from the bank instead, if the
 4. Press Ask the bank. The Worker asks Sophtron or SimpleFIN for that month and lists what it would add, what it holds back and why (already saved, looks like a transaction you already have, already in Bank reviews, another currency). Nothing is saved yet.
 5. Compare the totals with the bank's statement. Press Add to save the new ones. Pressing Ask the bank again afterwards shows them as already saved.
 
-The app can't tell whether the bank sent the whole month. If a month comes back empty or short, or the account is on Plaid, import the bank's statement for that month instead (Accounts, Import a statement).
+The app can't tell whether the bank sent the whole month. If a month comes back empty or short, or the account is on Plaid, import the bank's statement for that month instead (Accounts, Import a statement). A statement imported into a connected bank or card account keeps only its rows on dates the bank owns; rows on Monefy's dates are left out, so nothing counts twice, and the preview lists them with "a date Monefy owns".
 
 ### Plaid (later, only when you say so)
 

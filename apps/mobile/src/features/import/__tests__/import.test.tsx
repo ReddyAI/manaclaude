@@ -746,6 +746,42 @@ describe('saves that do not go to plan', () => {
     );
   });
 
+  it('says why a bank statement leaves out rows on dates Monefy owns', async () => {
+    const usd = { accountId: 'acc_checking', currency: 'USD' };
+    preview.mockResolvedValue(
+      makePreview({
+        rows: [row(2, usd)],
+        historyPolicy: {
+          version: 4,
+          excludedCount: 1,
+          excludedRows: [
+            {
+              ...row(3, { ...usd, amount: -2_500, rawName: 'Statement March' }),
+              exclusionReason: 'monefy_period',
+            },
+          ],
+          excludedTotals: [
+            { accountId: 'acc_checking', currency: 'USD', count: 1, inflow: 0, outflow: 2_500 },
+          ],
+          accounts: [],
+        },
+      }),
+    );
+    commit.mockResolvedValue(saved({ added: 1, skipped: 1, policyExcluded: 1 }));
+    await openWithPreview();
+    expect(screen.getByTestId('import-policy-excluded').props.children).toMatch(
+      /^1 row is left out by History sources: Monefy owns its date for its account, so it would count twice next to your Monefy entries\./,
+    );
+    await press('import-policy-toggle');
+    expect(screen.getByTestId('import-policy-row-3')).toHaveTextContent(/a date Monefy owns/);
+    expect(screen.queryByTestId('import-row-3')).toBeNull();
+    await press('import-confirm');
+    await waitFor(() => expect(screen.getByTestId('import-result')).toBeTruthy());
+    expect(screen.getByTestId('import-result').props.children).toMatch(
+      /1 left out \(1 of them by History sources\)\./,
+    );
+  });
+
   it('asks the Worker what happened when the answer to a save is lost, and never saves twice', async () => {
     preview.mockResolvedValue(makePreview());
     commit.mockRejectedValue(new BackendError(0, 'offline', "The backend can't be reached."));

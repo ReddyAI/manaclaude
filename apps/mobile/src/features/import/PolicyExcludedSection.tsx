@@ -22,17 +22,31 @@ function rowAmount(
   return currency ? formatMoney(r.amount, currency) : String(r.amount / 100);
 }
 
+/** Why one row was left out, in a few words. */
+export function exclusionText(reason: Info['excludedRows'][number]['exclusionReason']): string {
+  if (reason === 'replacement_month') return 'a month the bank replaces';
+  if (reason === 'monefy_period') return 'a date Monefy owns';
+  return 'on or after the bank cutoff';
+}
+
 /** The plain-words summary of rows History sources leaves out, or null when none. */
 export function policyExcludedText(preview: ImportPreview): string | null {
   const n = preview.historyPolicy?.excludedCount ?? 0;
   if (n === 0) return null;
-  return `${n} ${n === 1 ? 'row is' : 'rows are'} left out by History sources: the bank owns ${n === 1 ? 'its date' : 'those dates'} for ${n === 1 ? 'its account' : 'their accounts'}. ${n === 1 ? 'It is' : 'They are'} not saved and not errors; the counts and totals above are without ${n === 1 ? 'it' : 'them'}.`;
+  const rows = preview.historyPolicy?.excludedRows ?? [];
+  // A bank statement into a connected account: its rows on Monefy's dates.
+  const statement = rows.length > 0 && rows.every((r) => r.exclusionReason === 'monefy_period');
+  const why = statement
+    ? `Monefy owns ${n === 1 ? 'its date' : 'those dates'} for ${n === 1 ? 'its account' : 'their accounts'}, so ${n === 1 ? 'it' : 'they'} would count twice next to your Monefy entries`
+    : `the bank owns ${n === 1 ? 'its date' : 'those dates'} for ${n === 1 ? 'its account' : 'their accounts'}`;
+  return `${n} ${n === 1 ? 'row is' : 'rows are'} left out by History sources: ${why}. ${n === 1 ? 'It is' : 'They are'} not saved and not errors; the counts and totals above are without ${n === 1 ? 'it' : 'them'}.`;
 }
 
 /**
- * Rows of a Monefy file that the history settings give to the bank, kept
- * apart from unreadable lines, rows outside the chosen dates and rows left
- * out by hand. The totals are as written in the file.
+ * Rows History sources leaves out: from a Monefy file, those on dates the
+ * bank owns; from a bank statement into a connected account, those on dates
+ * Monefy owns. Kept apart from unreadable lines, rows outside the chosen
+ * dates and rows left out by hand. The totals are as written in the file.
  */
 export function PolicyExcludedSection({
   preview,
@@ -82,7 +96,7 @@ export function PolicyExcludedSection({
               <VStack gap="xxs" flex={1}>
                 <Text variant="caption">{r.rawName || r.categoryName || 'No description'}</Text>
                 <Text variant="caption" tone="muted">
-                  {`Line ${r.line} · ${r.date} · ${r.exclusionReason === 'replacement_month' ? 'a month the bank replaces' : 'on or after the bank cutoff'}`}
+                  {`Line ${r.line} · ${r.date} · ${exclusionText(r.exclusionReason)}`}
                 </Text>
               </VStack>
               <Text variant="caption" numeric>

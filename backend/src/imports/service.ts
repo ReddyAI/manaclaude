@@ -43,7 +43,7 @@ import { recordAtmWithdrawals } from '../services/cash';
 import { runTransferMatcher } from '../services/matcher';
 import { getSettings } from '../services/settings';
 import { makeTransaction } from '../services/transactions';
-import { filterMonefyRows } from '../history/imports';
+import { filterMonefyRows, filterStatementRows } from '../history/imports';
 import { historyGuards, historySnapshot, readPolicy, writeHistory } from '../history/store';
 import { categoryMatcher, monefyCategories } from './categories';
 import { extractStatement } from './pdf';
@@ -456,8 +456,13 @@ export async function previewImport(
     requireCurrency(base, account);
     return base;
   });
-  const history = monefy ? filterMonefyRows(rows, accounts, await readPolicy(db)) : null;
-  if (history) rows = history.rows;
+  // History sources: a Monefy file leaves out rows on dates the bank owns; a
+  // bank statement leaves out rows on dates Monefy owns.
+  const historyState = await readPolicy(db);
+  const history = monefy
+    ? filterMonefyRows(rows, accounts, historyState)
+    : filterStatementRows(rows, accounts, historyState);
+  rows = history.rows;
   const existing = await existingForRows(db, rows);
   for (const row of rows) {
     const match = existing.find((t) => sameImportIdentity(row, t));
@@ -473,7 +478,7 @@ export async function previewImport(
     requiresDateConfirmation:
       monefy && parsed.dateFormatAmbiguous && input.preferDayFirst === undefined,
     duplicateCandidates: candidates,
-    ...(history ? { historyPolicy: history.review } : {}),
+    ...(history.review ? { historyPolicy: history.review } : {}),
     dateRange: {
       from: input.fromDate ?? null,
       to: input.toDate ?? null,
@@ -490,9 +495,11 @@ export async function previewImport(
     errors: parsed.errors,
     warnings: [
       ...parsed.warnings,
-      ...(history?.review.excludedCount
+      ...(history.review?.excludedCount
         ? [
-            'Source policy excludes rows separately from parse errors. A replacement month excludes every Monefy row for that account/month, including scattered entries. Bank coverage remains unknown.',
+            monefy
+              ? 'Source policy excludes rows separately from parse errors. A replacement month excludes every Monefy row for that account/month, including scattered entries. Bank coverage remains unknown.'
+              : 'Source policy excludes statement rows on dates Monefy owns for a connected account, separately from parse errors, so they are not counted twice.',
           ]
         : []),
       ...(candidates.length
@@ -637,7 +644,7 @@ async function commitLocked(
   const historyState = await readPolicy(db);
   const historySnapshotAtStart = historyState.version > 0 ? await historySnapshot(db) : undefined;
   if (
-    preview.sourceFormat === 'monefy' &&
+    (preview.sourceFormat === 'monefy' || preview.historyPolicy) &&
     (preview.historyPolicy?.version ?? 0) !== historyState.version
   )
     throw conflict(
@@ -722,9 +729,11 @@ async function commitLocked(
       );
     requireCurrency(row, account);
   }
+  const current = [...accounts.values()];
   if (
-    preview.sourceFormat === 'monefy' &&
-    filterMonefyRows(preview.rows, [...accounts.values()], historyState).review.excludedCount
+    (preview.sourceFormat === 'monefy'
+      ? filterMonefyRows(preview.rows, current, historyState).review.excludedCount
+      : (filterStatementRows(preview.rows, current, historyState).review?.excludedCount ?? 0)) > 0
   )
     throw conflict(
       'Account source periods changed. Preview the original again.',

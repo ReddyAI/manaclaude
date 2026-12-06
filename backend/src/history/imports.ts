@@ -4,7 +4,9 @@ import { bankOwns, effectivePolicy, sourcePeriods, type PolicyState } from './mo
 export interface ImportHistoryReview {
   version: number;
   excludedCount: number;
-  excludedRows: (ImportPreviewRow & { exclusionReason: 'bank_cutoff' | 'replacement_month' })[];
+  excludedRows: (ImportPreviewRow & {
+    exclusionReason: 'bank_cutoff' | 'replacement_month' | 'monefy_period';
+  })[];
   excludedTotals: {
     accountId: string;
     currency: string;
@@ -32,6 +34,43 @@ export function filterMonefyRows(
       });
     } else included.push(row);
   }
+  return { rows: included, review: reviewOf(rows, excluded, accounts, state) };
+}
+
+/**
+ * A bank statement (CSV, OFX, QIF or PDF) is the bank's own record. In a
+ * connected bank or card account under History sources, its rows on dates
+ * Monefy owns are left out, as a bank sync leaves them out, so they are not
+ * counted twice next to the Monefy entries. Rows on dates the bank owns (after
+ * the cutoff, and whole replacement months the connection may not reach) are
+ * kept and go through the usual duplicate review. No review when no row is in
+ * an account a saved policy governs.
+ */
+export function filterStatementRows(
+  rows: ImportPreviewRow[],
+  accounts: Account[],
+  state: PolicyState,
+): { rows: ImportPreviewRow[]; review: ImportHistoryReview | null } {
+  const included: ImportPreviewRow[] = [];
+  const excluded: ImportHistoryReview['excludedRows'] = [];
+  let governed = false;
+  for (const row of rows) {
+    const account = row.accountId ? accounts.find((a) => a.id === row.accountId) : undefined;
+    const owns = account ? bankOwns(state.policy, account, row.date) : null;
+    if (owns !== null) governed = true;
+    if (owns === false) excluded.push({ ...row, exclusionReason: 'monefy_period' });
+    else included.push(row);
+  }
+  if (!governed) return { rows, review: null };
+  return { rows: included, review: reviewOf(rows, excluded, accounts, state) };
+}
+
+function reviewOf(
+  rows: ImportPreviewRow[],
+  excluded: ImportHistoryReview['excludedRows'],
+  accounts: Account[],
+  state: PolicyState,
+): ImportHistoryReview {
   const totals = new Map<string, ImportHistoryReview['excludedTotals'][number]>();
   for (const row of excluded) {
     const key = `${row.accountId}:${row.currency}`;
@@ -47,7 +86,7 @@ export function filterMonefyRows(
     else t.outflow -= row.amount;
     totals.set(key, t);
   }
-  const review: ImportHistoryReview = {
+  return {
     version: state.version,
     excludedCount: excluded.length,
     excludedRows: excluded,
@@ -56,5 +95,4 @@ export function filterMonefyRows(
       .filter((a) => rows.some((r) => r.accountId === a.id))
       .map((a) => ({ accountId: a.id, periods: sourcePeriods(state.policy, a) })),
   };
-  return { rows: included, review };
 }
