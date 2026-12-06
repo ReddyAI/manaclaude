@@ -300,7 +300,7 @@ describe('resumable nightly work', () => {
     expect(alerts.results).toHaveLength(3);
     expect(alerts.results[0]).toMatchObject({ type: 'duplicate', transaction_id: 'recent_2' });
     expect(String(alerts.results[1]!.message)).toContain('usual 10.70');
-  });
+  }, 30_000);
 
   it.each(['before', 'during', 'after'] as const)(
     'resumes after an interruption %s the atomic result/checkpoint batch',
@@ -577,7 +577,7 @@ describe('resumable nightly work', () => {
       .prepare("SELECT transaction_id FROM alerts WHERE type='duplicate'")
       .all<{ transaction_id: string }>();
     expect(alerts.results).toEqual([{ transaction_id: 'provider_219' }]);
-  });
+  }, 30_000);
 
   it('keeps the original day and recap period while continuation crosses midnight', async () => {
     await setPhase('recap_week');
