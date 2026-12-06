@@ -1280,3 +1280,23 @@ Started from `main` at `b82a423` (PR #42 merged). Sankar asked for this after re
 - `backend/recovery/test/operations.test.ts`: a nonzero history-policy count is reported and the run continues; an unreadable count still fails 3d; changed triggers still fail 3b; no private row is printed.
 - `npm run check`: see the pull request.
 - No Cloudflare operation was run.
+
+## 2026-12-06: Bank statements follow History sources
+
+Started on top of the 3d change (PR #43). The request in my Nov 16 entry ("Statement files in replacement months"): a CSV, OFX, QIF or PDF statement imported into a connected bank or card account was saved with no History sources check, so a statement covering Monefy's dates doubled the Monefy entries. Changed: `backend/src/history/imports.ts`, `backend/src/imports/service.ts`, `packages/shared/src/api/index.ts` (one more value in a union), `apps/mobile/src/features/import/PolicyExcludedSection.tsx`, tests, `docs/setup.md` and this log.
+
+### What changed
+
+- Backend: `filterStatementRows` is the statement counterpart of `filterMonefyRows`. In an account a saved policy governs, a statement row on a date Monefy owns (before the cutoff and outside the replacement months, or any date of a Monefy-only account) is left out with `exclusionReason: 'monefy_period'`; rows on bank dates are kept and go through the usual duplicate review. The preview carries `historyPolicy` only when a row is in a governed account, so statements into cash, investment, unconnected (NRE, NRO) accounts, or with no saved policy, are unchanged.
+- The save checks the same way as for Monefy: a preview with `historyPolicy` needs the same policy version, and every statement re-runs the filter on the current accounts and policy, so a policy saved after the preview gives `history_policy_changed` (the app already reads the file again then). The existing history guard keeps a policy change from racing the write batch.
+- App: the left-out rows say "Monefy owns those dates ..., so they would count twice next to your Monefy entries", and each row "a date Monefy owns".
+
+### Validation
+
+- `backend/test/history-statements.test.ts` (5, invented data): rows on Monefy dates left out and bank dates kept, with totals and reasons, then saved; no policy, an unconnected account and a cash account unchanged; a Monefy-only account keeps nothing; a policy saved after the preview, a changed policy and a policy racing the write batch all refuse with nothing saved; a statement with only bank dates saves as before. The 128 existing history and import tests pass unchanged.
+- `apps/mobile/src/features/import/__tests__/import.test.tsx`: the statement wording and the row reason.
+- `npm run check`: see the pull request.
+
+### Not done
+
+- Changing History sources later does not look at statements already saved: the policy check (`previewHistoryPolicy`) counts Monefy and bank-sync rows only. A statement saved for a bank month that later becomes a Monefy month stays.
