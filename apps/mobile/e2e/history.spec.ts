@@ -1,17 +1,23 @@
+import path from 'node:path';
 import type {
+  BankBackfillResponse,
   BankHistoryReviewResponse,
   BankHistoryReviewsResponse,
   HistoryRead,
 } from '@manaclaude/shared';
 import { expect, open, test } from './fixtures';
+import { auditPage } from './harness/audit';
+import { plantCredentials, removeCredentials, startFakeSimplefin } from './harness/fakeBank';
 import { historyCutoff, PLANTED } from './harness/plant';
 
 /**
  * History sources (Codex's #35 and #36) end to end, on the real local
  * Worker: the bank-review inbox, a cutoff that would split saved history
- * refused and a fitting one saved, then a Monefy file read under it. Every
+ * refused and a fitting one saved, then a Monefy file read under it, then
+ * the saved month fetched from a stand-in SimpleFIN (Codex's #41). Every
  * outcome is read back from the Worker. In order: a policy cannot be saved
- * while reviews wait, and the import needs the saved policy.
+ * while reviews wait, the import needs the saved policy, and the fetched
+ * bank rows would move the cutoff the earlier tests compute.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -187,4 +193,99 @@ test('a Monefy file leaves out the rows the bank owns', async ({ page, api }) =>
       t.id !== PLANTED.monefyTea,
   );
   expect(fromFile.map((t) => [t.date, t.amount])).toEqual([[keptDate, -2_150]]);
+});
+
+test('a saved month fetched from the bank: preview, add, and nothing added twice', async ({
+  page,
+  api,
+  backendPort,
+}) => {
+  const saved = await api.get<HistoryRead>('/v1/history-policy');
+  const config = saved.policy.accounts.find((a) => a.accountId === 'acc_checking');
+  const month = config && config.mode !== 'monefy_only' ? config.replacementMonths[0] : undefined;
+  expect(month).toMatch(/^\d{4}-\d{2}$/);
+  if (!month) return;
+  const inMonth = (data: Awaited<ReturnType<typeof api.dataset>>) =>
+    data.transactions.filter((t) => t.accountId === 'acc_checking' && t.date.startsWith(month));
+  const before = await api.dataset();
+  expect(inMonth(before)).toEqual([]);
+  const balance = before.accounts.find((a) => a.id === 'acc_checking')!.balance;
+  const cursor = before.connections.find((c) => c.id === 'conn_simplefin_lakeshore')?.syncCursor;
+
+  const runDir = process.env.E2E_RUN_DIR!;
+  const persistDir = path.join(runDir, `state-${backendPort}`);
+  const bank = await startFakeSimplefin('ext_chk_1');
+  await plantCredentials(runDir, persistDir, 'conn_simplefin_lakeshore', {
+    SIMPLEFIN_ACCESS_URL: `http://e2e:invented@127.0.0.1:${bank.port}/simplefin`,
+  });
+  try {
+    await open(page, '/history', 'screen-history');
+    await page.getByTestId(`history-fetch-acc_checking-${month}`).click();
+    await expect(page.getByTestId('screen-backfill')).toBeVisible();
+    expect(bank.requests).toHaveLength(0);
+
+    const previewed = page.waitForResponse((r) => r.url().endsWith('/backfill/preview'));
+    await page.getByTestId('backfill-ask').click();
+    expect((await previewed).status()).toBe(200);
+    await expect(page.getByTestId('backfill-summary')).toHaveText(
+      `The bank sent 2 posted transactions for ${longMonth(month)}: 2 new, 0 not added.`,
+    );
+    await expect(page.getByTestId('backfill-row-new-e2e-sf-1')).toContainText('E2E bank groceries');
+    await expect(page.getByTestId('backfill-row-new-e2e-sf-2')).toContainText('E2E bank refund');
+    await expect(page.getByTestId('backfill-totals-USD')).toHaveText(
+      '2 in USD: $250.00 in, $12.34 out',
+    );
+    expect(await api.dataset().then(inMonth)).toEqual([]);
+    expect(await auditPage(page), 'Fetch a month with a preview').toEqual([]);
+
+    const committed = page.waitForResponse((r) => r.url().endsWith('/backfill/commit'));
+    await page.getByTestId('backfill-add').click();
+    const answer = (await (await committed).json()) as BankBackfillResponse;
+    expect(answer.added).toBe(2);
+    await expect(page.getByTestId('backfill-added')).toContainText(
+      `Added 2 transactions from the bank to Everyday Checking for ${longMonth(month)}.`,
+    );
+
+    const after = await api.dataset();
+    expect(
+      inMonth(after)
+        .map((t) => [t.date, t.amount, t.source, t.externalId, t.pending])
+        .sort(),
+    ).toEqual([
+      [`${month}-05`, -1_234, 'connector', 'e2e-sf-1', false],
+      [`${month}-20`, 25_000, 'connector', 'e2e-sf-2', false],
+    ]);
+    expect(after.accounts.find((a) => a.id === 'acc_checking')!.balance).toBe(balance);
+    expect(after.connections.find((c) => c.id === 'conn_simplefin_lakeshore')?.syncCursor).toBe(
+      cursor,
+    );
+
+    // Asked again: the rows are saved now, so there is nothing to add.
+    await page.getByTestId('backfill-ask').click();
+    await expect(page.getByTestId('backfill-summary')).toHaveText(
+      `The bank sent 2 posted transactions for ${longMonth(month)}: 0 new, 2 not added.`,
+    );
+    await expect(page.getByTestId('backfill-held-existing')).toContainText(
+      '2 are already saved from this connection.',
+    );
+    await expect(page.getByTestId('backfill-add')).toHaveText('Nothing to add');
+    expect(await auditPage(page), 'Fetch a month with rows already saved').toEqual([]);
+    expect(inMonth(await api.dataset())).toHaveLength(2);
+
+    // Preview, the commit's own fetch, and the second preview: one month, one account each.
+    const start = Date.parse(`${month}-01T00:00:00Z`) / 1000;
+    const next = new Date(`${month}-01T00:00:00Z`);
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    expect(bank.requests).toEqual(
+      Array(3).fill({
+        account: 'ext_chk_1',
+        start: String(start),
+        end: String(next.getTime() / 1000),
+        authorization: `Basic ${Buffer.from('e2e:invented').toString('base64')}`,
+      }),
+    );
+  } finally {
+    await bank.close();
+    removeCredentials(runDir, persistDir, 'conn_simplefin_lakeshore');
+  }
 });

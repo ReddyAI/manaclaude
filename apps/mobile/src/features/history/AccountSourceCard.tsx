@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
+  formatMonth,
   type Account,
   type AccountHistory,
   type Transaction,
   type YearMonth,
 } from '@manaclaude/shared';
+import { router } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
 import { View } from 'react-native';
 import { Button } from '../../design/components/Button';
@@ -12,6 +14,7 @@ import { Card } from '../../design/components/Card';
 import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
+import { fetchPath, type FetchOptions } from './backfillModel';
 import {
   EMPTY_ACCOUNT,
   isRealDate,
@@ -37,6 +40,7 @@ export function AccountSourceCard({
   defaultCutoff,
   transactions,
   history,
+  fetchable,
   onChange,
 }: {
   account: Account;
@@ -45,6 +49,8 @@ export function AccountSourceCard({
   transactions: readonly Transaction[];
   /** The Worker's periods: from the last check if there is one, else as saved. */
   history: AccountHistory | undefined;
+  /** Saved months that can be fetched from the bank (from the saved policy, not the draft). */
+  fetchable?: FetchOptions;
   onChange: (patch: Partial<AccountDraft>) => void;
 }) {
   const a = draft ?? EMPTY_ACCOUNT;
@@ -163,8 +169,88 @@ export function AccountSourceCard({
             ) : null}
           </VStack>
         ) : null}
+        {fetchable ? (
+          <FetchMonthsRow account={account} draftMonths={a.months} fetchable={fetchable} />
+        ) : null}
       </VStack>
     </Card>
+  );
+}
+
+/**
+ * The saved months this account's bank can be asked for, one chip each. A
+ * chip opens the month's own screen; nothing is fetched until it asks.
+ */
+function FetchMonthsRow({
+  account,
+  draftMonths,
+  fetchable,
+}: {
+  account: Account;
+  draftMonths: readonly YearMonth[];
+  fetchable: FetchOptions;
+}) {
+  const [shown, setShown] = useState(SHOWN);
+  const savedMonths = new Set<string>([...fetchable.months, ...fetchable.waiting]);
+  const unsaved = fetchable.canFetch && draftMonths.some((m) => !savedMonths.has(m));
+  if (
+    !fetchable.blocked &&
+    fetchable.months.length === 0 &&
+    fetchable.waiting.length === 0 &&
+    !unsaved
+  )
+    return null;
+  return (
+    <VStack gap="xs" testID={`history-fetch-${account.id}`}>
+      <Text variant="label" tone="muted">
+        Fetch saved months from the bank
+      </Text>
+      {fetchable.blocked ? (
+        <Text variant="caption" tone="pending" testID={`history-fetch-blocked-${account.id}`}>
+          {fetchable.blocked}
+        </Text>
+      ) : null}
+      {fetchable.months.length > 0 ? (
+        <View style={styles.months}>
+          {fetchable.months.slice(0, shown).map((m) => (
+            <Chip
+              key={m}
+              label={monthLabel(m)}
+              selected={false}
+              onPress={() => router.push(fetchPath(account.id, m))}
+              accessibilityLabel={`Fetch ${formatMonth(m)} from ${fetchable.provider ?? 'the bank'}`}
+              testID={`history-fetch-${account.id}-${m}`}
+            />
+          ))}
+        </View>
+      ) : null}
+      {fetchable.months.length > shown ? (
+        <HStack>
+          <Button
+            label="Show older months"
+            size="sm"
+            variant="ghost"
+            onPress={() => setShown((n) => n + SHOWN)}
+            testID={`history-fetch-older-${account.id}`}
+          />
+        </HStack>
+      ) : null}
+      {fetchable.months.length > 0 ? (
+        <Text variant="caption" tone="muted">
+          {`Each one asks ${fetchable.provider ?? 'the bank'} for that month and shows what it would add before anything is saved.`}
+        </Text>
+      ) : null}
+      {fetchable.waiting.length > 0 ? (
+        <Text variant="caption" tone="muted" testID={`history-fetch-waiting-${account.id}`}>
+          {`${fetchable.waiting.map(formatMonth).join(', ')} can be fetched once ${fetchable.waiting.length === 1 ? 'it is' : 'they are'} over.`}
+        </Text>
+      ) : null}
+      {unsaved ? (
+        <Text variant="caption" tone="muted" testID={`history-fetch-unsaved-${account.id}`}>
+          Months ticked above can be fetched after you check and save the settings.
+        </Text>
+      ) : null}
+    </VStack>
   );
 }
 

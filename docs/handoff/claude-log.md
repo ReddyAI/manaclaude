@@ -1204,3 +1204,65 @@ Reviews:
 1. If Accounts shows "N bank transactions wait for your review", open it. For each one, Keep both or Skip.
 
 No Android device or emulator was used.
+
+## 2026-12-06: Fetch a saved month from the bank (after Codex's #41), and the release steps in setup.md
+
+Started from `main` at `4c72322` (Codex's PR #41, "Preview and backfill selected bank history months", merged; #38 to #40 merged before it). Branch `claude/magical-cray-ukgod6`. The screen uses only Codex's contract in the codex-log entry "Fetch a selected bank replacement month": `POST /v1/history-policy/backfill/preview` and `/commit`, plus `GET /v1/history-policy` and `GET /v1/dataset`. Changed: `apps/mobile/` (screens, tests, browser tests), `packages/shared/src/api/index.ts` (additive types), `docs/setup.md` and this log. No backend, connector, workflow, root-config, dependency or lockfile changes.
+
+### Shared types added (`packages/shared/src/api/index.ts`)
+
+Exactly as `backend/src/history/backfill.ts` sends them: `BankBackfillRequest`, `BankBackfillCommitRequest`, `BankBackfillDisposition`, `BankBackfillRow`, `BankBackfillResponse`, `BankBackfillErrorCode`. Nothing renamed, removed or reshaped.
+
+### What changed
+
+History sources (`features/history/AccountSourceCard.tsx`): under each connected bank or card account, "Fetch saved months from the bank" lists the account's saved replacement months that are over, as chips, newest first. Only the saved policy counts, never the draft on screen; a month ticked but not saved says it can be fetched after Check and Save. A saved month that isn't over yet is named with "can be fetched once it is over". An account on Plaid (or any connector but Sophtron and SimpleFIN) with saved months says the bank's statement is the way to fill them. A connection that needs repair shows nothing new (the card already says so). Nothing is fetched from this screen.
+
+Fetch a month (new route `/history/fetch?account=<id>&month=<YYYY-MM>`; `features/history/BankMonthScreen.tsx`, `useBankBackfill.ts`, `backfillModel.ts`):
+
+- Says what it will ask, and how many rows the account already has in that month by source. Nothing is sent until "Ask the bank".
+- The preview: one line on what the bank sent ("2 new, 1 not added"), a note that the app can't tell whether the month is complete, then "Will be added" with money in and out per currency and every row, then "Not added" grouped by reason (looks like a transaction already in the account; not in the account's currency; already in Bank reviews; already saved from this connection, folded until asked). An empty answer says the month may have been empty or out of the connection's reach, and points to the statement.
+- "Add N transactions" sends the preview's own token. Every answer to it drops the preview, so a token is never sent twice. Saved: "Added N transactions ...", and the history and dataset reload. `backfill_changed` or `history_policy_changed`: nothing was added, ask again. No answer, a timeout or an unexplained 5xx: the app doesn't know, and "Ask the bank again" is the check (rows that were added come back as already saved). A 5xx the Worker means on purpose (`maintenance`, `provider_error`, `not_configured`) is a refusal, not a lost answer.
+- Every documented refusal in plain words: `invalid_backfill_month`, `unsupported_backfill`, `backfill_unavailable`, `backfill_too_large`, `maintenance`, `provider_error`, `rate_limited`, `needs_repair`, `not_configured`, 404.
+- One request at a time; a fast double tap sends one. "Import a statement instead" is on the screen throughout.
+
+`docs/setup.md`: the opening no longer says a push deploys; step 6 is now "Release to Cloudflare (by hand, with your approval)" with the one-time environment and first install, the backup, every later release, what the app does while writes are paused, the "Back up production only matches the newest main" rule, and the 3d stop (below). BACKUP_PASSPHRASE is in the secrets table. Step 7 gains "Fill a gap month from the bank". "What can go wrong" has the maintenance message.
+
+### Defaults chosen
+
+- The preview is a button, not automatic on opening, because each preview asks Sophtron or SimpleFIN (Sophtron's free plan counts requests).
+- After a changed or lost answer the app does not ask the bank again by itself; the person presses "Ask the bank again".
+- Months offered are compared with today's date on the phone; the Worker uses UTC and has the last word (`invalid_backfill_month` is explained).
+- Both calls wait up to 60 seconds (the usual 30 is for reads that don't call a provider).
+- Rows already saved are folded; other held rows and new rows show the first 30, then "Show all".
+
+### Validation
+
+- `npm run check` passed: typecheck, lint, format and **1,856 tests** (shared 147, connectors 370, backend 465, deployment, runtime and recovery 62, mobile 812, up from 778). ESLint needed `NODE_OPTIONS=--max-old-space-size=8192`; no config change.
+- New mobile tests, all invented data: `features/history/__tests__/backfillModel.test.ts` (16) and `backfillScreen.test.tsx` (18): saved months only, never months from a check that wasn't saved, waiting months, Plaid, repair, the preview groups and totals, the exact commit body, one preview and one save however fast the hook is called, a changed answer that reloads the history and data and never resends its token, a lost answer checked by asking again, a provider refusal that is not a lost answer, an empty month, five refusals by code, links that name no account or month, and a Sophtron account.
+- Each of 21 guards was removed once by a script that ran the tests and put it back. At first 17 made a test fail; the 4 that survived got tests (the two one-at-a-time guards, which the button's loading state hides, are now tested on the hook; a policy change in between must reload the history and data; the chips must come from the saved policy even after a check that wasn't saved). In the end every guard makes a test fail.
+- Browser test on the real local Worker and the real SimpleFIN adapter (`e2e/history.spec.ts`, last test, both widths): a stand-in SimpleFIN on 127.0.0.1 (`e2e/harness/fakeBank.ts`) is reached through an access URL saved as the checking connection's encrypted credentials (the Worker's own scheme, the run's invented key). The saved month from the earlier test: the preview lists 2 new rows (the pending one is left out by the Worker), totals $250.00 in, $12.34 out, and the Worker's data still has nothing in that month; Add saves exactly those two as posted connector rows with the provider's ids, the account balance and the sync cursor unchanged; asking again shows both as already saved and nothing to add. The stand-in saw three requests (preview, the commit's own fetch, the second preview), each for that one account and month, with the Basic header. The credentials row is deleted afterwards. `e2e/layout.spec.ts` now also opens Fetch a month in every look and scheme, and the backfill test runs the page audit on the preview and on the second preview: no contrast, cut-off, overlap or unnamed-control findings. The whole browser suite on the final web export: **60 of 60 passed** (30 at 412 px, 30 at 1280 px), 12 audit tests skipped as designed.
+- No provider was called. No `backend/.dev.vars` was written; the run folder holds everything and is deleted.
+- **No Android device or emulator was used.**
+
+### For Codex (found while reading the release tooling; none of it blocks this PR)
+
+- **The 3d check stops every backup and every release once History sources is used.** `rolloutChecks` in `backend/recovery/operations.ts` runs for `backup` and `release-backup` alike and fails when `history_policy`, `history_bank_reviews` or `investment_archive` has any row. Saving a History sources setting (needed for gap months and for this screen), deciding a bank review, or one archived investment row is normal use, and from then on "Back up production" and the prepare job of "Deploy to Cloudflare" stop with writes paused. Your #40 entry notes this under "Noticed, not done". A one-time baseline (first backup after the gate is installed), or counts reported without failing after that, would let releases continue.
+- **"Back up production" on its own needs the served Worker to be the newest main commit** (`expected = GITHUB_SHA` for `backup`). After any merge, only "Deploy to Cloudflare" can back up (it compares against the served release). setup.md says so; a line in the workflow's own summary would help.
+- Unchanged from earlier entries: statement files in replacement months, a dev-only seed for bank reviews, goals, bills by hand, tags, category merging, export and backup in the app, and the rest of that list.
+
+### Remaining app work
+
+- The block U items left earlier.
+- The import flow's empty-body check of `POST /v1/accounts/manual`.
+
+### How to test on the phone
+
+The Worker needs #41 first: the one-time "Deploy to Cloudflare" with install_maintenance deploys main's Worker, #41 included (setup.md, step 6).
+
+1. Settings, History, History sources. Under a bank account on SimpleFIN or Sophtron, tick a past month with few Monefy entries, Check these settings, Save.
+2. "Fetch saved months from the bank" shows that month under the account. Tap it, then Ask the bank.
+3. Read what it would add and what it holds back. Compare the totals with the bank's statement for that month. Add.
+4. Ask the bank again: everything shows as already saved.
+5. If the bank sends nothing or too little, import the bank's statement for that month (Import a statement instead).
+
+No Android device or emulator was used.
