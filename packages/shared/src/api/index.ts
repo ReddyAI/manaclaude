@@ -18,6 +18,7 @@ import type {
   TransferLink,
 } from '../model/transaction';
 import type { Account } from '../model/account';
+import type { Goal } from '../model/budget';
 import type { Category } from '../model/category';
 import type { CsvMapping } from '../import/csv';
 import type { StatementCheck } from '../import/statement';
@@ -895,6 +896,26 @@ export type HistoryErrorCode =
   | 'history_review_resolved'
   | 'history_review_changed'
   | 'history_transaction_excluded';
+
+// ---- Goals: PUT /v1/goals/:id and DELETE /v1/goals/:id ----
+
+/**
+ * PUT /v1/goals/:id makes or replaces the goal under the id the app chose
+ * (letters, digits, _ and -), so the same request sent again after a lost
+ * answer changes nothing twice. The last save wins.
+ */
+export type GoalSaveRequest = Omit<Goal, 'id'>;
+
+/** 201 when made, 200 when replaced. */
+export interface GoalSaveResponse {
+  goal: Goal;
+  created: boolean;
+}
+
+/** DELETE /v1/goals/:id: the same answer shape whether or not it was there. */
+export interface GoalDeleteResponse {
+  deleted: boolean;
+}
 
 // ---- Fetch one replacement month from the bank (Codex, PR #41) ----
 // POST /v1/history-policy/backfill/preview and /commit. Sophtron and SimpleFIN
