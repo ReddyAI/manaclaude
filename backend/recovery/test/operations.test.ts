@@ -270,6 +270,8 @@ describe('GitHub recovery flow against real wrangler dev', () => {
   });
   it('reports read-only rollout checks and fails closed for unexpected state without logging private rows', async () => {
     let nonzero = false;
+    let triggersChanged = false;
+    let unreadable = false;
     const transport = vi.fn(async (_url: unknown, init?: RequestInit) => {
       const sql = init?.body ? (JSON.parse(String(init.body)) as { sql?: string }).sql : undefined;
       let result: unknown;
@@ -295,8 +297,11 @@ describe('GitHub recovery flow against real wrangler dev', () => {
             .rows.map((r) => ({ name: r.name }))
             .sort((a, b) => String(a.name).localeCompare(String(b.name)));
         else if (sql.includes('sqlite_schema'))
-          rows = snapshot.image.triggers.map((sql) => ({ sql }));
-        else if (sql.includes('count(*)')) rows = [{ count: nonzero ? 1 : 0 }];
+          rows = (triggersChanged ? snapshot.image.triggers.slice(1) : snapshot.image.triggers).map(
+            (sql) => ({ sql }),
+          );
+        else if (sql.includes('count(*)'))
+          rows = [{ count: unreadable ? null : nonzero && sql.includes('history_policy') ? 1 : 0 }];
         else rows = snapshot.image.tables.find((t) => sql.endsWith(t.name))!.rows;
         result = [{ success: true, results: rows }];
       }
@@ -312,10 +317,24 @@ describe('GitHub recovery flow against real wrangler dev', () => {
       expect(output).toContain('3a passed');
       expect(output).toContain('3b passed');
       expect(output).toContain('3d passed');
+      // A saved History sources setting is normal use: reported, not a stop.
       nonzero = true;
+      output.length = 0;
+      await rolloutChecks(api, 'invented-db', control, release, snapshot, emit);
+      expect(output).toContainEqual({ history_policyRows: 1 });
+      expect(output).toContainEqual({ history_bank_reviewsRows: 0 });
+      expect(output).not.toContain('3d passed');
+      expect(output.some((o) => typeof o === 'string' && o.includes('3d reported'))).toBe(true);
+      // A count that cannot be read, or changed triggers, still stop.
+      unreadable = true;
       await expect(
         rolloutChecks(api, 'invented-db', control, release, snapshot, emit),
       ).rejects.toThrow(/3d failed/);
+      unreadable = false;
+      triggersChanged = true;
+      await expect(
+        rolloutChecks(api, 'invented-db', control, release, snapshot, emit),
+      ).rejects.toThrow(/3b failed/);
       expect(JSON.stringify(output)).not.toContain('Invented purchase');
       expect(
         transport.mock.calls

@@ -127,7 +127,7 @@ Run a release whenever you add or change a GitHub secret, because that is when t
 
 Any failure after the pause leaves writes paused on purpose. Open Actions, "Maintenance", Run workflow, mode status: "maintenance: 1, activeWriters: 0, drained: 1" means paused and quiet. Read the error in the failed run first. Only when you know why it stopped and nothing needs repair, run Maintenance with mode off; it prints "maintenance: 0".
 
-One stop you should expect: the backup ends with "3d failed: expected untouched policy/review/archive state differs" as soon as your Worker has a saved History sources setting, any bank review, or a row in the investment archive. That check was written for the first backup after the November rollouts and treats any of those as unexplained. The encrypted backup is still uploaded before the check, so download it, then turn maintenance off as above. Until the check is changed, releases stop at the same place once any of those exist, so do a release before you save History sources settings if you can.
+Check 3d prints how many History sources settings, bank reviews and archived holdings your Worker has. Once you use History sources it says "3d reported" instead of "3d passed"; that is normal and doesn't stop the run. (Until December 6, 2026 any of those stopped every backup and release with "3d failed". If a run built from an older main stops that way, the encrypted backup was still uploaded: download it, turn maintenance off as above, and run the release again from the current main.)
 
 What the workflow sets up the first time it runs: creates or reuses the D1 database manaclaude, the R2 bucket manaclaude-files and the KV namespace for sign-ins; finds or registers your workers.dev address; and prints the addresses.
 

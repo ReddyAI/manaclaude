@@ -403,16 +403,26 @@ export async function rolloutChecks(
       throw new RecoveryError('3b failed: revision singleton mismatch.');
   }
   emit('3b passed');
-  phase = '3d: untouched policy, review and archive counts';
+  // 3d was written as a one-time baseline after the #35/#36/#38 rollouts:
+  // it expected no saved history policy, bank review or investment archive
+  // row. Saving History sources, deciding a bank review and an archived
+  // holding are normal use, so a nonzero count is reported (the rows are in
+  // the backup just captured) and no longer stops a backup or a release.
+  phase = '3d: policy, review and archive counts';
+  const counts: Record<string, number> = {};
   for (const table of ['history_policy', 'history_bank_reviews', 'investment_archive']) {
     const rows = await query(api, database, `SELECT count(*) AS count FROM ${table}`);
-    emit({ [table + 'Rows']: rows[0]?.count });
-    if (rows[0]?.count !== 0)
-      throw new RecoveryError(
-        '3d failed: expected untouched policy/review/archive state differs; review provenance before repair.',
-      );
+    const count = rows[0]?.count;
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0)
+      throw new RecoveryError('3d failed: a policy, review or archive count could not be read.');
+    counts[table + 'Rows'] = count;
+    emit({ [table + 'Rows']: count });
   }
-  emit('3d passed');
+  if (Object.values(counts).every((n) => n === 0)) emit('3d passed');
+  else
+    emit(
+      '::notice title=3d::3d reported: History sources settings, bank reviews or archived holdings exist (counts above). They come from using the app, are included in this backup, and are not changed.',
+    );
 }
 
 async function outputs(values: Record<string, string>) {
