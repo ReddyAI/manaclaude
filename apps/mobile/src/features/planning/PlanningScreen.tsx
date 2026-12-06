@@ -11,11 +11,13 @@ import {
   type Goal,
 } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
+import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { LineChart } from '../../design/components/charts/Charts';
 import { Badge, ProgressBar, SegmentedControl, TextField } from '../../design/components/Controls';
 import { Banner, IconBadge, SectionHeader } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
+import { PressableScale } from '../../design/components/PressableScale';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { accountsWithoutRate, countsInNetWorth } from '../../data/metrics';
@@ -26,6 +28,7 @@ import { CurrencyChip } from '../currency/CurrencyChip';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { noRateText } from '../networth/leftOut';
 import { BackAction } from './BackAction';
+import { GoalSheet } from './GoalSheet';
 import { goalStatus, leftOutText } from './goalStatus';
 import { chanceText, MONTE_CARLO_RUNS, runMonteCarlo } from './monteCarlo';
 import { updatePlanning, usePlanning, type Planning } from './usePlanning';
@@ -209,6 +212,8 @@ export function PlanningScreen() {
   const display = useMoneyDisplay();
   const planning = usePlanning();
   const [basis, setBasis] = useState<'real' | 'nominal'>('real');
+  // The goal sheet: a goal to change, or null for a new one; the whole value is null while closed.
+  const [editing, setEditing] = useState<{ goal: Goal | null } | null>(null);
   const currency = display.reportCurrency;
 
   const { startingSavings, savingsNoRate } = useMemo(() => {
@@ -465,17 +470,40 @@ export function PlanningScreen() {
         {data.goals.length === 0 ? (
           <Card>
             <Text variant="body" tone="muted" testID="goals-empty">
-              No goals yet. Goals come from your Worker; the app can show them but cannot make one
-              yet.
+              No goals yet. Add one with a target, a date if you have one, and the accounts that
+              count toward it.
             </Text>
           </Card>
         ) : (
           <Card padding="none">
             {data.goals.map((g) => (
-              <GoalRow key={g.id} goal={g} />
+              <PressableScale
+                key={g.id}
+                onPress={() => setEditing({ goal: g })}
+                accessibilityRole="button"
+                accessibilityLabel={`Change goal ${g.name}`}
+                testID={`goal-edit-${g.id}`}
+              >
+                <GoalRow goal={g} />
+              </PressableScale>
             ))}
           </Card>
         )}
+        <HStack>
+          <Button
+            label="Add a goal"
+            icon="plus"
+            size="sm"
+            variant="secondary"
+            onPress={() => setEditing({ goal: null })}
+            testID="goal-add"
+          />
+        </HStack>
+        <GoalSheet
+          goal={editing?.goal ?? null}
+          visible={editing !== null}
+          onClose={() => setEditing(null)}
+        />
       </View>
     </Screen>
   );

@@ -1300,3 +1300,25 @@ Started on top of the 3d change (PR #43). The request in my Nov 16 entry ("State
 ### Not done
 
 - Changing History sources later does not look at statements already saved: the policy check (`previewHistoryPolicy`) counts Monefy and bank-sync rows only. A statement saved for a bank month that later becomes a Monefy month stays.
+
+## 2026-12-06: Goals made, changed and deleted from Planning
+
+On top of the statement check (PR #44). The request "Goals: make, change, delete" from my Nov 14 entries. Changed: `backend/src/api/edits.ts`, `packages/shared/src/api/index.ts` (additive types), `apps/mobile/src/features/planning/` (new `GoalSheet.tsx`, `goalEdit.ts`, `actions.ts`; `PlanningScreen.tsx`), tests and this log. No migration: the `goals` table has been there since 0001.
+
+### API contract
+
+- `PUT /v1/goals/:id` with `GoalSaveRequest` (`Goal` without `id`): makes or replaces the goal under the id the app chose (letters, digits, `_`, `-`, up to 100). 201 `{ goal, created: true }` when made, 200 `{ goal, created: false }` when replaced. The name is trimmed (1 to 80); `targetAmount` a whole number above 0; `currency` three capital letters; `targetDate` a real `YYYY-MM-DD` or null; `accountIds` existing accounts (duplicates dropped, at most 50); `manualProgress` 0 or more, or null; `color` a colour slot. Anything else is 400 `invalid_body`, and nothing is saved. The last save wins.
+- `DELETE /v1/goals/:id`: `{ deleted: true }`, or `{ deleted: false }` when it was not there.
+- Both are writes, so the maintenance switch refuses them while a backup or release runs.
+
+### What changed in the app
+
+- Planning: "Add a goal" under Goals, and each goal opens its sheet when tapped. The sheet has the name, what it is (savings, a purchase, pay off debt, retirement), the target in USD or INR, an optional date, the accounts that count toward it (assets first, then debts), and, with no account, the amount saved so far.
+- Save sends the whole goal to `PUT /v1/goals/:id`; a new goal gets its id once per opening, so "Try again" after a lost answer sends the identical request and can't make a second goal. A refusal (including a maintenance pause) shows the Worker's words and keeps the form. Delete needs a second tap. With the sample data on screen the change stays on the phone and the sheet says so.
+
+### Validation
+
+- `backend/test/goals.test.ts` (15): made and made again under the same id, every field changed, deleted twice with the same answer shape, ten kinds of bad body each refused with nothing saved, a bad id, and the token.
+- `apps/mobile/src/features/planning/__tests__/goals.test.tsx` (12): the form's checks and body, a goal round trip for every sample goal, colours and ids; on a stand-in Worker: one PUT with the exact body, a lost answer kept and resent identically (one goal in the end), a change sends the whole goal, delete only after the second tap, a maintenance refusal shown, nothing sent for a bad form, and sample data kept on the phone.
+- Browser test on the real local Worker (`e2e/planning.spec.ts`, both widths): add, change and delete a goal through the screen, each step read back from `GET /v1/dataset`.
+- `npm run check`: see the pull request.

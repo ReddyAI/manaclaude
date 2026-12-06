@@ -40,3 +40,49 @@ test('range of outcomes: repeatable, an estimate, and quick to update', async ({
   console.warn(`[${info.project.name}] range of outcomes updated in ${ms} ms at 4x CPU slowdown`);
   expect(ms).toBeLessThan(2_000);
 });
+
+/**
+ * Goals made, changed and deleted from Planning, each step read back from the
+ * real local Worker. The new goal's id is made by the app.
+ */
+test('goals: add, change and delete, read back from the Worker', async ({ page, api }) => {
+  const before = (await api.dataset()).goals.map((g) => g.id);
+
+  await open(page, '/planning', 'screen-planning');
+  await page.getByTestId('goal-add').click();
+  await page.getByTestId('goal-name').fill('E2E invented car');
+  await page.getByTestId('goal-target').fill('20000');
+  await page.getByTestId('goal-date').fill('2028-06-30');
+  await page.getByTestId('goal-progress').fill('1500');
+  const put = page.waitForResponse(
+    (r) => /\/v1\/goals\/goal_[a-z0-9]{24}$/.test(r.url()) && r.request().method() === 'PUT',
+  );
+  await page.getByTestId('goal-save').click();
+  expect((await put).status()).toBe(201);
+
+  const made = (await api.dataset()).goals.find((g) => !before.includes(g.id));
+  expect(made).toMatchObject({
+    name: 'E2E invented car',
+    kind: 'savings',
+    targetAmount: 2_000_000,
+    currency: 'USD',
+    targetDate: '2028-06-30',
+    accountIds: [],
+    manualProgress: 150_000,
+  });
+  await expect(page.getByTestId(`goal-${made!.id}`)).toContainText('E2E invented car');
+
+  await page.getByTestId(`goal-edit-${made!.id}`).click();
+  await page.getByTestId('goal-target').fill('25000');
+  await page.getByTestId('goal-save').click();
+  await expect
+    .poll(async () => (await api.dataset()).goals.find((g) => g.id === made!.id)?.targetAmount)
+    .toBe(2_500_000);
+
+  await page.getByTestId(`goal-edit-${made!.id}`).click();
+  await page.getByTestId('goal-delete').click();
+  await expect(page.getByTestId('goal-delete-confirm')).toBeVisible();
+  await page.getByTestId('goal-delete').click();
+  await expect(page.getByTestId(`goal-${made!.id}`)).toHaveCount(0);
+  expect((await api.dataset()).goals.map((g) => g.id).sort()).toEqual([...before].sort());
+});
