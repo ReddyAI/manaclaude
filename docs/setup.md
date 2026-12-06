@@ -1,6 +1,6 @@
 # Setup
 
-This is everything you do by hand, once. After it, every push to main deploys the Worker and the web app by itself. You never type a secret on a command line: all of them go into GitHub, and the deploy workflow copies them into Cloudflare.
+This is everything you do by hand, once. After it, a push to main builds the Android APK by itself, but nothing reaches Cloudflare until you start a release in GitHub Actions and approve it (step 6). You never type a secret on a command line: all of them go into GitHub, and the deploy workflow copies them into Cloudflare.
 
 Provider dashboards (Plaid, SnapTrade, Sophtron, SimpleFIN, Zerodha, Open Exchange Rates) change their menus from time to time. The build environment could not open them, so the paths below come from memory of how they were laid out. If a label differs, look for the same word nearby.
 
@@ -44,12 +44,13 @@ Find your Account ID on the Cloudflare dashboard home page: open your account's 
 
 ## 3. Add the GitHub secrets
 
-In GitHub open the repository, then Settings, then Secrets and variables, then Actions, then New repository secret. Add one secret per row. Only the first two are needed to deploy. The rest can be added whenever you have them; after you add one, run the deploy again (step 6).
+In GitHub open the repository, then Settings, then Secrets and variables, then Actions, then New repository secret. Add one secret per row. Only the first three are needed to deploy. The rest can be added whenever you have them; after you add one, run the deploy again (step 6).
 
 | Secret name            | What goes in it                                                                                                                                                                                                                                                | Needed for                    |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | CLOUDFLARE_API_TOKEN   | The token from step 2                                                                                                                                                                                                                                          | Everything                    |
 | CLOUDFLARE_ACCOUNT_ID  | The account ID from step 2                                                                                                                                                                                                                                     | Everything                    |
+| BACKUP_PASSPHRASE      | A password you invent, at least 20 characters (use your password manager's generator) and kept in your password manager. Every release first makes an encrypted backup of the database and files with it. Without it you can't read a backup.                  | Every release and backup      |
 | APP_API_TOKEN          | A long random string you invent (40 or more characters, from your password manager's generator). The app sends it with every request.                                                                                                                          | The app talking to the Worker |
 | MCP_OWNER_PASSWORD     | A password you invent. You type it on the sign-in page when you connect Claude or Perplexity.                                                                                                                                                                  | MCP                           |
 | CREDENTIALS_SECRET     | A second long random string (40 or more characters). It encrypts the saved bank logins in the database. Save a copy in your password manager. Do not change it later: every saved login would become unreadable and you would have to link the accounts again. | Linking accounts and syncing  |
@@ -92,19 +93,45 @@ with your own subdomain in place of <my-subdomain>. The run summary also prints 
 
 Zerodha ends your Kite login every morning (around 6 am India time). That is Zerodha's rule. The Accounts screen then shows a "Log in to Zerodha" button: one tap opens the Kite login, and after you sign in the app syncs. No new connection is used.
 
-## 6. Deploy, and deploy again
+## 6. Release to Cloudflare (by hand, with your approval)
 
-The workflow is called "Deploy to Cloudflare" (file .github/workflows/deploy-worker.yml). It runs on its own after every push to main. To run it by hand:
+The workflow is called "Deploy to Cloudflare" (file .github/workflows/deploy-worker.yml). Since November 16, 2026 it never runs on its own: merging a pull request into main changes nothing on Cloudflare. You start each release, it makes a backup first, and it waits for your approval before it touches the database.
 
-1. Open the repository on GitHub, then the Actions tab.
-2. Choose "Deploy to Cloudflare" in the left list.
-3. Press "Run workflow", keep the branch on main, and press the green button.
+### Once: the approval and the first release
 
-Run it again whenever you add or change a GitHub secret, because that is when the values are copied into the Worker.
+1. Add the secret BACKUP_PASSPHRASE (step 3) if you haven't yet.
+2. In GitHub open Settings, then Environments, then New environment. Name it exactly production-migrations and press Configure environment. Tick Required reviewers, add yourself (ReddyAI), leave "Prevent self-review" unticked, and press Save protection rules. A release refuses to run without this rule.
+3. Open the Actions tab, choose "Deploy to Cloudflare" in the left list, press Run workflow, keep the branch on main, tick install_maintenance and press the green Run workflow button.
+4. Open the run. When it shows "Review deployments" (or "Waiting for review"), press it, tick production-migrations and press Approve and deploy.
+5. It installs the switch that pauses writes and deploys the Worker from main with writes paused. It ends green with maintenance on: the app can read but can't save anything until the next step finishes.
+6. Run "Back up production (encrypted)" from the Actions tab on main right away. Merge nothing into main between step 3 and this run: the backup refuses a Worker that was not deployed from the exact commit it runs on. On this first run it waits about 21 minutes before it starts (time for anything the old Worker was still doing to finish). It then backs up, checks the backup by restoring it into a throwaway copy, and turns writes back on. Success ends with "Backup verified; restore drill passed; whole R2 inventory matched." and "Maintenance off".
+7. On that run's Summary page, under Artifacts, download billionaire-backup-encrypted within seven days. It is a ZIP holding one file, backup.enc; keep it somewhere you control. Only your BACKUP_PASSPHRASE can open it.
+8. Optional but worth doing once: run "Restore encrypted backup locally" with the backup run's number (the digits at the end of its address, after /actions/runs/) in backup_run_id. It ends with "Restore drill passed; disposable copy deleted." It never touches Cloudflare.
 
-What it does, in order: runs the backend tests; creates or reuses the D1 database manaclaude, the R2 bucket manaclaude-files and the KV namespace for sign-ins; finds or registers your workers.dev address; applies the database migrations; deploys the Worker; copies the secrets; deploys the web app to Cloudflare Pages; and prints the addresses.
+docs/handoff/production-backup-rollout.md has the same steps with more detail on each message.
 
-If CLOUDFLARE_API_TOKEN is missing, the workflow skips itself and shows a notice. If only CLOUDFLARE_ACCOUNT_ID is missing, it stops with an error that says so.
+### Every release after that
+
+1. Actions, "Deploy to Cloudflare", Run workflow, branch main, leave install_maintenance unticked, press the green button.
+2. The first job pauses writes, waits for anything in progress to finish, makes an encrypted backup, checks it and keeps it for seven days (download it from the run's Summary if you want a copy).
+3. The run then waits for you: press Review deployments, tick production-migrations, Approve and deploy.
+4. It applies any new database migrations, deploys the Worker from main, copies the secrets, checks the Worker answers from the new code, turns writes back on and deploys the web app to Cloudflare Pages. The run summary lists the addresses.
+
+While a release or a backup runs, the app shows your data but can't save: a change is refused with "Maintenance is on. Reads remain available; try writes later." (the Fetch a month screen says "Your Worker is paused for a backup or an update"), and the scheduled syncs skip their work. Claude and Perplexity can still read through MCP.
+
+Run a release whenever you add or change a GitHub secret, because that is when the values are copied into the Worker, and whenever you want the web app or the Worker to pick up merged changes. The phone APK doesn't need a release: every push to main builds it (Actions, "Android APK", the run for the merge, Artifacts, billionaire-android-apk; kept 30 days). It installs over the previous one.
+
+"Back up production (encrypted)" on its own works only while the Worker on Cloudflare came from the newest commit on main. After merging anything, run "Deploy to Cloudflare" instead; it makes its own backup first.
+
+### If a release or backup stops
+
+Any failure after the pause leaves writes paused on purpose. Open Actions, "Maintenance", Run workflow, mode status: "maintenance: 1, activeWriters: 0, drained: 1" means paused and quiet. Read the error in the failed run first. Only when you know why it stopped and nothing needs repair, run Maintenance with mode off; it prints "maintenance: 0".
+
+One stop you should expect: the backup ends with "3d failed: expected untouched policy/review/archive state differs" as soon as your Worker has a saved History sources setting, any bank review, or a row in the investment archive. That check was written for the first backup after the November rollouts and treats any of those as unexplained. The encrypted backup is still uploaded before the check, so download it, then turn maintenance off as above. Until the check is changed, releases stop at the same place once any of those exist, so do a release before you save History sources settings if you can.
+
+What the workflow sets up the first time it runs: creates or reuses the D1 database manaclaude, the R2 bucket manaclaude-files and the KV namespace for sign-ins; finds or registers your workers.dev address; and prints the addresses.
+
+If CLOUDFLARE_API_TOKEN is missing, the workflow skips itself and shows a notice. If only CLOUDFLARE_ACCOUNT_ID is missing, it stops with an error that says so. Without BACKUP_PASSPHRASE it stops with "Set BACKUP_PASSPHRASE first."
 
 The run summary (open the finished run and scroll to the Summary page) lists three addresses:
 
@@ -169,6 +196,18 @@ These have no connector, so they come in as files: a Monefy CSV export, or a sta
 
 Importing the same file again adds nothing. A row that looks like one already in the account from another source is shown for you to decide; it is never dropped or doubled without your answer. Every import is listed under History and can be undone there; undo removes its transactions and keeps the file. PDF statements are read by Workers AI on your Worker.
 
+### Fill a gap month from the bank (Sophtron or SimpleFIN)
+
+Months where Monefy has few or no entries can come from the bank instead, if the bank connection still reaches that far back.
+
+1. Settings, History, History sources. Set the cutoff if you haven't (the first day the bank owns).
+2. Under your bank account, tick the months the bank should replace, press Check these settings, then Save.
+3. Under the same account, "Fetch saved months from the bank" now shows those months. Tap one.
+4. Press Ask the bank. The Worker asks Sophtron or SimpleFIN for that month and lists what it would add, what it holds back and why (already saved, looks like a transaction you already have, already in Bank reviews, another currency). Nothing is saved yet.
+5. Compare the totals with the bank's statement. Press Add to save the new ones. Pressing Ask the bank again afterwards shows them as already saved.
+
+The app can't tell whether the bank sent the whole month. If a month comes back empty or short, or the account is on Plaid, import the bank's statement for that month instead (Accounts, Import a statement).
+
 ### Plaid (later, only when you say so)
 
 Plaid stays switched off: the Worker refuses every Plaid request and nothing is sent to Plaid, not even its Sandbox. The Plaid row in Add account still shows its question ("This uses 1 of your 10 lifetime Plaid connections (N left). Continue?") so you can see how it will work. When you want to spend a Plaid login:
@@ -197,5 +236,6 @@ Write tools (changing categories, adding cash entries) stay off until you turn o
 - A 403 or "Authentication error" from Cloudflare: the token is missing a permission row from step 2, or it is limited to a different account. Fix the token, then run the workflow again.
 - The app says the API token is wrong: APP_API_TOKEN in GitHub and the value typed into the app differ. Copy it again from your password manager. After changing it in GitHub, run the deploy again.
 - Linked bank logins stopped working after you changed CREDENTIALS_SECRET: put the old value back, or link the accounts again.
+- The app says "Maintenance is on" or that your Worker is paused for a backup or an update: a release or a backup is running, or one stopped and left writes paused on purpose. See "If a release or backup stops" in step 6.
 - The app shows "The backend can't be reached": check the phone's connection and the Worker URL in Settings, Backend. Your last loaded data stays on screen meanwhile.
 - A link screen says a connector "is not set up yet": the GitHub secrets it names are missing. Add them and run the deploy again.
