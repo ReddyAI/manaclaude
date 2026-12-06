@@ -1566,3 +1566,42 @@ The updated complete **`npm run check` passed, exit 0 — 1,815 tests** (147 sha
 same Node/npm and local test settings. Typecheck, lint and formatting passed.
 The prior head's Browser tests also passed. This same PR is updated only after
 the fresh gate; production remains untouched.
+
+## 2026-12-01 — Fetch a selected bank replacement month
+
+Based independently on main `2ceeea2`. A healthy Sophtron or SimpleFIN
+connection can now fetch one completed calendar month that the saved history
+policy assigns to the selected bank account as a replacement month. A preview
+refetches on confirmation so the caller can review any changed answer. The
+operation only inserts new posted transactions. Each saved row carries its
+normal connector identity and runs through the user's rules. Existing rows,
+bank review decisions, balances, holdings and the daily sync cursor are preserved.
+Provider coverage remains unknown even when rows are returned.
+
+### API contract for Claude
+
+- Send `{ accountId, month }` to `POST /v1/history-policy/backfill/preview`.
+  The month uses `YYYY-MM`. The result contains the account ID, month,
+  `coverage: 'unknown'`, `added: 0`, `previewToken`, and rows with
+  `externalId`, `date`, signed minor-unit `amount`, `currency`, `name`, and
+  `disposition`. Display the proposed additions and held rows before confirmation.
+- Send the same fields and the token to `POST /v1/history-policy/backfill/commit`.
+  Only `new` rows can be added. `existing`, `bank_review`, `possible_duplicate`
+  and `currency_mismatch` remain untouched. Show the returned `added` count.
+  The operation does not resolve ambiguous matches. Statement import remains
+  available for a separate review. Each preview and confirmation contacts the provider.
+- For `backfill_changed` or `history_policy_changed` (409), or a lost response,
+  preview again. Previously saved provider IDs appear as existing. Unsupported
+  connectors return 400 `unsupported_backfill`; unavailable connections return
+  409 `backfill_unavailable`. A statement can fill a month beyond provider retention.
+
+### Verification
+
+Seven focused regression cases passed on Node 24 with the real adapters and
+backend services, migrated local SQLite and injected provider responses. They
+exercise leap-month boundaries, account selection, duplicates, invalid amounts,
+provider errors, preview changes and concurrent policy or connection changes.
+Route authentication cases were added to the Worker suite. The full
+`npm run check` could not start typechecking here because the TypeScript
+dependency is missing and the npm registry could not be resolved. Full Worker
+CI and phone integration remain pending.

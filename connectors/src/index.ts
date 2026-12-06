@@ -13,3 +13,4 @@ export * from './market';
 export * from './overview';
 export * from './kit';
 export * from './link';
+export * from './bankHistory';
