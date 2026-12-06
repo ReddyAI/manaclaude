@@ -10,10 +10,12 @@ import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
+import { useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { BackAction } from '../planning/BackAction';
 import { goTo } from '../planning/navigate';
 import { AccountSourceCard } from './AccountSourceCard';
+import { fetchOptions } from './backfillModel';
 import { bankReviewsStore, historyStore } from './historyApi';
 import {
   isGoverned,
@@ -44,6 +46,7 @@ export function HistorySourcesScreen() {
   const names = useMemo(() => Object.fromEntries(governed.map((a) => [a.id, a.name])), [governed]);
   const editor = usePolicyEditor(governedIds, names);
   const [shownMonths, setShownMonths] = useState(MONTHS_SHOWN);
+  const today = useToday();
   const coverage = useMemo(
     () => withEmptyMonths(monthCounts(data.transactions, null)),
     [data.transactions],
@@ -162,6 +165,12 @@ export function HistorySourcesScreen() {
                     defaultCutoff={editor.draft.defaultCutoff}
                     transactions={data.transactions}
                     history={periodsFrom.find((h) => h.accountId === a.id)}
+                    fetchable={fetchOptions(
+                      a,
+                      data.connections.find((c) => c.id === a.connectionId),
+                      store.value?.accounts.find((h) => h.accountId === a.id),
+                      today,
+                    )}
                     onChange={(patch) => editor.setAccount(a.id, patch)}
                   />
                 ))

@@ -1,4 +1,7 @@
 import type {
+  BankBackfillCommitRequest,
+  BankBackfillRequest,
+  BankBackfillResponse,
   BankHistoryDecisionRequest,
   BankHistoryDecisionResponse,
   BankHistoryReviewResponse,
@@ -58,6 +61,30 @@ export function decideBankReview(
     `/v1/history-policy/bank-reviews/${encodeURIComponent(id)}`,
     request,
   );
+}
+
+/**
+ * Both backfill calls ask the provider for the whole month, so they can take
+ * longer than an ordinary read.
+ */
+const BACKFILL_TIMEOUT_MS = 60_000;
+
+/** POST /v1/history-policy/backfill/preview: asks the provider, writes nothing. */
+export function previewBankMonth(request: BankBackfillRequest): Promise<BankBackfillResponse> {
+  return api<BankBackfillResponse>('POST', '/v1/history-policy/backfill/preview', request, {
+    timeoutMs: BACKFILL_TIMEOUT_MS,
+  });
+}
+
+/**
+ * POST /v1/history-policy/backfill/commit with the preview's token. The
+ * Worker asks the provider again and adds only the preview's new rows if
+ * nothing changed in between.
+ */
+export function commitBankMonth(request: BankBackfillCommitRequest): Promise<BankBackfillResponse> {
+  return api<BankBackfillResponse>('POST', '/v1/history-policy/backfill/commit', request, {
+    timeoutMs: BACKFILL_TIMEOUT_MS,
+  });
 }
 
 /** The policy and per-account periods, in memory, dropped when the backend changes. */

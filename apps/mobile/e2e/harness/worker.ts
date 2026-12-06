@@ -5,9 +5,12 @@ import path from 'node:path';
 /** Invented values only. Nothing here is a real key, and no provider key is set. */
 export const E2E_TOKEN = 'e2e-invented-app-token-0001';
 
+/** The local Worker's key for saved connection credentials (invented). */
+export const E2E_CREDENTIALS_SECRET = 'e2e-invented-credentials-secret-0001';
+
 const DEV_VARS = [
   `APP_API_TOKEN=${E2E_TOKEN}`,
-  'CREDENTIALS_SECRET=e2e-invented-credentials-secret-0001',
+  `CREDENTIALS_SECRET=${E2E_CREDENTIALS_SECRET}`,
   'MCP_OWNER_PASSWORD=e2e-invented-owner-password',
   'ALLOW_SAMPLE_SEED=true',
   '',

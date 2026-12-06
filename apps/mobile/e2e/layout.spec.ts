@@ -1,3 +1,4 @@
+import type { HistoryRead } from '@manaclaude/shared';
 import { auditPage } from './harness/audit';
 import { expect, open, test } from './fixtures';
 
@@ -37,7 +38,17 @@ for (const look of LOOKS) {
     test(`${look} ${scheme}: readable, nothing cut off`, async ({ page, api }) => {
       await api.send('PATCH', '/v1/settings', { look, colorScheme: scheme });
       await page.emulateMedia({ colorScheme: scheme });
-      for (const [route, testId] of SCREENS) {
+      // Fetch a month: the month History sources saved for Everyday Checking
+      // (history.spec.ts saves one), or the "not saved" card when there is none.
+      const saved = await api.get<HistoryRead>('/v1/history-policy');
+      const checking = saved.policy.accounts.find((a) => a.accountId === 'acc_checking');
+      const month =
+        (checking && checking.mode !== 'monefy_only' && checking.replacementMonths[0]) || '2020-01';
+      const screens: [string, string][] = [
+        ...SCREENS,
+        [`/history/fetch?account=acc_checking&month=${month}`, 'screen-backfill'],
+      ];
+      for (const [route, testId] of screens) {
         await open(page, route, testId);
         await page.waitForTimeout(300);
         const findings = await auditPage(page);

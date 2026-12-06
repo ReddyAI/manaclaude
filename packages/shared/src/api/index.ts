@@ -890,4 +890,60 @@ export type HistoryErrorCode =
   | 'history_review_changed'
   | 'history_transaction_excluded';
 
+// ---- Fetch one replacement month from the bank (Codex, PR #41) ----
+// POST /v1/history-policy/backfill/preview and /commit. Sophtron and SimpleFIN
+// only; the month must be a saved replacement month that is already over.
+
+/** POST /v1/history-policy/backfill/preview */
+export interface BankBackfillRequest {
+  accountId: Id;
+  /** "YYYY-MM" */
+  month: string;
+}
+
+/** POST /v1/history-policy/backfill/commit: the preview's own token. */
+export interface BankBackfillCommitRequest extends BankBackfillRequest {
+  previewToken: string;
+}
+
+/**
+ * What happens to a provider row: only `new` rows are added. `existing` is
+ * already saved from this connection, `bank_review` was held or decided in
+ * Bank reviews, `possible_duplicate` looks like a row already in the
+ * account, `currency_mismatch` is not in the account's currency.
+ */
+export type BankBackfillDisposition =
+  'new' | 'existing' | 'possible_duplicate' | 'bank_review' | 'currency_mismatch';
+
+export interface BankBackfillRow {
+  externalId: string;
+  date: LocalDate;
+  /** Signed minor units (the model's sign rule). */
+  amount: MinorUnits;
+  currency: CurrencyCode;
+  /** The provider's description. */
+  name: string;
+  disposition: BankBackfillDisposition;
+}
+
+/** 200 of both routes. `added` is 0 for a preview. */
+export interface BankBackfillResponse {
+  accountId: Id;
+  month: string;
+  /** Never certifies that the month is complete. */
+  coverage: 'unknown';
+  rows: BankBackfillRow[];
+  previewToken: string;
+  added: number;
+}
+
+/** Error codes of the backfill routes (besides the usual provider ones). */
+export type BankBackfillErrorCode =
+  | 'invalid_backfill_month'
+  | 'unsupported_backfill'
+  | 'backfill_unavailable'
+  | 'backfill_changed'
+  | 'backfill_too_large'
+  | 'history_policy_changed';
+
 export * from './link';
