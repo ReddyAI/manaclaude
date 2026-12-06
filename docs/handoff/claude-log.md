@@ -1266,3 +1266,17 @@ The Worker needs #41 first: the one-time "Deploy to Cloudflare" with install_mai
 5. If the bank sends nothing or too little, import the bank's statement for that month (Import a statement instead).
 
 No Android device or emulator was used.
+
+## 2026-12-06: The 3d backup check reports instead of stopping
+
+Started from `main` at `b82a423` (PR #42 merged). Sankar asked for this after reading the 3d note in the previous entry. Changed: `backend/recovery/operations.ts`, its test, `docs/setup.md`, `docs/handoff/production-backup-rollout.md` and this log.
+
+### What changed
+
+`rolloutChecks` ran for both `backup` and `release-backup` and stopped the run, writes paused, whenever `history_policy`, `history_bank_reviews` or `investment_archive` had a row. Those rows come from normal use (saving History sources, deciding a bank review, an archived holding), so from the first use of History sources no backup or release could finish. 3d now prints the three counts as before; all zero prints `3d passed`, anything else prints a `::notice` with `3d reported` and the run goes on. The rows are in the backup the same run just made, and nothing is changed. A count that can't be read still stops with `3d failed`. 3a and 3b are unchanged and still stop on any mismatch.
+
+### Validation
+
+- `backend/recovery/test/operations.test.ts`: a nonzero history-policy count is reported and the run continues; an unreadable count still fails 3d; changed triggers still fail 3b; no private row is printed.
+- `npm run check`: see the pull request.
+- No Cloudflare operation was run.

@@ -48,7 +48,7 @@ blocks the operation and needs investigation; there is no force-drain button.
    main provenance. The operator output includes counts, byte sizes, SHA-256
    checksums, and:
    - `Backup verified; restore drill passed; whole R2 inventory matched.`
-   - `3a passed`, `3b passed`, `3d passed`.
+   - `3a passed`, `3b passed`, and `3d passed` (or `3d reported`; see below).
    - One explanation that retained logs can identify historical write impact only
      if their version/write/row-ID coverage is complete. A new tail or absent,
      sampled or expired logs cannot rule out affected rows. This does not block a
@@ -62,11 +62,13 @@ blocks the operation and needs investigation; there is no force-drain button.
    filenames, keys and diagnostic logs stay private on the temporary runner and
    are deleted. GitHub's normal artifact/download messages use only generic names.
 
-The baseline rollout check expects no saved history policy (effective version 0),
-no bank reviews and no investment archive rows. A nonzero count fails for provenance
-review; it does not prove corruption and the workflow never deletes or repairs it.
-The already encrypted backup remains downloadable even if a later rollout check
-fails. Sizes beyond the supported 64 MiB SQL, 20 MiB per R2 object, or portable 2 GiB
+Check 3d prints the number of saved history policy rows, bank reviews and
+investment archive rows. All zero prints `3d passed`. Since December 6, 2026 a
+nonzero count prints `3d reported` instead and no longer stops the run: saving
+History sources, deciding a bank review and an archived holding are normal use,
+the rows are part of the backup just made, and nothing is changed. (Before that,
+any nonzero count stopped every backup and release.) The already encrypted backup
+remains downloadable even if a later rollout check fails. Sizes beyond the supported 64 MiB SQL, 20 MiB per R2 object, or portable 2 GiB
 archive limit fail without silently omitting anything.
 
 ## Run the independent restore drill
