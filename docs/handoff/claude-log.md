@@ -1322,3 +1322,36 @@ On top of the statement check (PR #44). The request "Goals: make, change, delete
 - `apps/mobile/src/features/planning/__tests__/goals.test.tsx` (12): the form's checks and body, a goal round trip for every sample goal, colours and ids; on a stand-in Worker: one PUT with the exact body, a lost answer kept and resent identically (one goal in the end), a change sends the whole goal, delete only after the second tap, a maintenance refusal shown, nothing sent for a bad form, and sample data kept on the phone.
 - Browser test on the real local Worker (`e2e/planning.spec.ts`, both widths): add, change and delete a goal through the screen, each step read back from `GET /v1/dataset`.
 - `npm run check`: see the pull request.
+
+## 2026-12-06: Bills and subscriptions by hand, and new tags
+
+On top of goals (PR #45). The requests "Bills and subscriptions: add one by hand, or delete one" and "Tags: make a new tag" from my Nov 13 and Nov 14 entries. Changed: `backend/src/api/edits.ts`, `backend/src/ai/jobs/recurring.ts`, `backend/src/nightly/analysis.ts`, `packages/shared/src/api/index.ts` (additive types), `apps/mobile/src/features/recurring/` (new `AddRecurringSheet.tsx`, `recurringEdit.ts`; `RecurringScreen.tsx`, `actions.ts`), new `apps/mobile/src/features/tags/`, the tag lists in `features/transactions/EditTransactionSheet.tsx` and `features/rules/ActionEditor.tsx`, tests and this log. No migration.
+
+### API contract
+
+- `POST /v1/recurring` with `RecurringCreateRequest`: `{ id, name, kind: 'bill' | 'subscription' | 'income', frequency, expectedAmount, currency, accountId, categoryId, nextDueDate, isVariable }`. The id is the app's (letters, digits, `_`, `-`). Bills and subscriptions are below 0, income above 0. 201 `{ recurring, created: true }`; the same id again answers 200 with the saved item and `created: false`. Stored with `detectedBy: 'user'`, `status: 'active'`, no history. With an account, it is also written to the nightly name index.
+- `DELETE /v1/recurring/:id`: `{ deleted }`; clears `recurring_id` on its transactions and its name-index row.
+- `PUT /v1/tags/:id` with `{ name, color }`: makes or renames the tag under the app's id. 201 or 200 with `{ tag, created }`. A name already used by another tag, in any case, is 409 `tag_exists` (imports find tags by name).
+- All are writes, so the maintenance switch refuses them while a backup or release runs.
+
+### Matching a hand-made item to its transactions
+
+Detection matched an existing item only when the cleaned names were identical, so a hand-typed "Streamflix" (`streamflix`) never met the bank's "STREAMFLIX.COM 866-555" (`streamflix com`) and a second item would appear. `runRecurringDetection` now falls back, for items with `detectedBy: 'user'`, to one in the same account and direction whose name words are all in the merchant's (`wordsWithin`), each hand-made item claimed once per run. The item keeps its name, kind, status, decision and `detectedBy`; amounts, dates and history come from the bank. The nightly step finds candidates through the name index by exact key, so it now also reads the account's hand-made items (`account_id = ? AND detected_by = 'user'`, one indexed query per series key) and passes them in. The nightly per-step query budget test still passes.
+
+### What changed in the app
+
+- Recurring: "Add a bill or subscription" opens a sheet with what it is (subscription, bill, income), name, amount (typed positive, signed by the kind), USD or INR, how often, an optional next date, an optional account, and whether the amount varies. The id is made once per opening; a lost answer keeps the request and "Try again" sends the same. Items you added say "Added by you." and have Delete, which needs a second tap; found ones don't, since the next run would find them again.
+- Tags: the transaction edit sheet and a rule's "Add tag" action have a "New tag" field. A name that is already a tag (any case) just picks it. Otherwise the tag is made and picked; `tag_exists` from another device reloads the data and picks that tag; a lost answer can be sent again unchanged.
+- With sample data on screen, both stay on the phone and say so.
+
+### Validation
+
+- `backend/test/recurring-tags.test.ts` (19): made and made again under the same id; matched to its bank rows by words, keeping name and kind, with one item; deleted and cleared from its transaction and the name index, the same answer twice; eleven bad bodies refused with nothing saved; tags made, renamed, a second of the same name refused, four bad bodies refused. `backend/test/nightly.test.ts`: a subscription added by hand matched by the nightly run on two nights, one item.
+- App: `features/recurring/__tests__/hand.test.tsx` (8) and `features/tags/__tests__/newTag.test.tsx` (5), invented data.
+- Browser tests on the real local Worker (`e2e/handmade.spec.ts`, both widths): a subscription added and deleted through Recurring, and a tag made from a transaction's edit sheet and saved on it, each read back from the Worker.
+- `npm run check`: see the pull request.
+
+### Not done
+
+- A name with no word in common with the bank's description ("Gym" for "PLANET FITNESS") is not matched; the nightly run can then add a second item, which can be cancelled or the hand-made one deleted.
+- Tags can't be deleted or merged yet.

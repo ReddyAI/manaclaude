@@ -10,6 +10,7 @@ import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useToday } from '../../data/selectors';
 import { useFinanceSelector } from '../../data/store';
+import { NewTagField } from '../tags/NewTagField';
 import { editTransaction } from './actions';
 import {
   checkEdit,
@@ -160,7 +161,7 @@ export function EditTransactionSheet({
               </Text>
               {tags.length === 0 ? (
                 <Text variant="caption" tone="muted" testID="edit-no-tags">
-                  There are no tags yet, and the Worker has no way to make one from here.
+                  No tags yet. Make one below.
                 </Text>
               ) : (
                 <HStack gap="xs" wrap>
@@ -184,6 +185,12 @@ export function EditTransactionSheet({
                   })}
                 </HStack>
               )}
+              <NewTagField
+                onMade={(tag) =>
+                  set({ tagIds: [...draft.tagIds.filter((id) => id !== tag.id), tag.id] })
+                }
+                testID="edit-new-tag"
+              />
             </VStack>
             <HStack gap="md" align="center" justify="space-between">
               <View style={styles.flex}>

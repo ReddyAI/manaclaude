@@ -46,6 +46,14 @@ function median(values: number[]): number {
  * interval: at least three occurrences, intervals within tolerance of a known
  * frequency, amounts within 25% of the median. Pure, so it is easy to test.
  */
+/** Every word of `inner` is a word of `outer` (both already normalized). */
+export function wordsWithin(inner: string, outer: string): boolean {
+  const words = inner.split(' ').filter(Boolean);
+  if (words.length === 0) return false;
+  const have = new Set(outer.split(' ').filter(Boolean));
+  return words.every((w) => have.has(w));
+}
+
 export function detectRecurringSeries(txns: readonly Transaction[]): RecurringCandidate[] {
   const groups = new Map<string, Transaction[]>();
   for (const t of txns) {
@@ -124,15 +132,26 @@ export async function runRecurringDetection(
   const now = nowIso();
   const statements: D1PreparedStatement[] = [];
   let changed = 0;
+  // Hand-made items already matched to a series in this run.
+  const claimed = new Set<string>();
   for (const s of series) {
     const last = s.history[s.history.length - 1]!;
     const prev = s.history[s.history.length - 2]!;
-    const current = existing.find(
-      (r) =>
-        r.accountId === last.accountId &&
-        merchantKey(r.name) === merchantKey(s.name) &&
-        Math.sign(r.expectedAmount) === Math.sign(last.amount),
-    );
+    const sameDirection = (r: RecurringItem) =>
+      r.accountId === last.accountId && Math.sign(r.expectedAmount) === Math.sign(last.amount);
+    const current =
+      existing.find((r) => sameDirection(r) && merchantKey(r.name) === merchantKey(s.name)) ??
+      // A bill or subscription added by hand is named by a person ("Streamflix"),
+      // the bank's rows by the merchant ("STREAMFLIX.COM 866-555"): it matches when
+      // every word of its name is in the merchant's, in the same account and direction.
+      existing.find(
+        (r) =>
+          r.detectedBy === 'user' &&
+          !claimed.has(r.id) &&
+          sameDirection(r) &&
+          wordsWithin(merchantKey(r.name), merchantKey(s.name)),
+      );
+    if (current?.detectedBy === 'user') claimed.add(current.id);
     const item: RecurringItem = {
       id: current?.id ?? newId('rec'),
       name: current?.name ?? s.name,
