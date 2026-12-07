@@ -1409,3 +1409,34 @@ On top of the audit leftovers (PR #47). Four requests from the gap list. Changed
 - `backend/test/small-routes.test.ts` (10): a layout deleted twice; a never-saved file deleted with its original; a saved one refused, then deleted after undo; dismissed alerts listed and one brought back; Planning, flex and rollover saved and read back; five bad Planning bodies refused.
 - App: two dismissed-alert tests, three stored-file deletion tests, two saved-layout deletion tests, three settings sync tests (sent, read from another phone, an older Worker), one updated diff test.
 - `npm run check`: see the pull request.
+
+## 2026-12-07: Merging categories, deleting and merging tags
+
+On top of PR #48. The last of the "needs a route" items for categories and tags. Changed: new `backend/src/services/merge.ts`, `backend/src/api/edits.ts`, `packages/shared/src/api/index.ts` (additive types), `apps/mobile/src/features/categories/` (`CategorySheet.tsx`, `CategoriesScreen.tsx`, `actions.ts`, `categoriesApi.ts`), new `features/tags/TagsSection.tsx`, `features/tags/actions.ts`, tests and this log. No migration.
+
+### API contract
+
+- `POST /v1/categories/:id/merge` with `{ into }`: in one D1 batch, moves everything that points at the category to `into` (transactions and split parts, budgets, rule conditions and `set_category` actions, bills and subscriptions, merchants' default category, the AI's learned examples, receipt line items), then deletes it. A month with a budget in both, in one currency, is added up; a budget in another currency than the target's that month is dropped and counted. Answers `CategoryMergeResponse` with counts. 400 `merge_same`, `merge_target` (no such target) or `merge_kind` (expense, income and transfer don't mix); 404 when the category is gone. Nothing changes on a refusal.
+- `DELETE /v1/tags/:id`: takes the tag off every transaction and out of every rule's "Add tag" actions; a rule left with no action is turned off, not deleted. `{ deleted, transactions, rules }`, `deleted: false` when it was gone.
+- `POST /v1/tags/:id/merge` with `{ into }`: the same, putting `into` in its place once. `{ merged: true, transactions, rules }`; 400 `merge_same` or `merge_target`, 404 when gone.
+
+### What changed in the app
+
+- Category sheet: "Merge into another category" lists active categories of the same kind; pick one, then a second tap merges. The Categories screen then says what moved. The intro text no longer says merging is impossible.
+- Categories screen, "Tags": every tag, a "New tag" field, and a sheet per tag to rename it (refusing a name another tag has, in any case), merge it into another, or delete it; each needs a second tap except renaming. The data is loaded again after each.
+
+### Defaults chosen
+
+- Only categories of the same kind merge, so a merge can never move spending into income.
+- A month where both categories have a budget in different currencies keeps the target's; the other is dropped and the app says how many.
+- A rule left with no action after a tag is deleted is turned off, so its conditions stay visible.
+
+### Validation
+
+- `backend/test/merge.test.ts` (8): a merge moving transactions, three budget cases, a rule's condition list and action, a bill, a merchant, a learned example and one receipt line item, then the category gone; four refusals changing nothing; a tag deleted from transactions and rules (one rule turned off), deleted twice; a tag merged once per transaction and rule; three tag refusals.
+- App, in `features/categories/__tests__/categoriesScreen.test.tsx`: merge targets offered, the second tap, the summary line, a refusal; a tag deleted, merged and renamed (a name in use refused).
+- `npm run check`: see the pull request.
+
+### Not done
+
+- A later Monefy import can make a category with the merged one's name again (Monefy's categories are matched by name).

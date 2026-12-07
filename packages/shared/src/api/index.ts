@@ -968,6 +968,43 @@ export interface TagSaveResponse {
   created: boolean;
 }
 
+// ---- Merging categories; deleting and merging tags ----
+
+/** POST /v1/categories/:id/merge: everything in the category moves to `into`, then it is deleted. */
+export interface CategoryMergeRequest {
+  into: Id;
+}
+
+/** Counts of what the merge changed. */
+export interface CategoryMergeResponse {
+  merged: true;
+  transactions: number;
+  budgets: number;
+  /** Budgets dropped: the target had one that month in another currency. */
+  budgetsDropped: number;
+  rules: number;
+  recurring: number;
+  receipts: number;
+}
+
+/** POST /v1/tags/:id/merge */
+export interface TagMergeRequest {
+  into: Id;
+}
+
+export interface TagMergeResponse {
+  merged: true;
+  transactions: number;
+  rules: number;
+}
+
+/** DELETE /v1/tags/:id: a rule left with no action is turned off. */
+export interface TagDeleteResponse {
+  deleted: boolean;
+  transactions: number;
+  rules: number;
+}
+
 // ---- Fetch one replacement month from the bank (Codex, PR #41) ----
 // POST /v1/history-policy/backfill/preview and /commit. Sophtron and SimpleFIN
 // only; the month must be a saved replacement month that is already over.

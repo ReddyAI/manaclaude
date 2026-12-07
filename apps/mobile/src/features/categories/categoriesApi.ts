@@ -1,6 +1,7 @@
 import type {
   CategoriesResponse,
   Category,
+  CategoryMergeResponse,
   CategoryPatchRequest,
   CategoryResponse,
   CreateCategoryRequest,
@@ -24,4 +25,11 @@ export async function createCategory(req: CreateCategoryRequest): Promise<Catego
 export async function patchCategory(id: string, patch: CategoryPatchRequest): Promise<Category> {
   return (await api<CategoryResponse>('PATCH', `/v1/categories/${encodeURIComponent(id)}`, patch))
     .category;
+}
+
+/** POST /v1/categories/:id/merge: moves everything to `into`, then deletes the category. */
+export function mergeCategory(id: string, into: string): Promise<CategoryMergeResponse> {
+  return api<CategoryMergeResponse>('POST', `/v1/categories/${encodeURIComponent(id)}/merge`, {
+    into,
+  });
 }
