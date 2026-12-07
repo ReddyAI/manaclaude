@@ -1,8 +1,8 @@
 import type { Category, CategoryPatchRequest, CreateCategoryRequest } from '@manaclaude/shared';
 import { createScopedStore } from '../../data/backend/scopedStore';
-import { canSaveToBackend } from '../../data/backend/sync';
+import { canSaveToBackend, refreshDataset } from '../../data/backend/sync';
 import { updateFinance } from '../../data/store';
-import { createCategory, listCategories, patchCategory } from './categoriesApi';
+import { createCategory, listCategories, mergeCategory, patchCategory } from './categoriesApi';
 import { compareCategories, moveOrders } from './categories';
 
 /** The Worker's categories, archived ones included, in memory only. */
@@ -64,4 +64,17 @@ export async function moveCategory(
     void categoriesStore.load();
     throw e;
   }
+}
+
+/**
+ * Merges one category into another on the Worker, then loads the categories
+ * and the data again: transactions, budgets, rules and bills all changed.
+ */
+export async function mergeInto(id: string, into: string) {
+  const result = await categoriesStore.mutate(
+    () => mergeCategory(id, into),
+    (list) => (list ?? []).filter((c) => c.id !== id),
+  );
+  void refreshDataset();
+  return result;
 }

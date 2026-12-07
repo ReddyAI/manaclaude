@@ -16,13 +16,15 @@ import { BackAction } from '../planning/BackAction';
 import { categoriesStore, changeCategory, moveCategory } from './actions';
 import { AddCategorySheet } from './AddCategorySheet';
 import { CategorySheet } from './CategorySheet';
+import { TagsSection } from '../tags/TagsSection';
 import { sectionCategories, type CategorySection } from './categories';
 
 /**
- * Categories as the Worker has them (GET /v1/categories). What can be changed
- * is exactly what PATCH /v1/categories/:id takes: the name, archived, left out
- * of budgets, and the order. New ones go into an existing group (POST). The
- * Worker has no delete, merge or group editing, so none is offered.
+ * Categories as the Worker has them (GET /v1/categories): the name, archived,
+ * left out of budgets and the order (PATCH /v1/categories/:id), new ones in an
+ * existing group (POST), and merging one into another of the same kind (POST
+ * /v1/categories/:id/merge). Tags are below, made, renamed, merged or deleted.
+ * Groups can't be changed.
  */
 export function CategoriesScreen() {
   const config = useBackendConfig();
@@ -35,6 +37,7 @@ export function CategoriesScreen() {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [merged, setMerged] = useState<string | null>(null);
 
   // Nothing opened or reported for another backend stays on screen.
   const [shownScope, setShownScope] = useState(config.scope);
@@ -43,6 +46,7 @@ export function CategoriesScreen() {
     setEditing(null);
     setAdding(false);
     setProblem(null);
+    setMerged(null);
   }
 
   useEffect(() => {
@@ -153,6 +157,13 @@ export function CategoriesScreen() {
           </Text>
         </Banner>
       ) : null}
+      {merged ? (
+        <Banner tone="accent" icon="check">
+          <Text variant="caption" testID="categories-merged">
+            {merged}
+          </Text>
+        </Banner>
+      ) : null}
       {categories === null ? (
         loading ? (
           <Text variant="caption" tone="muted" testID="categories-loading">
@@ -163,9 +174,9 @@ export function CategoriesScreen() {
         <>
           <VStack gap="sm">
             <Text variant="caption" tone="muted">
-              Tap a category to rename it, leave it out of budgets or archive it. An archived
-              category stays on its transactions and in reports but is no longer offered when you
-              pick one. Categories cannot be deleted or merged here, and groups cannot be changed.
+              Tap a category to rename it, leave it out of budgets, archive it or merge it into
+              another. An archived category stays on its transactions and in reports but is no
+              longer offered when you pick one. Groups cannot be changed here.
             </Text>
             <Button
               label="Add a category"
@@ -221,12 +232,14 @@ export function CategoriesScreen() {
               </Card>
             </View>
           ) : null}
+          <TagsSection />
         </>
       )}
       <CategorySheet
         category={editingCategory}
         categories={categories ?? []}
         onClose={() => setEditing(null)}
+        onMerged={setMerged}
       />
       <AddCategorySheet
         visible={adding}

@@ -7,6 +7,7 @@ import type { AppDeps } from './app';
 import { insertStatement, selectAll, selectOne } from '../db/table';
 import { budgetsTable, goalsTable, receiptsTable, recurringTable, tagsTable } from '../db/tables';
 import { nameWrites } from '../nightly/store';
+import { mergeCategory, removeTag } from '../services/merge';
 import { recurringNameKey } from '../nightly/transactions';
 import { bulkInsertSpecs, runSpecs } from '../db/bulk';
 import { badRequest, conflict, notFound } from '../util/errors';
@@ -18,8 +19,8 @@ import { nowIso } from '../util/ids';
  * (session C's budget screen), subscription decisions and status (recurring),
  * receipt line items and removal (session A's receipt sheet), goals
  * (Planning), bills and subscriptions added or deleted by hand, new tags,
- * deleting a saved file layout or a stored statement file, and bringing back
- * a dismissed alert.
+ * deleting a saved file layout or a stored statement file, bringing back
+ * a dismissed alert, merging categories, and deleting or merging tags.
  */
 
 type AppEnv = { Bindings: Env; Variables: { deps: AppDeps } };
@@ -370,6 +371,24 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     if (!before) throw notFound('Alert not found.');
     await c.env.DB.prepare('UPDATE alerts SET dismissed_at = NULL WHERE id = ?').bind(id).run();
     return c.json({ ok: true });
+  });
+
+  // ---- Merging categories, deleting and merging tags --------------------------------
+  app.post('/v1/categories/:id/merge', async (c) => {
+    const b = await parse(c, z.object({ into: z.string().min(1).max(100) }).strict());
+    return c.json(await mergeCategory(c.env.DB, c.req.param('id'), b.into));
+  });
+
+  app.delete('/v1/tags/:id', async (c) => {
+    const r = await removeTag(c.env.DB, c.req.param('id'), null);
+    return c.json({ deleted: r.found, transactions: r.transactions, rules: r.rules });
+  });
+
+  app.post('/v1/tags/:id/merge', async (c) => {
+    const b = await parse(c, z.object({ into: z.string().min(1).max(100) }).strict());
+    const r = await removeTag(c.env.DB, c.req.param('id'), b.into);
+    if (!r.found) throw notFound('Tag not found.');
+    return c.json({ merged: true, transactions: r.transactions, rules: r.rules });
   });
 
   // ---- Receipts -------------------------------------------------------------------

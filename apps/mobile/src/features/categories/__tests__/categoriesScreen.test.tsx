@@ -19,6 +19,7 @@ jest.mock('expo-secure-store', () => ({
 jest.mock('../../../data/backend/sync', () => ({
   canSaveToBackend: jest.fn(() => true),
   scheduleRefresh: jest.fn(),
+  refreshDataset: jest.fn(async () => true),
 }));
 const live = canSaveToBackend as jest.Mock;
 
@@ -268,5 +269,124 @@ describe('categories screen', () => {
     expect(screen.queryByTestId('category-row-cat_groceries')).toBeNull();
     expect(categoriesStore.get().value!.map((c) => c.id)).toEqual(['cat_other']);
     expect(backend.sent(GET)[1]!.token).toBe('Bearer other-token');
+  });
+});
+
+describe('merging categories', () => {
+  it('offers only active categories of the same kind, and merges after a second tap', async () => {
+    worker({
+      'POST /v1/categories/cat_coffee/merge': () =>
+        json(200, {
+          merged: true,
+          transactions: 4,
+          budgets: 2,
+          budgetsDropped: 1,
+          rules: 1,
+          recurring: 0,
+          receipts: 0,
+        }),
+    });
+    await open();
+    await press('category-row-cat_coffee');
+    expect(screen.getByTestId('category-merge-target-cat_dining')).toBeTruthy();
+    expect(screen.getByTestId('category-merge-target-cat_groceries')).toBeTruthy();
+    // Archived, income and itself are not offered.
+    expect(screen.queryByTestId('category-merge-target-cat_old')).toBeNull();
+    expect(screen.queryByTestId('category-merge-target-cat_pay')).toBeNull();
+    expect(screen.queryByTestId('category-merge-target-cat_coffee')).toBeNull();
+    await press('category-merge-target-cat_dining');
+    await press('category-merge');
+    expect(backend.sent('POST /v1/categories/cat_coffee/merge')).toHaveLength(0);
+    expect(screen.getByTestId('category-merge-confirm')).toBeTruthy();
+    await press('category-merge');
+    await waitFor(() => expect(screen.getByTestId('categories-merged')).toBeTruthy());
+    expect(backend.sent('POST /v1/categories/cat_coffee/merge')[0]!.body).toEqual({
+      into: 'cat_dining',
+    });
+    expect(screen.getByTestId('categories-merged')).toHaveTextContent(
+      'Merged "Coffee" into "Dining out": 4 transactions, 2 budgets and 1 rule moved. 1 budget was dropped: "Dining out" had one that month in another currency.',
+    );
+    expect(categoriesStore.get().value?.some((c) => c.id === 'cat_coffee')).toBe(false);
+  });
+
+  it("shows the Worker's refusal and keeps the category", async () => {
+    worker({
+      'POST /v1/categories/cat_coffee/merge': () =>
+        json(400, {
+          error: 'merge_kind',
+          message: 'Only categories of the same kind can be merged.',
+        }),
+    });
+    await open();
+    await press('category-row-cat_coffee');
+    await press('category-merge-target-cat_dining');
+    await press('category-merge');
+    await press('category-merge');
+    await waitFor(() =>
+      expect(screen.getByTestId('category-sheet-problem')).toHaveTextContent(
+        'Only categories of the same kind can be merged.',
+      ),
+    );
+    expect(categoriesStore.get().value?.some((c) => c.id === 'cat_coffee')).toBe(true);
+  });
+});
+
+describe('tags', () => {
+  it('lists the tags and deletes one after a second tap', async () => {
+    worker({
+      'DELETE /v1/tags/tag_tax': () => json(200, { deleted: true, transactions: 3, rules: 1 }),
+    });
+    await open();
+    expect(screen.getByTestId('tag-row-tag_tax')).toBeTruthy();
+    await press('tag-row-tag_tax');
+    await press('tag-delete');
+    expect(backend.sent('DELETE /v1/tags/tag_tax')).toHaveLength(0);
+    await press('tag-delete');
+    await waitFor(() =>
+      expect(screen.getByTestId('tags-notice')).toHaveTextContent(
+        'Deleted "Tax" from 3 transactions and 1 rule.',
+      ),
+    );
+  });
+
+  it('merges one tag into another', async () => {
+    worker({
+      'POST /v1/tags/tag_india_trip/merge': () =>
+        json(200, { merged: true, transactions: 2, rules: 0 }),
+    });
+    await open();
+    await press('tag-row-tag_india_trip');
+    await press('tag-merge-target-tag_reimbursable');
+    await press('tag-merge');
+    await press('tag-merge');
+    await waitFor(() => expect(screen.getByTestId('tags-notice')).toBeTruthy());
+    expect(backend.sent('POST /v1/tags/tag_india_trip/merge')[0]!.body).toEqual({
+      into: 'tag_reimbursable',
+    });
+    expect(screen.getByTestId('tags-notice')).toHaveTextContent(
+      'Merged "India trip" into "Reimbursable": 2 transactions and 0 rules changed.',
+    );
+  });
+
+  it('renames a tag, and refuses a name another tag has', async () => {
+    worker({
+      'PUT /v1/tags/tag_tax': (c) =>
+        json(200, { tag: { id: 'tag_tax', ...(c.body as object) }, created: false }),
+    });
+    await open();
+    await press('tag-row-tag_tax');
+    await act(() => fireEvent.changeText(screen.getByTestId('tag-name'), 'reimbursable'));
+    expect(screen.getByText(/is already a tag/)).toBeTruthy();
+    expect(screen.getByTestId('tag-save-name').props.accessibilityState.disabled).toBe(true);
+    await act(() => fireEvent.changeText(screen.getByTestId('tag-name'), 'Taxes 2026'));
+    await press('tag-save-name');
+    await waitFor(() =>
+      expect(screen.getByTestId('tags-notice')).toHaveTextContent('Renamed to "Taxes 2026".'),
+    );
+    expect(backend.sent('PUT /v1/tags/tag_tax')[0]!.body).toEqual({
+      name: 'Taxes 2026',
+      color: 'c9',
+    });
+    expect(getFinance().tags.find((t) => t.id === 'tag_tax')?.name).toBe('Taxes 2026');
   });
 });
