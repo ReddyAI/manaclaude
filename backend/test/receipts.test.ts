@@ -52,6 +52,33 @@ describe('receipts', () => {
     expect(res.receipt.status).toBe('needs_review');
   });
 
+  it('reads the same candidates again later, without changing the receipt', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    const one = await addTxn(card, { date: '2026-11-02', amount: -4_137, rawName: 'SQ *SHOP ONE' });
+    const two = await addTxn(card, { date: '2026-11-02', amount: -4_137, rawName: 'SQ *SHOP TWO' });
+    const res = await uploadReceipt(
+      testEnv,
+      { bytes: JPEG, contentType: 'image/jpeg' },
+      fakeAi({ receipt: { ...receiptJson, merchant: 'Corner Shop' } }).deps,
+    );
+    const api = client().api;
+    const later = await api<{ candidates: { transactionId: string; reason: string }[] }>(
+      'GET',
+      `/v1/receipts/${res.receipt.id}/candidates`,
+    );
+    expect(later.status).toBe(200);
+    expect(later.body.candidates.map((c) => c.transactionId).sort()).toEqual(
+      [one.id, two.id].sort(),
+    );
+    expect(later.body.candidates[0]!.reason).toMatch(/same amount/);
+    const stored = await db
+      .prepare('SELECT status, matched_transaction_id FROM receipts WHERE id = ?')
+      .bind(res.receipt.id)
+      .first();
+    expect(stored).toEqual({ status: 'needs_review', matched_transaction_id: null });
+    expect((await api('GET', '/v1/receipts/rcpt_missing/candidates')).status).toBe(404);
+  });
+
   it('splits the matched charge by line items, spreading tax so the lines add up exactly', async () => {
     const card = await addAccount({ type: 'credit_card' });
     const t = await addTxn(card, {

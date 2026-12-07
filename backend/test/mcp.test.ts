@@ -249,4 +249,41 @@ describe('MCP server at /mcp', () => {
       (await client().api('POST', '/v1/mcp/clients', { name: 'x', redirectUris: [] })).status,
     ).toBe(400);
   });
+
+  it('lists connected assistants and removes one with its grants', async () => {
+    const { raw, api } = client();
+    type Listed = {
+      clients: {
+        clientId: string;
+        name: string | null;
+        redirectHosts: string[];
+        registeredAt: string | null;
+        connected: boolean;
+        connectedAt: string | null;
+        scopes: string[];
+      }[];
+    };
+    // Other tests' assistants stay in the test KV: look only at the one this test adds.
+    const earlier = (await api<Listed>('GET', '/v1/mcp/clients')).body.clients.map(
+      (c) => c.clientId,
+    );
+    await getAccessToken(raw);
+    const before = await api<Listed>('GET', '/v1/mcp/clients');
+    expect(before.status).toBe(200);
+    before.body.clients = before.body.clients.filter((c) => !earlier.includes(c.clientId));
+    expect(before.body.clients).toHaveLength(1);
+    const [assistant] = before.body.clients;
+    expect(assistant).toMatchObject({ connected: true, scopes: ['read', 'write'] });
+    expect(assistant!.registeredAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(assistant!.connectedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(assistant!.redirectHosts.length).toBeGreaterThan(0);
+
+    const removed = await api('DELETE', `/v1/mcp/clients/${assistant!.clientId}`);
+    expect(removed.body).toEqual({ deleted: true });
+    const after = (await api<Listed>('GET', '/v1/mcp/clients')).body.clients;
+    expect(after.some((c) => c.clientId === assistant!.clientId)).toBe(false);
+    expect((await api('DELETE', `/v1/mcp/clients/${assistant!.clientId}`)).body).toEqual({
+      deleted: false,
+    });
+  });
 });

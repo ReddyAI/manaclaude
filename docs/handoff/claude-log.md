@@ -1440,3 +1440,24 @@ On top of PR #48. The last of the "needs a route" items for categories and tags.
 ### Not done
 
 - A later Monefy import can make a category with the merged one's name again (Monefy's categories are matched by name).
+
+## 2026-12-07: Connected assistants listed and removed, and a receipt's likely purchases later
+
+On top of PR #49. The last two "needs a route" items: listing or deleting MCP clients, and reading a receipt's candidates after the upload. Changed: `backend/src/api/edits.ts`, `backend/src/receipts/service.ts` (`receiptCandidates`), `packages/shared/src/api/index.ts` (additive types), new `apps/mobile/src/features/assistants/ConnectedAssistants.tsx` (on Connect an assistant), new `features/transactions/receiptCandidates.ts`, `ReceiptsToAttachScreen.tsx`, tests and this log. No migration.
+
+### API contract
+
+- `GET /v1/mcp/clients`: every OAuth client registered with the MCP server (by Claude and Perplexity themselves, or by hand), with `name`, `redirectHosts`, `registeredAt`, and from the owner's grants `connected`, `connectedAt` and `scopes`. Up to 1,000 clients and 1,000 grants are read.
+- `DELETE /v1/mcp/clients/:id`: `deleteClient` from the OAuth library, which revokes its grants and tokens; an access token it already holds stays valid until it expires (one hour, `accessTokenTTL`). `{ deleted }`, false when it was not there.
+- `GET /v1/receipts/:id/candidates`: the transactions the upload's scoring picks (`scoreReceiptMatches`: same amount or amount plus a tip at a restaurant, within 3 days, merchant name), best first, at most 5, as `ReceiptMatch`. Nothing changes: no auto-attach, no status. None once the receipt is attached. 404 for an unknown receipt.
+
+### What changed in the app
+
+- Connect an assistant: "Connected assistants" lists each one with whether it is allowed in, since when and with which scopes, and Remove (a second tap confirms, saying a token it holds works up to an hour more).
+- Receipts to attach: when a receipt opens, the Worker's picks are read and listed first with its reason ("Likely: same amount, same day"). With a search typed, or if the Worker can't answer, the list is the phone's own as before.
+
+### Validation
+
+- `backend/test/mcp.test.ts`: after the real OAuth flow (registration, consent, PKCE token), the new assistant is listed as allowed with `read` and `write`, removed, gone from the list, and removed again answers `deleted: false`. `backend/test/receipts.test.ts`: two equal candidates read again after the upload, the receipt unchanged; 404 for an unknown one.
+- App: `features/assistants/__tests__/connected.test.tsx` (3) and two receipt tests (picks first with the reason, only GETs sent; the phone's list when the Worker fails).
+- `npm run check`: see the pull request.
