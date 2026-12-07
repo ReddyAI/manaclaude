@@ -90,6 +90,25 @@ describe('coinstats adapter', () => {
     expect(lots[0]).toMatchObject({ quantity: '1.2', acquiredOn: '2026-02-20' });
   });
 
+  it('checks the key and the portfolio id together before a link is saved', async () => {
+    const fetch = fakeFetch(routes());
+    expect(
+      await coinstatsAdapter.checkHealth?.(makeCtx(SECRETS, fetch), makeConnection('coinstats')),
+    ).toBe('healthy');
+    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls[0]?.url.pathname).toBe('/portfolio/coins');
+    expect(fetch.calls[0]?.url.searchParams.get('portfolioId')).toBe('pf-demo-1');
+    expect(fetch.calls[0]?.headers['X-API-KEY']).toBe('demo-cstats-key');
+    const rejected = ctxFor(
+      routes({
+        [`GET ${H}/portfolio/coins`]: { status: 401, json: { message: 'Invalid API key' } },
+      }),
+    );
+    expect(await coinstatsAdapter.checkHealth?.(rejected, makeConnection('coinstats'))).toBe(
+      'needs_repair',
+    );
+  });
+
   it('asks for repair when the key is rejected', async () => {
     await expectRepairOnExpiredToken(coinstatsAdapter, () =>
       ctxFor(

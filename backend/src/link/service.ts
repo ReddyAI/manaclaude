@@ -9,6 +9,7 @@ import type {
   Connection,
   ConnectorContext,
   FetchLike,
+  KeyConnectorId,
   LinkConnectorOption,
   LinkOptionsResponse,
 } from '@manaclaude/shared';
@@ -16,6 +17,7 @@ import type { Env } from '../env';
 import { insertStatement, selectOne } from '../db/table';
 import { connectionsTable } from '../db/tables';
 import { saveCredentials, type Credentials } from '../sync/credentials';
+import { KEY_LINKS } from './keys';
 import { fetchForConnector } from '../sync/run';
 import { connectorEnabled } from '../sync/policy';
 import { WORKER_SECRETS_BY_CONNECTOR, workerSecretsFor } from '../sync/secrets';
@@ -31,9 +33,21 @@ export const LINKABLE = [
   'zerodha_kite',
   'coinbase',
   'wazirx',
+  'kraken',
+  'binance',
+  'coinstats',
   'onchain',
+  'wise',
+  'ibkr_flex',
 ] as const;
 export type LinkableConnector = (typeof LINKABLE)[number];
+
+/**
+ * Direct links to one provider's own accounts, offered after the
+ * aggregators. They stay out of LINK_ORDER, which picks the connector for a
+ * new bank or brokerage login: Wise only reaches Wise, IBKR only IBKR.
+ */
+const DIRECT = { bank: ['wise'], brokerage: ['ibkr_flex'] } as const;
 
 /** The Android package name registered with Plaid (app.json). */
 export const ANDROID_PACKAGE = 'com.reddyai.manaclaude';
@@ -127,8 +141,8 @@ export async function linkOptions(env: Env): Promise<LinkOptionsResponse> {
     );
   return {
     order: {
-      bank: usable(LINK_ORDER.bank),
-      brokerage: usable(LINK_ORDER.brokerage),
+      bank: usable([...LINK_ORDER.bank, ...DIRECT.bank]),
+      brokerage: usable([...LINK_ORDER.brokerage, ...DIRECT.brokerage]),
       crypto: usable(LINK_ORDER.crypto),
     },
     connectors,
@@ -232,10 +246,10 @@ export async function markRepaired(
   return { connectionId: c.id, repaired: true };
 }
 
-/** Checks an exchange key pair with the adapter's cheap health call. */
+/** Checks a pasted key with the adapter's cheap health call, before anything is saved. */
 export async function checkKeys(
   env: Env,
-  connectorId: 'coinbase' | 'wazirx',
+  connectorId: KeyConnectorId,
   secrets: Record<string, string>,
   injectedFetch: typeof fetch | undefined,
   now: () => Date = () => new Date(),
@@ -260,12 +274,8 @@ export async function checkKeys(
     linkContext(env, connectorId, injectedFetch, secrets, now),
     probe,
   );
-  const name = getConnector(connectorId)?.name ?? connectorId;
-  if (status === 'needs_repair')
-    throw badRequest(
-      `${name} did not accept this key. Make a read-only key and paste both parts again.`,
-      'link_input',
-    );
+  const name = KEY_LINKS[connectorId].name;
+  if (status === 'needs_repair') throw badRequest(KEY_LINKS[connectorId].rejected, 'link_input');
   if (status !== 'healthy')
     throw new ApiError(
       502,

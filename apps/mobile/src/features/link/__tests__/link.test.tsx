@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { LinkOptionsResponse } from '@manaclaude/shared';
+import { BackendError } from '../../../data/backend/client';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { linkApi } from '../linkApi';
 import { KeysFlow } from '../KeysFlow';
@@ -157,7 +158,6 @@ describe('Plaid', () => {
   });
 
   it('shows the backend refusal when Plaid is switched off', async () => {
-    const { BackendError } = jest.requireActual('../../../data/backend/client');
     mocked.plaidToken.mockRejectedValue(
       new BackendError(
         409,
@@ -254,6 +254,62 @@ describe('SimpleFIN and keys', () => {
     );
   });
 
+  it('asks Binance which site the key is from and sends it', async () => {
+    mocked.keys.mockResolvedValue({ connectionIds: ['conn_bn'], repaired: false });
+    const onLinked = jest.fn();
+    await render(<KeysFlow connector="binance" onLinked={onLinked} />);
+    expect(screen.getByTestId('keys-help').props.children).toMatch(/only Enable Reading on/);
+    await fireEvent.press(screen.getByText('Binance.com'));
+    await fireEvent.changeText(screen.getByTestId('keys-key'), ' demo-binance-key-31 ');
+    await fireEvent.changeText(screen.getByTestId('keys-secret'), 'demo-binance-secret-0c7d93');
+    await fireEvent.press(screen.getByTestId('keys-save'));
+    await waitFor(() => expect(onLinked).toHaveBeenCalledWith(['conn_bn'], false));
+    expect(mocked.keys).toHaveBeenCalledWith({
+      connectorId: 'binance',
+      apiKey: 'demo-binance-key-31',
+      apiSecret: 'demo-binance-secret-0c7d93',
+      site: 'global',
+      connectionId: undefined,
+    });
+  });
+
+  it('takes a Wise token alone, hidden as it is typed', async () => {
+    mocked.keys.mockResolvedValue({ connectionIds: ['conn_wise'], repaired: true });
+    const onLinked = jest.fn();
+    await render(<KeysFlow connector="wise" connectionId="conn_wise" onLinked={onLinked} />);
+    expect(screen.queryByTestId('keys-secret')).toBeNull();
+    expect(screen.getByTestId('keys-key').props.secureTextEntry).toBe(true);
+    await fireEvent.changeText(screen.getByTestId('keys-key'), '00000000-demo-wise-token-0000');
+    await fireEvent.press(screen.getByTestId('keys-save'));
+    await waitFor(() => expect(onLinked).toHaveBeenCalledWith(['conn_wise'], true));
+    expect(mocked.keys).toHaveBeenCalledWith({
+      connectorId: 'wise',
+      apiKey: '00000000-demo-wise-token-0000',
+      connectionId: 'conn_wise',
+    });
+  });
+
+  it('waits for a numeric IBKR query ID and shows the Worker refusal', async () => {
+    mocked.keys.mockRejectedValue(
+      new BackendError(
+        400,
+        'link_input',
+        'Interactive Brokers did not accept this Flex token or query ID. Check both in Client Portal and paste them again.',
+      ),
+    );
+    await render(<KeysFlow connector="ibkr_flex" onLinked={jest.fn()} />);
+    expect(screen.getByTestId('keys-help').props.children).toMatch(/Flex Queries/);
+    await fireEvent.changeText(screen.getByTestId('keys-key'), '000111222333444555666777');
+    await fireEvent.changeText(screen.getByTestId('keys-secret'), 'my query');
+    expect(screen.getByTestId('keys-save').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByTestId('keys-secret'), '424242');
+    expect(screen.getByTestId('keys-save').props.accessibilityState.disabled).toBe(false);
+    await fireEvent.press(screen.getByTestId('keys-save'));
+    await waitFor(() =>
+      expect(screen.getByTestId('link-error')).toHaveTextContent(/did not accept this Flex token/),
+    );
+  });
+
   it('links an on-chain wallet by its public address, never a key', async () => {
     mocked.onchain.mockResolvedValue({ connectionIds: ['conn_btc'], repaired: false });
     const onLinked = jest.fn();
@@ -277,7 +333,6 @@ describe('SimpleFIN and keys', () => {
   });
 
   it("shows the Worker's refusal of an address", async () => {
-    const { BackendError } = jest.requireActual('../../../data/backend/client');
     mocked.onchain.mockRejectedValue(
       new BackendError(400, 'link_input', 'This does not look like a Bitcoin address.'),
     );

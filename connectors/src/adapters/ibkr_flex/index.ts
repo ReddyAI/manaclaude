@@ -43,6 +43,8 @@ import {
  * - Repair: Flex error codes 1012 (token expired) and 1015 (invalid token), or
  *   1014 (query invalid for the token). Code 1019 (report not ready) is retried;
  *   1018 (too many requests) is try-later.
+ * - Health check (linking): SendRequest only, which needs both the token and
+ *   the query id; the statement it starts is never fetched.
  */
 
 export const IBKR_FLEX_API =
@@ -79,7 +81,16 @@ function raise(xml: XmlNode): never {
   throw new ProviderHttpError('IBKR Flex', 400, `${code} ${message}`);
 }
 
-async function downloadStatement(ctx: ConnectorContext, http: HttpClient): Promise<XmlNode> {
+const flexClient = (ctx: ConnectorContext) =>
+  new HttpClient(ctx, {
+    provider: 'IBKR Flex',
+    baseUrl: IBKR_FLEX_API,
+    headers: { Accept: 'application/xml' },
+    repairStatuses: [401, 403],
+  });
+
+/** SendRequest: asks IBKR to build the statement and answers its reference code. */
+async function requestStatement(ctx: ConnectorContext, http: HttpClient): Promise<string> {
   const token = connectionSecret(ctx, 'IBKR_FLEX_TOKEN', 'IBKR Flex');
   const queryId = connectionSecret(ctx, 'IBKR_FLEX_QUERY_ID', 'IBKR Flex');
   const send = parseXml(
@@ -88,6 +99,12 @@ async function downloadStatement(ctx: ConnectorContext, http: HttpClient): Promi
   if (firstText(send, 'Status') !== 'Success') raise(send);
   const reference = firstText(send, 'ReferenceCode');
   if (!reference) throw new ProviderDataError('IBKR Flex', 'reference code');
+  return reference;
+}
+
+async function downloadStatement(ctx: ConnectorContext, http: HttpClient): Promise<XmlNode> {
+  const token = connectionSecret(ctx, 'IBKR_FLEX_TOKEN', 'IBKR Flex');
+  const reference = await requestStatement(ctx, http);
   for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt++) {
     const body = await http.get<string>(
       '/GetStatement',
@@ -270,12 +287,7 @@ export async function syncIbkrFlex(
   _connection: Connection,
 ): Promise<SyncResult> {
   void _connection;
-  const http = new HttpClient(ctx, {
-    provider: 'IBKR Flex',
-    baseUrl: IBKR_FLEX_API,
-    headers: { Accept: 'application/xml' },
-    repairStatuses: [401, 403],
-  });
+  const http = flexClient(ctx);
   const today = todayUtc(ctx.now());
   const doc = await downloadStatement(ctx, http);
   const statements = findAll(doc, 'FlexStatement');
@@ -291,4 +303,11 @@ export async function syncIbkrFlex(
   return result;
 }
 
-export const ibkrFlexAdapter = defineAdapter({ id: 'ibkr_flex', sync: syncIbkrFlex });
+export const ibkrFlexAdapter = defineAdapter({
+  id: 'ibkr_flex',
+  sync: syncIbkrFlex,
+  // SendRequest alone checks the token and the query id; the statement is never downloaded.
+  probe: async (ctx) => {
+    await requestStatement(ctx, flexClient(ctx));
+  },
+});

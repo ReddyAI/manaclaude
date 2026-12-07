@@ -26,6 +26,11 @@ const FLOWS: Record<string, ComponentType<FlowProps>> = {
   zerodha_kite: BrowserFlow,
   coinbase: KeysFlow,
   wazirx: KeysFlow,
+  kraken: KeysFlow,
+  binance: KeysFlow,
+  coinstats: KeysFlow,
+  wise: KeysFlow,
+  ibkr_flex: KeysFlow,
   onchain: OnchainFlow,
 };
 

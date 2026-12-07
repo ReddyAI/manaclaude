@@ -27,6 +27,11 @@ const SECRETS = {
   plaidPublic: 'public-demo-plaid-token-1100',
   coinbaseSecret: 'demo-coinbase-secret-0099aa',
   wazirxSecret: 'demo-wazirx-secret-55bb22',
+  krakenSecret: btoa('demo-kraken-private-key-6e1f'),
+  binanceSecret: 'demo-binance-secret-0c7d93',
+  coinstatsKey: 'demo-coinstats-key-4a21',
+  wiseToken: '00000000-demo-wise-token-0000',
+  ibkrToken: '000111222333444555666777',
 };
 
 const env: Env = {
@@ -167,9 +172,9 @@ describe('link options', () => {
     const res = await api().call<LinkOptionsResponse>('GET', '/v1/link/options');
     expect(res.status).toBe(200);
     expect(res.body.order).toEqual({
-      bank: ['sophtron', 'simplefin', 'plaid'],
-      brokerage: ['snaptrade', 'zerodha_kite', 'sophtron'],
-      crypto: ['coinbase', 'wazirx', 'onchain'],
+      bank: ['sophtron', 'simplefin', 'plaid', 'wise'],
+      brokerage: ['snaptrade', 'zerodha_kite', 'sophtron', 'ibkr_flex'],
+      crypto: ['coinbase', 'wazirx', 'kraken', 'binance', 'onchain', 'coinstats'],
     });
     expect(res.body.connectors.map((c) => c.id)).not.toContain('teller');
     const plaid = res.body.connectors.find((c) => c.id === 'plaid');
@@ -703,6 +708,164 @@ describe('Coinbase and WazirX keys', () => {
     });
     expect(teller.status).toBe(400);
     await expectNoLeaks();
+  });
+});
+
+describe('More keys: Kraken, Binance, CoinStats, Wise, IBKR Flex', () => {
+  const IBKR = 'ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService';
+  const flex = (body: string) =>
+    `<FlexStatementResponse timestamp="05 November, 2026 08:00 AM EST">${body}</FlexStatementResponse>`;
+  const accepting = () =>
+    fakeFetch({
+      'POST api.kraken.com/0/private/BalanceEx': { json: { error: [], result: {} } },
+      'GET api.binance.us/api/v3/account': { json: { balances: [] } },
+      'GET openapiv1.coinstats.app/portfolio/coins': { json: { result: [] } },
+      'GET api.wise.com/v1/profiles': { json: [] },
+      [`GET ${IBKR}/SendRequest`]: {
+        text: flex('<Status>Success</Status><ReferenceCode>1234567890</ReferenceCode>'),
+      },
+    });
+
+  it('saves what each adapter reads, after the provider accepts it', async () => {
+    const fetch = accepting();
+    const a = api(fetch);
+    const link = async (body: Record<string, unknown>) => {
+      const res = await a.call<{ connectionIds: string[] }>('POST', '/v1/link/keys', body);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return loadCredentials(env, res.body.connectionIds[0]!);
+    };
+    expect(
+      await link({
+        connectorId: 'kraken',
+        apiKey: 'demo-kraken-key-77',
+        apiSecret: SECRETS.krakenSecret,
+      }),
+    ).toEqual({ KRAKEN_API_KEY: 'demo-kraken-key-77', KRAKEN_API_SECRET: SECRETS.krakenSecret });
+    expect(
+      await link({
+        connectorId: 'binance',
+        apiKey: 'demo-binance-key-31',
+        apiSecret: SECRETS.binanceSecret,
+        site: 'us',
+      }),
+    ).toEqual({
+      BINANCE_API_KEY: 'demo-binance-key-31',
+      BINANCE_API_SECRET: SECRETS.binanceSecret,
+      BINANCE_BASE_URL: 'https://api.binance.us',
+    });
+    expect(
+      await link({
+        connectorId: 'coinstats',
+        apiKey: SECRETS.coinstatsKey,
+        apiSecret: ' pf-demo-9 ',
+      }),
+    ).toEqual({ COINSTATS_API_KEY: SECRETS.coinstatsKey, COINSTATS_PORTFOLIO_ID: 'pf-demo-9' });
+    expect(await link({ connectorId: 'wise', apiKey: SECRETS.wiseToken })).toEqual({
+      WISE_API_TOKEN: SECRETS.wiseToken,
+    });
+    expect(
+      await link({ connectorId: 'ibkr_flex', apiKey: SECRETS.ibkrToken, apiSecret: '424242' }),
+    ).toEqual({ IBKR_FLEX_TOKEN: SECRETS.ibkrToken, IBKR_FLEX_QUERY_ID: '424242' });
+
+    // The check asked each provider once; IBKR was asked for a statement it never fetched.
+    expect(fetch.calls.map((c) => `${c.url.host}${c.url.pathname}`)).toEqual([
+      'api.kraken.com/0/private/BalanceEx',
+      'api.binance.us/api/v3/account',
+      'openapiv1.coinstats.app/portfolio/coins',
+      'api.wise.com/v1/profiles',
+      `${IBKR}/SendRequest`,
+    ]);
+    expect(fetch.calls[2]!.url.searchParams.get('portfolioId')).toBe('pf-demo-9');
+    const names = (await selectAll(db, connectionsTable)).map((c) => c.institutionName).sort();
+    expect(names).toEqual(['Binance.US', 'CoinStats', 'Interactive Brokers', 'Kraken', 'Wise']);
+    await expectNoLeaks();
+  });
+
+  it('says what is missing or wrong before asking the provider', async () => {
+    const fetch = accepting();
+    const a = api(fetch);
+    const refused = async (body: Record<string, unknown>, text: RegExp) => {
+      const res = await a.call('POST', '/v1/link/keys', body);
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toMatch(text);
+    };
+    await refused(
+      { connectorId: 'binance', apiKey: 'demo-binance-key-31', apiSecret: SECRETS.binanceSecret },
+      /Binance.US or Binance.com/,
+    );
+    await refused({ connectorId: 'kraken', apiKey: 'demo-kraken-key-77' }, /Paste the secret too/);
+    await refused(
+      { connectorId: 'ibkr_flex', apiKey: SECRETS.ibkrToken, apiSecret: 'my query' },
+      /query ID is a number/,
+    );
+    await refused(
+      { connectorId: 'coinstats', apiKey: SECRETS.coinstatsKey, apiSecret: 'pf demo 9' },
+      /portfolio ID does not look right/,
+    );
+    expect(fetch.calls).toHaveLength(0);
+    expect(await selectAll(db, connectionsTable)).toEqual([]);
+    await expectNoLeaks();
+  });
+
+  it('refuses a key the provider rejects, names the provider, and saves nothing', async () => {
+    const fetch = fakeFetch({
+      [`GET ${IBKR}/SendRequest`]: {
+        text: flex(
+          '<Status>Fail</Status><ErrorCode>1012</ErrorCode><ErrorMessage>Token has expired.</ErrorMessage>',
+        ),
+      },
+      'GET api.wise.com/v1/profiles': { status: 401, json: { error: 'invalid_token' } },
+      'GET api.binance.com/api/v3/account': { status: 401, json: { code: -2015 } },
+    });
+    const a = api(fetch);
+    const ibkr = await a.call('POST', '/v1/link/keys', {
+      connectorId: 'ibkr_flex',
+      apiKey: SECRETS.ibkrToken,
+      apiSecret: '424242',
+    });
+    expect(ibkr.status).toBe(400);
+    expect(JSON.stringify(ibkr.body)).toMatch(/Interactive Brokers did not accept this Flex token/);
+    const wise = await a.call('POST', '/v1/link/keys', {
+      connectorId: 'wise',
+      apiKey: SECRETS.wiseToken,
+    });
+    expect(JSON.stringify(wise.body)).toMatch(/Wise did not accept this token/);
+    const binance = await a.call('POST', '/v1/link/keys', {
+      connectorId: 'binance',
+      apiKey: 'demo-binance-key-31',
+      apiSecret: SECRETS.binanceSecret,
+      site: 'global',
+    });
+    expect(JSON.stringify(binance.body)).toMatch(/Binance did not accept this key/);
+    expect(fetch.calls.at(-1)!.url.host).toBe('api.binance.com');
+    expect(await selectAll(db, connectionsTable)).toEqual([]);
+    expect(await slots()).toEqual({});
+    await expectNoLeaks();
+  });
+
+  it('a repair keeps the connection and can move a Binance key to the other site', async () => {
+    const fetch = fakeFetch({
+      'GET api.binance.us/api/v3/account': { json: { balances: [] } },
+      'GET api.binance.com/api/v3/account': { json: { balances: [] } },
+    });
+    const a = api(fetch);
+    const first = await a.call<{ connectionIds: string[] }>('POST', '/v1/link/keys', {
+      connectorId: 'binance',
+      apiKey: 'demo-binance-key-31',
+      apiSecret: SECRETS.binanceSecret,
+      site: 'us',
+    });
+    const id = first.body.connectionIds[0]!;
+    const repair = await a.call('POST', '/v1/link/keys', {
+      connectorId: 'binance',
+      apiKey: 'demo-binance-key-32',
+      apiSecret: SECRETS.binanceSecret,
+      site: 'global',
+      connectionId: id,
+    });
+    expect(repair.body).toEqual({ connectionIds: [id], repaired: true });
+    expect((await loadCredentials(env, id)).BINANCE_BASE_URL).toBe('https://api.binance.com');
+    expect(await slots()).toEqual({ binance: 1 });
   });
 });
 
