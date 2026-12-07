@@ -93,6 +93,22 @@ const id = z
   .max(80);
 const optionalConnection = { connectionId: id.optional() };
 
+/** Address shapes per chain: enough to catch a paste of the wrong thing. */
+const ONCHAIN_ADDRESS = {
+  bitcoin: /^(bc1[02-9ac-hj-np-z]{11,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/,
+  evm: /^0x[0-9a-fA-F]{40}$/,
+  solana: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
+  polkadot: /^[1-9A-HJ-NP-Za-km-z]{46,48}$/,
+  cosmos: /^cosmos1[02-9ac-hj-np-z]{38}$/,
+} as const;
+const ONCHAIN_LABEL = {
+  bitcoin: 'Bitcoin',
+  evm: 'Ethereum',
+  solana: 'Solana',
+  polkadot: 'Polkadot',
+  cosmos: 'Cosmos',
+} as const;
+
 async function parse<T extends z.ZodTypeAny>(c: C, schema: T): Promise<z.infer<T>> {
   let json: unknown = {};
   try {
@@ -570,6 +586,52 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
   });
 
   // ---- Coinbase and WazirX: read-only API keys ---------------------------------
+  // ---- On-chain wallets: a public address, no key ------------------------------
+  // One connection per address. Nothing is checked online here: the first
+  // sync reads the address and says what the chain's public service answered.
+  app.post('/v1/link/onchain', async (c) => {
+    requireCredentialsSecret(c.env);
+    const b = await parse(
+      c,
+      z.object({
+        chain: z.enum(['bitcoin', 'evm', 'solana', 'polkadot', 'cosmos']),
+        address: z.string().trim().min(10).max(120),
+        name: z.string().trim().max(60).optional(),
+        ...optionalConnection,
+      }),
+    );
+    if (!ONCHAIN_ADDRESS[b.chain].test(b.address))
+      throw badRequest(
+        `This does not look like a ${ONCHAIN_LABEL[b.chain]} address. Copy it again from your wallet.`,
+        'link_input',
+      );
+    if (b.connectionId) await loadConnectionFor(c.env.DB, b.connectionId, 'onchain');
+    else {
+      await assertCanLink(c.env.DB, 'onchain');
+      // The same address twice would count its coins twice.
+      for (const conn of await selectAll(c.env.DB, connectionsTable, "connector_id = 'onchain'")) {
+        const saved = await loadCredentials(c.env, conn.id);
+        if (saved.ONCHAIN_CHAIN === b.chain && saved.ONCHAIN_ADDRESS === b.address)
+          throw conflict('This address is already linked.', 'already_linked');
+      }
+    }
+    const done = await finishLink(c.env, {
+      now: nowOf(c),
+      connectorId: 'onchain',
+      institutionName: b.name || `${ONCHAIN_LABEL[b.chain]} wallet`,
+      credentials: {
+        ONCHAIN_CHAIN: b.chain,
+        ONCHAIN_ADDRESS: b.address,
+        ...(b.name ? { ONCHAIN_NAME: b.name } : {}),
+      },
+      connectionId: b.connectionId,
+    });
+    return c.json(
+      { connectionIds: [done.connectionId], repaired: done.repaired } satisfies LinkDoneResponse,
+      201,
+    );
+  });
+
   app.post('/v1/link/keys', async (c) => {
     requireCredentialsSecret(c.env);
     const b = await parse(

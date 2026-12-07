@@ -17,7 +17,7 @@ import { linkApi } from './linkApi';
 const SECTIONS: { kind: LinkKind; title: string; icon: 'landmark' | 'trending-up' | 'coins' }[] = [
   { kind: 'bank', title: 'US banks and cards', icon: 'landmark' },
   { kind: 'brokerage', title: 'Brokerages', icon: 'trending-up' },
-  { kind: 'crypto', title: 'Crypto exchanges', icon: 'coins' },
+  { kind: 'crypto', title: 'Crypto exchanges and wallets', icon: 'coins' },
 ];
 
 const NOTES: Record<string, string> = {
@@ -28,6 +28,7 @@ const NOTES: Record<string, string> = {
   zerodha_kite: 'Zerodha direct; log in once a day',
   coinbase: 'A read-only API key',
   wazirx: 'A read-only API key',
+  onchain: 'A public wallet address: Bitcoin, Ethereum, Solana, Polkadot, Cosmos',
 };
 
 export function slotText(o: LinkConnectorOption): string | null {

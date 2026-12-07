@@ -183,6 +183,10 @@ Make read-only keys. Never allow trading, transfers or withdrawals on a key you 
 
 In the app: +, Coinbase or WazirX, paste both parts, Check and save. The app checks the key with the exchange before saving it.
 
+### On-chain wallets (Bitcoin, Ethereum, Solana, Polkadot, Cosmos)
+
+No sign-up and no key. In the app: +, On-chain wallets, pick the chain, paste the wallet's public address (the one you would give someone to send you coins), and add it. Never paste a private key or seed phrase. The Worker reads the balance and transfers from each chain's public service (mempool.space, Blockscout for Ethereum, public Solana, Polkadot and Cosmos services) and prices from CoinGecko. The first balance counts as one opening purchase with no known cost. Each address is its own wallet; the same address twice is refused.
+
 ### Monefy history and India NRE and NRO statements
 
 These have no connector, so they come in as files: a Monefy CSV export, or a statement downloaded from the bank's website as CSV, OFX, QIF or PDF. In the app: Accounts, Import a statement (or +, Import a statement).

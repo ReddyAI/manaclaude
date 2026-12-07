@@ -31,6 +31,7 @@ export const LINKABLE = [
   'zerodha_kite',
   'coinbase',
   'wazirx',
+  'onchain',
 ] as const;
 export type LinkableConnector = (typeof LINKABLE)[number];
 

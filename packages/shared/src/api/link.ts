@@ -129,6 +129,19 @@ export interface KeyLinkRequest {
   connectionId?: Id;
 }
 
+/**
+ * POST /v1/link/onchain: a public wallet address, no key. One connection per
+ * address; the same address twice is 409 `already_linked`. EVM is Ethereum
+ * mainnet. Answers `LinkDoneResponse`.
+ */
+export interface OnchainLinkRequest {
+  chain: 'bitcoin' | 'evm' | 'solana' | 'polkadot' | 'cosmos';
+  address: string;
+  /** Shown as the connection's name; "<Chain> wallet" when left out. */
+  name?: string;
+  connectionId?: Id;
+}
+
 /** POST /v1/connections/:id/sync */
 export interface ConnectionSyncResponse {
   connectionId: Id;

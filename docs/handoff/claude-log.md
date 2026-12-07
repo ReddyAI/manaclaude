@@ -1461,3 +1461,20 @@ On top of PR #49. The last two "needs a route" items: listing or deleting MCP cl
 - `backend/test/mcp.test.ts`: after the real OAuth flow (registration, consent, PKCE token), the new assistant is listed as allowed with `read` and `write`, removed, gone from the list, and removed again answers `deleted: false`. `backend/test/receipts.test.ts`: two equal candidates read again after the upload, the receipt unchanged; 404 for an unknown one.
 - App: `features/assistants/__tests__/connected.test.tsx` (3) and two receipt tests (picks first with the reason, only GETs sent; the phone's list when the Worker fails).
 - `npm run check`: see the pull request.
+
+## 2026-12-07: On-chain wallets linked from the app
+
+On top of PR #50. The first connector of the brief's "build next" list to get a link route, picked because it needs no sign-up. The adapter (`connectors/src/adapters/onchain`) was already there with tests. Changed: `backend/src/api/link.ts`, `backend/src/link/service.ts` (`onchain` in `LINKABLE`), `packages/shared/src/api/link.ts` (`OnchainLinkRequest`), new `apps/mobile/src/features/link/OnchainFlow.tsx`, `ConnectorLinkScreen.tsx`, `LinkHomeScreen.tsx`, `linkApi.ts`, tests, `docs/setup.md` and this log. No migration.
+
+### API contract
+
+- `POST /v1/link/onchain` with `{ chain: 'bitcoin' | 'evm' | 'solana' | 'polkadot' | 'cosmos', address, name?, connectionId? }`. The address is checked for its chain's shape only (400 `link_input` otherwise); nothing is fetched while linking. The settings are saved as the connection's credentials (`ONCHAIN_CHAIN`, `ONCHAIN_ADDRESS`, `ONCHAIN_NAME`), and the connection is named `name` or "<Chain> wallet". The same chain and address twice is 409 `already_linked`; with `connectionId` it replaces that connection's address (a repair). Answers `LinkDoneResponse`, 201.
+- `GET /v1/link/options` now lists `onchain` under crypto, after Coinbase and WazirX (the registry's order).
+- Syncs use the existing adapter: one USD crypto account per address, the native coin (and Ethereum tokens Blockscout prices) as holdings, transfers in and out as activities, the first balance as an opening lot. EVM is Ethereum mainnet only from the app.
+
+### Validation
+
+- `backend/test/link.test.ts`: an invented Bitcoin address linked with its name, its credentials saved, the same address refused, and its first sync through `POST /v1/connections/:id/sync` against stand-in mempool.space and CoinGecko answers giving a 0.05 BTC holding with only GETs sent; a wrong-shape address refused; a repair keeping the connection. The link options test lists `onchain`.
+- App: two tests in `features/link/__tests__/link.test.tsx` (the exact request, a refusal shown).
+- `npm run check`: see the pull request.
+- No real address or provider was used.
