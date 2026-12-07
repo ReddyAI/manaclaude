@@ -1501,3 +1501,26 @@ On top of PR #51. Their adapters were already there with tests; the app had no w
 - App: three tests in `features/link/__tests__/link.test.tsx` (Binance site sent, Wise token alone and hidden, IBKR query ID gating and a refusal shown).
 - `npm run check`: see the pull request.
 - No real key or provider was used.
+
+## 2026-12-07: Status and updates (versions, a newer APK, unreleased Worker commits, scheduled work)
+
+On top of PR #52. Two of the "needs a route" gaps from block S: the status panel and update notices. Changed: new `backend/src/services/status.ts` and `GET /v1/status` in `backend/src/api/app.ts`, `packages/shared/src/api/index.ts` (`WorkerStatusResponse`), new `apps/mobile/src/features/status/`, `src/app/status/index.tsx`, `features/settings/sections/StatusSection.tsx` and one line in `SettingsScreen.tsx`, `.github/workflows/android.yml` and `deploy-worker.yml` (one env line each), tests, `docs/setup.md` and this log. No migration.
+
+### API contract
+
+- `GET /v1/status` (behind the token): `{ release, now, nightly: { day, phase, running }, rates: { newestDate, asOf } }`. `release` is `RELEASE_COMMIT`. The night jobs' place is read from `nightly_state` (its `day` and `phase`; `running` while a lease is held). Rates are the newest `date` and `as_of` in `fx_rates`. Nothing is written and no table is added.
+
+### Builds
+
+- The Android workflow sets `EXPO_PUBLIC_BUILD_COMMIT` for the whole job (the pull request's head commit on a PR build, else the pushed commit); Deploy sets it for the web export. A commit id is public. The app reads it as `BUILD_COMMIT` in `features/status/updates.ts`.
+
+### What changed in the app
+
+- Settings, Status, "Status and updates" (`/status`): which commit the Worker runs and which this app is from; whether a newer APK has been built from main (GitHub's public API: the newest successful `android.yml` push run on main, then a compare against this app's commit; "behind" or "identical" means this app is current) with a button to the build and the steps; whether main has commits the Worker doesn't run (compare from the Worker's release to main) with a link to them and the Deploy steps; on the web, "Reload" when the page is older than the Worker. Below, the night jobs (finished, at a step, running, or stuck for more than two days), the newest exchange rate (a warning after four days) and the logins by health with the newest sync.
+- GitHub is asked at most three times each time the screen opens or Check again is pressed, with no token. If GitHub can't be reached or refuses (its limit is 60 calls an hour without sign-in), the screen says it could not check.
+
+### Validation
+
+- `backend/test/status.test.ts` (3): a new database (nothing run, no rates), the night jobs at a step while a lease is held and then done, the newest rate, and the token required.
+- App: `features/status/__tests__/updates.test.ts` (8: newer APK and unreleased commits with no token sent, current, a pull-request build, no commit, GitHub unreachable or rate-limited, an unknown commit, the web) and `statusScreen.test.tsx` (4).
+- `npm run check`: see the pull request.

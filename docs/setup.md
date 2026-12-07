@@ -143,6 +143,10 @@ A brand-new workers.dev address can take a minute to answer. The workflow checks
 
 If your Cloudflare account has never had a workers.dev address, the workflow registers one named manaclaude- followed by eight letters or digits taken from your account ID. You can rename it in the Cloudflare dashboard later, but then run the deploy again and register the Zerodha redirect URL again.
 
+### Is the app or the Worker out of date? (Settings, Status and updates)
+
+The app's Settings has a Status row. It shows the commit your Worker runs and the commit this app was built from. Opening it asks GitHub (no sign-in, nothing of yours is sent) two things: whether a newer Android APK has been built from main, and whether main has commits your Worker doesn't run yet. For a newer APK it gives a button to the build: sign in to GitHub, download the APK under Artifacts and install it over the old one. For Worker changes it links to the list of changes; release them with Deploy as above. The same screen says how far the night jobs got, how new the exchange rates are, and how many logins work or need repair. The screen arrives with the first APK built after December 7, 2026.
+
 ## 7. Link your accounts
 
 Do these on the phone after installing the new APK (or in the web app). First open Settings, Backend: the Worker URL is filled in when the build knows it; paste your APP_API_TOKEN from your password manager and press Save and connect. The app checks the token with the Worker before it keeps it, then stores it in the phone's secure storage (in the browser's own storage on the web). Until both are set, the app shows made-up sample data.

@@ -1089,4 +1089,26 @@ export type BankBackfillErrorCode =
   | 'backfill_too_large'
   | 'history_policy_changed';
 
+/** GET /v1/status: the commit the Worker runs and how its scheduled work is going. */
+export interface WorkerStatusResponse {
+  /** The commit the Worker was released from; null when the deploy did not record one. */
+  release: string | null;
+  /** The Worker's clock, ISO UTC. */
+  now: string;
+  nightly: {
+    /** The night the jobs last worked on ("YYYY-MM-DD"); null before their first run. */
+    day: LocalDate | null;
+    /** The step they are at; "done" once that night's jobs finished. */
+    phase: string | null;
+    /** A step is running right now. */
+    running: boolean;
+  };
+  rates: {
+    /** The newest day that has an exchange rate. */
+    newestDate: LocalDate | null;
+    /** The time of the newest rate, ISO UTC. */
+    asOf: string | null;
+  };
+}
+
 export * from './link';

@@ -13,6 +13,7 @@ import { ExchangeRatesSection } from './sections/ExchangeRatesSection';
 import { HistorySection } from './sections/HistorySection';
 import { MoneyPoliciesSection } from './sections/MoneyPoliciesSection';
 import { OrganizeSection } from './sections/OrganizeSection';
+import { StatusSection } from './sections/StatusSection';
 
 /**
  * Settings. Each section lives in its own file under sections/ and belongs to
@@ -32,6 +33,7 @@ export function SettingsScreen() {
       <AiSection />
       <AssistantsSection />
       <BackendSection />
+      <StatusSection />
       <Card>
         <VStack gap="xs">
           <Text variant="bodyStrong">{`Billionaire ${Constants.expoConfig?.version ?? ''}`}</Text>
