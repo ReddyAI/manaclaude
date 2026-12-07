@@ -28,6 +28,10 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # The commit the app is built from, so Settings, Status can tell when a
+      # newer APK is ready. A commit id is public; nothing secret goes in.
+      EXPO_PUBLIC_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
 

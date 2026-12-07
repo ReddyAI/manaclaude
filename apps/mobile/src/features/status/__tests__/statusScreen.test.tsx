@@ -1,0 +1,103 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { WorkerStatusResponse } from '@manaclaude/shared';
+import * as Linking from 'expo-linking';
+import { setBackendConfigForTests } from '../../../data/backend/config';
+import { fakeBackend, json } from '../../../data/backend/__tests__/helpers';
+import { StatusScreen } from '../StatusScreen';
+import { checkUpdates } from '../updates';
+
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => {}),
+  deleteItemAsync: jest.fn(async () => {}),
+}));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
+}));
+jest.mock('expo-linking', () => ({ openURL: jest.fn(async () => true) }));
+jest.mock('../updates', () => ({
+  ...jest.requireActual('../updates'),
+  BUILD_COMMIT: 'a'.repeat(40),
+  checkUpdates: jest.fn(),
+}));
+
+/** Status and updates, with the Worker and GitHub stood in. Invented commits only. */
+
+const STATUS: WorkerStatusResponse = {
+  release: 'c'.repeat(40),
+  now: '2026-12-07T09:00:00.000Z',
+  nightly: { day: '2026-12-06', phase: 'done', running: false },
+  rates: { newestDate: '2026-12-06', asOf: '2026-12-06T16:00:00.000Z' },
+};
+const check = checkUpdates as jest.Mock;
+
+let backend: ReturnType<typeof fakeBackend>;
+beforeEach(() => {
+  jest.clearAllMocks();
+  setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' });
+});
+afterEach(() => backend?.restore());
+
+describe('status screen', () => {
+  it('shows versions, a newer APK, unreleased Worker commits and the scheduled work', async () => {
+    backend = fakeBackend({ 'GET /v1/status': () => json(200, STATUS) });
+    check.mockResolvedValue({
+      app: {
+        kind: 'newer',
+        sha: 'b'.repeat(40),
+        date: '2026-12-06',
+        url: 'https://github.com/demo/run/1',
+      },
+      worker: { kind: 'behind', commits: 2, url: 'https://github.com/demo/compare' },
+    });
+    await render(<StatusScreen />);
+    await waitFor(() => expect(screen.getByTestId('status-app-newer')).toBeTruthy());
+    expect(screen.getByTestId('status-worker-release')).toHaveTextContent(
+      'Your Worker runs ccccccc.',
+    );
+    expect(screen.getByTestId('status-app-build')).toHaveTextContent(/from aaaaaaa\./);
+    expect(screen.getByTestId('status-app-newer')).toHaveTextContent(/billionaire-bbbbbbb\.apk/);
+    expect(screen.getByTestId('status-worker-behind')).toHaveTextContent(
+      /main has 2 commits your Worker does not run yet/,
+    );
+    expect(screen.getByTestId('status-nightly')).toHaveTextContent(
+      'Finished for the night of Dec 6.',
+    );
+    expect(check).toHaveBeenCalledWith({
+      appCommit: 'a'.repeat(40),
+      workerCommit: 'c'.repeat(40),
+      web: false,
+    });
+    await fireEvent.press(screen.getByTestId('status-open-build'));
+    expect(Linking.openURL).toHaveBeenCalledWith('https://github.com/demo/run/1');
+    await fireEvent.press(screen.getByTestId('status-open-changes'));
+    expect(Linking.openURL).toHaveBeenCalledWith('https://github.com/demo/compare');
+  });
+
+  it('says all is current, and Check again asks once more', async () => {
+    backend = fakeBackend({ 'GET /v1/status': () => json(200, STATUS) });
+    check.mockResolvedValue({ app: { kind: 'current' }, worker: { kind: 'current' } });
+    await render(<StatusScreen />);
+    await waitFor(() => expect(screen.getByTestId('status-app-current')).toBeTruthy());
+    expect(screen.getByTestId('status-worker-current')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('status-refresh'));
+    await waitFor(() => expect(backend.sent('GET /v1/status')).toHaveLength(2));
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+  });
+
+  it('says when the Worker cannot be reached, and asks GitHub nothing', async () => {
+    backend = fakeBackend({
+      'GET /v1/status': () =>
+        json(500, { error: 'internal', message: 'Something went wrong on the server.' }),
+    });
+    await render(<StatusScreen />);
+    await waitFor(() => expect(screen.getByTestId('status-error')).toBeTruthy());
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it('asks to set up the backend first', async () => {
+    setBackendConfigForTests({ token: '' });
+    await render(<StatusScreen />);
+    expect(screen.getByText('Set up the backend first')).toBeTruthy();
+  });
+});

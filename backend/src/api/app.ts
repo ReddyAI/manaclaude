@@ -52,6 +52,7 @@ import {
   undoImport,
 } from '../imports/service';
 import { attachReceipt, searchReceipts, splitByReceipt, uploadReceipt } from '../receipts/service';
+import { workerStatus } from '../services/status';
 import { addCashTransaction, createCashAccount } from '../services/cash';
 import { createManualAccount, listAccounts, manualAccountSchema } from '../services/accounts';
 import { accountDetail, accountPatchSchema, patchAccount } from '../services/account-editing';
@@ -349,6 +350,8 @@ export function createApp(deps: AppDeps = {}) {
       policies: settings?.moneyPolicies ?? null,
     });
   });
+
+  app.get('/v1/status', async (c) => c.json(await workerStatus(c.env, c.get('deps').now?.())));
 
   // ---- Account-linking callbacks (public paths, built by session E2) ----
   registerLinkRoutes(app);
