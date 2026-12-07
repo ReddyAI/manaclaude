@@ -1524,3 +1524,24 @@ On top of PR #52. Two of the "needs a route" gaps from block S: the status panel
 - `backend/test/status.test.ts` (3): a new database (nothing run, no rates), the night jobs at a step while a lease is held and then done, the newest rate, and the token required.
 - App: `features/status/__tests__/updates.test.ts` (8: newer APK and unreleased commits with no token sent, current, a pull-request build, no commit, GitHub unreachable or rate-limited, an unknown commit, the web) and `statusScreen.test.tsx` (4).
 - `npm run check`: see the pull request.
+
+## 2026-12-07: Layout leftovers from the screen check
+
+On top of PR #53. Four of the five items "Still left from the audit". Changed: new `apps/mobile/src/navigation/Sidebar.tsx` and `PushedSidebar.tsx`, `navigation/TabBar.tsx` (uses `Sidebar`), `src/app/_layout.tsx` (the sidebar beside the root stack), `features/transactions/{TransactionRoute,TransactionsScreen,SwipeableReviewRow}.tsx`, `features/networth/InvestmentsScreen.tsx`, tests and this log. No backend change.
+
+### What changed
+
+- At desktop width (`breakpoints.md` and up), screens opened from a tab (Investments, Import, Link, Categories, History sources, a transaction, and the rest) have the same sidebar as the tabs, with their tab marked (Investments under Net worth, Link and Import under Accounts, History, Assistants, Status, Categories and Rules under Settings). A sidebar button closes every opened screen and goes to that tab (`router.dismissAll()`, then `navigate`); a screen opened by its address has nothing under it, so it is replaced. The tabs keep drawing their own sidebar, so tab switching is unchanged. Phones have no sidebar.
+- `/transactions/<id>` has the Transactions list behind the sheet, so opening the address directly no longer shows an empty page. Closing works as before (back, or Transactions when there is nothing to go back to). A transaction that isn't there still says "Transaction not found".
+- Review: the "Reviewed" and "Skip" panels under each row fade in with the swipe (opacity follows its progress) and are hidden from screen readers, so a resting row has nothing under it. The row's own actions say the same.
+- Investments: the allocation legend sits side by side at desktop width (dot, name, share), instead of a full-width list with the share at the far edge. Phones keep the list with the share on the right.
+
+### Left
+
+- The floating + button covers the end of the bottom row until you scroll, as floating buttons do; the list scrolls clear of it.
+
+### Validation
+
+- In a browser (Playwright on the web build, sample data): at 1280 px Investments has the sidebar with Net worth marked; Budgets from it closes Investments and shows one sidebar; Investments opened by its address, then Accounts, lands on Accounts; at 390 px no sidebar; `/transactions/txn_tandoori` shows the list behind the sheet; all 54 swipe labels on Review are hidden at rest; the allocation legend is one line at 1280 px and full-width rows at 390 px. No page errors.
+- App: `navigation/__tests__/sidebar.test.tsx` (4) and two tests in `features/transactions/__tests__/cashDelete.test.tsx` (the list behind the sheet, not found).
+- `npm run check`: see the pull request.

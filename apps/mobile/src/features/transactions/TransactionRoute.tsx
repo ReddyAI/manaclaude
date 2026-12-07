@@ -6,8 +6,13 @@ import { Screen } from '../../design/components/Screen';
 import { useLookups } from '../../data/selectors';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { TransactionDetailSheet } from './TransactionDetailSheet';
+import { TransactionsScreen } from './TransactionsScreen';
 
-/** /transactions/<id>: opens one transaction's detail, for links from other screens. */
+/**
+ * /transactions/<id>: one transaction's detail, for links from other screens
+ * and for its own address. The Transactions list sits behind the sheet, so
+ * opening the address directly never shows an empty page.
+ */
 export function TransactionRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const lookups = useLookups();
@@ -18,9 +23,9 @@ export function TransactionRoute() {
   if (txn && txn !== last) setLast(txn);
   const shown = txn ?? (last?.id === id ? last : null);
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/transactions'));
-  return (
-    <Screen title="Transaction" actions={<CurrencyChip />} testID="screen-transaction">
-      {txn ? null : (
+  if (!shown)
+    return (
+      <Screen title="Transaction" actions={<CurrencyChip />} testID="screen-transaction">
         <EmptyState
           icon="search"
           title="Transaction not found"
@@ -28,8 +33,12 @@ export function TransactionRoute() {
           actionLabel="Back to transactions"
           onAction={leave}
         />
-      )}
+      </Screen>
+    );
+  return (
+    <>
+      <TransactionsScreen testID="screen-transaction" />
       <TransactionDetailSheet txn={shown} lookups={lookups} onClose={leave} />
-    </Screen>
+    </>
   );
 }

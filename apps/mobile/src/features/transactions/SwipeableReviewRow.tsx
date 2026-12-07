@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { View } from 'react-native';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import ReanimatedSwipeable, {
   SwipeDirection,
   type SwipeableMethods,
@@ -73,22 +74,8 @@ export function SwipeableReviewRow({
         overshootLeft={false}
         overshootRight={false}
         onSwipeableOpen={handleOpen}
-        renderLeftActions={() => (
-          <View style={styles.panel('reviewed')}>
-            <Icon name="check" size="md" tone="income" />
-            <Text variant="label" tone="income">
-              Reviewed
-            </Text>
-          </View>
-        )}
-        renderRightActions={() => (
-          <View style={styles.panel('skip')}>
-            <Icon name="chevron-right" size="md" tone="muted" />
-            <Text variant="label" tone="muted">
-              Skip
-            </Text>
-          </View>
-        )}
+        renderLeftActions={(progress) => <Panel kind="reviewed" progress={progress} />}
+        renderRightActions={(progress) => <Panel kind="skip" progress={progress} />}
       >
         <View style={styles.content}>
           <TransactionRow
@@ -100,6 +87,38 @@ export function SwipeableReviewRow({
         </View>
       </ReanimatedSwipeable>
     </View>
+  );
+}
+
+/**
+ * What a swipe reveals. Drawn only while the row is moving (opacity follows
+ * the swipe), so a resting row has nothing under it for screen checks or
+ * screen readers to find; the row's own actions say the same.
+ */
+function Panel({ kind, progress }: { kind: 'reviewed' | 'skip'; progress: SharedValue<number> }) {
+  const shown = useAnimatedStyle(() => ({ opacity: Math.min(1, progress.get() * 4) }));
+  return (
+    <Animated.View
+      style={[styles.panel(kind), shown]}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+    >
+      {kind === 'reviewed' ? (
+        <>
+          <Icon name="check" size="md" tone="income" />
+          <Text variant="label" tone="income">
+            Reviewed
+          </Text>
+        </>
+      ) : (
+        <>
+          <Icon name="chevron-right" size="md" tone="muted" />
+          <Text variant="label" tone="muted">
+            Skip
+          </Text>
+        </>
+      )}
+    </Animated.View>
   );
 }
 

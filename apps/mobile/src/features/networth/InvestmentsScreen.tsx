@@ -289,17 +289,18 @@ export function InvestmentsScreen() {
               </HStack>
             </VStack>
           </HStack>
-          <VStack gap="xs">
+          {/* A list with the share at the right edge on a phone; side by side on a wide screen. */}
+          <View style={styles.legend} testID="invest-allocation">
             {allocation.map((a) => (
-              <HStack key={a.assetClass} gap="xs">
+              <View key={a.assetClass} style={styles.legendItem}>
                 <Dot color={theme.colors.category[ASSET_CLASS_COLOR[a.assetClass]]} />
-                <Text variant="caption" tone="muted" style={styles.flex}>
+                <Text variant="caption" tone="muted" style={styles.legendLabel}>
                   {ASSET_CLASS_LABEL[a.assetClass]}
                 </Text>
                 <Text variant="caption" numeric>{`${Math.round(a.share * 100)}%`}</Text>
-              </HStack>
+              </View>
             ))}
-          </VStack>
+          </View>
           {noRate.holdings ? (
             <Text variant="caption" tone="muted" testID="invest-holdings-no-rate">
               {`Value, cost and gains: ${noRate.holdings}`}
@@ -684,6 +685,14 @@ export function InvestmentsScreen() {
 
 const styles = StyleSheet.create((theme) => ({
   flex: { flex: 1 },
+  legend: {
+    flexDirection: { xs: 'column', md: 'row' },
+    flexWrap: { xs: 'nowrap', md: 'wrap' },
+    rowGap: theme.space.xs,
+    columnGap: theme.space.xl,
+  },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: theme.space.xs },
+  legendLabel: { flexGrow: { xs: 1, md: 0 } },
   last: { paddingBottom: theme.space.lg },
   lotHeader: {
     paddingVertical: theme.space.xs,

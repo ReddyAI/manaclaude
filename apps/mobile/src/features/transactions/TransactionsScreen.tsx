@@ -33,7 +33,12 @@ type Filter = 'all' | 'review' | 'pending';
  * list (a table on wide Compact screens), the review queue with swipes, and the
  * cash quick-add button.
  */
-export function TransactionsScreen() {
+export function TransactionsScreen({
+  testID = 'screen-transactions',
+}: {
+  /** Another id when it sits behind a transaction opened by its address. */
+  testID?: string;
+} = {}) {
   const refreshControl = useRefreshControl();
   useBackendStatus();
   const data = useFinance();
@@ -71,7 +76,7 @@ export function TransactionsScreen() {
       actions={<CurrencyChip />}
       scroll={false}
       overlay={<CashQuickAddButton />}
-      testID="screen-transactions"
+      testID={testID}
     >
       <View style={styles.controls}>
         {reviewing ? null : (
