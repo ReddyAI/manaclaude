@@ -4,7 +4,14 @@
  * Every request needs `Authorization: Bearer <APP_API_TOKEN>`.
  */
 import type { AiProvider, Settings, MoneyPolicies } from '../model/settings';
-import type { CurrencyCode, Id, IsoDateTime, LocalDate, MinorUnits } from '../model/common';
+import type {
+  ColorSlot,
+  CurrencyCode,
+  Id,
+  IsoDateTime,
+  LocalDate,
+  MinorUnits,
+} from '../model/common';
 import type { FinanceDataset } from '../model/dataset';
 import type { FxRate } from '../model/fx';
 import type { Receipt } from '../model/receipt';
@@ -19,7 +26,7 @@ import type {
 } from '../model/transaction';
 import type { Account } from '../model/account';
 import type { Goal } from '../model/budget';
-import type { Category } from '../model/category';
+import type { Category, Tag } from '../model/category';
 import type { CsvMapping } from '../import/csv';
 import type { StatementCheck } from '../import/statement';
 import type {
@@ -915,6 +922,50 @@ export interface GoalSaveResponse {
 /** DELETE /v1/goals/:id: the same answer shape whether or not it was there. */
 export interface GoalDeleteResponse {
   deleted: boolean;
+}
+
+// ---- Bills and subscriptions by hand: POST /v1/recurring, DELETE /v1/recurring/:id ----
+
+/**
+ * POST /v1/recurring: one added by hand, under an id the app chose. Bills
+ * and subscriptions have `expectedAmount` below 0, income above 0. The same
+ * request sent again answers with the saved item (`created: false`).
+ */
+export interface RecurringCreateRequest {
+  id: Id;
+  name: string;
+  kind: 'bill' | 'subscription' | 'income';
+  frequency: RecurringItem['frequency'];
+  expectedAmount: MinorUnits;
+  currency: CurrencyCode;
+  accountId: Id | null;
+  categoryId: Id | null;
+  nextDueDate: LocalDate | null;
+  isVariable: boolean;
+}
+
+/** 201 when made, 200 when it was there already. */
+export interface RecurringCreateResponse {
+  recurring: RecurringItem;
+  created: boolean;
+}
+
+/** DELETE /v1/recurring/:id: also clears it from its transactions. */
+export interface RecurringDeleteResponse {
+  deleted: boolean;
+}
+
+// ---- Tags: PUT /v1/tags/:id ----
+
+/** Makes or renames a tag under an id the app chose. 409 `tag_exists` for a name in use (any case). */
+export interface TagSaveRequest {
+  name: string;
+  color: ColorSlot;
+}
+
+export interface TagSaveResponse {
+  tag: Tag;
+  created: boolean;
 }
 
 // ---- Fetch one replacement month from the bank (Codex, PR #41) ----

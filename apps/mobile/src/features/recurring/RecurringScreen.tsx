@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
   PER_MONTH,
@@ -23,13 +23,22 @@ import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
+import { canSaveToBackend } from '../../data/backend/sync';
 import { useLookups, useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { Amount, DualAmount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { skippedItemsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
-import { setDecision, setRecurringStatus } from './actions';
+import { deleteRecurring, dropRecurringFromData, setDecision, setRecurringStatus } from './actions';
+import { AddRecurringSheet } from './AddRecurringSheet';
+import { FREQUENCY_LABEL } from './recurringEdit';
+
+/** Deleting an item added by hand: a second tap confirms; a lost answer can be sent again. */
+type DeleteStep =
+  | { id: string; step: 'confirm' | 'sending' | 'unsure' }
+  | { id: string; step: 'problem'; text: string };
 
 const DECISION: Record<SubscriptionDecision, { label: string; tone: BadgeTone }> = {
   keep: { label: 'Keep', tone: 'income' },
@@ -58,6 +67,47 @@ export function RecurringScreen() {
   const display = useMoneyDisplay();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = data.recurring.find((r) => r.id === selectedId) ?? null;
+  const [adding, setAdding] = useState(false);
+  const [del, setDel] = useState<DeleteStep | null>(null);
+  const deleting = useRef(false);
+  const select = (id: string | null) => {
+    setSelectedId(id);
+    setDel(null);
+  };
+
+  const remove = async (item: RecurringItem) => {
+    if (deleting.current) return;
+    const mine = del?.id === item.id ? del : null;
+    if (!mine || mine.step === 'problem') {
+      setDel({ id: item.id, step: 'confirm' });
+      return;
+    }
+    deleting.current = true;
+    setDel({ id: item.id, step: 'sending' });
+    try {
+      if (canSaveToBackend()) await deleteRecurring(item.id);
+      dropRecurringFromData(item.id);
+      haptic('confirm');
+      select(null);
+    } catch (e) {
+      if (isSuperseded(e)) {
+        setDel(null);
+        return;
+      }
+      if (
+        e instanceof BackendError &&
+        e.code !== 'maintenance' &&
+        (e.offline || e.status === 0 || e.status >= 500)
+      )
+        setDel({ id: item.id, step: 'unsure' });
+      else {
+        haptic('reject');
+        setDel({ id: item.id, step: 'problem', text: errorText(e) });
+      }
+    } finally {
+      deleting.current = false;
+    }
+  };
 
   const m = useMemo(() => {
     const active = data.recurring.filter((r) => r.status === 'active');
@@ -117,7 +167,7 @@ export function RecurringScreen() {
         title={r.name}
         subtitle={`${whenLabel(r.nextDueDate, today)} · ${r.frequency}${r.isVariable ? ' · varies' : ''}`}
         leading={<IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} />}
-        onPress={() => setSelectedId(r.id)}
+        onPress={() => select(r.id)}
         showChevron
         trailing={
           <VStack align="flex-end" gap="xxs">
@@ -158,6 +208,17 @@ export function RecurringScreen() {
           ) : null}
         </VStack>
       </Card>
+      <HStack>
+        <Button
+          label="Add a bill or subscription"
+          icon="plus"
+          size="sm"
+          variant="secondary"
+          onPress={() => setAdding(true)}
+          testID="recurring-add"
+        />
+      </HStack>
+      <AddRecurringSheet visible={adding} onClose={() => setAdding(false)} />
 
       {m.increases.map(({ r, inc }) => (
         <Banner key={r.id} tone="pending" icon="trending-up">
@@ -234,7 +295,7 @@ export function RecurringScreen() {
           <EmptyState
             icon="repeat"
             title="No bills or subscriptions yet"
-            message="Your Worker finds them in your transactions every night. Settings, AI, Run AI jobs now looks right away."
+            message="Your Worker finds them in your transactions every night. Settings, AI, Run AI jobs now looks right away. You can also add one by hand above."
             testID="recurring-empty"
           />
         </Card>
@@ -267,7 +328,7 @@ export function RecurringScreen() {
                 title={r.name}
                 subtitle="Cancelled"
                 dimmed
-                onPress={() => setSelectedId(r.id)}
+                onPress={() => select(r.id)}
                 trailing={<Amount amount={r.expectedAmount} currency={r.currency} />}
                 testID={`recurring-${r.id}`}
               />
@@ -280,7 +341,7 @@ export function RecurringScreen() {
 
       <BottomSheet
         visible={selected !== null}
-        onClose={() => setSelectedId(null)}
+        onClose={() => select(null)}
         title={selected?.name ?? ''}
         testID="recurring-sheet"
       >
@@ -305,7 +366,7 @@ export function RecurringScreen() {
               </VStack>
             </HStack>
             <Text variant="caption" tone="muted">
-              {`${selected.frequency}, next ${whenLabel(selected.nextDueDate, today)}`}
+              {`${FREQUENCY_LABEL[selected.frequency]}, next ${whenLabel(selected.nextDueDate, today)}${selected.detectedBy === 'user' ? '. Added by you.' : ''}`}
             </Text>
             {selectedInc ? (
               <Banner tone="pending" icon="trending-up">
@@ -348,10 +409,42 @@ export function RecurringScreen() {
                 onPress={() => {
                   setRecurringStatus(selected.id, 'cancelled');
                   haptic('confirm');
-                  setSelectedId(null);
+                  select(null);
                 }}
                 testID="recurring-mark-cancelled"
               />
+            ) : null}
+            {selected.detectedBy === 'user' ? (
+              <VStack gap="xs">
+                <Button
+                  label={
+                    del?.id === selected.id && del.step === 'confirm'
+                      ? `Delete "${selected.name}" for good`
+                      : del?.id === selected.id && del.step === 'unsure'
+                        ? 'Try deleting again'
+                        : 'Delete'
+                  }
+                  variant="danger"
+                  loading={del?.id === selected.id && del.step === 'sending'}
+                  onPress={() => void remove(selected)}
+                  testID="recurring-delete"
+                />
+                {del?.id === selected.id && del.step === 'confirm' ? (
+                  <Text variant="caption" tone="muted" testID="recurring-delete-confirm">
+                    Tap again to delete it. Its transactions stay; they stop pointing to it.
+                  </Text>
+                ) : null}
+                {del?.id === selected.id && del.step === 'unsure' ? (
+                  <Text variant="caption" tone="pending" testID="recurring-delete-unsure">
+                    {`Your Worker didn't answer, so the app doesn't know whether it was deleted. Deleting again changes nothing twice.`}
+                  </Text>
+                ) : null}
+                {del?.id === selected.id && del.step === 'problem' ? (
+                  <Text variant="caption" tone="danger" testID="recurring-delete-problem">
+                    {`Not deleted. ${del.text}`}
+                  </Text>
+                ) : null}
+              </VStack>
             ) : null}
           </VStack>
         ) : null}

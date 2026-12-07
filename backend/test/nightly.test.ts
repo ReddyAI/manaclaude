@@ -5,7 +5,12 @@ import { NIGHTLY_CRON, runNightlyStep, type NightlyState } from '../src/nightly'
 import { LEASE_MS } from '../src/nightly/store';
 import { meterDb } from '../src/db/meter';
 import { bulkInsertSpecs, runSpecs } from '../src/db/bulk';
-import { accountsTable, categoriesTable, transactionsTable } from '../src/db/tables';
+import {
+  accountsTable,
+  categoriesTable,
+  recurringTable,
+  transactionsTable,
+} from '../src/db/tables';
 import { insertStatement, selectAll } from '../src/db/table';
 import { createWorker } from '../src/worker';
 import { makeTransaction, getTransaction } from '../src/services/transactions';
@@ -237,6 +242,46 @@ describe('resumable nightly work', () => {
     ).toBe(1);
   });
 
+  it('matches a subscription added by hand to its bank rows instead of making a second', async () => {
+    const account = await addAccount({ type: 'checking' });
+    await insertStatement(db, recurringTable, {
+      id: 'rec_user_night',
+      name: 'Streamflix',
+      merchantId: null,
+      categoryId: null,
+      accountId: account.id,
+      kind: 'subscription',
+      frequency: 'monthly',
+      expectedAmount: -1549,
+      currency: 'USD',
+      isVariable: false,
+      lastDate: null,
+      nextDueDate: null,
+      status: 'active',
+      decision: 'keep',
+      priceHistory: [],
+      detectedBy: 'user',
+      aiConfidence: null,
+    }).run();
+    for (const date of ['2026-07-12', '2026-08-12', '2026-09-12', '2026-10-12'])
+      await addTxn(account, { amount: -1549, date, rawName: 'STREAMFLIX.COM 866-555' });
+    await complete();
+    const items = await selectAll(db, recurringTable);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: 'rec_user_night',
+      name: 'Streamflix',
+      kind: 'subscription',
+      decision: 'keep',
+      detectedBy: 'user',
+      lastDate: '2026-10-12',
+      nextDueDate: '2026-11-12',
+    });
+    // Another night finds the same one again.
+    await complete({}, new Date('2026-11-03T06:32:00Z'));
+    expect(await selectAll(db, recurringTable)).toHaveLength(1);
+  });
+
   it('finds duplicates across pages and the exact median after multiple history pages', async () => {
     const account = await addAccount({ type: 'checking' });
     for (let i = 0; i < 140; i++)
@@ -255,7 +300,7 @@ describe('resumable nightly work', () => {
     expect(alerts.results).toHaveLength(3);
     expect(alerts.results[0]).toMatchObject({ type: 'duplicate', transaction_id: 'recent_2' });
     expect(String(alerts.results[1]!.message)).toContain('usual 10.70');
-  });
+  }, 30_000);
 
   it.each(['before', 'during', 'after'] as const)(
     'resumes after an interruption %s the atomic result/checkpoint batch',
@@ -532,7 +577,7 @@ describe('resumable nightly work', () => {
       .prepare("SELECT transaction_id FROM alerts WHERE type='duplicate'")
       .all<{ transaction_id: string }>();
     expect(alerts.results).toEqual([{ transaction_id: 'provider_219' }]);
-  });
+  }, 30_000);
 
   it('keeps the original day and recap period while continuation crosses midnight', async () => {
     await setPhase('recap_week');

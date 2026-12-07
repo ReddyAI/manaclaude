@@ -1,21 +1,23 @@
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { COLOR_SLOTS, parseDateWithFormat } from '@manaclaude/shared';
-import type { CategoryBudget, ColorSlot, Goal } from '@manaclaude/shared';
+import type { CategoryBudget, ColorSlot, Goal, RecurringItem, Tag } from '@manaclaude/shared';
 import type { Env } from '../env';
 import type { AppDeps } from './app';
 import { insertStatement, selectAll, selectOne } from '../db/table';
-import { budgetsTable, goalsTable, receiptsTable, recurringTable } from '../db/tables';
+import { budgetsTable, goalsTable, receiptsTable, recurringTable, tagsTable } from '../db/tables';
+import { nameWrites } from '../nightly/store';
+import { recurringNameKey } from '../nightly/transactions';
 import { bulkInsertSpecs, runSpecs } from '../db/bulk';
-import { badRequest, notFound } from '../util/errors';
+import { badRequest, conflict, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
 
 /**
  * Small edits the app makes that had no endpoint yet (session E2, so every
  * change in the app's features/*\/actions.ts reaches the backend): budgets
  * (session C's budget screen), subscription decisions and status (recurring),
- * receipt line items and removal (session A's receipt sheet), and goals
- * (Planning).
+ * receipt line items and removal (session A's receipt sheet), goals
+ * (Planning), bills and subscriptions added or deleted by hand, and new tags.
  */
 
 type AppEnv = { Bindings: Env; Variables: { deps: AppDeps } };
@@ -45,6 +47,9 @@ const money = z
   .int()
   .refine((n) => Number.isSafeInteger(n));
 const budgetId = (m: string, categoryId: string) => `bud_${m}_${categoryId}`;
+/** Ids the app makes for things it creates: letters, digits, _ and -. */
+const appId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/, 'Use letters, digits, _ and - only.');
+const currencyCode = z.string().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code.');
 
 export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
   const app = hono as unknown as Hono<AppEnv>;
@@ -134,6 +139,84 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
   });
 
   // ---- Recurring ----------------------------------------------------------------
+  // A bill, subscription or income added by hand, under the id the app chose:
+  // the same request again (after a lost answer) answers with the saved item and
+  // makes nothing twice. The nightly job and "Find bills and subscriptions" then
+  // match it to its transactions by account, name and sign, keeping its name,
+  // kind and decision, instead of making a second one.
+  const recurringBody = z
+    .object({
+      id: appId,
+      name: z.string().trim().min(1).max(80),
+      kind: z.enum(['bill', 'subscription', 'income']),
+      frequency: z.enum(['weekly', 'biweekly', 'monthly', 'quarterly', 'semiannual', 'annual']),
+      expectedAmount: money.refine((n) => n !== 0, 'Must not be 0.'),
+      currency: currencyCode,
+      accountId: z.string().min(1).max(100).nullable(),
+      categoryId: z.string().min(1).max(100).nullable(),
+      nextDueDate: z.string().nullable(),
+      isVariable: z.boolean(),
+    })
+    .strict();
+
+  app.post('/v1/recurring', async (c) => {
+    const db = c.env.DB;
+    const b = await parse(c, recurringBody);
+    if ((b.kind === 'income') !== b.expectedAmount > 0)
+      throw badRequest(
+        'expectedAmount: bills and subscriptions are money out (below 0); income is money in (above 0).',
+        'invalid_body',
+      );
+    if (b.nextDueDate !== null && !parseDateWithFormat(b.nextDueDate, 'YYYY-MM-DD'))
+      throw badRequest('nextDueDate: use a real date as YYYY-MM-DD.', 'invalid_body');
+    if (
+      b.accountId &&
+      !(await db.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(b.accountId).first())
+    )
+      throw badRequest('accountId: this account does not exist.', 'invalid_body');
+    if (
+      b.categoryId &&
+      !(await db.prepare('SELECT 1 FROM categories WHERE id = ?').bind(b.categoryId).first())
+    )
+      throw badRequest('categoryId: this category does not exist.', 'invalid_body');
+    const before = await selectOne(db, recurringTable, 'id = ?', [b.id]);
+    if (before) return c.json({ recurring: before, created: false });
+    const item: RecurringItem = {
+      ...b,
+      merchantId: null,
+      lastDate: null,
+      status: 'active',
+      decision: null,
+      priceHistory: [],
+      detectedBy: 'user',
+      aiConfidence: null,
+    };
+    await db.batch([
+      insertStatement(db, recurringTable, item),
+      ...(item.accountId
+        ? nameWrites(db, 'recurring', [
+            { id: item.id, key: recurringNameKey(item.accountId, item.name, item.expectedAmount) },
+          ])
+        : []),
+    ]);
+    return c.json({ recurring: item, created: true }, 201);
+  });
+
+  // Deleting one also clears it from its transactions. Something the Worker
+  // found in the transactions can be found again by the next run.
+  app.delete('/v1/recurring/:id', async (c) => {
+    const db = c.env.DB;
+    const id = c.req.param('id');
+    const before = await selectOne(db, recurringTable, 'id = ?', [id]);
+    if (before)
+      await db.batch([
+        db.prepare('UPDATE transactions SET recurring_id = NULL WHERE recurring_id = ?').bind(id),
+        db.prepare("DELETE FROM nightly_names WHERE kind = 'recurring' AND id = ?").bind(id),
+        db.prepare('DELETE FROM recurring_items WHERE id = ?').bind(id),
+      ]);
+    return c.json({ deleted: !!before });
+  });
+
   app.patch('/v1/recurring/:id', async (c) => {
     const b = await parse(
       c,
@@ -165,7 +248,7 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
       name: z.string().trim().min(1).max(80),
       kind: z.enum(['savings', 'debt_payoff', 'retirement', 'purchase']),
       targetAmount: money.refine((n) => n > 0, 'Must be more than 0.'),
-      currency: z.string().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code.'),
+      currency: currencyCode,
       targetDate: z.string().nullable(),
       accountIds: z.array(z.string().min(1).max(100)).max(50),
       manualProgress: money.refine((n) => n >= 0, 'Must not be negative.').nullable(),
@@ -201,6 +284,34 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const before = await selectOne(c.env.DB, goalsTable, 'id = ?', [id]);
     if (before) await c.env.DB.prepare('DELETE FROM goals WHERE id = ?').bind(id).run();
     return c.json({ deleted: !!before });
+  });
+
+  // ---- Tags -------------------------------------------------------------------------
+  // PUT makes or renames a tag under the id the app chose. Names are unique
+  // whatever their case, because imports find tags by name.
+  app.put('/v1/tags/:id', async (c) => {
+    const db = c.env.DB;
+    const id = appId.safeParse(c.req.param('id'));
+    if (!id.success)
+      throw badRequest('Use a tag id of letters, digits, _ and - only.', 'invalid_body');
+    const b = await parse(
+      c,
+      z
+        .object({
+          name: z.string().trim().min(1).max(40),
+          color: z.enum(COLOR_SLOTS as [ColorSlot, ...ColorSlot[]]),
+        })
+        .strict(),
+    );
+    const clash = await db
+      .prepare('SELECT id FROM tags WHERE lower(name) = lower(?) AND id <> ?')
+      .bind(b.name, id.data)
+      .first<{ id: string }>();
+    if (clash) throw conflict('A tag with this name already exists.', 'tag_exists');
+    const tag: Tag = { id: id.data, ...b };
+    const before = await selectOne(db, tagsTable, 'id = ?', [tag.id]);
+    await insertStatement(db, tagsTable, tag, 'upsert').run();
+    return c.json({ tag, created: !before }, before ? 200 : 201);
   });
 
   // ---- Receipts -------------------------------------------------------------------

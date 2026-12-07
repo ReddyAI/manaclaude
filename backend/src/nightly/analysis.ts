@@ -2,6 +2,7 @@ import { addDays, type Transaction } from '@manaclaude/shared';
 import { findAlerts } from '../ai/jobs/alerts';
 import { cleanMerchantName } from '../ai/merchant';
 import { runRecurringDetection } from '../ai/jobs/recurring';
+import { selectAll } from '../db/table';
 import { recurringTable, transactionsTable } from '../db/tables';
 import { newId } from '../util/ids';
 import type { Env } from '../env';
@@ -95,11 +96,19 @@ export async function recurringStep(env: Env, after: string, today: string) {
     return { key, writes, transactions: [] };
   }
   const t = transactions[0];
-  const existing = t
+  const byName = t
     ? await named(env.DB, recurringTable, 'recurring', [
         recurringNameKey(t.accountId, cleanMerchantName(t.rawName), t.amount),
       ])
     : [];
+  // Bills and subscriptions added by hand in this account: their names are a
+  // person's, not the merchant's, so detection matches them by words.
+  const byHand = t
+    ? await selectAll(env.DB, recurringTable, "account_id = ? AND detected_by = 'user'", [
+        t.accountId,
+      ])
+    : [];
+  const existing = [...byName, ...byHand.filter((r) => !byName.some((n) => n.id === r.id))];
   if (existing.length) writes.push(unchanged(env.DB, recurringTable, existing));
   await runRecurringDetection(env, {
     transactions,

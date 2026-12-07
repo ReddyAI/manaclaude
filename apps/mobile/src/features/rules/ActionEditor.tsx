@@ -8,6 +8,7 @@ import { Text } from '../../design/components/Text';
 import { useFinanceSelector } from '../../data/store';
 import { CategoryPicker } from '../transactions/CategoryPicker';
 import { ACTION_TYPES, KINDS, newAction, type ActionDraft, type ActionType } from './rules';
+import { NewTagField } from '../tags/NewTagField';
 
 /** One action of the rule form. `taken` lists types another action of this rule already has. */
 export function ActionEditor({
@@ -89,23 +90,29 @@ export function ActionEditor({
             ))}
           </HStack>
         ) : draft.type === 'add_tag' ? (
-          tags.length === 0 ? (
-            <Text variant="caption" tone="muted" testID={`act-${index}-no-tags`}>
-              There are no tags yet, and the Worker has no way to make one from here.
-            </Text>
-          ) : (
-            <HStack gap="xs" wrap>
-              {tags.map((t) => (
-                <Chip
-                  key={t.id}
-                  label={t.name}
-                  selected={draft.tagId === t.id}
-                  onPress={() => onChange({ ...draft, tagId: t.id })}
-                  testID={`act-${index}-tag-${t.id}`}
-                />
-              ))}
-            </HStack>
-          )
+          <VStack gap="xs">
+            {tags.length === 0 ? (
+              <Text variant="caption" tone="muted" testID={`act-${index}-no-tags`}>
+                No tags yet. Make one below.
+              </Text>
+            ) : (
+              <HStack gap="xs" wrap>
+                {tags.map((t) => (
+                  <Chip
+                    key={t.id}
+                    label={t.name}
+                    selected={draft.tagId === t.id}
+                    onPress={() => onChange({ ...draft, tagId: t.id })}
+                    testID={`act-${index}-tag-${t.id}`}
+                  />
+                ))}
+              </HStack>
+            )}
+            <NewTagField
+              onMade={(tag) => onChange({ ...draft, tagId: tag.id })}
+              testID={`act-${index}-new-tag`}
+            />
+          </VStack>
         ) : draft.type === 'exclude' ? (
           <Text variant="caption" tone="muted">
             The transaction stays in its account but counts in no report or budget.
