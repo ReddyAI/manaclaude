@@ -169,7 +169,7 @@ describe('link options', () => {
     expect(res.body.order).toEqual({
       bank: ['sophtron', 'simplefin', 'plaid'],
       brokerage: ['snaptrade', 'zerodha_kite', 'sophtron'],
-      crypto: ['coinbase', 'wazirx'],
+      crypto: ['coinbase', 'wazirx', 'onchain'],
     });
     expect(res.body.connectors.map((c) => c.id)).not.toContain('teller');
     const plaid = res.body.connectors.find((c) => c.id === 'plaid');
@@ -703,5 +703,72 @@ describe('Coinbase and WazirX keys', () => {
     });
     expect(teller.status).toBe(400);
     await expectNoLeaks();
+  });
+});
+
+describe('On-chain wallets', () => {
+  // Invented addresses in the right shape; no real wallet.
+  const BTC = 'bc1qqpzry9x8gf2tvdw0s3jn54khce6mua7lqpzry9';
+  const EVM = '0x1234567890abcdef1234567890abcdef12345678';
+
+  it('links a public address with no key, once, and its first sync reads the coins', async () => {
+    const fetch = fakeFetch({
+      [`GET mempool.space/api/address/${BTC}`]: {
+        json: {
+          chain_stats: { funded_txo_sum: 5_000_000, spent_txo_sum: 0 },
+          mempool_stats: { funded_txo_sum: 0, spent_txo_sum: 0 },
+        },
+      },
+      [`GET mempool.space/api/address/${BTC}/txs`]: { json: [] },
+      'GET api.coingecko.com/api/v3/simple/price': { json: { bitcoin: { usd: 60_000 } } },
+    });
+    const a = api(fetch);
+    const linked = await a.call<{ connectionIds: string[]; repaired: boolean }>(
+      'POST',
+      '/v1/link/onchain',
+      { chain: 'bitcoin', address: BTC, name: 'Invented cold storage' },
+    );
+    expect(linked.status).toBe(201);
+    const id = linked.body.connectionIds[0]!;
+    expect(await loadCredentials(env, id)).toEqual({
+      ONCHAIN_CHAIN: 'bitcoin',
+      ONCHAIN_ADDRESS: BTC,
+      ONCHAIN_NAME: 'Invented cold storage',
+    });
+    expect(
+      (await selectAll(db, connectionsTable)).map((c) => [c.connectorId, c.institutionName]),
+    ).toEqual([['onchain', 'Invented cold storage']]);
+
+    const again = await a.call('POST', '/v1/link/onchain', { chain: 'bitcoin', address: BTC });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ error: 'already_linked' });
+
+    const synced = await a.call('POST', `/v1/connections/${id}/sync`);
+    expect(synced.status).toBe(200);
+    const holding = await db.prepare('SELECT quantity FROM holdings').first<string>('quantity');
+    expect(String(holding)).toBe('0.05');
+    expect(fetch.calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  it('refuses an address in the wrong shape, and repairs keep the connection', async () => {
+    const a = api(fakeFetch({}));
+    const bad = await a.call('POST', '/v1/link/onchain', { chain: 'evm', address: BTC });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ error: 'link_input' });
+    const made = await a.call<{ connectionIds: string[] }>('POST', '/v1/link/onchain', {
+      chain: 'evm',
+      address: EVM,
+    });
+    expect(made.status).toBe(201);
+    const id = made.body.connectionIds[0]!;
+    const fixed = await a.call('POST', '/v1/link/onchain', {
+      chain: 'evm',
+      address: EVM.toLowerCase(),
+      connectionId: id,
+    });
+    expect(fixed.body).toEqual({ connectionIds: [id], repaired: true });
+    expect((await selectAll(db, connectionsTable)).map((c) => c.institutionName)).toEqual([
+      'Ethereum wallet',
+    ]);
   });
 });

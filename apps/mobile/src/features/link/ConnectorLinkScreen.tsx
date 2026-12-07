@@ -11,6 +11,7 @@ import { useFinance } from '../../data/store';
 import { BackAction } from '../planning/BackAction';
 import { BrowserFlow } from './BrowserFlow';
 import { KeysFlow } from './KeysFlow';
+import { OnchainFlow } from './OnchainFlow';
 import { PlaidFlow } from './PlaidFlow';
 import { SimplefinFlow } from './SimplefinFlow';
 import { SophtronFlow } from './SophtronFlow';
@@ -25,6 +26,7 @@ const FLOWS: Record<string, ComponentType<FlowProps>> = {
   zerodha_kite: BrowserFlow,
   coinbase: KeysFlow,
   wazirx: KeysFlow,
+  onchain: OnchainFlow,
 };
 
 /** Link one connector, or repair one connection (?connectionId=...), then fetch its data. */

@@ -4,6 +4,7 @@ import { setBackendConfigForTests } from '../../../data/backend/config';
 import { linkApi } from '../linkApi';
 import { KeysFlow } from '../KeysFlow';
 import { LinkHomeScreen } from '../LinkHomeScreen';
+import { OnchainFlow } from '../OnchainFlow';
 import { PlaidFlow, plaidConfirmText } from '../PlaidFlow';
 import { SimplefinFlow } from '../SimplefinFlow';
 import { SophtronFlow } from '../SophtronFlow';
@@ -250,6 +251,43 @@ describe('SimpleFIN and keys', () => {
     await render(<KeysFlow connector="wazirx" onLinked={jest.fn()} />);
     expect(screen.getByTestId('keys-help').props.children).toMatch(
       /read-only key.*trading and withdrawals off/,
+    );
+  });
+
+  it('links an on-chain wallet by its public address, never a key', async () => {
+    mocked.onchain.mockResolvedValue({ connectionIds: ['conn_btc'], repaired: false });
+    const onLinked = jest.fn();
+    await render(<OnchainFlow connector="onchain" onLinked={onLinked} />);
+    expect(screen.getByTestId('onchain-help')).toHaveTextContent(/Never a private key/);
+    expect(screen.getByTestId('onchain-save').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByTestId('onchain-chain-evm'));
+    await fireEvent.changeText(
+      screen.getByTestId('onchain-address'),
+      '  0x1234567890abcdef1234567890abcdef12345678 ',
+    );
+    await fireEvent.changeText(screen.getByTestId('onchain-name'), 'Invented hot wallet');
+    await fireEvent.press(screen.getByTestId('onchain-save'));
+    await waitFor(() => expect(onLinked).toHaveBeenCalledWith(['conn_btc'], false));
+    expect(mocked.onchain).toHaveBeenCalledWith({
+      chain: 'evm',
+      address: '0x1234567890abcdef1234567890abcdef12345678',
+      name: 'Invented hot wallet',
+      connectionId: undefined,
+    });
+  });
+
+  it("shows the Worker's refusal of an address", async () => {
+    const { BackendError } = jest.requireActual('../../../data/backend/client');
+    mocked.onchain.mockRejectedValue(
+      new BackendError(400, 'link_input', 'This does not look like a Bitcoin address.'),
+    );
+    await render(<OnchainFlow connector="onchain" onLinked={jest.fn()} />);
+    await fireEvent.changeText(screen.getByTestId('onchain-address'), 'not-an-address-at-all');
+    await fireEvent.press(screen.getByTestId('onchain-save'));
+    await waitFor(() =>
+      expect(screen.getByTestId('link-error')).toHaveTextContent(
+        'This does not look like a Bitcoin address.',
+      ),
     );
   });
 });

@@ -2,6 +2,7 @@ import type {
   BrowserLinkResponse,
   ConnectionSyncResponse,
   KeyLinkRequest,
+  OnchainLinkRequest,
   LinkDoneResponse,
   LinkOptionsResponse,
   PlaidLinkTokenResponse,
@@ -40,6 +41,7 @@ export const linkApi = {
     connectionId?: string;
   }) => api<LinkDoneResponse>('POST', '/v1/link/plaid/exchange', body),
   keys: (body: KeyLinkRequest) => api<LinkDoneResponse>('POST', '/v1/link/keys', body),
+  onchain: (body: OnchainLinkRequest) => api<LinkDoneResponse>('POST', '/v1/link/onchain', body),
 };
 
 export interface SyncProgress {
