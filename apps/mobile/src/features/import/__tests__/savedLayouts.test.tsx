@@ -107,9 +107,45 @@ describe('saved file layouts', () => {
     // Newest first, as the Worker sends them.
     const names = screen.getAllByText(/\.csv$/).map((n) => n.props.children);
     expect(names).toEqual(['pinegrove-checking.csv', 'summit-card.csv', 'closed-bank.csv']);
-    expect(
-      screen.getByText(/Removing a saved layout is not possible from the app yet/),
-    ).toBeTruthy();
+    expect(screen.getByTestId('layout-delete-date|details|amount')).toBeTruthy();
+  });
+
+  it('deletes a layout after a second tap, then lists again', async () => {
+    const calls = workerAnswers(
+      ok(layouts),
+      () => new Response(JSON.stringify({ deleted: true }), { status: 200 }),
+      ok(layouts.slice(1)),
+    );
+    await render(<SavedLayouts />);
+    await waitFor(() => expect(screen.getByText('pinegrove-checking.csv')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('layout-delete-date|details|amount'));
+    expect(calls).toHaveLength(1);
+    expect(screen.getByText('Delete it for good')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('layout-delete-date|details|amount'));
+    await waitFor(() => expect(screen.queryByText('pinegrove-checking.csv')).toBeNull());
+    expect(calls[1]!.url).toBe('https://api.demo.test/v1/import-mappings/date%7Cdetails%7Camount');
+    expect(calls[1]!.init?.method).toBe('DELETE');
+    expect(calls[2]!.init?.method).toBe('GET');
+  });
+
+  it('says why a delete failed and keeps the layout', async () => {
+    workerAnswers(
+      ok(layouts),
+      () =>
+        new Response(JSON.stringify({ error: 'maintenance', message: 'Maintenance is on.' }), {
+          status: 503,
+        }),
+    );
+    await render(<SavedLayouts />);
+    await waitFor(() => expect(screen.getByText('pinegrove-checking.csv')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('layout-delete-date|details|amount'));
+    await fireEvent.press(screen.getByTestId('layout-delete-date|details|amount'));
+    await waitFor(() =>
+      expect(screen.getByTestId('layout-delete-error-date|details|amount')).toHaveTextContent(
+        'Not deleted. Maintenance is on.',
+      ),
+    );
+    expect(screen.getByText('pinegrove-checking.csv')).toBeTruthy();
   });
 
   it('says what the columns are', () => {

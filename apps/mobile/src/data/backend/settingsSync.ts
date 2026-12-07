@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { MoneyPolicies, Settings } from '@manaclaude/shared';
 import { applyBackendSettings, getSettings, subscribeSettingChanges } from '../settingsStore';
-import { api, errorText, isSuperseded } from './client';
+import { api, BackendError, errorText, isSuperseded } from './client';
 import { getBackendConfig, isBackendReady } from './config';
 import { reportBackendError } from './status';
 
@@ -34,10 +34,37 @@ export const SERVER_SETTINGS = [
   'moneyPolicies',
   'mcpWriteToolsEnabled',
   'weekStartsOn',
+  'flexBudgeting',
+  'defaultRollover',
+  'planning',
 ] as const;
 
 type ServerKey = (typeof SERVER_SETTINGS)[number];
 type PlainKey = Exclude<ServerKey, 'moneyPolicies'>;
+
+/**
+ * Fields a Worker from before December 2026 does not take. Such a Worker
+ * refuses the whole save ("Unrecognized key"); these then stay on this device
+ * for that backend until the app restarts, and the rest is sent again.
+ */
+const NEWER_SETTINGS: readonly ServerKey[] = ['flexBudgeting', 'defaultRollover', 'planning'];
+/** Backends (by scope) that refused the newer fields in this session. */
+const olderWorkers = new Set<string>();
+
+function withoutNewer(patch: SettingsPatch): SettingsPatch {
+  const out: Record<string, unknown> = { ...patch };
+  for (const key of NEWER_SETTINGS) delete out[key];
+  return out as SettingsPatch;
+}
+
+function refusesNewer(e: unknown, patch: SettingsPatch): boolean {
+  return (
+    e instanceof BackendError &&
+    e.status === 400 &&
+    /unrecognized key/i.test(e.message) &&
+    NEWER_SETTINGS.some((k) => k in patch)
+  );
+}
 
 /** Changed fields only; `moneyPolicies` holds just the policies that changed. */
 export type SettingsPatch = { [K in PlainKey]?: Settings[K] } & {
@@ -190,7 +217,8 @@ async function send(): Promise<void> {
   const scope = getBackendConfig().scope;
   if (sending || !waiting || waiting.scope !== scope || isEmpty(waiting.patch)) return;
   if (!isBackendReady() || loadedScope !== scope) return;
-  const patch = waiting.patch;
+  const patch = olderWorkers.has(scope) ? withoutNewer(waiting.patch) : waiting.patch;
+  if (isEmpty(patch)) return;
   sending = true;
   try {
     const saved = await api<Settings>('PATCH', '/v1/settings', patch);
@@ -204,6 +232,13 @@ async function send(): Promise<void> {
     if (saved) show(saved, scope);
   } catch (e) {
     if (isSuperseded(e) || getBackendConfig().scope !== scope) return;
+    if (refusesNewer(e, patch)) {
+      // An older Worker: keep these fields here and send the rest at once.
+      olderWorkers.add(scope);
+      sending = false;
+      schedule(0);
+      return;
+    }
     reportBackendError(
       `Settings not saved on the backend yet. ${errorText(e)} Your change is kept and sent again at the next reload.`,
     );
@@ -249,4 +284,5 @@ export function resetSettingsSyncForTests(): void {
   waiting = null;
   loadedScope = null;
   sending = false;
+  olderWorkers.clear();
 }

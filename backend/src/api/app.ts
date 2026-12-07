@@ -224,6 +224,22 @@ const settingsSchema = z
     moneyPolicies: policyValues,
     mcpWriteToolsEnabled: z.boolean(),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
+    flexBudgeting: z.boolean(),
+    defaultRollover: z.boolean(),
+    // Planning's assumptions, as the app keeps them (with its volatility).
+    planning: z
+      .object({
+        currency,
+        currentAge: z.number().int().min(0).max(120),
+        retirementAge: z.number().int().min(0).max(120),
+        annualReturn: z.number().min(0).max(1),
+        inflation: z.number().min(0).max(1),
+        monthlyContribution: z.number().int().min(0).refine(Number.isSafeInteger),
+        annualExpenses: z.number().int().min(0).refine(Number.isSafeInteger),
+        withdrawalRate: z.number().min(0).max(1),
+        volatility: z.number().min(0).max(1).optional(),
+      })
+      .strict(),
   })
   .partial()
   .strict();
@@ -787,8 +803,12 @@ export function createApp(deps: AppDeps = {}) {
     return c.json({ answer: await answerQuestion(c.env, b.question, c.get('deps')) });
   });
   app.get('/v1/alerts', async (c) => {
+    // ?dismissed=1 lists the dismissed ones instead, newest dismissal first.
+    const dismissed = c.req.query('dismissed') === '1';
     const res = await c.env.DB.prepare(
-      'SELECT * FROM alerts WHERE dismissed_at IS NULL ORDER BY created_at DESC LIMIT 100',
+      dismissed
+        ? 'SELECT * FROM alerts WHERE dismissed_at IS NOT NULL ORDER BY dismissed_at DESC LIMIT 100'
+        : 'SELECT * FROM alerts WHERE dismissed_at IS NULL ORDER BY created_at DESC LIMIT 100',
     ).all<Record<string, string | number | null>>();
     return c.json({
       alerts: res.results.map((r) => ({

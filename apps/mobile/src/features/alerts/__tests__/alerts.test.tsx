@@ -288,3 +288,73 @@ describe('the alerts row on Home', () => {
     expect(screen.queryByText('No alerts')).toBeNull();
   });
 });
+
+describe('dismissed alerts', () => {
+  it('lists them when asked, and brings one back to the main list', async () => {
+    const [kept, gone] = [THREE[0]!, THREE[1]!];
+    let back = false;
+    backend = fakeBackend({
+      [LIST]: (c) =>
+        json(200, {
+          alerts:
+            c.search === '?dismissed=1'
+              ? back
+                ? []
+                : [{ ...gone, dismissedAt: '2026-11-04T08:00:00.000Z' }]
+              : back
+                ? [gone, kept]
+                : [kept],
+        }),
+      [`POST /v1/alerts/${gone.id}/restore`]: () => {
+        back = true;
+        return json(200, { ok: true });
+      },
+    });
+    await render(<AlertsScreen />);
+    await waitFor(() => expect(screen.getByTestId('alerts-count')).toBeTruthy());
+    expect(shown()).toEqual([kept.id]);
+    await press('alerts-show-dismissed');
+    await waitFor(() => expect(screen.getByTestId(`alert-dismissed-${gone.id}`)).toBeTruthy());
+    expect(backend.sent(LIST).map((c) => c.search)).toEqual(['', '?dismissed=1']);
+    await press(`alert-restore-${gone.id}`);
+    await waitFor(() => expect(shown()).toEqual([gone.id, kept.id]));
+    expect(backend.sent(`POST /v1/alerts/${gone.id}/restore`)).toHaveLength(1);
+    expect(screen.queryByTestId(`alert-dismissed-${gone.id}`)).toBeNull();
+  });
+
+  it('brings back one dismissed in this session too', async () => {
+    const one = THREE[0]!;
+    let dismissedNow = false;
+    backend = fakeBackend({
+      [LIST]: (c) =>
+        json(200, {
+          alerts:
+            c.search === '?dismissed=1'
+              ? dismissedNow
+                ? [{ ...one, dismissedAt: '2026-11-05T08:00:00.000Z' }]
+                : []
+              : dismissedNow
+                ? []
+                : [one],
+        }),
+      [`POST /v1/alerts/${one.id}/dismiss`]: () => {
+        dismissedNow = true;
+        return json(200, { ok: true });
+      },
+      [`POST /v1/alerts/${one.id}/restore`]: () => {
+        dismissedNow = false;
+        return json(200, { ok: true });
+      },
+    });
+    await render(<AlertsScreen />);
+    await waitFor(() => expect(shown()).toEqual([one.id]));
+    await act(async () => {
+      await dismiss(one.id);
+    });
+    expect(shown()).toEqual([]);
+    await press('alerts-show-dismissed');
+    await waitFor(() => expect(screen.getByTestId(`alert-restore-${one.id}`)).toBeTruthy());
+    await press(`alert-restore-${one.id}`);
+    await waitFor(() => expect(shown()).toEqual([one.id]));
+  });
+});

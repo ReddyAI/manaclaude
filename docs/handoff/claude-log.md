@@ -1379,3 +1379,33 @@ Started from `main` at `2ab2419` (PR #46 merged). App only, plus one additive pr
 
 - `features/settings/__tests__/leftovers.test.tsx` (4): the chip's action opens the rate sheet; the empty Net worth line; the form's first problem hidden until something is typed; "New account" offered with a backend and no request sent.
 - `npm run check`: see the pull request.
+
+## 2026-12-07: Dismissed alerts back, saved layouts and stored files deleted, Planning settings on the Worker
+
+On top of the audit leftovers (PR #47). Four requests from the gap list. Changed: `backend/src/api/app.ts` (alerts list, settings schema), `backend/src/api/edits.ts`, `apps/mobile/src/features/alerts/` (new `DismissedAlerts.tsx`), `features/import/SavedLayouts.tsx` and `importApi.ts`, `features/vault/VaultFileScreen.tsx` and `vaultApi.ts`, `data/backend/settingsSync.ts`, `data/backend/__tests__/helpers.ts` (the fake Worker records the query string), tests and this log. No migration, no shared type change.
+
+### API contract
+
+- `GET /v1/alerts?dismissed=1`: dismissed alerts, newest dismissal first, at most 100. Without the parameter, unchanged.
+- `POST /v1/alerts/:id/restore`: `{ ok: true }`, the alert is undismissed; 404 for an unknown id. Twice changes nothing.
+- `DELETE /v1/import-mappings/:signature`: `{ deleted }`, false when it was gone.
+- `DELETE /v1/vault/:id`: deletes one stored copy (the import record) and its original in R2, `{ deleted: true }`. 409 `import_in_use` while the import is saved (or being saved): undo it first. 404 when gone. The record goes first and the original only when no other record uses its key, so a backup never sees a record without its original.
+- `PATCH /v1/settings` takes `flexBudgeting`, `defaultRollover` and `planning` (the app's planning object with `volatility`; ages whole numbers 0 to 120, rates 0 to 1, money whole minor units 0 or more). `GET /v1/settings` and the dataset return what was saved.
+
+### What changed in the app
+
+- Alerts: "Show dismissed alerts" at the bottom lists them, each with "Bring back". The store forgets the session's own dismissal of that alert, so it shows again at once.
+- File layouts: each layout has Delete (a second tap confirms; the next file with those columns asks for them again). A refusal says why and keeps it.
+- Stored file: Delete this file, when no copy of it is a saved import (otherwise it says to undo the import first). Every stored copy is deleted, then back to the list; a copy already gone counts as deleted.
+- Settings: `flexBudgeting`, `defaultRollover` and `planning` are sent with the other Worker settings and read from it, so a second device gets them. A Worker from before this change refuses the whole save with "Unrecognized key"; the app then keeps those three on the phone for that backend until the app restarts and sends the rest at once, with no error banner.
+
+### Defaults chosen
+
+- Planning a phone already had before this change is sent the next time it is changed, not on its own.
+- Deleting a stored file deletes every stored copy of the same file (same SHA-256), as the Stored statements list shows them as one file.
+
+### Validation
+
+- `backend/test/small-routes.test.ts` (10): a layout deleted twice; a never-saved file deleted with its original; a saved one refused, then deleted after undo; dismissed alerts listed and one brought back; Planning, flex and rollover saved and read back; five bad Planning bodies refused.
+- App: two dismissed-alert tests, three stored-file deletion tests, two saved-layout deletion tests, three settings sync tests (sent, read from another phone, an older Worker), one updated diff test.
+- `npm run check`: see the pull request.
