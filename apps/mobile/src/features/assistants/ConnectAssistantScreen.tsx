@@ -24,6 +24,7 @@ import {
   type CreateFailure,
   type McpClientDraft,
 } from './mcpClient';
+import { ConnectedAssistants } from './ConnectedAssistants';
 
 interface Made extends McpClientResponse {
   name: string;
@@ -297,6 +298,7 @@ export function ConnectAssistantScreen() {
           </VStack>
         </Card>
       )}
+      <ConnectedAssistants />
     </Screen>
   );
 }

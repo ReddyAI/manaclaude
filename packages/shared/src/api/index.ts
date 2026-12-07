@@ -968,6 +968,34 @@ export interface TagSaveResponse {
   created: boolean;
 }
 
+// ---- Connected AI assistants: GET and DELETE /v1/mcp/clients ----
+
+export interface McpClientSummary {
+  clientId: string;
+  name: string | null;
+  /** Hosts of its redirect addresses, to tell assistants apart. */
+  redirectHosts: string[];
+  registeredAt: IsoDateTime | null;
+  /** It holds a grant now (it was allowed with the owner password). */
+  connected: boolean;
+  connectedAt: IsoDateTime | null;
+  scopes: string[];
+}
+
+export interface McpClientsResponse {
+  clients: McpClientSummary[];
+}
+
+/** DELETE /v1/mcp/clients/:id: also revokes its grants. An access token it holds lasts up to an hour. */
+export interface McpClientDeleteResponse {
+  deleted: boolean;
+}
+
+/** GET /v1/receipts/:id/candidates: as scored at upload, best first (at most 5); nothing changes. */
+export interface ReceiptCandidatesResponse {
+  candidates: ReceiptMatch[];
+}
+
 // ---- Merging categories; deleting and merging tags ----
 
 /** POST /v1/categories/:id/merge: everything in the category moves to `into`, then it is deleted. */

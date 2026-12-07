@@ -1,5 +1,6 @@
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import type { ClientInfo, GrantSummary } from '@cloudflare/workers-oauth-provider';
 import { COLOR_SLOTS, parseDateWithFormat } from '@manaclaude/shared';
 import type { CategoryBudget, ColorSlot, Goal, RecurringItem, Tag } from '@manaclaude/shared';
 import type { Env } from '../env';
@@ -8,9 +9,10 @@ import { insertStatement, selectAll, selectOne } from '../db/table';
 import { budgetsTable, goalsTable, receiptsTable, recurringTable, tagsTable } from '../db/tables';
 import { nameWrites } from '../nightly/store';
 import { mergeCategory, removeTag } from '../services/merge';
+import { receiptCandidates } from '../receipts/service';
 import { recurringNameKey } from '../nightly/transactions';
 import { bulkInsertSpecs, runSpecs } from '../db/bulk';
-import { badRequest, conflict, notFound } from '../util/errors';
+import { ApiError, badRequest, conflict, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
 
 /**
@@ -389,6 +391,71 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const r = await removeTag(c.env.DB, c.req.param('id'), b.into);
     if (!r.found) throw notFound('Tag not found.');
     return c.json({ merged: true, transactions: r.transactions, rules: r.rules });
+  });
+
+  // ---- A receipt's likely transactions --------------------------------------------
+  app.get('/v1/receipts/:id/candidates', async (c) => {
+    const receipt = await selectOne(c.env.DB, receiptsTable, 'id = ?', [c.req.param('id')]);
+    if (!receipt) throw notFound('Receipt not found.');
+    return c.json({ candidates: await receiptCandidates(c.env.DB, receipt) });
+  });
+
+  // ---- Connected AI assistants (MCP OAuth clients) --------------------------------
+  // Each registered client, whether it holds a grant now, and when it got it.
+  // Removing one deletes it and revokes its grants; an access token it already
+  // holds stays valid until it expires (one hour).
+  app.get('/v1/mcp/clients', async (c) => {
+    const oauth = c.env.OAUTH_PROVIDER;
+    if (!oauth) throw new ApiError(503, 'not_configured', 'OAuth is not available.');
+    const clients: ClientInfo[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 10; page++) {
+      const r = await oauth.listClients({ limit: 100, cursor });
+      clients.push(...r.items);
+      cursor = r.cursor;
+      if (!cursor) break;
+    }
+    const grants: GrantSummary[] = [];
+    cursor = undefined;
+    for (let page = 0; page < 10; page++) {
+      const r = await oauth.listUserGrants('owner', { limit: 100, cursor });
+      grants.push(...r.items);
+      cursor = r.cursor;
+      if (!cursor) break;
+    }
+    const iso = (s: number | undefined) => (s ? new Date(s * 1000).toISOString() : null);
+    const host = (u: string) => {
+      try {
+        return new URL(u).host;
+      } catch {
+        return u;
+      }
+    };
+    return c.json({
+      clients: clients
+        .map((cl) => {
+          const mine = grants.filter((g) => g.clientId === cl.clientId);
+          return {
+            clientId: cl.clientId,
+            name: cl.clientName ?? null,
+            redirectHosts: [...new Set(cl.redirectUris.map(host))],
+            registeredAt: iso(cl.registrationDate),
+            connected: mine.length > 0,
+            connectedAt: iso(Math.max(0, ...mine.map((g) => g.createdAt)) || undefined),
+            scopes: [...new Set(mine.flatMap((g) => g.scope))].sort(),
+          };
+        })
+        .sort((a, b) => (b.registeredAt ?? '').localeCompare(a.registeredAt ?? '')),
+    });
+  });
+
+  app.delete('/v1/mcp/clients/:id', async (c) => {
+    const oauth = c.env.OAUTH_PROVIDER;
+    if (!oauth) throw new ApiError(503, 'not_configured', 'OAuth is not available.');
+    const id = c.req.param('id');
+    if (!(await oauth.lookupClient(id))) return c.json({ deleted: false });
+    await oauth.deleteClient(id);
+    return c.json({ deleted: true });
   });
 
   // ---- Receipts -------------------------------------------------------------------

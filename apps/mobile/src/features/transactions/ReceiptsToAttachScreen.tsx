@@ -1,5 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
-import { formatShortDate, type Receipt, type Transaction } from '@manaclaude/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  formatShortDate,
+  type Receipt,
+  type ReceiptMatch,
+  type Transaction,
+} from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
@@ -23,6 +28,7 @@ import { pickReceiptImage, receiptSourcesAvailable, type ReceiptSource } from '.
 import { ReceiptImage } from './ReceiptImage';
 import { ReceiptMatches, useReceiptUpload } from './ReceiptMatches';
 import { attachCandidates, receiptsToAttach, waitingReason } from './receiptInbox';
+import { receiptCandidatesFor, withWorkerPicks } from './receiptCandidates';
 
 /**
  * Receipts with no transaction, or whose match the Worker was not sure of
@@ -181,9 +187,32 @@ function AttachReceiptSheet({
     setAttachedTo(null);
   }
 
+  // The Worker's own picks for this receipt, read when it opens; none on failure.
+  const [picks, setPicks] = useState<{ id: string; matches: ReceiptMatch[] } | null>(null);
+  useEffect(() => {
+    if (!id || !canSaveToBackend()) return;
+    let live = true;
+    receiptCandidatesFor(id).then(
+      (matches) => live && setPicks({ id, matches }),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  const workerPicks = useMemo(() => (picks?.id === id ? picks.matches : []), [picks, id]);
+
   const candidates = useMemo(
-    () => (receipt ? attachCandidates(receipt, data.transactions, query) : []),
-    [receipt, data.transactions, query],
+    () =>
+      receipt
+        ? withWorkerPicks(
+            attachCandidates(receipt, data.transactions, query),
+            workerPicks,
+            data.transactions,
+            query.trim() !== '',
+          )
+        : [],
+    [receipt, data.transactions, query, workerPicks],
   );
 
   const run = async (call: () => Promise<AttachOutcome | null>, name: string) => {
@@ -299,6 +328,12 @@ function AttachReceiptSheet({
                       formatShortDate(t.date),
                       lookups.accountsById.get(t.accountId)?.name,
                       t.id === receipt.matchedTransactionId ? 'Attached now' : null,
+                      query.trim() === ''
+                        ? (() => {
+                            const p = workerPicks.find((m) => m.transactionId === t.id);
+                            return p ? `Likely: ${p.reason}` : null;
+                          })()
+                        : null,
                     ]
                       .filter(Boolean)
                       .join(' · ')}

@@ -251,6 +251,22 @@ export async function uploadReceipt(
   return matchReceipt(env.DB, receipt);
 }
 
+/**
+ * The transactions a receipt may belong to, best first (at most 5), as the
+ * upload scored them, without changing anything: no auto-attach and no
+ * status change. For a receipt already attached, none.
+ */
+export async function receiptCandidates(db: D1Database, receipt: Receipt): Promise<ReceiptMatch[]> {
+  if (receipt.matchedTransactionId || !receipt.date || receipt.total === null) return [];
+  const txns = await selectAll(
+    db,
+    transactionsTable,
+    "date >= date(?, '-3 days') AND date <= date(?, '+3 days') AND amount < 0",
+    [receipt.date, receipt.date],
+  );
+  return scoreReceiptMatches(receipt, txns).slice(0, 5);
+}
+
 export async function matchReceipt(db: D1Database, receipt: Receipt): Promise<ReceiptResponse> {
   if (!receipt.date || receipt.total === null) return { receipt, match: null, candidates: [] };
   const txns = await selectAll(

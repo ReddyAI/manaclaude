@@ -207,3 +207,40 @@ describe('a receipt photo that is not on this device', () => {
     expect(screen.getByTestId('img-none')).toBeTruthy();
   });
 });
+
+describe("the Worker's picks for a receipt", () => {
+  it('lists them first with the reason, and only reads', async () => {
+    const pick = data.transactions.find(
+      (t) =>
+        t.amount < 0 &&
+        !t.receiptId &&
+        !t.transferLinkId &&
+        !t.isSplitParent &&
+        !t.splitParentId &&
+        t.id !== target.id,
+    )!;
+    await openReceipt({
+      'GET /v1/receipts/rcp_left/candidates': () =>
+        json(200, {
+          candidates: [{ transactionId: pick.id, score: 0.82, reason: 'same amount, same day' }],
+        }),
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId(`attach-candidate-${pick.id}`)).toHaveTextContent(
+        /Likely: same amount, same day/,
+      ),
+    );
+    const rows = screen.getAllByTestId(/^attach-candidate-/);
+    expect(rows[0]!.props.testID).toBe(`attach-candidate-${pick.id}`);
+    expect(backend!.sent('GET /v1/receipts/rcp_left/candidates')).toHaveLength(1);
+    expect(backend!.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+
+  it('keeps the list made on the phone when the Worker cannot say', async () => {
+    await openReceipt({
+      'GET /v1/receipts/rcp_left/candidates': () => json(500, { error: 'internal', message: 'x' }),
+    });
+    await waitFor(() => expect(screen.getByTestId(`attach-candidate-${target.id}`)).toBeTruthy());
+    expect(screen.queryByText(/^Likely:/)).toBeNull();
+  });
+});
