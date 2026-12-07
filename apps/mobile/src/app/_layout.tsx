@@ -9,13 +9,14 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { UnistylesRuntime, useUnistyles } from 'react-native-unistyles';
 import { loadSettings, useSettings } from '../data/settingsStore';
 import { themeNameFor } from '../design/themes';
 import { BackendStatusBanner } from '../features/backend/BackendStatusBanner';
 import { ReceiptShareHandler } from '../features/transactions/ReceiptShareHandler';
+import { PushedSidebar } from '../navigation/PushedSidebar';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -75,12 +76,17 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
       <ThemeProvider value={navTheme}>
         <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: theme.colors.canvas },
-          }}
-        />
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          <PushedSidebar />
+          <View style={{ flex: 1 }}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: theme.colors.canvas },
+              }}
+            />
+          </View>
+        </View>
         <ReceiptShareHandler />
         <BackendStatusBanner />
       </ThemeProvider>

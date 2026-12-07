@@ -168,6 +168,20 @@ describe('deleting a cash entry', () => {
     });
   });
 
+  it('opened by its address, has the Transactions list behind the sheet', async () => {
+    mockId = kirana.id;
+    await render(<TransactionRoute />);
+    expect(screen.getByTestId('screen-transaction')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search name, category or bank text')).toBeTruthy();
+    expect(screen.getByText('Bank description')).toBeTruthy();
+  });
+
+  it('says so when the transaction is not there', async () => {
+    mockId = 'txn_not_there';
+    await render(<TransactionRoute />);
+    expect(screen.getByText('Transaction not found')).toBeTruthy();
+  });
+
   it('keeps the result on screen when the entry was opened by its own address', async () => {
     backend = await goLive(data, {
       [`DELETE ${path}`]: () =>
