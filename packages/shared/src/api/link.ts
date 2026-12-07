@@ -121,11 +121,25 @@ export interface PlaidExchangeRequest {
   connectionId?: Id;
 }
 
-/** POST /v1/link/keys: exchanges that sign with an API key and secret. */
+/** Connectors linked with a key or token pasted into the app (POST /v1/link/keys). */
+export type KeyConnectorId =
+  'coinbase' | 'wazirx' | 'kraken' | 'binance' | 'coinstats' | 'wise' | 'ibkr_flex';
+
+/**
+ * POST /v1/link/keys: a read-only key, checked with the provider before it is
+ * saved. Answers `LinkDoneResponse`.
+ */
 export interface KeyLinkRequest {
-  connectorId: 'coinbase' | 'wazirx';
+  connectorId: KeyConnectorId;
+  /** The API key; Wise: the personal token; IBKR: the Flex token. */
   apiKey: string;
-  apiSecret: string;
+  /**
+   * The key's secret; CoinStats: the portfolio ID; IBKR: the Flex query ID.
+   * Wise has none.
+   */
+  apiSecret?: string;
+  /** Binance only, and required there: Binance.US ('us') or Binance.com ('global'). */
+  site?: 'us' | 'global';
   connectionId?: Id;
 }
 

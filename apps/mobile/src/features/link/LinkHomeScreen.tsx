@@ -15,7 +15,7 @@ import { BackAction } from '../planning/BackAction';
 import { linkApi } from './linkApi';
 
 const SECTIONS: { kind: LinkKind; title: string; icon: 'landmark' | 'trending-up' | 'coins' }[] = [
-  { kind: 'bank', title: 'US banks and cards', icon: 'landmark' },
+  { kind: 'bank', title: 'Banks and cards', icon: 'landmark' },
   { kind: 'brokerage', title: 'Brokerages', icon: 'trending-up' },
   { kind: 'crypto', title: 'Crypto exchanges and wallets', icon: 'coins' },
 ];
@@ -28,7 +28,12 @@ const NOTES: Record<string, string> = {
   zerodha_kite: 'Zerodha direct; log in once a day',
   coinbase: 'A read-only API key',
   wazirx: 'A read-only API key',
+  kraken: 'A read-only API key',
+  binance: 'A read-only API key, Binance.US or Binance.com',
+  coinstats: 'Exchanges and wallets you track in CoinStats',
   onchain: 'A public wallet address: Bitcoin, Ethereum, Solana, Polkadot, Cosmos',
+  wise: 'Your Wise balances, with a read-only token',
+  ibkr_flex: 'Interactive Brokers, with a Flex token and query',
 };
 
 export function slotText(o: LinkConnectorOption): string | null {
@@ -38,9 +43,10 @@ export function slotText(o: LinkConnectorOption): string | null {
 
 /**
  * Add account (session E2): every way to link, in the order to try them.
- * US banks and cards: Sophtron, SimpleFIN, then Plaid. Brokerages: SnapTrade,
- * Zerodha Kite, Sophtron. Crypto: the exchange's own API. India NRE and NRO:
- * statement import.
+ * US banks and cards: Sophtron, SimpleFIN, then Plaid; Wise direct after them.
+ * Brokerages: SnapTrade, Zerodha Kite, Sophtron; IBKR Flex direct after them.
+ * Crypto: the exchange's own API, CoinStats, or a public address. India NRE
+ * and NRO: statement import.
  */
 export function LinkHomeScreen() {
   const config = useBackendConfig();

@@ -45,6 +45,7 @@ import {
   sessionSecret,
   type LinkSession,
 } from '../link/sessions';
+import { KEY_CONNECTORS, KEY_LINKS, keyCredentials } from '../link/keys';
 import { safeReturnUrl, signState, verifyState, withParams } from '../link/state';
 import { loadCredentials, saveCredentials } from '../sync/credentials';
 import { selectAll } from '../db/table';
@@ -637,21 +638,24 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const b = await parse(
       c,
       z.object({
-        connectorId: z.enum(['coinbase', 'wazirx']),
+        connectorId: z.enum(KEY_CONNECTORS),
         apiKey: z.string().trim().min(8).max(500),
-        apiSecret: z.string().trim().min(8).max(5000),
+        apiSecret: z.string().trim().max(5000).optional(),
+        site: z.enum(['us', 'global']).optional(),
         ...optionalConnection,
       }),
     );
     if (b.connectionId) await loadConnectionFor(c.env.DB, b.connectionId, b.connectorId);
     else await assertCanLink(c.env.DB, b.connectorId);
-    const prefix = b.connectorId === 'coinbase' ? 'COINBASE' : 'WAZIRX';
-    const credentials = { [`${prefix}_API_KEY`]: b.apiKey, [`${prefix}_API_SECRET`]: b.apiSecret };
+    const credentials = keyCredentials(b);
     await checkKeys(c.env, b.connectorId, credentials, fetchOf(c), c.get('deps').now);
     const done = await finishLink(c.env, {
       now: nowOf(c),
       connectorId: b.connectorId,
-      institutionName: b.connectorId === 'coinbase' ? 'Coinbase' : 'WazirX',
+      institutionName:
+        b.connectorId === 'binance' && b.site === 'us'
+          ? 'Binance.US'
+          : KEY_LINKS[b.connectorId].name,
       credentials,
       connectionId: b.connectionId,
     });

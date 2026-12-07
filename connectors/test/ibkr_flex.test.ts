@@ -149,6 +149,32 @@ describe('ibkr flex adapter', () => {
   });
 });
 
+describe('ibkr flex key check', () => {
+  it('sends only SendRequest with the token and query id, never fetching the statement', async () => {
+    const fetch = fakeFetch(routes());
+    expect(
+      await ibkrFlexAdapter.checkHealth?.(makeCtx(SECRETS, fetch), makeConnection('ibkr_flex')),
+    ).toBe('healthy');
+    expect(fetch.calls.map((c) => c.url.pathname.split('/').pop())).toEqual(['SendRequest']);
+    expect(fetch.calls[0]?.url.searchParams.get('q')).toBe('424242');
+  });
+
+  it('says repair for an expired token and error when IBKR is busy', async () => {
+    const expired = ctxFor(
+      routes({
+        [`GET ${H}/SendRequest`]: { text: fixture<string>('ibkr_flex', 'send_expired.xml') },
+      }),
+    );
+    expect(await ibkrFlexAdapter.checkHealth?.(expired, makeConnection('ibkr_flex'))).toBe(
+      'needs_repair',
+    );
+    const busy = ctxFor(
+      routes({ [`GET ${H}/SendRequest`]: { text: fixture<string>('ibkr_flex', 'send_busy.xml') } }),
+    );
+    expect(await ibkrFlexAdapter.checkHealth?.(busy, makeConnection('ibkr_flex'))).toBe('error');
+  });
+});
+
 describe('xml reader', () => {
   it('parses attributes, entities, CDATA and self-closing tags', () => {
     const doc = parseXml(

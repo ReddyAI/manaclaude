@@ -1478,3 +1478,26 @@ On top of PR #50. The first connector of the brief's "build next" list to get a 
 - App: two tests in `features/link/__tests__/link.test.tsx` (the exact request, a refusal shown).
 - `npm run check`: see the pull request.
 - No real address or provider was used.
+
+## 2026-12-07: Kraken, Binance, CoinStats, Wise and IBKR Flex linked from the app
+
+On top of PR #51. Their adapters were already there with tests; the app had no way to link them. Changed: new `backend/src/link/keys.ts` (one table of key connectors), `backend/src/api/link.ts`, `backend/src/link/service.ts`, `packages/shared/src/api/link.ts` (`KeyConnectorId`, `KeyLinkRequest` widened), `connectors/src/adapters/{ibkr_flex,coinstats}/index.ts` (key checks), `apps/mobile/src/features/link/{KeysFlow,ConnectorLinkScreen,LinkHomeScreen}.tsx`, tests, `docs/setup.md` and this log. No migration.
+
+### API contract
+
+- `POST /v1/link/keys` takes `connectorId` of `coinbase`, `wazirx`, `kraken`, `binance`, `coinstats`, `wise` or `ibkr_flex`, with `apiKey`, `apiSecret` (the key's secret; CoinStats: the portfolio ID; IBKR: the Flex query ID; Wise: none) and, for Binance only and required there, `site: 'us' | 'global'`. Each is saved under the names its adapter reads (`KRAKEN_API_KEY`/`KRAKEN_API_SECRET`, `BINANCE_API_KEY`/`BINANCE_API_SECRET`/`BINANCE_BASE_URL`, `COINSTATS_API_KEY`/`COINSTATS_PORTFOLIO_ID`, `WISE_API_TOKEN`, `IBKR_FLEX_TOKEN`/`IBKR_FLEX_QUERY_ID`). A missing or wrong-shape second part (a query ID that is not a number, for one) is 400 `link_input` before the provider is asked. A key the provider refuses is 400 `link_input` naming the provider; nothing is saved and no slot is used. Binance keeps its site, so a repair can move a key between Binance.US and Binance.com.
+- Key checks: IBKR Flex gained a `probe` that sends only `SendRequest` (the statement it starts is never downloaded); CoinStats' probe now reads one coin of the portfolio, so a wrong portfolio ID is caught at link time.
+- `GET /v1/link/options`: crypto adds Kraken, Binance and CoinStats in the registry's order; Wise comes after the bank aggregators and IBKR Flex after the brokerage ones. Neither joins `LINK_ORDER`, which picks a connector for a new bank or brokerage login.
+
+### What changed in the app
+
+- Add account: the bank section is "Banks and cards" and ends with Wise; brokerages end with Interactive Brokers Flex; crypto lists Kraken, Binance and CoinStats.
+- The key screen has each provider's steps and field names, a Binance.US / Binance.com choice for Binance, a single hidden field for a Wise token, and waits for a numeric IBKR query ID.
+
+### Validation
+
+- `backend/test/link.test.ts` (4 new): every new connector saved with the names its adapter reads after one check call each; missing or wrong second parts refused with no provider call; refusals from IBKR (Flex code 1012), Wise (401) and Binance.com (-2015) save nothing; a Binance repair moving the key to Binance.com keeps the connection and the slot count.
+- `connectors/test/{ibkr_flex,coinstats}.test.ts`: the new checks (healthy, repair, busy).
+- App: three tests in `features/link/__tests__/link.test.tsx` (Binance site sent, Wise token alone and hidden, IBKR query ID gating and a refusal shown).
+- `npm run check`: see the pull request.
+- No real key or provider was used.

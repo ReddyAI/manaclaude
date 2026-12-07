@@ -184,11 +184,16 @@ export async function syncCoinStats(
 export const coinstatsAdapter = defineAdapter({
   id: 'coinstats',
   sync: syncCoinStats,
+  // One coin of the portfolio: checks the key and the portfolio id together.
   probe: async (ctx) => {
     await new HttpClient(ctx, {
       provider: 'CoinStats',
       baseUrl: COINSTATS_API,
       headers: { 'X-API-KEY': connectionSecret(ctx, 'COINSTATS_API_KEY', 'CoinStats') },
-    }).get('/wallet/blockchains');
+    }).get('/portfolio/coins', {
+      portfolioId: connectionSecret(ctx, 'COINSTATS_PORTFOLIO_ID', 'CoinStats'),
+      page: 1,
+      limit: 1,
+    });
   },
 });

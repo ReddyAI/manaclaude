@@ -174,14 +174,31 @@ If SnapTrade complains about the redirect address, add https://manaclaude-api.<m
 
 Register the redirect URL first (step 5). Then in the app: +, Zerodha Kite, Log in to Zerodha. From then on, a "Log in to Zerodha" button appears on the Accounts screen each morning.
 
-### Coinbase and WazirX (crypto)
+### Crypto exchanges: Coinbase, WazirX, Kraken, Binance
 
 Make read-only keys. Never allow trading, transfers or withdrawals on a key you give an app.
 
 - Coinbase: on coinbase.com open Settings, then API (Coinbase Developer Platform), create an API key and tick only View. Copy the key name and the private key.
 - WazirX: open Settings, then API Key Management, create a key and leave trading and withdrawals off. Copy the API key and the secret key.
+- Kraken: on kraken.com open Settings, then API, create a key and tick only Query Funds, Query Closed Orders & Trades and Query Ledger Entries. Copy the API key and the private key.
+- Binance: open API Management in your Binance account, create a key and leave only Enable Reading on. Copy the API key and the secret key. In the US this is a Binance.US key; Binance.com is closed to US residents. The app asks which one it is.
 
-In the app: +, Coinbase or WazirX, paste both parts, Check and save. The app checks the key with the exchange before saving it.
+In the app: +, the exchange, paste both parts, Check and save. The Worker checks the key with the exchange before saving it, and saves nothing if the exchange refuses it.
+
+### CoinStats (exchanges and wallets you already track there)
+
+Make an API key in the CoinStats API dashboard (openapi.coinstats.app) and copy the ID of the CoinStats portfolio to read. In the app: +, CoinStats, paste the key and the portfolio ID, Check and save. Check the free plan's limits when you sign up.
+
+### Wise
+
+On wise.com open Settings, then API tokens, add a token and choose Read only. If you do not see API tokens, your Wise account does not offer them. In the app: +, Wise, paste the token, Check and save. Each currency balance becomes its own account; a conversion between two of your balances counts as a transfer.
+
+### Interactive Brokers (Flex)
+
+1. In IBKR Client Portal open Performance & Reports, then Flex Queries.
+2. Make an Activity Flex Query in XML with these sections: Account Information, Open Positions (with lot details), Trades, Cash Transactions, Cash Report and Change in Position Value. Save it and note its query ID (a number).
+3. On the same page, turn on the Flex Web Service and copy its token. The token lasts up to a year; when it runs out, the account shows Repair and you paste a new one.
+4. In the app: +, Interactive Brokers Flex, paste the token and the query ID, Check and save.
 
 ### On-chain wallets (Bitcoin, Ethereum, Solana, Polkadot, Cosmos)
 
