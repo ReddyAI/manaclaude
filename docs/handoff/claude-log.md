@@ -1355,3 +1355,27 @@ Detection matched an existing item only when the cleaned names were identical, s
 
 - A name with no word in common with the bank's description ("Gym" for "PLANET FITNESS") is not matched; the nightly run can then add a second item, which can be cancelled or the hand-made one deleted.
 - Tags can't be deleted or merged yet.
+
+## 2026-12-07: Audit leftovers and the import flow's empty-body check
+
+Started from `main` at `2ab2419` (PR #46 merged). App only, plus one additive prop on a design component. Changed: `apps/mobile/src/features/import/` (`importApi.ts`, `DestinationCard.tsx`, `NewAccountForm.tsx`), `features/currency/CurrencyChip.tsx`, `features/networth/NetWorthScreen.tsx`, `design/components/Controls.tsx` (Chip passes `accessibilityActions`), `e2e/fixtures.ts`, a new test file and this log.
+
+### What changed
+
+- The import flow no longer sends an empty-body `POST /v1/accounts/manual` to learn whether the Worker has the route. Every Worker built since November has it, so "New account" is offered whenever a backend is set up. The browser tests no longer allow that one failed request.
+- The currency chip has a screen-reader action, "Show the exchange rate", that opens the same sheet as a long press. Nothing changes on screen. On the web a keyboard still reaches the rate in Settings, Exchange rates.
+- Net worth with fewer than two points in the range says "No history yet for this range..." instead of an empty chart.
+- The new-account form (import, and Add an account by hand) shows its first problem only once something is filled in; the button stays disabled until the form is complete.
+
+### Still left from the audit
+
+- At 1280 px, screens opened from a tab have no sidebar, only Back.
+- The floating + button covers the end of the last row until you scroll.
+- Opening `/transactions/<id>` directly on a phone shows an empty screen behind its sheet.
+- The Review swipe labels, hidden until you swipe, count as overlaps in the audit.
+- The wide gap between name and percentage in the allocation list at 1280 px.
+
+### Validation
+
+- `features/settings/__tests__/leftovers.test.tsx` (4): the chip's action opens the rate sheet; the empty Net worth line; the form's first problem hidden until something is typed; "New account" offered with a backend and no request sent.
+- `npm run check`: see the pull request.

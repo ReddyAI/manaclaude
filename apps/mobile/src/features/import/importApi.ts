@@ -14,7 +14,7 @@ import type {
   ManualAccountResponse,
 } from '@manaclaude/shared';
 import { api, BackendError } from '../../data/backend/client';
-import { getBackendConfig } from '../../data/backend/config';
+import { isBackendReady } from '../../data/backend/config';
 import { fileForm } from '../../data/backend/upload';
 
 export interface PickedFile {
@@ -110,35 +110,16 @@ export function errorStatus(e: unknown): number {
 }
 
 // -- manual accounts ---------------------------------------------------------------------
-// POST /v1/accounts/manual (shared ManualAccountRequest). A Worker from before
-// that route does not have it, so the app asks first and offers "New account"
-// only when it is there.
-
-const supported = new Map<string, boolean>();
+// POST /v1/accounts/manual (shared ManualAccountRequest).
 
 /**
- * Does this Worker have the manual-account route? Asked once per backend with
- * an empty body, which can never create anything: a Worker without the route
- * answers 404 not_found, one with it answers 400 because the body is not valid.
+ * Can "New account" be offered? Every Worker built from main since November
+ * 2026 has POST /v1/accounts/manual, so the answer is yes whenever a backend
+ * is set up. The app used to ask the Worker first with an empty body, which
+ * always showed up as a failed request.
  */
 export async function manualAccountsSupported(): Promise<boolean> {
-  const { scope } = getBackendConfig();
-  const known = supported.get(scope);
-  if (known !== undefined) return known;
-  try {
-    const res = await api<{ error?: string } | null>(
-      'POST',
-      '/v1/accounts/manual',
-      {},
-      { acceptStatus: [400, 404, 405, 409, 422], timeoutMs: 15_000 },
-    );
-    const yes = res?.error !== undefined && res.error !== 'not_found';
-    supported.set(scope, yes);
-    return yes;
-  } catch {
-    // Unknown (offline, server error): do not offer it now, ask again next time.
-    return false;
-  }
+  return isBackendReady();
 }
 
 /**
@@ -148,9 +129,4 @@ export async function manualAccountsSupported(): Promise<boolean> {
  */
 export function createManualAccount(request: ManualAccountRequest): Promise<ManualAccountResponse> {
   return api<ManualAccountResponse>('POST', '/v1/accounts/manual', request);
-}
-
-/** Tests: forget what was learned about the Worker. */
-export function resetManualAccountSupportForTests(): void {
-  supported.clear();
 }

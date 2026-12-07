@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, TextInput, View, type PressableProps, type TextInputProps } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -130,6 +130,9 @@ export interface ChipProps {
   onLongPress?: () => void;
   icon?: IconName;
   accessibilityLabel?: string;
+  /** Extra actions for screen readers, such as one that does what a long press does. */
+  accessibilityActions?: PressableProps['accessibilityActions'];
+  onAccessibilityAction?: PressableProps['onAccessibilityAction'];
   testID?: string;
 }
 
@@ -140,6 +143,8 @@ export function Chip({
   onLongPress,
   icon,
   accessibilityLabel,
+  accessibilityActions,
+  onAccessibilityAction,
   testID,
 }: ChipProps) {
   return (
@@ -149,6 +154,8 @@ export function Chip({
       pressHaptic="selection"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected }}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       testID={testID}
     >
       <View style={styles.chip(selected)}>

@@ -44,6 +44,10 @@ export function CurrencyChip() {
     });
   };
   const rate = display.latestRate;
+  const showRate = () => {
+    setStale(rate ? Date.now() - Date.parse(rate.asOf) > STALE_AFTER_MS : false);
+    setOpen(true);
+  };
   const label = chipLabel(display.mode, display.primaryCurrency, display.secondaryCurrency);
   return (
     <>
@@ -53,10 +57,14 @@ export function CurrencyChip() {
         onPress={next}
         onLongPress={() => {
           haptic('longPress');
-          setStale(rate ? Date.now() - Date.parse(rate.asOf) > STALE_AFTER_MS : false);
-          setOpen(true);
+          showRate();
         }}
         accessibilityLabel={`Display currency ${label}. Tap to change, long-press for the rate.`}
+        // Screen readers can't long-press: the same sheet as an action.
+        accessibilityActions={[{ name: 'longpress', label: 'Show the exchange rate' }]}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === 'longpress') showRate();
+        }}
         testID="currency-chip"
       />
       <BottomSheet

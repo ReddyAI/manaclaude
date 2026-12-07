@@ -31,12 +31,11 @@ interface Fixtures {
 const EXPECTED_CONSOLE = [/^Failed to load resource: the server responded with a status of/];
 
 /**
- * Failed requests the app makes on purpose. The import flow asks once per
- * backend whether the Worker has the manual-account route by sending an empty
- * body, which can never create anything: 400 means the route is there
- * (features/import/importApi.ts, manualAccountsSupported).
+ * Failed requests the app makes on purpose: none. (The import flow used to
+ * ask whether the Worker had the manual-account route by sending an empty
+ * body; every Worker has it now, so it no longer asks.)
  */
-const EXPECTED_FAILURES = ['POST /v1/accounts/manual answered 400'];
+const EXPECTED_FAILURES: string[] = [];
 
 export const test = base.extend<Fixtures & E2eOptions>({
   backendPort: [8791, { option: true }],
