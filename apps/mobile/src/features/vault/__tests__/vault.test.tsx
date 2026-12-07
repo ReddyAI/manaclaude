@@ -364,3 +364,43 @@ describe('one stored file', () => {
     expect(mockFs.files.size).toBe(0);
   });
 });
+
+describe('deleting a stored file', () => {
+  it('a file whose import is saved cannot be deleted until it is undone', async () => {
+    worker();
+    await openFile('imp_4');
+    expect(screen.getByTestId('vault-file-in-use')).toHaveTextContent(/undo its import first/);
+    expect(screen.queryByTestId('vault-file-delete')).toBeNull();
+  });
+
+  it('deletes every copy of a file after a second tap, then goes back to the list', async () => {
+    worker({ 'DELETE /v1/vault/imp_2': () => json(200, { deleted: true }) });
+    await openFile('imp_2');
+    await press('vault-file-delete');
+    expect(backend.sent('DELETE /v1/vault/imp_2')).toHaveLength(0);
+    expect(screen.getByTestId('vault-file-delete-confirm')).toHaveTextContent(/Tap again/);
+    await press('vault-file-delete');
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/vault'));
+    expect(backend.sent('DELETE /v1/vault/imp_2')).toHaveLength(1);
+    expect(backend.sent(LIST).length).toBeGreaterThan(1);
+  });
+
+  it('says why the Worker refused, and keeps the file', async () => {
+    worker({
+      'DELETE /v1/vault/imp_6': () =>
+        json(409, {
+          error: 'import_in_use',
+          message: 'Its transactions are saved. Undo this import first, then delete the file.',
+        }),
+    });
+    await openFile('imp_6');
+    await press('vault-file-delete');
+    await press('vault-file-delete');
+    await waitFor(() =>
+      expect(text('vault-file-error')).toBe(
+        'Not deleted. Its transactions are saved. Undo this import first, then delete the file.',
+      ),
+    );
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+});

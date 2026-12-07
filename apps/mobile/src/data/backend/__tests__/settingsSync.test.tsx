@@ -1,5 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_SETTINGS, type FinanceDataset, type Settings } from '@manaclaude/shared';
+import {
+  DEFAULT_PLANNING,
+  DEFAULT_SETTINGS,
+  type FinanceDataset,
+  type Settings,
+} from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { act } from '@testing-library/react-native';
 import { getSettings, updateSettings } from '../../settingsStore';
@@ -117,12 +122,58 @@ describe('settings the backend keeps', () => {
     });
   });
 
-  it('never sends settings that live on the phone only', async () => {
+  it('sends flex budgeting, rollover and Planning, so a second phone gets them', async () => {
     backend = settingsBackend();
     await open();
     await change({ flexBudgeting: true, defaultRollover: true });
-    expect(patches()).toEqual([]);
+    const planning = { ...DEFAULT_PLANNING, currentAge: 40, volatility: 0.2 };
+    await change({ planning });
+    expect(patches()).toEqual([{ flexBudgeting: true, defaultRollover: true }, { planning }]);
+    expect(server).toMatchObject({ flexBudgeting: true, defaultRollover: true, planning });
+  });
+
+  it("shows another phone's Planning from the backend", async () => {
+    const planning = { ...DEFAULT_PLANNING, retirementAge: 48 };
+    server = { ...SERVER, planning, flexBudgeting: true };
+    backend = settingsBackend();
+    await open();
+    expect(getSettings().planning).toEqual(planning);
     expect(getSettings().flexBudgeting).toBe(true);
+    expect(patches()).toEqual([]);
+  });
+
+  it('an older Worker that refuses the newer fields still gets the rest; those stay on the phone', async () => {
+    const refused: unknown[] = [];
+    backend = settingsBackend({
+      'PATCH /v1/settings': (call) => {
+        const patch = call.body as Partial<Settings>;
+        if ('planning' in patch || 'flexBudgeting' in patch) {
+          refused.push(patch);
+          return json(400, {
+            error: 'invalid_body',
+            message: 'body: Unrecognized key: "planning"',
+          });
+        }
+        server = { ...server, ...patch, moneyPolicies: { ...server.moneyPolicies } };
+        return json(200, server);
+      },
+    });
+    await open();
+    const planning = { ...DEFAULT_PLANNING, currentAge: 41 };
+    await change({ hapticsEnabled: false, planning });
+    await act(async () => {
+      await sendWaitingSettingsForTests();
+      await settle();
+    });
+    expect(refused).toHaveLength(1);
+    expect(server.hapticsEnabled).toBe(false);
+    expect(server).not.toHaveProperty('planning');
+    expect(getSettings().planning).toEqual(planning);
+    expect(getBackendStatus().error ?? null).toBeNull();
+    // Later changes to the other fields go through without asking again.
+    await change({ hapticsEnabled: true });
+    expect(refused).toHaveLength(1);
+    expect(server.hapticsEnabled).toBe(true);
   });
 
   it('sends nothing in sample mode, and nothing saved up when a backend is added later', async () => {
@@ -269,6 +320,7 @@ describe('settings the backend keeps', () => {
     };
     expect(settingsDiff(DEFAULT_SETTINGS, next)).toEqual({
       look: 'warm',
+      flexBudgeting: true,
       moneyPolicies: { categoryFloor: 'zero' },
     });
     expect(settingsDiff(next, next)).toEqual({});

@@ -9,13 +9,13 @@ import { Banner, EmptyState } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
-import { errorText } from '../../data/backend/client';
+import { BackendError, errorText } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useLookups } from '../../data/selectors';
 import { BackAction } from '../planning/BackAction';
 import { importSentence, STATE_TONE } from './labels';
 import { OPEN_HINT, OPEN_LABEL, openStoredFile } from './openStoredFile';
-import { vaultFileText } from './vaultApi';
+import { deleteStoredCopy, vaultFileText } from './vaultApi';
 import {
   excerpt,
   fileState,
@@ -54,7 +54,9 @@ function Fact({ label, value }: { label: string; value: string }) {
 /**
  * /vault/<id>: one stored file. What it is, what was done with it, its text
  * on screen when it is a text file (CSV, OFX, QIF), and a way to open or
- * save the original (GET /v1/vault/:id/file). Nothing can be changed here.
+ * save the original (GET /v1/vault/:id/file), and Delete when no import of
+ * it is saved: every stored copy goes, with its original (DELETE
+ * /v1/vault/:id each). A second tap confirms.
  */
 export function VaultFileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -67,7 +69,8 @@ export function VaultFileScreen() {
   const key = `${config.scope}|${id ?? ''}`;
   const [shown, setShown] = useState<Shown>({ key, text: null, error: null, note: null });
   const { text, error, note } = shown.key === key ? shown : { text: null, error: null, note: null };
-  const [busy, setBusy] = useState<'text' | 'open' | null>(null);
+  const [busy, setBusy] = useState<'text' | 'open' | 'delete' | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -127,6 +130,39 @@ export function VaultFileScreen() {
   const imports = importsOf(file);
   const unsaved = file.copies.length - imports.length;
   const account = record.accountId ? lookups.accountsById.get(record.accountId) : undefined;
+
+  // A file whose import is saved stays: its transactions came from it.
+  const inUse = file.copies.some((c) => c.status === 'committed' || c.status === 'committing');
+
+  const remove = async () => {
+    if (busy || inUse) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    setBusy('delete');
+    setShown({ key, text, error: null, note: null });
+    try {
+      for (const copy of file.copies) {
+        try {
+          await deleteStoredCopy(copy.id);
+        } catch (e) {
+          // Gone already counts as deleted.
+          if (!(e instanceof BackendError && e.status === 404)) throw e;
+        }
+      }
+      await loadVault();
+      if (alive.current) router.replace('/vault');
+    } catch (e) {
+      void loadVault();
+      if (alive.current) setShown({ key, text, error: `Not deleted. ${errorText(e)}`, note: null });
+    } finally {
+      if (alive.current) {
+        setBusy(null);
+        setConfirmDelete(false);
+      }
+    }
+  };
 
   const run = async (kind: 'text' | 'open', work: () => Promise<Partial<Shown>>) => {
     if (busy) return;
@@ -254,6 +290,36 @@ export function VaultFileScreen() {
               ? `Show the contents reads the file here, without saving it on this device. ${OPEN_HINT}`
               : `A PDF cannot be shown inside the app. ${OPEN_HINT}`}
           </Text>
+        </VStack>
+      </Card>
+
+      <Card>
+        <VStack gap="xs">
+          {inUse ? (
+            <Text variant="caption" tone="faint" testID="vault-file-in-use">
+              To delete this file, undo its import first (Import a statement, History). Its saved
+              transactions came from it.
+            </Text>
+          ) : (
+            <>
+              <HStack>
+                <Button
+                  label={confirmDelete ? 'Delete it for good' : 'Delete this file'}
+                  size="sm"
+                  variant={confirmDelete ? 'danger' : 'ghost'}
+                  loading={busy === 'delete'}
+                  disabled={busy !== null && busy !== 'delete'}
+                  onPress={() => void remove()}
+                  testID="vault-file-delete"
+                />
+              </HStack>
+              {confirmDelete ? (
+                <Text variant="caption" tone="muted" testID="vault-file-delete-confirm">
+                  {`Tap again to delete ${file.copies.length === 1 ? 'it' : `all ${file.copies.length} stored copies`} from your Worker. No transaction is changed.`}
+                </Text>
+              ) : null}
+            </>
+          )}
         </VStack>
       </Card>
 

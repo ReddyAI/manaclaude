@@ -16,6 +16,7 @@ import { Amount } from '../currency/Amount';
 import { BackAction } from '../planning/BackAction';
 import { ALERTS_LISTED } from './alertsApi';
 import { dismiss, loadAlerts, useAlerts } from './alertsStore';
+import { DismissedAlerts } from './DismissedAlerts';
 
 const KIND: Record<string, { label: string; tone: BadgeTone; amount: string }> = {
   duplicate: { label: 'Possible duplicate', tone: 'pending', amount: 'Charged' },
@@ -184,7 +185,7 @@ export function AlertsScreen() {
               {`${alerts.length} ${alerts.length === 1 ? 'alert' : 'alerts'}`}
             </Text>
             <Text variant="caption" tone="muted">
-              {`Each one is a hint to check, not a finding. A dismissed alert does not come back.${
+              {`Each one is a hint to check, not a finding. A dismissed alert can be brought back from the list at the bottom.${
                 alerts.length >= ALERTS_LISTED
                   ? ` These are the newest ${ALERTS_LISTED}; older ones show as you dismiss these.`
                   : ''
@@ -194,6 +195,7 @@ export function AlertsScreen() {
           <Card padding="none">{alerts.map(row)}</Card>
         </>
       )}
+      {alerts !== null ? <DismissedAlerts /> : null}
     </Screen>
   );
 }

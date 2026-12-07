@@ -5,13 +5,13 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Banner, EmptyState } from '../../design/components/Decor';
-import { VStack } from '../../design/components/Layout';
+import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
-import { errorText } from '../../data/backend/client';
+import { errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendConfig } from '../../data/backend/config';
 import { useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
-import { listImportMappings } from './importApi';
+import { deleteImportMapping, listImportMappings } from './importApi';
 import { dateFormatLabel } from './labels';
 
 /** Where a layout's rows went last time, in words. */
@@ -42,8 +42,10 @@ export function layoutColumnsText(layout: ImportMapping): string {
 
 /**
  * The CSV layouts the Worker saved (GET /v1/import-mappings), most recently
- * used first. Read-only: the next file with the same columns imports with its
- * layout. The Worker has no way to remove one yet.
+ * used first. The next file with the same columns imports with its layout.
+ * Delete (a second tap confirms) removes one; the next such file then asks
+ * for its columns again. Deleting twice changes nothing, so a failed or lost
+ * answer can be tried again.
  */
 export function SavedLayouts() {
   const data = useFinance();
@@ -79,6 +81,28 @@ export function SavedLayouts() {
   const error = current?.error ?? null;
 
   const retry = useCallback(() => setRound((r) => r + 1), []);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<{ signature: string; text: string } | null>(null);
+
+  const remove = async (signature: string) => {
+    if (deleting) return;
+    if (confirm !== signature) {
+      setConfirm(signature);
+      setRowError(null);
+      return;
+    }
+    setDeleting(signature);
+    try {
+      await deleteImportMapping(signature);
+      setConfirm(null);
+      retry();
+    } catch (e) {
+      if (!isSuperseded(e)) setRowError({ signature, text: errorText(e) });
+    } finally {
+      setDeleting(null);
+    }
+  };
 
   return (
     <VStack gap="md" testID="saved-layouts">
@@ -129,14 +153,30 @@ export function SavedLayouts() {
               <Text variant="caption" tone="faint">
                 {layoutColumnsText(l)}
               </Text>
+              <HStack gap="sm" align="center">
+                <Button
+                  label={confirm === l.signature ? 'Delete it for good' : 'Delete'}
+                  size="sm"
+                  variant={confirm === l.signature ? 'danger' : 'ghost'}
+                  loading={deleting === l.signature}
+                  disabled={deleting !== null && deleting !== l.signature}
+                  onPress={() => void remove(l.signature)}
+                  testID={`layout-delete-${l.signature}`}
+                />
+                {confirm === l.signature && deleting === null && rowError === null ? (
+                  <Text variant="caption" tone="muted" style={styles.flex}>
+                    The next file with these columns asks for them again.
+                  </Text>
+                ) : null}
+              </HStack>
+              {rowError?.signature === l.signature ? (
+                <Text variant="caption" tone="danger" testID={`layout-delete-error-${l.signature}`}>
+                  {`Not deleted. ${rowError.text}`}
+                </Text>
+              ) : null}
             </View>
           ))}
         </Card>
-      ) : null}
-      {layouts && layouts.length > 0 ? (
-        <Text variant="caption" tone="faint">
-          Removing a saved layout is not possible from the app yet.
-        </Text>
       ) : null}
     </VStack>
   );
@@ -150,4 +190,5 @@ const styles = StyleSheet.create((theme) => ({
     borderBottomWidth: theme.size.hairline,
     borderColor: theme.colors.border,
   },
+  flex: { flex: 1 },
 }));

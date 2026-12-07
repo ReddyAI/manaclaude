@@ -130,3 +130,13 @@ export async function manualAccountsSupported(): Promise<boolean> {
 export function createManualAccount(request: ManualAccountRequest): Promise<ManualAccountResponse> {
   return api<ManualAccountResponse>('POST', '/v1/accounts/manual', request);
 }
+
+/** DELETE /v1/import-mappings/:signature: `{ deleted }`, false when it was gone already. */
+export async function deleteImportMapping(signature: string): Promise<boolean> {
+  return (
+    await api<{ deleted: boolean }>(
+      'DELETE',
+      `/v1/import-mappings/${encodeURIComponent(signature)}`,
+    )
+  ).deleted;
+}

@@ -10,6 +10,14 @@ export async function listVault(): Promise<ImportRecord[]> {
   return (await api<VaultListResponse>('GET', '/v1/vault')).files;
 }
 
+/**
+ * DELETE /v1/vault/:id: removes one stored copy and its original. 409
+ * `import_in_use` while its transactions are saved; 404 when it is gone.
+ */
+export async function deleteStoredCopy(id: string): Promise<void> {
+  await api<{ deleted: boolean }>('DELETE', `/v1/vault/${encodeURIComponent(id)}`);
+}
+
 /** Where GET /v1/vault/:id/file is, and the header it needs, for the backend selected now. */
 export function vaultFileRequest(id: string): { url: string; headers: Record<string, string> } {
   const cfg = getBackendConfig();

@@ -9,6 +9,8 @@ export interface Call {
   method: string;
   url: string;
   path: string;
+  /** The query string, with its "?", or "". */
+  search: string;
   token: string;
   body: unknown;
   /** The fetch cache mode asked for, if any. */
@@ -49,6 +51,7 @@ export function fakeBackend(handlers: Record<string, Handler>) {
       method,
       url: url.origin,
       path: url.pathname,
+      search: url.search,
       token: ((init?.headers ?? {}) as Record<string, string>).authorization ?? '',
       body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
       cache: init?.cache,

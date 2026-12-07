@@ -111,6 +111,15 @@ export async function dismiss(id: string): Promise<boolean> {
   }
 }
 
+/**
+ * An alert brought back from the dismissed list: the next load may show it
+ * again. Loads it at once.
+ */
+export function restored(id: string): Promise<void> {
+  dismissed.delete(id);
+  return loadAlerts();
+}
+
 export function getAlertsState(): AlertsState {
   return state;
 }

@@ -17,7 +17,9 @@ import { nowIso } from '../util/ids';
  * change in the app's features/*\/actions.ts reaches the backend): budgets
  * (session C's budget screen), subscription decisions and status (recurring),
  * receipt line items and removal (session A's receipt sheet), goals
- * (Planning), bills and subscriptions added or deleted by hand, and new tags.
+ * (Planning), bills and subscriptions added or deleted by hand, new tags,
+ * deleting a saved file layout or a stored statement file, and bringing back
+ * a dismissed alert.
  */
 
 type AppEnv = { Bindings: Env; Variables: { deps: AppDeps } };
@@ -312,6 +314,62 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const before = await selectOne(db, tagsTable, 'id = ?', [tag.id]);
     await insertStatement(db, tagsTable, tag, 'upsert').run();
     return c.json({ tag, created: !before }, before ? 200 : 201);
+  });
+
+  // ---- Saved file layouts and stored statement files ------------------------------
+  app.delete('/v1/import-mappings/:signature', async (c) => {
+    const signature = c.req.param('signature');
+    const before = await c.env.DB.prepare('SELECT 1 FROM import_mappings WHERE signature = ?')
+      .bind(signature)
+      .first();
+    if (before)
+      await c.env.DB.prepare('DELETE FROM import_mappings WHERE signature = ?')
+        .bind(signature)
+        .run();
+    return c.json({ deleted: !!before });
+  });
+
+  // A stored file goes with its import record, and only while no saved
+  // transaction comes from it: a saved import is undone first. The record and
+  // the original go together, so a backup never finds one without the other.
+  app.delete('/v1/vault/:id', async (c) => {
+    const db = c.env.DB;
+    const id = c.req.param('id');
+    const rec = await db
+      .prepare('SELECT status, r2_key FROM imports WHERE id = ?')
+      .bind(id)
+      .first<{ status: string; r2_key: string }>();
+    if (!rec) throw notFound('This file is no longer stored.');
+    if (rec.status === 'committed' || rec.status === 'committing')
+      throw conflict(
+        'Its transactions are saved. Undo this import first, then delete the file.',
+        'import_in_use',
+      );
+    await db
+      .prepare("DELETE FROM imports WHERE id = ? AND status NOT IN ('committed', 'committing')")
+      .bind(id)
+      .run();
+    const still = await db.prepare('SELECT status FROM imports WHERE id = ?').bind(id).first();
+    if (still)
+      throw conflict(
+        'This import was saved while it was being deleted. Undo it first.',
+        'import_in_use',
+      );
+    const shared = await db
+      .prepare('SELECT 1 FROM imports WHERE r2_key = ?')
+      .bind(rec.r2_key)
+      .first();
+    if (!shared) await c.env.FILES.delete(rec.r2_key);
+    return c.json({ deleted: true });
+  });
+
+  // ---- Alerts -----------------------------------------------------------------------
+  app.post('/v1/alerts/:id/restore', async (c) => {
+    const id = c.req.param('id');
+    const before = await c.env.DB.prepare('SELECT 1 FROM alerts WHERE id = ?').bind(id).first();
+    if (!before) throw notFound('Alert not found.');
+    await c.env.DB.prepare('UPDATE alerts SET dismissed_at = NULL WHERE id = ?').bind(id).run();
+    return c.json({ ok: true });
   });
 
   // ---- Receipts -------------------------------------------------------------------
