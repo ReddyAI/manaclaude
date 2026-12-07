@@ -249,8 +249,8 @@ export function DestinationCard({
         </Text>
         {!manualAccounts ? (
           <Text variant="caption" tone="faint" testID="import-no-manual-accounts">
-            Making a new bank account here needs an update to your Worker that is not installed yet.
-            Until then, pick one of your accounts.
+            Making a new bank account here needs your Worker. Set it up in Settings, Backend; until
+            then, pick one of your accounts.
           </Text>
         ) : null}
       </VStack>

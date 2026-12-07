@@ -128,6 +128,8 @@ export function NewAccountForm({
       problems.push("The opening date can't be after the date of today's balance.");
   }
   const ready = problems.length === 0;
+  // The first thing to fix shows once something is filled in, not on an empty form.
+  const started = name !== '' || known !== null || balance !== '' || hasOpening;
 
   const submit = () => {
     if (!ready || !currency || known === null) return;
@@ -324,7 +326,7 @@ export function NewAccountForm({
         </HStack>
       ) : null}
 
-      {problems.length > 0 ? (
+      {problems.length > 0 && started ? (
         <Text variant="caption" tone="pending" testID="new-account-problem">
           {problems[0]}
         </Text>

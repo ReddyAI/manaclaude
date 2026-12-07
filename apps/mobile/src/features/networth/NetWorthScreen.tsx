@@ -146,13 +146,20 @@ export function NetWorthScreen() {
               tone="muted"
             >{`over ${range === '1Y' ? 'the year' : RANGE_MONTHS[range] + ' months'}`}</Text>
           </HStack>
-          <LineChart
-            values={m.history.map((p) => p.value)}
-            role="netWorth"
-            onScrub={setScrub}
-            accessibilityLabel="Net worth history"
-            testID="networth-chart"
-          />
+          {m.history.length >= 2 ? (
+            <LineChart
+              values={m.history.map((p) => p.value)}
+              role="netWorth"
+              onScrub={setScrub}
+              accessibilityLabel="Net worth history"
+              testID="networth-chart"
+            />
+          ) : (
+            <Text variant="caption" tone="muted" testID="networth-chart-empty">
+              No history yet for this range. The chart fills in as your Worker records your balances
+              each day, or as you import older statements.
+            </Text>
+          )}
           <SegmentedControl
             accessibilityLabel="Chart range"
             options={[
