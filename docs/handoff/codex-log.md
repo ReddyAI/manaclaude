@@ -1667,3 +1667,69 @@ undo and retry, an interleaved statement commit, a bank reference beginning
 with `monefy:`, edited split dates, independent budget exports and local fixture
 gating and replay. Run them with `vitest run test/history-{statements,sample-review,policy,revision}.test.ts`
 from `backend/`. The repository release check is `npm run check`.
+
+## 2026-12-09 — Attach a bank login to an existing account
+
+Started from main at `394adb1` after PR #55. A person can explicitly attach a
+SimpleFIN or Sophtron account to an existing manual or supported connected bank
+account before the first sync or during repair. The account keeps its ID,
+settings, balances until the next sync, and all saved transactions and links.
+Each attachment uses the selected provider from a chosen date onward. Older
+provider transactions and review decisions retain their original provenance.
+The old login can keep syncing any other accounts without recreating the
+moved account.
+
+### API contract for Claude
+
+- Add `reviewAccounts: true` to the existing authenticated body for
+  `POST /v1/link/simplefin` or `POST /v1/link/sophtron/start`. Set it for a new
+  login or repair. After completion, use the existing returned connection ID.
+  The Worker pauses that connection's automatic and manual sync until review
+  is confirmed. `POST /v1/connections/:id/sync` responds 200 with
+  `outcome: 'skipped'`, `skippedBecause: 'account_mapping'` and `summary: null`
+  while paused, including when forced. `GET /v1/connections` adds
+  `accountMappingPending: boolean` to each connection so a later session can
+  resume the review.
+- `POST /v1/connections/:id/account-mapping/preview` needs the app token and
+  takes no body. It returns `{ connectionId, providerAccounts, previewToken }`.
+  Provider entries contain `providerAccountId`, `name`, `institutionName`,
+  `mask`, `type`, `currency`, `linkedAccountId`, `retired` and `candidates`.
+  Each candidate contains `accountId`, `name`, `institutionName`, `mask`,
+  `connectionId`, `connectorId` and `earliestSyncFrom`. Optional labels,
+  connection IDs and `earliestSyncFrom` use null where absent.
+  Candidates share the bank account type and currency. The person chooses the
+  match. A provider entry with an existing account link or a retired identity
+  has no candidates. For a repair with a replacement provider account ID, the
+  old account becomes a candidate when its prior provider ID has disappeared.
+- `POST /v1/connections/:id/account-mapping/commit` takes
+  `{ previewToken, mappings: [{ providerAccountId, accountId, syncFrom }] }`.
+  Use `YYYY-MM-DD` for `syncFrom`. It must be after the newest saved entry on
+  the selected account. Each ID may appear once, with up to 20 mappings per
+  request. Show the selected date and explain that the replacement provider
+  starts importing on that day, subject to its available history. Each
+  unselected provider account follows the usual sync behavior. Submit
+  `mappings: []` to continue without attaching any accounts.
+- Commit checks the account list again and returns
+  `{ connectionId, mappings, replayed }`. An exact repeat after a lost response
+  returns the saved answer with `replayed: true`. After confirmation call the
+  usual sync route. A fresh provider balance marks a manually created account's
+  current balance known. Reopen the preview after 409 `account_mapping_changed`
+  or `history_policy_changed`. The route also returns 409
+  `account_mapping_unavailable` for an absent review or ambiguous provider IDs,
+  and 409 `account_mapping_history_conflict` when attaching a manual account
+  would put saved imports on the wrong side of the default History sources
+  cutoff. Invalid selections or dates return 400 `invalid_account_mapping`.
+  Unknown connections return 404. Other providers return 400
+  `account_mapping_unsupported`.
+
+### Scope and rollout
+
+Migration 0013 adds the review state, cutover date, retired provider identities
+and connection-scoped transaction and review identities. It retains existing
+review IDs. The attachment preserves manual/import metadata and keeps earlier
+transactions as historical records. The cutoff controls automatic sync and
+selected-month fetching. The user should choose a cutoff that accounts for
+posting-date differences between providers. For an earlier month, statement
+import remains available with its normal duplicate review. Existing duplicate
+accounts and investment positions need their own reconciliation. The app UI
+and shared route types are the Claude follow-up after merge.

@@ -126,7 +126,10 @@ export async function previewHistoryPolicy(db: D1Database, input: HistoryPolicy)
   }
   for (const r of resolvedReviews) {
     const saved = transactions.find(
-      (t) => t.accountId === r.accountId && t.externalId === r.externalId,
+      (t) =>
+        t.accountId === r.accountId &&
+        t.connectionId === r.payload.connectionId &&
+        t.externalId === r.externalId,
     );
     if (saved && (await bankSignature(saved)) === r.signature)
       for (const id of r.candidateIds) reviewedPairs.add(`${saved.id}:${id}`);

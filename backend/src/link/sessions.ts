@@ -20,6 +20,7 @@ export interface LinkSession {
   connectionId: string | null;
   status: 'pending' | 'returned' | 'finalizing' | 'done' | 'failed';
   completion: LinkDoneResponse | null;
+  reviewAccounts: boolean;
   institutionName: string | null;
   returnUrl: string | null;
   expiresAt: string;
@@ -34,6 +35,7 @@ interface Row {
   return_url: string | null;
   expires_at: string;
   completion_json: string | null;
+  review_accounts: number;
 }
 
 const fromRow = (r: Row): LinkSession => ({
@@ -44,6 +46,7 @@ const fromRow = (r: Row): LinkSession => ({
   institutionName: r.institution_name,
   returnUrl: r.return_url,
   expiresAt: r.expires_at,
+  reviewAccounts: r.review_accounts === 1,
   completion: r.completion_json ? (JSON.parse(r.completion_json) as LinkDoneResponse) : null,
 });
 
@@ -57,6 +60,7 @@ export async function createSession(
     returnUrl?: string | null;
     minutes: number;
     secret?: Credentials;
+    reviewAccounts?: boolean;
     now?: Date;
   },
 ): Promise<LinkSession> {
@@ -67,6 +71,7 @@ export async function createSession(
     connectionId: input.connectionId ?? null,
     status: input.status ?? 'pending',
     completion: null,
+    reviewAccounts: input.reviewAccounts ?? false,
     institutionName: input.institutionName ?? null,
     returnUrl: input.returnUrl ?? null,
     expiresAt: new Date(now.getTime() + input.minutes * 60_000).toISOString(),
@@ -79,7 +84,7 @@ export async function createSession(
     ).bind(nowIso(now)),
     env.DB.prepare('DELETE FROM link_sessions WHERE expires_at < ?').bind(nowIso(now)),
     env.DB.prepare(
-      'INSERT INTO link_sessions (id, connector_id, connection_id, status, institution_name, return_url, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO link_sessions (id, connector_id, connection_id, status, institution_name, return_url, expires_at, created_at, updated_at, review_accounts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ).bind(
       session.id,
       session.connectorId,
@@ -90,6 +95,7 @@ export async function createSession(
       session.expiresAt,
       nowIso(now),
       nowIso(now),
+      Number(session.reviewAccounts),
     ),
   ]);
   return session;

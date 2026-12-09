@@ -222,6 +222,11 @@ beforeAll(async () => {
     },
     () => new Date(now),
   );
+  await env.DB.prepare(
+    'INSERT INTO retired_bank_accounts (connection_id, external_id, account_id) VALUES (?, ?, ?)',
+  )
+    .bind('invented-connection', 'invented-retired-account', known.account.id)
+    .run();
   // An interrupted FX owner plus previously committed progress must survive a backup.
   await env.DB.prepare(
     "INSERT INTO fx_backfill_progress VALUES ('INR', '2026-11-01', '2026-11-03')",
@@ -421,12 +426,12 @@ describe('private D1 and original-file recovery', () => {
       '--manifest-sha256',
       digest,
     ]);
-    expect(JSON.parse(stdout)).toEqual({ tables: 56, files: 4 });
+    expect(JSON.parse(stdout)).toEqual({ tables: 57, files: 4 });
   });
   it('restores all records, balances, notes, categories, splits, transfers and originals to new local D1/R2', async () => {
     const restored = join(root, 'restored');
     const result = await restoreLocal(bundle, digest, restored);
-    expect(result).toEqual({ tables: 56, files: 4 });
+    expect(result).toEqual({ tables: 57, files: 4 });
     const target = await getPlatformProxy<Env>({
       configPath: join(restored, 'wrangler.json'),
       remoteBindings: false,
@@ -696,7 +701,7 @@ describe('private D1 and original-file recovery', () => {
 
   it('requires exact migration triggers and never executes exported trigger bodies', () => {
     const image = inspectDatabase(sql);
-    expect(image.triggers).toHaveLength(24);
+    expect(image.triggers).toHaveLength(25);
     const trigger = image.triggers[0]!;
     expect(() => inspectDatabase(sql + '\nDELETE FROM history_revision;')).toThrow(/revision/);
     expect(() => inspectDatabase(sql + '\nDELETE FROM investment_revision;')).toThrow(/revision/);

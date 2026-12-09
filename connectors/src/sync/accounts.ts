@@ -21,6 +21,8 @@ export interface AccountSyncInput {
   institutionName?: string | null;
   /** Every existing account of the app (the function needs them all to spot conflicts). */
   existing: readonly Account[];
+  /** Only these other logins share provider account IDs with the current login. */
+  sameProviderConnections?: ReadonlySet<Id>;
   result: Pick<SyncResult, 'accounts'>;
   now: IsoDateTime;
   newId?: IdFactory;
@@ -98,7 +100,12 @@ export function planAccountSync(input: AccountSyncInput): AccountSyncOutput {
     );
     const elsewhere = mine
       ? undefined
-      : input.existing.find((a) => a.externalId === p.externalId && a.connectionId !== null);
+      : input.existing.find(
+          (a) =>
+            a.externalId === p.externalId &&
+            a.connectionId !== null &&
+            (!input.sameProviderConnections || input.sameProviderConnections.has(a.connectionId)),
+        );
 
     if (elsewhere) {
       out.conflicts.push({

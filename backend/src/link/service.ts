@@ -16,7 +16,7 @@ import type {
 import type { Env } from '../env';
 import { insertStatement, selectOne } from '../db/table';
 import { connectionsTable } from '../db/tables';
-import { saveCredentials, type Credentials } from '../sync/credentials';
+import { prepareCredentials, saveCredentials, type Credentials } from '../sync/credentials';
 import { KEY_LINKS } from './keys';
 import { fetchForConnector } from '../sync/run';
 import { connectorEnabled } from '../sync/policy';
@@ -192,11 +192,17 @@ export async function finishLink(
     credentials: Credentials;
     connectionId?: string | null;
     now?: Date;
+    reviewAccounts?: boolean;
   },
 ): Promise<{ connectionId: string; repaired: boolean }> {
   const now = nowIso(input.now);
   if (input.connectionId) {
     const c = await loadConnectionFor(env.DB, input.connectionId, input.connectorId);
+    if (input.reviewAccounts) {
+      const creds = await prepareCredentials(env, c.id, input.credentials);
+      await env.DB.batch([creds, holdAccountReview(env.DB, c.id, now)]);
+      return { connectionId: c.id, repaired: true };
+    }
     await saveCredentials(env, c.id, input.credentials);
     await env.DB.prepare(
       "UPDATE connections SET status = 'syncing', last_error = NULL, updated_at = ? WHERE id = ?",
@@ -223,11 +229,20 @@ export async function finishLink(
   await saveCredentials(env, connection.id, input.credentials, { replace: true });
   await env.DB.batch([
     insertStatement(env.DB, connectionsTable, connection),
+    ...(input.reviewAccounts ? [holdAccountReview(env.DB, connection.id, now)] : []),
     env.DB.prepare(
       'INSERT INTO connector_slots (connector_id, used) VALUES (?, 1) ON CONFLICT (connector_id) DO UPDATE SET used = used + 1',
     ).bind(input.connectorId),
   ]);
   return { connectionId: connection.id, repaired: false };
+}
+
+export function holdAccountReview(db: D1Database, id: string, now: string) {
+  return db
+    .prepare(
+      "UPDATE connections SET account_review = ?, status = 'syncing', last_error = NULL, updated_at = ? WHERE id = ?",
+    )
+    .bind(newId('mapping'), now, id);
 }
 
 /** Marks a repaired connection ready to sync, when the login itself did not change (Plaid update mode, a Sophtron question answered). */

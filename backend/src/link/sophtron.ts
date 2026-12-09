@@ -6,7 +6,7 @@ import { connectionsTable } from '../db/tables';
 import { prepareCredentials } from '../sync/credentials';
 import { conflict, notFound } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
-import { loadConnectionFor } from './service';
+import { holdAccountReview, loadConnectionFor } from './service';
 import { getSession, sessionSecret, type LinkSession } from './sessions';
 import { credentialStateSql, LinkWriteChanged, writeLink } from './writes';
 
@@ -151,6 +151,7 @@ export async function sophtronStatus(
       );
       checks.push({ sql: `(${credentialStateSql}) IS ?`, params: [connectionId, state] });
     }
+    if (session.reviewAccounts) effects.push(holdAccountReview(env.DB, connectionId, timestamp));
     effects.push(
       env.DB.prepare(
         "UPDATE link_sessions SET status = 'done', completion_json = ?, lease_token = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?",

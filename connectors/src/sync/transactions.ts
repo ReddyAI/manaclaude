@@ -192,7 +192,13 @@ export function planTransactionSync(input: TransactionSyncInput): TransactionSyn
           : 21,
   };
   const accountIds = new Set(input.accounts.values());
-  const rows = input.existing.filter((t) => accountIds.has(t.accountId));
+  const rows = input.existing.filter(
+    (t) =>
+      accountIds.has(t.accountId) &&
+      (t.source !== 'connector' ||
+        t.connectionId === null ||
+        t.connectionId === input.connectionId),
+  );
 
   const byExternal = new Map<string, Transaction>();
   for (const t of rows) {

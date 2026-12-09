@@ -57,7 +57,7 @@ export async function queueBankReview(
   previous?: Transaction,
 ): Promise<BankReview> {
   return {
-    id: `hbr_${await tokenFor([t.accountId, t.externalId])}`,
+    id: `hbr_${await tokenFor([t.accountId, t.connectionId, t.externalId])}`,
     accountId: t.accountId,
     externalId: t.externalId!,
     payload: t,
@@ -145,8 +145,8 @@ export async function resolveBankReview(
     const existing = await selectAll(
       db,
       transactionsTable,
-      'account_id = ? AND (external_id = ? OR id = ?)',
-      [review.accountId, review.externalId, review.payload.id],
+      "account_id = ? AND ((source = 'connector' AND connection_id = ? AND external_id = ?) OR id = ?)",
+      [review.accountId, review.payload.connectionId, review.externalId, review.payload.id],
     );
     // Updates are held without overwriting the saved version. If it changed meanwhile,
     // demand a provider replay to build a fresh proposal rather than restoring stale edits.

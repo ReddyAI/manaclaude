@@ -244,6 +244,7 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
         password: z.string().min(1).max(500).optional(),
         pin: z.string().max(50).optional(),
         refresh: z.boolean().optional(),
+        reviewAccounts: z.boolean().optional(),
         ...optionalConnection,
       }),
     );
@@ -286,6 +287,7 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
       connectionId: b.connectionId ?? null,
       institutionName,
       minutes: SESSION_MINUTES,
+      reviewAccounts: b.reviewAccounts,
       secret,
     });
     return c.json(await sophtronStatus(c.env, session, contextOf(c, 'sophtron'), () => nowOf(c)));
@@ -315,7 +317,11 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
     requireCredentialsSecret(c.env);
     const b = await parse(
       c,
-      z.object({ setupToken: z.string().trim().min(20).max(2000), ...optionalConnection }),
+      z.object({
+        setupToken: z.string().trim().min(20).max(2000),
+        reviewAccounts: z.boolean().optional(),
+        ...optionalConnection,
+      }),
     );
     if (b.connectionId) await loadConnectionFor(c.env.DB, b.connectionId, 'simplefin');
     else await assertCanLink(c.env.DB, 'simplefin');
@@ -325,6 +331,7 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
       connectorId: 'simplefin',
       institutionName: 'SimpleFIN',
       credentials: { SIMPLEFIN_ACCESS_URL: accessUrl },
+      reviewAccounts: b.reviewAccounts,
       connectionId: b.connectionId,
     });
     return c.json(

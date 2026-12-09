@@ -61,10 +61,12 @@ export async function seedBankReview(
   if (!candidates.some((t) => t.id === source.id))
     throw badRequest('The posting date must be within three days of the selected purchase.');
   const review = await queueBankReview(transaction, candidates, now);
-  const existing = await selectOne(db, bankReviewsTable, 'account_id = ? AND external_id = ?', [
-    account.id,
-    input.externalId,
-  ]);
+  const existing = await selectOne(
+    db,
+    bankReviewsTable,
+    'account_id = ? AND connection_id = ? AND external_id = ?',
+    [account.id, account.connectionId, input.externalId],
+  );
   if (existing) {
     if (existing.signature !== review.signature)
       throw conflict('A different review already uses this bank identity.');
