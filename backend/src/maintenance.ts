@@ -1,4 +1,4 @@
-import type { Env } from './env';
+import { localSampleSeedEnabled, type Env } from './env';
 import { safeEqual } from './util/ids';
 import { READ_TOOLS } from './mcp/tools';
 
@@ -28,10 +28,7 @@ export class MaintenanceCoordinator {
   async fetch(request: Request): Promise<Response> {
     // Preserve the existing loopback sample-seed/browser harness without opening
     // a production bypass. Deployment provenance separately verifies PUBLIC_URL.
-    const testing =
-      this.env.MAINTENANCE_TEST_DEFAULT === 'off' ||
-      (this.env.ALLOW_SAMPLE_SEED === 'true' &&
-        /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/?$/.test(this.env.PUBLIC_URL ?? ''));
+    const testing = this.env.MAINTENANCE_TEST_DEFAULT === 'off' || localSampleSeedEnabled(this.env);
     const input = (await request.json()) as {
       action: string;
       token?: string;

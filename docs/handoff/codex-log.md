@@ -1605,3 +1605,65 @@ Route authentication cases were added to the Worker suite. The full
 `npm run check` could not start typechecking here because the TypeScript
 dependency is missing and the npm registry could not be resolved. Full Worker
 CI and phone integration remain pending.
+
+## 2026-12-09 — Saved statements when History sources changes
+
+Started from main at `1b1cf76` (PR #54). The December entries in Claude's log
+confirm that selected-month fetching, filtering new bank statements, the 3d
+backup check, goals, recurring items, tags, the status screen and the desktop
+layout work had already landed. This change picks up Claude's December 6
+follow-up on statements already saved and November 16 request for a local bank
+review fixture.
+
+### API contract for Claude
+
+- `POST /v1/history-policy/preview` now includes previously saved CSV bank
+  statements, OFX, QIF and PDF purchases when a proposed cutoff, replacement
+  month or Monefy-only setting would put them in a Monefy period. This includes
+  statements imported before the first policy. The existing conflict has
+  `reason: 'bank_in_monefy_period'`, `accountId`, `transactionId` and the
+  statement's `importId`. The current screen can already block Save on this
+  response. It can also use that import ID to show the filename. Keep the month
+  with the bank, or explicitly undo the whole import before changing policy and
+  previewing the original file again. An undo affects all rows added by that
+  import, including rows outside the disputed month.
+- `PUT /v1/history-policy` rechecks the saved rows. An incompatible change
+  returns 409 `history_transition_conflict`. A history change racing the final
+  write returns 409 `history_policy_changed`. Both leave the policy and the
+  saved transactions intact. A split purchase is reported once when all lines
+  share its date. A line moved to a conflicting date is reported with its own ID.
+- The Worker uses the saved import format and the Monefy parser marker for
+  provenance. Actual Budget CSV and Sure NDJSON are personal-finance exports
+  and stay independent during import and policy changes. Ordinary duplicate
+  review still applies. Rows without a saved import record retain the existing
+  Monefy ID convention. This change requires no database migration.
+- For the browser fixture, call authenticated `POST /v1/dev/bank-reviews` on a
+  local Worker with `ALLOW_SAMPLE_SEED=true` and a loopback `PUBLIC_URL`.
+  Send `{ monefyTransactionId, externalId, date, rawName }`. First plant the
+  invented Monefy purchase in a connected bank or card account. Choose a bank
+  posting date within three days of it and a distinct external ID per proposal.
+  The Worker derives the account, currency, amount, candidate list, signature
+  and review ID. It queues the proposal for the normal review routes.
+- A new fixture returns 201 `{ id, transactionId, status: 'pending', created: true }`.
+  Use the returned IDs in the test. Repeating the request returns 200,
+  `created: false` and the current status, including a prior decision. A
+  different proposal with the same bank identity returns 409. A missing source
+  returns 404 and invalid input returns 400. With the local gate disabled an
+  authenticated request returns 404. The existing mobile browser harness can
+  switch its direct review-table inserts to this route after merge.
+
+### Backlog carried forward
+
+The cross-provider account mapping and confirmed reconciliation of file notes
+and categories remain open. The handoff also requests verified Monefy transfer
+and multi-currency examples, provider-specific investment-history coverage, and
+a bounded manual FX backfill or a progress read. Production backup and rollout
+have their own operator runbook. Work in this branch uses local invented data.
+
+### Verification
+
+The focused Worker suites cover first policy activation, later cutoff changes,
+undo and retry, an interleaved statement commit, a bank reference beginning
+with `monefy:`, edited split dates, independent budget exports and local fixture
+gating and replay. Run them with `vitest run test/history-{statements,sample-review,policy,revision}.test.ts`
+from `backend/`. The repository release check is `npm run check`.

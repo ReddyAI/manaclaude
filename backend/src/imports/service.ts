@@ -461,7 +461,7 @@ export async function previewImport(
   const historyState = await readPolicy(db);
   const history = monefy
     ? filterMonefyRows(rows, accounts, historyState)
-    : filterStatementRows(rows, accounts, historyState);
+    : filterStatementRows(format, rows, accounts, historyState);
   rows = history.rows;
   const existing = await existingForRows(db, rows);
   for (const row of rows) {
@@ -733,7 +733,8 @@ async function commitLocked(
   if (
     (preview.sourceFormat === 'monefy'
       ? filterMonefyRows(preview.rows, current, historyState).review.excludedCount
-      : (filterStatementRows(preview.rows, current, historyState).review?.excludedCount ?? 0)) > 0
+      : (filterStatementRows(preview.format, preview.rows, current, historyState).review
+          ?.excludedCount ?? 0)) > 0
   )
     throw conflict(
       'Account source periods changed. Preview the original again.',
