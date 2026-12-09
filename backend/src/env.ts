@@ -78,3 +78,10 @@ export interface Env {
   /** OAuth redirect URI registered in Plaid's dashboard, for Plaid Link on the web (optional). */
   PLAID_REDIRECT_URI?: string;
 }
+
+export function localSampleSeedEnabled(env: Env): boolean {
+  return (
+    env.ALLOW_SAMPLE_SEED === 'true' &&
+    /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/?$/.test(env.PUBLIC_URL ?? '')
+  );
+}

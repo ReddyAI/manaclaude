@@ -1,7 +1,10 @@
+import type { ImportFormat, Transaction } from '@manaclaude/shared';
 import { z } from 'zod';
 import { selectAll } from '../db/table';
 import { accountsTable, connectionsTable, transactionsTable } from '../db/tables';
 import { bankReviewsTable, bankSignature } from './reviews';
+import type { SafeImportPreview } from '../imports/safety';
+import { isBankStatement } from './imports';
 import { conflict } from '../util/errors';
 import {
   bankOwns,
@@ -61,6 +64,22 @@ export async function previewHistoryPolicy(db: D1Database, input: HistoryPolicy)
   const accounts = await selectAll(db, accountsTable);
   const policy = normalizePolicy(input, accounts);
   const transactions = await selectAll(db, transactionsTable);
+  const byTransaction = new Map(transactions.map((t) => [t.id, t]));
+  // Read provenance once for all accounts, including files saved before a policy existed.
+  const imports = await db
+    .prepare(
+      `SELECT id, format, json_extract(preview, '$.sourceFormat') AS sourceFormat,
+              json_extract(preview, '$.reviewedBoundaryPairs') AS reviewedPairs
+       FROM imports WHERE status = 'committed'`,
+    )
+    .all<{
+      id: string;
+      format: ImportFormat;
+      sourceFormat: string | null;
+      reviewedPairs: string | null;
+    }>();
+  const byImport = new Map(imports.results.map((file) => [file.id, file]));
+  const monefyTransactions: Transaction[] = [];
   const conflicts: {
     accountId: string;
     transactionId: string;
@@ -70,28 +89,41 @@ export async function previewHistoryPolicy(db: D1Database, input: HistoryPolicy)
   for (const t of transactions) {
     const account = accounts.find((a) => a.id === t.accountId);
     if (!account) continue;
+    const parent = t.splitParentId ? byTransaction.get(t.splitParentId) : undefined;
+    // A split normally shares its parent's period. A separately edited date still counts.
+    if (parent && parent.date === t.date && parent.accountId === t.accountId) continue;
     const bank = bankOwns(policy, account, t.date);
-    if ((bank === true && isMonefy(t)) || (bank === false && t.source === 'connector')) {
+    if (bank === null) continue;
+    const source = parent ?? t;
+    const file =
+      source.source === 'import' && source.importId ? byImport.get(source.importId) : undefined;
+    // Standalone legacy rows may only have the Monefy ID. For saved files the parser is authoritative.
+    const monefy = file ? file.sourceFormat === 'monefy' : isMonefy(source);
+    if (monefy && !t.splitParentId) monefyTransactions.push(t);
+    const fromBank =
+      source.source === 'connector' || (file && isBankStatement(file.format) && !monefy);
+    if ((bank && monefy) || (!bank && fromBank)) {
       conflicts.push({
         accountId: t.accountId,
         transactionId: t.id,
-        importId: t.importId,
+        importId: source.importId,
         reason: bank ? 'monefy_in_bank_period' : 'bank_in_monefy_period',
       });
     }
   }
   // Existing cross-source boundary candidates must also be resolved deliberately.
   const resolvedReviews = await selectAll(db, bankReviewsTable, "status = 'kept'");
-  const importReviews = await db
-    .prepare(
-      `SELECT json_extract(j.value, '$.monefyTransactionId') AS monefyId,
-    json_extract(j.value, '$.bankTransactionIds') AS bankIds FROM imports i, json_each(i.preview, '$.reviewedBoundaryPairs') j
-    WHERE i.status = 'committed'`,
-    )
-    .all<{ monefyId: string; bankIds: string }>();
   const reviewedPairs = new Set<string>();
-  for (const r of importReviews.results)
-    for (const id of JSON.parse(r.bankIds) as string[]) reviewedPairs.add(`${id}:${r.monefyId}`);
+  for (const file of imports.results) {
+    if (!file.reviewedPairs) continue;
+    const pairs = JSON.parse(file.reviewedPairs) as NonNullable<
+      SafeImportPreview['reviewedBoundaryPairs']
+    >;
+    for (const pair of pairs) {
+      for (const bankId of pair.bankTransactionIds)
+        reviewedPairs.add(`${bankId}:${pair.monefyTransactionId}`);
+    }
+  }
   for (const r of resolvedReviews) {
     const saved = transactions.find(
       (t) => t.accountId === r.accountId && t.externalId === r.externalId,
@@ -106,7 +138,7 @@ export async function previewHistoryPolicy(db: D1Database, input: HistoryPolicy)
         accounts.some((a) => a.id === t.accountId && effectivePolicy(policy, a)),
     )
     .flatMap((t) => {
-      const ids = monefyCandidates(t, transactions)
+      const ids = monefyCandidates(t, monefyTransactions)
         .map((x) => x.id)
         .filter((id) => !reviewedPairs.has(`${t.id}:${id}`));
       return ids.length ? [{ bankTransactionId: t.id, monefyTransactionIds: ids }] : [];
@@ -125,7 +157,7 @@ export async function previewHistoryPolicy(db: D1Database, input: HistoryPolicy)
     accounts: await describeAccounts(db, policy),
     warnings: [
       'Each selected replacement month replaces the entire account/month, including scattered Monefy entries. Missing months are never inferred.',
-      'Existing history is never deleted or hidden by a policy save. Undo the identified Monefy import and preview the original again, or choose periods compatible with saved bank history. Resolve pending bank reviews first.',
+      'Existing history is never deleted or hidden by a policy save. Choose periods compatible with saved history, or undo the identified import and preview its original again under the new policy. Resolve pending bank reviews first.',
       'Purchase and posting dates can differ. Equal account/currency/signed amount within three days requires review; other duplicates may remain undetected.',
     ],
     // Kept private by the route; the raw snapshot never leaves the service.

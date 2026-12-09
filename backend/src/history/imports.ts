@@ -1,5 +1,10 @@
-import type { Account, ImportPreviewRow } from '@manaclaude/shared';
+import type { Account, ImportFormat, ImportPreviewRow } from '@manaclaude/shared';
 import { bankOwns, effectivePolicy, sourcePeriods, type PolicyState } from './model';
+
+/** Actual and Sure are personal-finance exports and carry no bank provenance. */
+export function isBankStatement(format: ImportFormat): boolean {
+  return format === 'csv' || format === 'ofx' || format === 'qif' || format === 'pdf';
+}
 
 export interface ImportHistoryReview {
   version: number;
@@ -47,12 +52,14 @@ export function filterMonefyRows(
  * an account a saved policy governs.
  */
 export function filterStatementRows(
+  format: ImportFormat,
   rows: ImportPreviewRow[],
   accounts: Account[],
   state: PolicyState,
 ): { rows: ImportPreviewRow[]; review: ImportHistoryReview | null } {
   const included: ImportPreviewRow[] = [];
   const excluded: ImportHistoryReview['excludedRows'] = [];
+  if (!isBankStatement(format)) return { rows, review: null };
   let governed = false;
   for (const row of rows) {
     const account = row.accountId ? accounts.find((a) => a.id === row.accountId) : undefined;

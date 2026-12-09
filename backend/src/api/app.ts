@@ -23,7 +23,8 @@ import {
   ProviderDataError,
   ProviderHttpError,
 } from '@manaclaude/connectors';
-import type { Env } from '../env';
+import { localSampleSeedEnabled, type Env } from '../env';
+import { sampleReviewSchema, seedBankReview } from '../history/sample-review';
 import { AiDisabledError, AiUnavailableError, providerStatus, type AiDeps } from '../ai/provider';
 import { answerQuestion } from '../ai/jobs/ask';
 import { JOBS, runJob, type JobName } from '../ai/jobs';
@@ -884,6 +885,15 @@ export function createApp(deps: AppDeps = {}) {
   });
 
   // ---- Local development ----------------------------------------------------------
+  app.post('/v1/dev/bank-reviews', async (c) => {
+    if (!localSampleSeedEnabled(c.env)) throw notFound();
+    const result = await seedBankReview(
+      c.env.DB,
+      await body(c, sampleReviewSchema),
+      nowIso(c.get('deps').now?.()),
+    );
+    return c.json(result, result.created ? 201 : 200);
+  });
   app.post('/v1/dev/seed', async (c) => {
     if (c.env.ALLOW_SAMPLE_SEED !== 'true') throw notFound();
     const data = createSampleData();
