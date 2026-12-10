@@ -9,6 +9,14 @@ export function supportsBankHistory(id: string) {
   return id === 'sophtron' || id === 'simplefin';
 }
 
+/** Current account identities for mapping. No historical transaction scan. */
+export async function listBankAccounts(ctx: ConnectorContext, connection: Connection) {
+  if (!supportsBankHistory(connection.connectorId))
+    throw new ConnectorConfigError('This connector does not support bank account mapping.');
+  const read = connection.connectorId === 'sophtron' ? syncSophtron : syncSimplefin;
+  return (await read(ctx, connection, undefined, { accountsOnly: true })).accounts;
+}
+
 /** Returns only posted rows in this account's normalized calendar window. */
 export async function fetchBankHistory(
   ctx: ConnectorContext,

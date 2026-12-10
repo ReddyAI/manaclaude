@@ -201,6 +201,7 @@ export async function syncSimplefin(
   ctx: ConnectorContext,
   connection: Connection,
   history?: BankHistoryWindow,
+  options: { accountsOnly?: boolean } = {},
 ): Promise<SyncResult> {
   const http = client(ctx);
   const cardSign = optionalSecret(ctx, 'SIMPLEFIN_CARD_BALANCE_SIGN');
@@ -217,9 +218,13 @@ export async function syncSimplefin(
     accounts?: SfAccount[];
   }>('/accounts', {
     version: 2,
-    'start-date': toEpoch(history?.start ?? start),
+    'start-date': toEpoch(history?.start ?? (options.accountsOnly ? today : start)),
     'end-date': toEpoch(history?.endExclusive ?? addDays(today, 1)),
-    ...(history ? { account: history.accountExternalId } : { pending: 1 }),
+    ...(history
+      ? { account: history.accountExternalId }
+      : options.accountsOnly
+        ? {}
+        : { pending: 1 }),
   });
   if (!resp || !Array.isArray(resp.accounts)) throw new ProviderDataError('SimpleFIN', 'accounts');
   if (
@@ -230,14 +235,15 @@ export async function syncSimplefin(
   }
 
   const result = emptyResult();
-  if (history && (resp.errors?.length || resp.errlist?.length))
-    throw new ProviderDataError('SimpleFIN', 'incomplete history response');
+  if ((history || options.accountsOnly) && (resp.errors?.length || resp.errlist?.length))
+    throw new ProviderDataError('SimpleFIN', 'incomplete account response');
   for (const a of resp.accounts as SfAccount[]) {
     if (history && a.id !== history.accountExternalId) continue;
     if (history && !Array.isArray(a.transactions))
       throw new ProviderDataError('SimpleFIN', 'missing transaction list');
     const mapped = mapSimplefinAccount(a, cardSign);
     result.accounts.push(mapped);
+    if (options.accountsOnly) continue;
     if (!history) result.holdings.push(...mapSimplefinHoldings(a));
     // Optional aggregator holdings carry no per-account completeness signal.
     holdingsSnapshot(result, a.id, a.holdings === undefined ? 'unavailable' : 'unknown');

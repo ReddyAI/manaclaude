@@ -30,12 +30,21 @@ export async function historySnapshot(db: D1Database): Promise<string> {
 }
 export const tokenFor = (value: unknown) =>
   sha256Hex(new TextEncoder().encode(JSON.stringify(value)));
-export function historyGuards(version: number, snapshot?: string): [StatementSpec, StatementSpec] {
+export function historyGuards(
+  version: number,
+  snapshot?: string,
+  connection?: { id: string; mappingResult: string | null },
+): [StatementSpec, StatementSpec] {
   const token = newId('history');
   return [
     {
-      sql: `INSERT INTO history_write_guard (token, valid) VALUES (?, CASE WHEN coalesce((SELECT version FROM history_policy WHERE id = 1), 0) = ?${snapshot === undefined ? '' : ` AND (${historyRevisionSql}) = ?`} THEN 1 ELSE 0 END)`,
-      params: [token, version, ...(snapshot === undefined ? [] : [snapshot])],
+      sql: `INSERT INTO history_write_guard (token, valid) VALUES (?, CASE WHEN coalesce((SELECT version FROM history_policy WHERE id = 1), 0) = ?${snapshot === undefined ? '' : ` AND (${historyRevisionSql}) = ?`}${connection ? ' AND EXISTS (SELECT 1 FROM connections WHERE id = ? AND account_review IS NULL AND account_review_result IS ?)' : ''} THEN 1 ELSE 0 END)`,
+      params: [
+        token,
+        version,
+        ...(snapshot === undefined ? [] : [snapshot]),
+        ...(connection ? [connection.id, connection.mappingResult] : []),
+      ],
       rows: 1,
     },
     { sql: 'DELETE FROM history_write_guard WHERE token = ?', params: [token], rows: 1 },

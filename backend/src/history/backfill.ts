@@ -51,6 +51,15 @@ export async function backfillBankMonth(
     throw conflict('Finish syncing or repair this connection first.', 'backfill_unavailable');
 
   const start = input.month + '-01';
+  const syncFrom = await db
+    .prepare('SELECT bank_sync_from FROM accounts WHERE id = ?')
+    .bind(account.id)
+    .first<string>('bank_sync_from');
+  if (syncFrom && start < syncFrom)
+    throw badRequest(
+      'Use a statement for months before this provider took over.',
+      'invalid_backfill_month',
+    );
   const end = monthEnd(input.month);
   const credentials = await loadCredentials(env, connection.id);
   const ctx = linkContext(env, connection.connectorId, deps.fetch, credentials, deps.now);
@@ -73,15 +82,15 @@ export async function backfillBankMonth(
   );
   const reviews = await db
     .prepare(
-      "SELECT external_id FROM history_bank_reviews WHERE account_id = ? AND status IN ('pending','skipped','kept') AND external_id IN (SELECT value FROM json_each(?))",
+      "SELECT external_id FROM history_bank_reviews WHERE account_id = ? AND connection_id = ? AND status IN ('pending','skipped','kept') AND external_id IN (SELECT value FROM json_each(?))",
     )
-    .bind(account.id, providerIds)
+    .bind(account.id, connection.id, providerIds)
     .all<{ external_id: string }>();
   const reviewed = new Set(reviews.results.map((r) => r.external_id));
   const overlapIds = new Set<string>();
   const overlaps = new Map<string, typeof existing>();
   for (const e of existing) {
-    if (e.source === 'connector' && !e.pending) continue;
+    if (e.source === 'connector' && e.connectionId === connection.id && !e.pending) continue;
     if (e.externalId) overlapIds.add(e.externalId);
     if (e.splitParentId) continue;
     const key = e.currency + ':' + e.amount;

@@ -27,6 +27,7 @@ export const testEnv = workerEnv as unknown as Env & {
 export const db = testEnv.DB;
 
 const TABLES = [
+  'retired_bank_accounts',
   'investment_archive',
   'investment_write_guard',
   'history_policy',

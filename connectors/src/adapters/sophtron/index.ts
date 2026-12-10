@@ -204,6 +204,7 @@ export async function syncSophtron(
   ctx: ConnectorContext,
   connection: Connection,
   history?: BankHistoryWindow,
+  options: { accountsOnly?: boolean } = {},
 ): Promise<SyncResult> {
   const http = client(ctx);
   const userInstitutionId = connectionSecret(ctx, 'SOPHTRON_USER_INSTITUTION_ID', 'Sophtron');
@@ -248,7 +249,7 @@ export async function syncSophtron(
     );
 
     // Ask Sophtron to pull fresh data first, except on the very first sync.
-    if (since && !history) {
+    if (since && !history && !options.accountsOnly) {
       const job = await http.post('/UserInstitutionAccount/RefreshUserInstitutionAccount', {
         AccountID: id,
       });
@@ -257,11 +258,13 @@ export async function syncSophtron(
       }
     }
 
-    const response = await http.post('/Transaction/GetTransactionsByTransactionDate', {
-      AccountID: id,
-      StartDate: history?.start ?? start,
-      EndDate: history?.endExclusive ?? addDays(today, 1),
-    });
+    const response = options.accountsOnly
+      ? []
+      : await http.post('/Transaction/GetTransactionsByTransactionDate', {
+          AccountID: id,
+          StartDate: history?.start ?? start,
+          EndDate: history?.endExclusive ?? addDays(today, 1),
+        });
     if (history && (!response || (!Array.isArray(response) && !Object.keys(response).length)))
       throw new ProviderDataError('Sophtron', 'missing historical transaction list');
     const rows = arrayFrom(response, 'transactions', 'Transactions');

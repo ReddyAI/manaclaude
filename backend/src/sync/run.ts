@@ -11,9 +11,10 @@ import {
   ConnectorConfigError,
   runConnectionSync as runAdapterSync,
   shouldRefreshValuation,
+  supportsBankHistory,
 } from '@manaclaude/connectors';
 import type { Env } from '../env';
-import { selectAll, selectOne } from '../db/table';
+import { fromRow, selectAll } from '../db/table';
 import { connectionsTable } from '../db/tables';
 import { badRequest, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
@@ -34,7 +35,7 @@ export interface ConnectionSyncReport {
   /** A long first sync wrote part of its rows; call sync again (the app does, and so does the cron). */
   more: boolean;
   /** Why nothing was fetched. Disabled connectors cannot be forced. */
-  skippedBecause?: 'disabled' | 'needs_repair' | 'valuation_recent';
+  skippedBecause?: 'disabled' | 'needs_repair' | 'valuation_recent' | 'account_mapping';
   status: ConnectionStatus;
   /** Short message for the UI; never a provider payload. */
   error: string | null;
@@ -110,8 +111,11 @@ export async function syncConnection(
   const meter = opts.meter ?? meterDb(env.DB);
   const budget = new QueryBudget(meter, opts.maxQueries ?? SYNC_QUERY_BUDGET);
   env = { ...env, DB: meter.db };
-  const connection = await selectOne(env.DB, connectionsTable, 'id = ?', [connectionId]);
-  if (!connection) throw notFound('Connection not found.');
+  const row = await env.DB.prepare('SELECT * FROM connections WHERE id = ?')
+    .bind(connectionId)
+    .first<Record<string, unknown>>();
+  if (!row) throw notFound('Connection not found.');
+  const connection = fromRow(connectionsTable, row);
   const base = { connectionId, connectorId: connection.connectorId };
   // Stop before reading credentials or touching the connection's state.
   if (!connectorEnabled(env, connection.connectorId)) {
@@ -125,6 +129,20 @@ export async function syncConnection(
       summary: null,
     };
   }
+  if (row.account_review) {
+    return {
+      ...base,
+      outcome: 'skipped',
+      more: false,
+      skippedBecause: 'account_mapping',
+      status: connection.status,
+      error: null,
+      summary: null,
+    };
+  }
+  const accountMappingResult = supportsBankHistory(connection.connectorId)
+    ? (row.account_review_result as string | null)
+    : undefined;
   const adapter = getAdapter(connection.connectorId);
   if (!adapter) throw badRequest(`No adapter for ${connection.connectorId} yet.`, 'no_adapter');
   const nowFn = opts.now ?? (() => new Date());
@@ -159,6 +177,7 @@ export async function syncConnection(
       now,
       retryAfter,
       investmentBaseline,
+      accountMappingResult,
     );
   };
   try {
@@ -194,6 +213,7 @@ export async function syncConnection(
       budget,
       maxRows: opts.maxRows,
       investmentRevision: investmentBaseline,
+      accountMappingResult,
     });
     return {
       ...base,
@@ -237,7 +257,7 @@ export async function syncAllConnections(
   const connections = await selectAll(
     meter.db,
     connectionsTable,
-    "status IN ('syncing', 'healthy', 'error')",
+    "status IN ('syncing', 'healthy', 'error') AND account_review IS NULL",
     [],
     "CASE status WHEN 'syncing' THEN 0 ELSE 1 END, created_at",
   );

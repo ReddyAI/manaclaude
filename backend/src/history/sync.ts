@@ -56,7 +56,8 @@ export async function reviewBankPlan(
       JSON.stringify(prior.candidateIds) === JSON.stringify(candidates.map((c) => c.id).sort())
     )
       return false;
-    queued.push(await queueBankReview(t, candidates, now, previous));
+    const queuedReview = await queueBankReview(t, candidates, now, previous);
+    queued.push(prior ? { ...queuedReview, id: prior.id } : queuedReview);
     return false;
   };
   for (const t of plan.inserts) if (await check(t)) retainedInserts.push(t);

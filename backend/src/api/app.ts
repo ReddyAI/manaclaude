@@ -29,7 +29,7 @@ import { AiDisabledError, AiUnavailableError, providerStatus, type AiDeps } from
 import { answerQuestion } from '../ai/jobs/ask';
 import { JOBS, runJob, type JobName } from '../ai/jobs';
 import { listRecaps } from '../ai/jobs/recap';
-import { insertStatement, selectAll, selectOne, updateStatement } from '../db/table';
+import { fromRow, insertStatement, selectAll, selectOne, updateStatement } from '../db/table';
 import {
   categoriesTable,
   connectionsTable,
@@ -69,6 +69,7 @@ import { getSettings, updateSettings } from '../services/settings';
 import { splitTransaction, undoSplit } from '../services/splits';
 import { getTransaction, listTransactions } from '../services/transactions';
 import { syncConnection } from '../sync/run';
+import { accountMappingSchema, reviewAccountMapping } from '../link/account-mapping';
 import {
   getHistoryPolicy,
   previewHistoryPolicy,
@@ -849,8 +850,27 @@ export function createApp(deps: AppDeps = {}) {
   );
 
   // ---- Connector sync -------------------------------------------------------------
-  app.get('/v1/connections', async (c) =>
-    c.json({ connections: await selectAll(c.env.DB, connectionsTable) }),
+  app.get('/v1/connections', async (c) => {
+    const rows = await c.env.DB.prepare('SELECT * FROM connections').all<Record<string, unknown>>();
+    return c.json({
+      connections: rows.results.map((r) => ({
+        ...fromRow(connectionsTable, r),
+        accountMappingPending: r.account_review != null,
+      })),
+    });
+  });
+  app.post('/v1/connections/:id/account-mapping/preview', async (c) =>
+    c.json(await reviewAccountMapping(c.env, c.req.param('id'), c.get('deps'))),
+  );
+  app.post('/v1/connections/:id/account-mapping/commit', async (c) =>
+    c.json(
+      await reviewAccountMapping(
+        c.env,
+        c.req.param('id'),
+        c.get('deps'),
+        await body(c, accountMappingSchema),
+      ),
+    ),
   );
   // ?force=true syncs a connection that needs repair (right after it was repaired) or refreshes a property value early.
   app.post('/v1/connections/:id/sync', async (c) => {

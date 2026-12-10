@@ -3,6 +3,7 @@ import {
   planAccountSync,
   planInvestmentSync,
   planTransactionSync,
+  supportsBankHistory,
   type IdFactory,
 } from '@manaclaude/connectors';
 import {
@@ -12,7 +13,7 @@ import {
   type SyncResult,
   type Transaction,
 } from '@manaclaude/shared';
-import { selectAll, updateStatement } from '../db/table';
+import { fromRow, selectAll, updateStatement } from '../db/table';
 import {
   chunkRows,
   bulkByIdsSpecs,
@@ -36,7 +37,7 @@ import {
   transactionsTable,
 } from '../db/tables';
 import { conflict } from '../util/errors';
-import { bankOwns, effectivePolicy } from '../history/model';
+import { BANK_TYPES, bankOwns, effectivePolicy } from '../history/model';
 import { historyGuards, historySnapshot, readPolicy, writeHistory } from '../history/store';
 import { bankReviewsTable } from '../history/reviews';
 import { filterBankResult, reviewBankPlan } from '../history/sync';
@@ -80,6 +81,7 @@ export interface SyncSummary {
 export interface ApplyOptions {
   /** Investment revision captured before fetching the provider. */
   investmentRevision?: string;
+  accountMappingResult?: string | null;
   /** Queries this call may still spend. Without one, nothing is held back. */
   budget?: QueryBudget;
   /** Most new transactions and activities written in one call (CPU and queries on the Free plan). */
@@ -148,11 +150,70 @@ export async function applySyncResult(
   const maxRows = opts.maxRows ?? MAX_ROWS_PER_SYNC;
 
   // -- reads ---------------------------------------------------------------------
-  const allAccounts = await selectAll(db, accountsTable);
+  const mappingFence =
+    opts.accountMappingResult === undefined
+      ? undefined
+      : { id: connection.id, mappingResult: opts.accountMappingResult };
+  // Normal bank syncs carry the connection's review state. Direct portfolio
+  // plans have no bank identities to move and keep their existing query budget.
+  const bankConnector =
+    supportsBankHistory(connection.connectorId) &&
+    (mappingFence !== undefined || result.accounts.some((account) => BANK_TYPES.has(account.type)));
+  const accountState = bankConnector ? await readPolicy(db) : undefined;
+  const accountSnapshot = bankConnector ? await historySnapshot(db) : undefined;
+  const accountRows = await db
+    .prepare(
+      `SELECT a.*, c.connector_id
+    FROM accounts a LEFT JOIN connections c ON c.id = a.connection_id`,
+    )
+    .all<Record<string, unknown>>();
+  const allAccounts = accountRows.results.map((row) => fromRow(accountsTable, row));
+  const sameProviderConnections = new Set(
+    accountRows.results
+      .filter((row) => row.connector_id === connection.connectorId || row.connector_id === null)
+      .map((row) => row.connection_id as string),
+  );
+  const syncFrom = new Map(
+    accountRows.results
+      .filter(
+        (row) => row.connection_id === connection.id && typeof row.bank_sync_from === 'string',
+      )
+      .map((row) => [row.id as string, row.bank_sync_from as string]),
+  );
+  if (bankConnector) {
+    const retired = await db
+      .prepare('SELECT external_id FROM retired_bank_accounts WHERE connection_id = ?')
+      .bind(connection.id)
+      .all<{ external_id: string }>();
+    const blocked = new Set(retired.results.map((row) => row.external_id));
+    const attached = new Map(
+      allAccounts.filter((a) => a.externalId && syncFrom.has(a.id)).map((a) => [a.externalId, a]),
+    );
+    for (const p of result.accounts) {
+      const a = attached.get(p.externalId);
+      if (a && (a.currency !== p.currency || a.type !== p.type)) {
+        warnings.push(
+          `${a.name}: provider account type or currency changed. Balance and transactions held.`,
+        );
+        blocked.add(p.externalId);
+      }
+    }
+    result = {
+      ...result,
+      accounts: result.accounts.filter((a) => !blocked.has(a.externalId)),
+      // A bank account mapping is for balances and transactions. Portfolio identity is separate.
+      holdings: result.holdings.filter((r) => !attached.has(r.accountExternalId)),
+      activities: result.activities.filter((r) => !attached.has(r.accountExternalId)),
+      holdingsSnapshots: result.holdingsSnapshots?.filter(
+        (r) => !attached.has(r.accountExternalId),
+      ),
+    };
+  }
   const accountPlan = planAccountSync({
     connectionId: connection.id,
     institutionName: connection.institutionName,
     existing: allAccounts,
+    sameProviderConnections,
     result,
     now,
     newId: idFactory,
@@ -179,12 +240,30 @@ export async function applySyncResult(
     ...bulkInsertSpecs(balanceSnapshotsTable, accountPlan.balanceSnapshots, 'upsert'),
   ];
 
+  const refreshed = accountPlan.balanceSnapshots.filter((s) => syncFrom.has(s.accountId));
+  if (refreshed.length)
+    accountSpecs.push({
+      sql: `INSERT INTO manual_balance_overrides (account_id, current_balance_known)
+      SELECT value, 1 FROM json_each(?) WHERE value IN (SELECT account_id FROM manual_account_details
+        UNION SELECT account_id FROM manual_balance_overrides)
+      ON CONFLICT(account_id) DO UPDATE SET current_balance_known = 1`,
+      params: [JSON.stringify(refreshed.map((s) => s.accountId))],
+      rows: refreshed.length,
+    });
+
   // Current balances are an independent observation, even when transaction writes
   // are excluded or a concurrent policy/review change makes the data batch retry.
-  await runSpecs(db, accountSpecs);
+  if (accountSpecs.length && accountState) {
+    const [guard, release] = historyGuards(accountState.version, accountSnapshot, mappingFence);
+    await writeHistory(db, [guard, ...accountSpecs, release]);
+  } else {
+    await runSpecs(db, accountSpecs);
+  }
   const historyState = await readPolicy(db);
   const historyStateAtRead =
-    historyState.version > 0 || hasInvestments ? await historySnapshot(db) : undefined;
+    historyState.version > 0 || hasInvestments || bankConnector
+      ? await historySnapshot(db)
+      : undefined;
   // Re-read identity AFTER the revision: account planning/balance writes preceded
   // this fence. Otherwise a concurrent account-kind/connection edit could be
   // hidden by capturing its new revision while still filtering with old accounts.
@@ -219,26 +298,54 @@ export async function applySyncResult(
           `account_id IN (${placeholders(syncedAccountIds.length)})`,
           syncedAccountIds,
         );
+  const archivedIds = new Set<string>();
+  const mappingKey = (accountId: string, externalId: string) =>
+    JSON.stringify([accountId, externalId]);
+  for (const t of existing) {
+    const start = syncFrom.get(t.accountId);
+    if (
+      start &&
+      t.date < start &&
+      t.source === 'connector' &&
+      t.connectionId === connection.id &&
+      t.externalId
+    )
+      archivedIds.add(mappingKey(t.accountId, t.externalId));
+  }
+  const transactionResult = {
+    ...filtered.result,
+    transactions: filtered.result.transactions.filter((t) => {
+      const id = accountPlan.accountIds.get(t.accountExternalId);
+      const start = id && syncFrom.get(id);
+      return !id || !start || (t.date >= start && !archivedIds.has(mappingKey(id, t.externalId)));
+    }),
+  };
   let txnPlan = planTransactionSync({
     connectionId: connection.id,
     accounts: accountPlan.accountIds,
     existing: existing.filter((t) => {
       const account = effectiveAccounts.find((a) => a.id === t.accountId)!;
+      const start = syncFrom.get(t.accountId);
+      if (start && (t.source !== 'connector' || t.connectionId !== connection.id || t.date < start))
+        return false;
       return (
         bankOwns(historyState.policy, account, t.date) !== false &&
         !filtered.rejected.has(`${t.accountId}:${t.externalId}`)
       );
     }),
-    result: filtered.result,
+    result: transactionResult,
     options: controlled.size ? { claimUnlinked: false, heuristicPendingMatch: false } : undefined,
     now,
     newId: idFactory,
   });
   const reviews =
     historyState.version > 0
-      ? await selectAll(db, bankReviewsTable, 'account_id IN (SELECT value FROM json_each(?))', [
-          JSON.stringify(syncedAccountIds),
-        ])
+      ? await selectAll(
+          db,
+          bankReviewsTable,
+          'connection_id = ? AND account_id IN (SELECT value FROM json_each(?))',
+          [connection.id, JSON.stringify(syncedAccountIds)],
+        )
       : [];
   const reviewPlan = await reviewBankPlan(
     historyState.policy,
@@ -259,7 +366,11 @@ export async function applySyncResult(
     warnings.push(
       `${reviewPlan.queued.length} bank transactions await purchase/posting-date duplicate review. Read /v1/history-policy/bank-reviews; they have not been saved as transactions.`,
     );
-  const [historyGuard, historyRelease] = historyGuards(historyState.version, historyStateAtRead);
+  const [historyGuard, historyRelease] = historyGuards(
+    historyState.version,
+    historyStateAtRead,
+    mappingFence,
+  );
   const [categories, rules] =
     txnPlan.inserts.length > 0
       ? await Promise.all([
@@ -581,10 +692,24 @@ export async function markConnectionError(
   now = nowIso(),
   retryAfterSeconds: number | null = null,
   investmentBaseline?: string,
+  accountMappingResult?: string | null,
 ): Promise<void> {
   const guards = investmentBaseline ? investmentGuards(investmentBaseline) : null;
+  const token = newId('mapping');
+  const accountGuard =
+    accountMappingResult === undefined
+      ? []
+      : [
+          db
+            .prepare(
+              `INSERT INTO history_write_guard (token, valid) VALUES (?, CASE WHEN EXISTS
+      (SELECT 1 FROM connections WHERE id = ? AND account_review IS NULL AND account_review_result IS ?) THEN 1 ELSE 0 END)`,
+            )
+            .bind(token, connection.id, accountMappingResult),
+        ];
   try {
     await db.batch([
+      ...accountGuard,
       ...(guards ? [toStatement(db, guards[0])] : []),
       updateStatement(
         db,
@@ -596,8 +721,11 @@ export async function markConnectionError(
         ? toStatement(db, clearRetrySpec(connection.id))
         : retryStatement(db, connection.id, now, retryAfterSeconds),
       ...(guards ? [toStatement(db, guards[1])] : []),
+      ...(accountGuard.length
+        ? [db.prepare('DELETE FROM history_write_guard WHERE token = ?').bind(token)]
+        : []),
     ]);
   } catch (error) {
-    if (!(error instanceof Error && error.message.includes('investment_valid = 1'))) throw error;
+    if (!(error instanceof Error && /(?:investment_)?valid = 1/.test(error.message))) throw error;
   }
 }

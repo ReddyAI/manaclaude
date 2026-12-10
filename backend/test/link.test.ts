@@ -236,6 +236,49 @@ describe('Sophtron', () => {
     expect(fetch.calls).toHaveLength(2);
     expect(await slots()).toEqual({});
   });
+  it('pauses a confirmed login for account mapping and previews using the account endpoint only', async () => {
+    const fetch = fakeFetch(
+      sophtronRoutes([{ json: { SuccessFlag: true, LastStatus: 'AccountsReady' } }]),
+    );
+    const a = api(fetch);
+    const { body: done } = await a.call<SophtronLinkStatus>('POST', '/v1/link/sophtron/start', {
+      institutionId: 'inst-1',
+      username: SECRETS.bankUser,
+      password: SECRETS.bankPassword,
+      reviewAccounts: true,
+    });
+    const id = done.connectionIds?.[0];
+    expect(id).toBeTruthy();
+    const route = `/v1/connections/${id}`;
+    expect((await a.call('GET', '/v1/connections')).body).toMatchObject({
+      connections: [{ id, accountMappingPending: true }],
+    });
+    expect((await a.call('POST', route + '/sync?force=true')).body).toMatchObject({
+      skippedBecause: 'account_mapping',
+    });
+    const { body: preview, status } = await a.call<{ previewToken: string }>(
+      'POST',
+      route + '/account-mapping/preview',
+    );
+    expect(status).toBe(200);
+    expect(fetch.calls.at(-1)?.url.pathname).toMatch(/GetUserInstitutionAccounts$/);
+    expect(
+      fetch.calls.some((c) => c.url.pathname.endsWith('GetTransactionsByTransactionDate')),
+    ).toBe(false);
+    expect(
+      (
+        await a.call('POST', route + '/account-mapping/commit', {
+          previewToken: preview.previewToken,
+          mappings: [],
+        })
+      ).status,
+    ).toBe(200);
+    expect((await a.call('GET', '/v1/connections')).body).toMatchObject({
+      connections: [{ id, accountMappingPending: false }],
+    });
+    expect((await a.call('POST', route + '/sync')).body).toMatchObject({ outcome: 'ok' });
+    await expectNoLeaks();
+  });
   it('signs in, answers the security question, saves only the login id, then syncs', async () => {
     const fetch = fakeFetch(
       sophtronRoutes([
