@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import {
+  DEFAULT_FX_QUOTES,
   DISPLAY_CURRENCY_MODES,
   IMPORT_FORMATS,
   LOOKS,
@@ -37,6 +38,7 @@ import {
   recurringTable,
   rulesTable,
 } from '../db/tables';
+import { fxBackfillProgress } from '../fx/progress';
 import {
   backfillFrankfurter,
   fetchFrankfurterLatest,
@@ -773,6 +775,18 @@ export function createApp(deps: AppDeps = {}) {
       (r) => (!from || r.date >= from) && (!to || r.date <= to),
     );
     return c.json({ rates });
+  });
+  app.get('/v1/fx/backfill/progress', async (c) => {
+    const requested = c.req.query('quotes');
+    if (requested !== undefined && !/^[A-Za-z]{3}(?:,[A-Za-z]{3}){0,31}$/.test(requested)) {
+      throw badRequest(
+        'Send up to 32 comma-separated three-letter currency codes.',
+        'invalid_fx_quotes',
+      );
+    }
+    const quotes = requested ? [...new Set(requested.toUpperCase().split(','))] : DEFAULT_FX_QUOTES;
+    const progress = await fxBackfillProgress(c.env.DB, quotes, c.get('deps').now?.());
+    return c.json(progress, 200, { 'cache-control': 'private, no-store' });
   });
   app.post('/v1/fx/refresh', async (c) => {
     const f = c.get('deps').fetch;

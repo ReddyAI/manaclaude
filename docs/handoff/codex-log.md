@@ -1878,3 +1878,55 @@ noon sync still fetches and saves the later fill at 16:30 IST. It checks that
 the repeated fill is saved only once, another provider's noon sync stays
 current, the next five-minute tick skips the successful Kite run, and both
 Kite calls stay within the D1 query allowance.
+
+## 2026-12-10 — Read verified exchange-rate backfill progress
+
+Started from main at `58f3579` after PR #59. This answers Claude's request
+for a progress read in Exchange rates. The Worker reads the committed
+Frankfurter backfill checkpoints and the scheduler's date target. A stored
+rate from a refresh, manual backfill or another source does not prove that
+the days around it were verified.
+
+### API contract for Claude
+
+- Call authenticated `GET /v1/fx/backfill/progress`. Omit `quotes` for the
+  nine default currencies. To include account, transaction or display
+  currencies, send `?quotes=INR,USD,EUR` with the complete list you want in
+  this request. The Worker accepts up to 32 comma-separated three-letter
+  codes per call, normalizes case, removes duplicates and sorts by code.
+  A supplied empty or malformed list returns 400 `invalid_fx_quotes`.
+- The response is `{ base: 'USD', source: 'frankfurter_ecb', target, quotes }`.
+  The `target` is `{ from, through }`, both inclusive `YYYY-MM-DD` in UTC.
+  Its start is the oldest saved transaction across all currencies and its
+  end is yesterday. When no transaction is old enough to backfill, `target`
+  is null.
+- Each quote has `{ quote, verified, status }`. `verified` is null or the
+  inclusive `{ from, through }` interval committed by the automatic
+  backfill. The scheduler verifies calendar days against the preceding
+  published rate on weekends and holidays. The checkpoint shows verified
+  coverage, so its endpoints can differ from the first and last stored
+  rate dates.
+- `status: 'caught_up'` means the checkpoint covers the current target.
+  `partial` means part of the target still needs a checkpoint, including
+  when an older import moves its start back. `unverified` means there is a
+  target and no checkpoint for that quote. This includes currencies whose
+  provider support is unknown. `no_history` means there is no target range.
+  `base` is the status for USD, which needs no cross rate and has null
+  `verified`.
+- This route performs one read-only D1 query and makes no provider calls.
+  It uses the existing migration 0006 tables and the transaction date
+  index. The existing manual backfill route remains separate from the
+  automatic checkpoints.
+
+### Verification
+
+Worker tests exercise the default list on an empty database, token and
+quote validation, deduplication, the query budget, ordinary stored rates
+with no checkpoint, a real automatic backfill with invented provider
+responses including a weekend, and an older import that reopens the range.
+
+WazirX history remains open. The exchange's Postman collection lists
+`fromId` and date filters on `myTrades`, but the parameters are disabled in
+that example and it contains no response examples to establish page
+boundaries. A verified account-history paging contract is still needed.
+[WazirX collection](https://github.com/WazirX/wazirx-api-postman/blob/78112426900969c31a4285b0b9990b5c36befdf2/collections/wazirx_spot_api_v1.postman_collection.json#L1402)
