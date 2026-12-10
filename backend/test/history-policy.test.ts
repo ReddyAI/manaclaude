@@ -236,8 +236,8 @@ describe('complete Monefy exports', () => {
     const again = await previewImport(testEnv, input);
     expect(again.counts.alreadyImported).toBe(4);
     expect((await commitImport(testEnv, again.importId)).added).toBe(0);
-    expect(await undoImport(db, p.importId)).toBe(4);
-    expect(await undoImport(db, p.importId)).toBe(0);
+    expect(await undoImport(db, p.importId)).toEqual({ removed: 4 });
+    expect(await undoImport(db, p.importId)).toEqual({ removed: 0 });
     const fresh = await previewImport(testEnv, input);
     expect((await commitImport(testEnv, fresh.importId)).added).toBe(4);
   });

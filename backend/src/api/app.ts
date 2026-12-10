@@ -50,8 +50,10 @@ import {
   getImport,
   listImports,
   previewImport,
+  previewImportMetadata,
   undoImport,
 } from '../imports/service';
+import { metadataMergeSchema, metadataTargetSchema } from '../imports/metadata';
 import { attachReceipt, searchReceipts, splitByReceipt, uploadReceipt } from '../receipts/service';
 import { workerStatus } from '../services/status';
 import { addCashTransaction, createCashAccount } from '../services/cash';
@@ -653,6 +655,12 @@ export function createApp(deps: AppDeps = {}) {
   });
   app.get('/v1/imports', async (c) => c.json({ imports: await listImports(c.env.DB) }));
   app.get('/v1/imports/:id', async (c) => c.json(await getImport(c.env.DB, c.req.param('id'))));
+  app.post('/v1/imports/:id/duplicate-metadata/preview', async (c) => {
+    const b = await body(c, metadataTargetSchema);
+    return c.json(
+      await previewImportMetadata(c.env.DB, c.req.param('id'), b.line, b.transactionId),
+    );
+  });
   app.post('/v1/imports/:id/commit', async (c) => {
     const b = await body(
       c,
@@ -660,6 +668,7 @@ export function createApp(deps: AppDeps = {}) {
         skipLines: z.array(z.number().int()).optional(),
         keepLines: z.array(z.number().int().positive()).optional(),
         createAccounts: z.boolean().optional(),
+        mergeLines: z.array(metadataMergeSchema).max(100).optional(),
       }),
     );
     return c.json(await commitImport(c.env, c.req.param('id'), b, c.get('deps').now));
@@ -669,7 +678,7 @@ export function createApp(deps: AppDeps = {}) {
     return c.json({ ok: true });
   });
   app.delete('/v1/imports/:id/transactions', async (c) =>
-    c.json({ removed: await undoImport(c.env.DB, c.req.param('id')) }),
+    c.json(await undoImport(c.env.DB, c.req.param('id'))),
   );
   app.get('/v1/import-mappings', async (c) => {
     const res = await c.env.DB.prepare(

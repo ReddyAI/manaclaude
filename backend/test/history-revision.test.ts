@@ -108,8 +108,8 @@ describe('fixed-size history concurrency fence', () => {
     });
     expect(await resolveBankReview(db, review.id, decision, NOW)).toMatchObject({ replayed: true });
     expect((await previewHistoryPolicy(db, p.policy)).allowed).toBe(true);
-    expect(await undoImport(db, imported.importId)).toBe(1);
-    expect(await undoImport(db, imported.importId)).toBe(0);
+    expect(await undoImport(db, imported.importId)).toEqual({ removed: 1 });
+    expect(await undoImport(db, imported.importId)).toEqual({ removed: 0 });
     expect(await allTxns()).toHaveLength(6002);
     expect(
       await db.prepare('SELECT balance FROM accounts WHERE id = ?').bind(a.id).first('balance'),

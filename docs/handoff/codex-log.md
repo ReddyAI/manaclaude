@@ -1733,3 +1733,58 @@ posting-date differences between providers. For an earlier month, statement
 import remains available with its normal duplicate review. Existing duplicate
 accounts and investment positions need their own reconciliation. The app UI
 and shared route types are the Claude follow-up after merge.
+
+## 2026-12-10 — Keep notes and categories from a confirmed duplicate
+
+Started from main at `a911fe6` after PR #56. This is the duplicate metadata
+request in Claude's November 12 handoff. During import review the person can
+choose a saved transaction and copy the file's notes, its category, or both.
+The Worker preserves the kept transaction's ID, amount, source, and links.
+It stores the file row's identity with the decision so another upload matches
+that row to the kept transaction. No duplicate financial row is created.
+
+### API contract for Claude
+
+- Start with the existing `POST /v1/imports` preview. For a line offered in
+  `duplicateCandidates`, send `{ line, transactionId }` to
+  `POST /v1/imports/:id/duplicate-metadata/preview`. Use a transaction ID shown
+  for that line. It returns `line`, `transactionId`, `previewToken`, and
+  `transaction: { name, date, amount, currency }`. It also returns
+  `notes: { current, imported, proposed, available }` and
+  `category: { currentId, currentName, fileLabel, proposedId, proposedName, create, available }`.
+  Notes, labels and IDs use null where absent. Use the `available` booleans for
+  the two separate choices. When `category.create` is true the proposed ID is
+  null and the Worker will create the named Monefy category on confirmation.
+- Add `mergeLines: [{ line, transactionId, previewToken, copyNotes?, copyCategory? }]`
+  to the existing commit body and set at least one available choice to
+  `true`. Leave confirmed lines out of `skipLines` and `keepLines`. The
+  same kept transaction can be selected once per import, with up to 100
+  confirmations per commit. The Worker accepts posted, unsplit rows in the
+  same account and currency. Split or pending rows still support ordinary
+  duplicate review. Category copying applies to regular purchases. File notes
+  append after saved notes, with a blank line between them. Notes beyond the
+  2,000-character combined limit are unavailable. A confirmed category
+  replacement is recorded as a user choice and stays protected from automatic
+  categorization.
+- The commit counts these lines as `matched` and adds `metadataMerged` when
+  metadata was copied. `added` counts newly inserted transactions. The stored
+  `GET /v1/imports/:id` preview adds
+  `mergedRows: [{ line, transactionId, copiedNotes, copiedCategory }]`.
+  On a lost commit response, read that record. An import already committed
+  returns the existing 409 and cannot apply the copy twice. Re-uploading a
+  reconciled file row shows it as `already_imported` while the kept account and
+  transaction still exist. Re-uploading after undo permits another review.
+- The Worker checks the selected transaction and category again on save.
+  If it returns 409 `import_preview_changed` or `history_policy_changed`,
+  refresh the file preview and the duplicate metadata preview before asking for
+  confirmation again. Bad selections return 400 `invalid_import_merge`.
+- `DELETE /v1/imports/:id/transactions` adds `metadataRestored` and
+  `metadataKept` for imports with metadata decisions. The Worker restores a
+  transaction's saved metadata when it still matches the confirmed edit.
+  It keeps the current record if the transaction changed, was removed, or
+  its previous category is missing. `removed` still counts only transactions
+  inserted by the import. New categories remain available after undo, as
+  they do for other imported categories. All routes use the existing app token.
+
+Migration 0014 adds the duplicate decision journal. The mobile duplicate review
+screen and its shared API types can adopt this contract after merge.

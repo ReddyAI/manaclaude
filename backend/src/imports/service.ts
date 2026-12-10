@@ -42,11 +42,21 @@ import { newId, nowIso, sha256Hex } from '../util/ids';
 import { recordAtmWithdrawals } from '../services/cash';
 import { runTransferMatcher } from '../services/matcher';
 import { getSettings } from '../services/settings';
-import { makeTransaction } from '../services/transactions';
+import { getTransaction, makeTransaction } from '../services/transactions';
 import { filterMonefyRows, filterStatementRows } from '../history/imports';
 import { historyGuards, historySnapshot, readPolicy, writeHistory } from '../history/store';
 import { categoryMatcher, monefyCategories } from './categories';
 import { extractStatement } from './pdf';
+import {
+  changedDuplicate,
+  describeMetadataMerge,
+  mergedSources,
+  mergedTarget,
+  metadataMergeSpecs,
+  planMetadataMerges,
+  undoMetadataStatements,
+  type MetadataMergeChoice,
+} from './metadata';
 import { isMonefyCsv, parseMonefyCsv } from './monefy';
 import {
   duplicateCandidates,
@@ -175,6 +185,32 @@ export async function listImports(db: D1Database): Promise<ImportRecord[]> {
 
 export async function getImport(db: D1Database, id: Id) {
   return loadRecord(db, id);
+}
+
+export async function previewImportMetadata(
+  db: D1Database,
+  importId: string,
+  line: number,
+  transactionId: string,
+) {
+  const record = await loadRecord(db, importId);
+  if (record.status !== 'preview' || !record.preview)
+    throw conflict(
+      'Open an unsaved import preview to review a duplicate.',
+      'import_preview_changed',
+    );
+  const preview = record.preview;
+  const candidate = preview.duplicateCandidates?.find((c) => c.line === line);
+  if (!candidate?.transactionIds.includes(transactionId))
+    throw badRequest('Choose a transaction listed for this file row.', 'invalid_import_merge');
+  const row = preview.rows.find((r) => r.line === line);
+  const [transaction, categories, sources] = await Promise.all([
+    getTransaction(db, transactionId),
+    selectAll(db, categoriesTable),
+    mergedSources(db, row ? [row] : []),
+  ]);
+  if (!transaction || !row || mergedTarget(row, sources)) throw changedDuplicate();
+  return describeMetadataMerge(preview, row, transaction, categories, candidate.transactionIds);
 }
 
 async function parseFile(
@@ -463,12 +499,16 @@ export async function previewImport(
     ? filterMonefyRows(rows, accounts, historyState)
     : filterStatementRows(format, rows, accounts, historyState);
   rows = history.rows;
-  const existing = await existingForRows(db, rows);
+  const [existing, sources] = await Promise.all([
+    existingForRows(db, rows),
+    mergedSources(db, rows),
+  ]);
   for (const row of rows) {
-    const match = existing.find((t) => sameImportIdentity(row, t));
-    if (match) {
+    const matchedId =
+      existing.find((t) => sameImportIdentity(row, t))?.id ?? mergedTarget(row, sources);
+    if (matchedId) {
       row.decision = 'already_imported';
-      row.matchedTransactionId = match.id;
+      row.matchedTransactionId = matchedId;
     }
   }
   const candidates = duplicateCandidates(rows, existing, new Map(accounts.map((a) => [a.id, a])));
@@ -562,11 +602,13 @@ export interface CommitOptions {
   createAccounts?: boolean;
   /** Possible duplicates explicitly confirmed as distinct transactions. */
   keepLines?: number[];
+  mergeLines?: MetadataMergeChoice[];
 }
 
 export interface ImportSaveResult extends ImportCommitResult {
   warnings: string[];
   policyExcluded?: number;
+  metadataMerged?: number;
 }
 
 function newAccount(info: ParsedAccount, fallbackCurrency: string, now: string): Account {
@@ -642,7 +684,7 @@ async function commitLocked(
 ): Promise<ImportSaveResult> {
   const db = env.DB;
   const historyState = await readPolicy(db);
-  const historySnapshotAtStart = historyState.version > 0 ? await historySnapshot(db) : undefined;
+  const historySnapshotAtStart = await historySnapshot(db);
   if (
     (preview.sourceFormat === 'monefy' || preview.historyPolicy) &&
     (preview.historyPolicy?.version ?? 0) !== historyState.version
@@ -653,6 +695,10 @@ async function commitLocked(
     );
   const skip = new Set(options.skipLines ?? []);
   const keep = new Set(options.keepLines ?? []);
+  const mergeChoices = options.mergeLines ?? [];
+  const mergeLines = new Set(mergeChoices.map((choice) => choice.line));
+  if (mergeChoices.some((choice) => keep.has(choice.line) || skip.has(choice.line)))
+    throw badRequest('Choose one review action per file row.', 'invalid_import_merge');
   if ([...skip].some((line) => keep.has(line)))
     throw badRequest('A row cannot be both kept and skipped.');
   if (preview.requiresDateConfirmation)
@@ -740,13 +786,17 @@ async function commitLocked(
       'Account source periods changed. Preview the original again.',
       'history_policy_changed',
     );
-  const existing = await existingForRows(db, preview.rows);
+  const [existing, sources] = await Promise.all([
+    existingForRows(db, preview.rows),
+    mergedSources(db, preview.rows),
+  ]);
   for (const row of preview.rows) {
     if (skip.has(row.line)) continue;
-    const same = existing.find((t) => sameImportIdentity(row, t));
-    if (same) {
+    const matchedId =
+      existing.find((t) => sameImportIdentity(row, t))?.id ?? mergedTarget(row, sources);
+    if (matchedId) {
       row.decision = 'already_imported';
-      row.matchedTransactionId = same.id;
+      row.matchedTransactionId = matchedId;
     } else if (row.decision === 'already_imported' || row.decision === 'existing') {
       throw conflict('Transactions changed since this preview. Preview the file again.');
     }
@@ -766,17 +816,47 @@ async function commitLocked(
       );
   }
   const unresolved = candidates.filter(
-    (candidate) => !skip.has(candidate.line) && !keep.has(candidate.line),
+    (candidate) =>
+      !skip.has(candidate.line) && !keep.has(candidate.line) && !mergeLines.has(candidate.line),
   );
   if (unresolved.length)
     throw badRequest(
-      `Review possible duplicates on lines ${unresolved.map((c) => c.line).join(', ')}. Explicitly keep or skip each row before saving.`,
+      `Review possible duplicates on lines ${unresolved.map((c) => c.line).join(', ')}. Choose whether to keep, skip, or copy metadata from each row before saving.`,
       'import_duplicates_require_review',
     );
+  const metadataPlan = await planMetadataMerges(
+    preview,
+    mergeChoices,
+    existing,
+    categories,
+    new Map(
+      preview.duplicateCandidates?.map((candidate) => [candidate.line, candidate.transactionIds]),
+    ),
+    sources,
+    skip,
+  );
+  if (metadataPlan.length) {
+    preview.mergedRows = metadataPlan.map(({ row, target, choice }) => ({
+      line: row.line,
+      transactionId: target.id,
+      copiedNotes: !!choice.copyNotes,
+      copiedCategory: !!choice.copyCategory,
+    }));
+    for (const { row, target } of metadataPlan) {
+      row.decision = 'existing';
+      row.matchedTransactionId = target.id;
+    }
+  }
   const newRows = preview.rows.filter((r) => r.decision === 'new' && !skip.has(r.line));
+  const categoryRows = [
+    ...newRows,
+    ...metadataPlan
+      .filter((p) => p.choice.copyCategory && p.offer.category.create)
+      .map((p) => p.row),
+  ];
   const custom =
     preview.sourceFormat === 'monefy'
-      ? monefyCategories(newRows, categories)
+      ? monefyCategories(categoryRows, categories)
       : { groups: [], categories: [] };
 
   // Rules run in memory before the rows are written (one query for the rules, none per row).
@@ -836,9 +916,9 @@ async function commitLocked(
     sql: `${s.sql} AND json_extract(value, '$[${parentIndex}]') IN (SELECT id FROM transactions WHERE import_id = ?)`,
     params: [...s.params, importId],
   }));
-  const matchedBefore = preview.rows.filter(
-    (r) => !skip.has(r.line) && r.decision === 'already_imported',
-  ).length;
+  const matchedBefore =
+    preview.rows.filter((r) => !skip.has(r.line) && r.decision === 'already_imported').length +
+    metadataPlan.length;
   const countParents =
     '(SELECT count(*) FROM transactions WHERE import_id = ? AND split_parent_id IS NULL)';
   const unreviewed = newRows
@@ -851,9 +931,24 @@ async function commitLocked(
       externalId: r.externalId,
       fingerprint: r.fingerprint,
     }));
+  const copiedCategories = metadataPlan.filter((p) => p.choice.copyCategory);
+  const reviewedCategories = copiedCategories.flatMap(({ offer }) => {
+    const c = categories.find((category) => category.id === offer.category.proposedId);
+    return c ? [{ id: c.id, name: c.name, kind: c.kind }] : [];
+  });
+  const newCategoryNames = copiedCategories.flatMap(({ offer }) =>
+    offer.category.create ? [offer.category.proposedName] : [],
+  );
+  // A confirmed decision depends on the records read for it. Plain imports
+  // retain the narrower duplicate check in their SQL guard below.
+  const protectReview =
+    historyState.version > 0 ||
+    keep.size > 0 ||
+    metadataPlan.length > 0 ||
+    preview.rows.some((row) => !skip.has(row.line) && mergedTarget(row, sources));
   const [historyGuard, historyRelease] = historyGuards(
     historyState.version,
-    historySnapshotAtStart,
+    protectReview ? historySnapshotAtStart : undefined,
   );
   const specs: StatementSpec[] = [
     historyGuard,
@@ -872,6 +967,12 @@ async function commitLocked(
           coalesce(t.source = 'import' AND t.external_id = json_extract(j.value, '$.externalId'), 0)
           OR coalesce(t.import_fingerprint = json_extract(j.value, '$.fingerprint'), 0)
         )
+      ) AND NOT EXISTS (SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (
+        SELECT 1 FROM categories c WHERE c.id = json_extract(j.value, '$.id')
+          AND c.name = json_extract(j.value, '$.name')
+          AND c.kind = json_extract(j.value, '$.kind') AND c.archived = 0
+      )) AND NOT EXISTS (
+        SELECT 1 FROM categories c WHERE c.archived = 0 AND c.name IN (SELECT value FROM json_each(?))
       ) THEN status ELSE NULL END WHERE id = ?`,
       params: [
         now,
@@ -881,6 +982,8 @@ async function commitLocked(
           ),
         ]),
         JSON.stringify(unreviewed),
+        JSON.stringify(reviewedCategories),
+        JSON.stringify(newCategoryNames),
         importId,
       ],
       rows: 1,
@@ -888,6 +991,7 @@ async function commitLocked(
     ...bulkInsertSpecs(accountsTable, created),
     ...bulkInsertSpecs(categoryGroupsTable, custom.groups),
     ...bulkInsertSpecs(categoriesTable, custom.categories),
+    ...metadataMergeSpecs(importId, metadataPlan, now),
     ...bulkInsertSpecs(transactionsTable, parents, 'ignore'),
     ...children,
     {
@@ -951,7 +1055,7 @@ async function commitLocked(
   let match = { linked: 0, suggested: 0 };
   const warnings: string[] = [];
   try {
-    if (preview.sourceFormat !== 'monefy') {
+    if (preview.sourceFormat !== 'monefy' && (added || !metadataPlan.length)) {
       atm = await recordAtmWithdrawals(db, addedTxns);
       match = await runTransferMatcher(db);
     }
@@ -971,6 +1075,7 @@ async function commitLocked(
   return {
     importId,
     ...(preview.historyPolicy ? { policyExcluded: preview.historyPolicy.excludedCount } : {}),
+    ...(metadataPlan.length ? { metadataMerged: metadataPlan.length } : {}),
     added,
     matched,
     skipped,
@@ -1031,32 +1136,62 @@ export async function discardImport(db: D1Database, importId: Id): Promise<void>
   if (!changed.meta.changes) throw conflict('This import changed. Refresh before discarding it.');
 }
 
-/** Removes the transactions an import added (the original file stays in the vault). */
-export async function undoImport(db: D1Database, importId: Id): Promise<number> {
+interface ImportUndoResult {
+  removed: number;
+  metadataRestored?: number;
+  metadataKept?: number;
+}
+
+/** Undo the import and restore duplicate metadata when the kept transaction still matches the saved edit. */
+export async function undoImport(db: D1Database, importId: Id): Promise<ImportUndoResult> {
   const record = await loadRecord(db, importId);
-  if (record.status === 'undone') return 0;
+  if (record.status === 'undone') return { removed: 0 };
   if (record.status !== 'committed') throw conflict('Only a saved import can be undone.');
   const now = nowIso();
-  const res = await db.batch([
-    db
-      .prepare(
-        "UPDATE transfer_links SET status = 'rejected', updated_at = ? WHERE out_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?) OR in_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?)",
-      )
-      .bind(now, importId, importId),
-    db
-      .prepare(
-        "UPDATE transactions SET transfer_link_id = NULL WHERE transfer_link_id IN (SELECT id FROM transfer_links WHERE status = 'rejected' AND (out_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?) OR in_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?)))",
-      )
-      .bind(importId, importId),
-    db.prepare('DELETE FROM transactions WHERE import_id = ?').bind(importId),
-    // D1 meta.changes includes trigger writes. SQLite changes() counts only the
-    // immediately preceding DELETE, within this same atomic batch.
-    db.prepare('SELECT changes() AS removed'),
-    db
-      .prepare("UPDATE imports SET status = 'undone', updated_at = ? WHERE id = ?")
-      .bind(now, importId),
-  ]);
-  return (res[3]?.results[0] as { removed: number }).removed;
+  const metadata = record.preview?.mergedRows?.length
+    ? undoMetadataStatements(db, importId, now)
+    : [];
+  try {
+    const res = await db.batch([
+      db
+        .prepare(
+          `UPDATE imports SET status = CASE WHEN status = 'committed' THEN 'undone' ELSE NULL END,
+        updated_at = ? WHERE id = ?`,
+        )
+        .bind(now, importId),
+      ...metadata,
+      db
+        .prepare(
+          "UPDATE transfer_links SET status = 'rejected', updated_at = ? WHERE out_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?) OR in_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?)",
+        )
+        .bind(now, importId, importId),
+      db
+        .prepare(
+          "UPDATE transactions SET transfer_link_id = NULL WHERE transfer_link_id IN (SELECT id FROM transfer_links WHERE status = 'rejected' AND (out_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?) OR in_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?)))",
+        )
+        .bind(importId, importId),
+      db.prepare('DELETE FROM transactions WHERE import_id = ?').bind(importId),
+      // D1 meta.changes includes trigger writes. SQLite changes() counts only the
+      // immediately preceding DELETE, within this same atomic batch.
+      db.prepare('SELECT changes() AS removed'),
+    ]);
+    const removed = (res.at(-1)?.results[0] as { removed: number }).removed;
+    const outcomes = metadata.length
+      ? (res[metadata.length]?.results[0] as Pick<
+          ImportUndoResult,
+          'metadataRestored' | 'metadataKept'
+        >)
+      : {};
+    return { removed, ...outcomes };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes('NOT NULL constraint failed: imports.status') &&
+      (await loadRecord(db, importId)).status === 'undone'
+    )
+      return { removed: 0 };
+    throw error;
+  }
 }
 
 export type { ParsedImportRow };
