@@ -330,21 +330,28 @@ describe('policy review and import race regressions', () => {
       code: 'import_preview_changed',
     });
   });
-  it('keeps mixed-currency rows as explicit errors even in bank-owned months', async () => {
+  it('requires a currency-specific mapping before applying a bank-owned period', async () => {
     const a = await bank();
     await activate();
-    const p = await previewImport(testEnv, {
+    const input = {
       ...historyFile([
         '05-01-24,Orchard,Books,-5,USD,-5,USD,One',
         '05-02-24,Orchard,Books,-50,INR,-1,USD,Other currency',
       ]),
-      accountMappings: { Orchard: a.id },
       preferDayFirst: false,
+    };
+    await expect(
+      previewImport(testEnv, { ...input, accountMappings: { Orchard: a.id } }),
+    ).rejects.toMatchObject({ code: 'import_monefy_mapping_required' });
+    const p = await previewImport(testEnv, {
+      ...input,
+      accountMappings: { 'Orchard (USD)': a.id },
     });
-    expect(p.errors.length).toBeGreaterThan(0);
-    await expect(commitImport(testEnv, p.importId)).rejects.toMatchObject({
-      code: 'import_parse_errors',
-    });
+    expect(p.errors).toEqual([]);
+    expect(p.historyPolicy?.excludedRows.map((row) => row.currency)).toEqual(['USD']);
+    expect(p.rows).toMatchObject([{ currency: 'INR', decision: 'needs_account' }]);
+    expect(await commitImport(testEnv, p.importId)).toMatchObject({ added: 1, policyExcluded: 1 });
+    expect(await allTxns()).toMatchObject([{ currency: 'INR', amount: -5000 }]);
   });
   it('keeps all Monefy-only and unconnected history independently importable', async () => {
     const a = await bank(),
