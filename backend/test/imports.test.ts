@@ -252,7 +252,7 @@ describe('PDF statements: AI extraction, preview, confirm, reconcile, vault', ()
       accountId: checking.id,
     });
     await commitImport(testEnv, p.importId);
-    expect(await undoImport(db, p.importId)).toBe(1);
+    expect(await undoImport(db, p.importId)).toEqual({ removed: 1 });
     expect(await allTxns()).toHaveLength(0);
     const rec = await getImport(db, p.importId);
     expect(rec.status).toBe('undone');

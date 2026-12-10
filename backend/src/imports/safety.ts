@@ -23,6 +23,12 @@ export interface SafeImportPreview extends ImportPreview {
   reviewedBoundaryPairs?: { monefyTransactionId: string; bankTransactionIds: string[] }[];
   sourceFormat?: 'monefy';
   duplicateCandidates?: DuplicateCandidate[];
+  mergedRows?: {
+    line: number;
+    transactionId: string;
+    copiedNotes: boolean;
+    copiedCategory: boolean;
+  }[];
   dateRange?: { from: LocalDate | null; to: LocalDate | null; excluded: number };
   requiresDateConfirmation?: boolean;
 }
