@@ -11,6 +11,10 @@ import qtPositionsRrsp from '../../connectors/fixtures/questrade/positions_rrsp.
 import qtActivitiesTfsa from '../../connectors/fixtures/questrade/activities_tfsa.json';
 import qtActivitiesRrsp from '../../connectors/fixtures/questrade/activities_rrsp.json';
 import rentcastAvm from '../../connectors/fixtures/rentcast/avm.json';
+import kiteProfile from '../../connectors/fixtures/zerodha_kite/profile.json';
+import kiteHoldings from '../../connectors/fixtures/zerodha_kite/holdings.json';
+import kiteMargins from '../../connectors/fixtures/zerodha_kite/margins.json';
+import kiteTrades from '../../connectors/fixtures/zerodha_kite/trades.json';
 import { insertStatement, selectAll, selectOne } from '../src/db/table';
 import {
   accountsTable,
@@ -336,6 +340,56 @@ describe('property values refresh at most monthly', () => {
 });
 
 describe('daily sync of all connections', () => {
+  it('picks up late Kite fills after the regular equity session and skips repeat polls', async () => {
+    const kiteId = 'conn_kite';
+    const kiteEnv = { ...env, KITE_API_KEY: 'invented-key' };
+    const noon = new Date('2026-11-05T06:30:00Z');
+    const beforeClosePoll = new Date('2026-11-05T10:55:00Z');
+    const closePoll = new Date('2026-11-05T11:00:00Z');
+    const lateFill = {
+      ...kiteTrades.data[1]!,
+      fill_timestamp: '2026-11-05 15:12:00',
+      exchange_timestamp: '2026-11-05 15:12:00',
+    };
+    await addConnection(connection(kiteId, 'zerodha_kite'));
+    await addConnection(
+      connection('conn_sf', 'simplefin', {
+        lastSyncAt: noon.toISOString(),
+        lastSuccessfulSyncAt: noon.toISOString(),
+      }),
+    );
+    await saveCredentials(kiteEnv, kiteId, { KITE_ACCESS_TOKEN: 'invented-token' });
+    let tradeRows = kiteTrades.data.slice(0, 1);
+    const fetch = fakeFetch({
+      'GET api.kite.trade/user/profile': { json: kiteProfile },
+      'GET api.kite.trade/portfolio/holdings': { json: kiteHoldings },
+      'GET api.kite.trade/user/margins': { json: kiteMargins },
+      'GET api.kite.trade/trades': () => ({ json: { ...kiteTrades, data: tradeRows } }),
+    });
+    const tick = async (date: Date) => {
+      const meter = meterDb(db);
+      const reports = await syncDueConnections(kiteEnv, { fetch, now: () => date, meter });
+      expect(meter.used()).toBeLessThanOrEqual(D1_QUERIES_PER_INVOCATION);
+      return reports.map(({ connectionId, outcome }) => ({ connectionId, outcome }));
+    };
+
+    expect(await tick(noon)).toEqual([{ connectionId: kiteId, outcome: 'ok' }]);
+    expect(await selectAll(db, activitiesTable)).toHaveLength(1);
+    tradeRows = [...tradeRows, lateFill];
+    expect(await tick(beforeClosePoll)).toEqual([]);
+    expect(await tick(closePoll)).toEqual([{ connectionId: kiteId, outcome: 'ok' }]);
+    const savedTrades = await selectAll(db, activitiesTable);
+    expect(savedTrades.map((activity) => activity.externalId).sort()).toEqual([
+      kiteTrades.data[0]!.trade_id,
+      lateFill.trade_id,
+    ]);
+    expect(await tick(new Date('2026-11-05T11:05:00Z'))).toEqual([]);
+    expect(fetch.calls.filter(({ url }) => url.pathname === '/trades')).toHaveLength(2);
+    expect(await selectOne(db, connectionsTable, 'id = ?', [kiteId])).toMatchObject({
+      lastSuccessfulSyncAt: closePoll.toISOString(),
+    });
+  });
+
   it('syncs healthy and errored connections, skips needs_repair and disconnected ones', async () => {
     await addConnection(connection('conn_ok', 'simplefin'));
     await addConnection(

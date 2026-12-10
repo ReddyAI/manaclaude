@@ -274,9 +274,11 @@ export async function syncAllConnections(
   return reports;
 }
 
-/** The daily sync boundary: 06:30 UTC, the old daily cron time. */
-export function lastDailyBoundary(now: Date): Date {
-  const b = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 6, 30));
+/** Most recent occurrence of a daily UTC sync time (normally 06:30 UTC). */
+export function lastDailyBoundary(now: Date, hour = 6, minute = 30): Date {
+  const b = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hour, minute),
+  );
   if (b.getTime() > now.getTime()) b.setUTCDate(b.getUTCDate() - 1);
   return b;
 }
@@ -284,10 +286,8 @@ export function lastDailyBoundary(now: Date): Date {
 /**
  * The five-minute cron. First it continues long first syncs (status
  * "syncing"), then it syncs connections not synced since the last 06:30 UTC
- * boundary, plus failed attempts whose persistent backoff has elapsed, as many
- * as one invocation's D1 allowance takes. So every
- * connection still syncs once a day, but never all in one invocation, and a
- * first sync with years of history finishes even if the app is closed.
+ * boundary (plus a later boundary for Kite), and failed attempts whose
+ * persistent backoff has elapsed. The shared D1 allowance limits each tick.
  */
 export async function syncDueConnections(
   env: Env,
@@ -295,6 +295,10 @@ export async function syncDueConnections(
 ): Promise<ConnectionSyncReport[]> {
   const now = (opts.now ?? (() => new Date()))();
   const boundary = lastDailyBoundary(now).toISOString();
+  // 16:30 IST, after the regular equity and post-close sessions. Kite only
+  // serves the day's fills, so a noon success still needs an afternoon pass.
+  const kiteClose = lastDailyBoundary(now, 11, 0).toISOString();
+  const kiteBoundary = kiteClose > boundary ? kiteClose : boundary;
   const meter = opts.meter ?? meterDb(env.DB);
   const retries = await retrySchedule(meter.db);
   return syncAllConnections(env, {
@@ -311,6 +315,9 @@ export async function syncDueConnections(
         return (
           c.lastSyncAt === null || Date.parse(c.lastSyncAt) + FIRST_RETRY_DELAY_MS <= now.getTime()
         );
+      }
+      if (c.connectorId === 'zerodha_kite') {
+        return c.lastSuccessfulSyncAt === null || c.lastSuccessfulSyncAt < kiteBoundary;
       }
       return c.lastSyncAt === null || c.lastSyncAt < boundary;
     },

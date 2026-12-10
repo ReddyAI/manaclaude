@@ -35,8 +35,8 @@ import { ProviderDataError } from '../../errors';
  * - Holdings: quantity includes t1_quantity (bought, not yet settled); cost
  *   basis = quantity x average_price, in INR. Kite gives no purchase dates, so
  *   the shared sync records the position as one opening lot.
- * - Activity: /trades only returns today's fills. Each fill has a trade_id, so a
- *   daily sync builds the history without duplicates.
+ * - Activity: /trades only returns today's fills. The Worker polls again after
+ *   regular equity trading, and repeated responses use the same trade IDs.
  * - Repair: HTTP 403 (TokenException) or 401.
  */
 

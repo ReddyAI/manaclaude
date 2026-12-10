@@ -1845,3 +1845,36 @@ The Worker regressions cover transfer report totals, duplicate re-import,
 undo, paired and one-sided review, repeated amounts, history-policy filtering,
 currency-specific mappings, reuse across narrowed exports and atomic rollback
 when a saved identity was moved outside the preview window.
+
+## 2026-12-10 — Fetch Kite fills after the regular equity session
+
+Started from main at `7cff219` after PR #58. Finding 12 identified trades
+placed after the noon India time sync that the next day's run could miss.
+Zerodha documents that the trades command lists that day's executed fills
+and that a Kite login expires around 06:00 IST. [Trades](https://github.com/zerodha/kite-cli/blob/8312ff7abb90ccfcc4ecf6174a7c887012ebfd69/docs/guide/orders.md#order-history-and-fills) · [Session expiry](https://github.com/zerodha/kite-cli/blob/8312ff7abb90ccfcc4ecf6174a7c887012ebfd69/docs/guide/getting-started.md#session-expiry)
+
+### API contract for Claude
+
+- The existing five-minute Worker cron still schedules Kite at noon IST
+  and now makes the connection eligible again at 16:30 IST (11:00 UTC).
+  This is for regular equity days, including the post-close session. A
+  successful manual sync at or after that time satisfies the afternoon run.
+  The existing connection health, last successful sync time and manual sync
+  response tell the app when the last fetch succeeded. Repeated fills keep
+  their existing identities.
+- If a run is incomplete, the normal continuation picks it up. Failures
+  still use the existing backoff and expired tokens still require repair.
+  Both scheduled passes use the existing D1 allowance. No client change,
+  migration, or extra Cron Trigger is needed.
+- The 16:30 pass cannot capture sessions or fills after that time. An
+  expired login or provider outage can still leave a gap. Previously missed
+  fills are a separate historical tradebook reconciliation task. The current
+  balance and holdings are independent of that history.
+
+### Verification
+
+The Worker scheduler test uses invented records to verify that a successful
+noon sync still fetches and saves the later fill at 16:30 IST. It checks that
+the repeated fill is saved only once, another provider's noon sync stays
+current, the next five-minute tick skips the successful Kite run, and both
+Kite calls stay within the D1 query allowance.
