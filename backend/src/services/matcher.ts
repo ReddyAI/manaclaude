@@ -48,7 +48,7 @@ function eligible(t: Transaction): boolean {
   );
 }
 
-function linkKind(
+export function linkKind(
   outAcc: Account,
   inAcc: Account,
   out: Transaction,

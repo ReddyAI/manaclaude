@@ -1788,3 +1788,60 @@ that row to the kept transaction. No duplicate financial row is created.
 
 Migration 0014 adds the duplicate decision journal. The mobile duplicate review
 screen and its shared API types can adopt this contract after merge.
+
+## 2026-12-10 — Monefy transfers and accounts with more than one currency
+
+Started from main at `9f73c0c` after PR #57. The prior importer recognized
+the eight-column export. Its transfer check looked for a category beginning
+with “Transfer,” while the English export uses reciprocal `To '<account>'`
+and `From '<account>'` categories. The public Copper and AI Budget Assistant
+test cases show the paired rows and the opening-balance marker. The tests in
+this repository use invented dates, names and amounts. [Copper transfer cases](https://github.com/ashishnitinpatil/copper/blob/06ced416ba9059e45082eb85eb02bd7e693ed399/src/features/import/parseMonefy.test.ts#L71) · [AI Budget Assistant export cases](https://github.com/micode-ai/ai-budget-assistant/blob/9d621d5c4949959924d3e1834bced5ec754f3c1f/apps/api/src/modules/import-bank/parsers/monefy.parser.spec.ts#L97)
+
+### API contract for Claude
+
+- `POST /v1/imports` keeps the existing multipart fields. Monefy returns
+  `monefyAccounts: [{ name, originalName, currency }]` in the preview.
+  A label used in more than one original currency gets a separate source
+  name per currency, for example `Wallet (USD)` and `Wallet (INR)`. Use
+  `name` for the key in the existing `accountMappings` object. Show
+  `originalName` and `currency` separately where useful. For a split source
+  an old bare mapping returns 400 `import_monefy_mapping_required`.
+  Explicit destinations must match the original currency. A narrower export
+  can reuse a history account created in a wider export through the
+  original label and currency. An account now linked to a provider still
+  needs explicit mapping.
+- The preview adds `monefyTransfers: [{ outLine, inLine }]`. Both rows keep
+  their signed original amounts and show `transferHint: true` with
+  `kindHint: 'transfer'`. The file-marked pair must name reciprocal
+  accounts and have opposite signs, the same date, and equal magnitude in
+  one currency. When several pairs have the same amount, matching descriptions
+  distinguish them. Identical pairs retain multiplicity.
+- `POST /v1/imports/:id/commit` saves both sides and their confirmed link
+  in one batch. A pair adds two transactions and increments `linked` once.
+  Use `skipLines` for both sides together. Existing per-row duplicate
+  review still applies. Confirm `keepLines` for each candidate the person
+  chooses to keep. Metadata copying is unavailable for these file-marked
+  transfers. Commit refuses a partial selection or identical destination
+  accounts with 400 `import_transfer_requires_pair`, and one previously
+  saved side with 409 and the same code. A repeat upload of a saved pair
+  reports matched rows. Older transfers already saved as separate entries
+  are flagged in a preview warning when their identities match.
+- A missing, ambiguous or cross-currency counterpart appears as a line
+  error requiring the existing explicit skip acknowledgement. If History
+  sources excludes one side, the excluded row stays in that review and
+  the other side gets an error. The English opening-balance marker gets a
+  line error so it can be set separately in the account details.
+  Comma-grouped and nonbreaking-space-grouped amounts are accepted with
+  the existing decimal-point format. Cross-currency transfer pairing and
+  localized marker formats still need verified examples. Converted values
+  remain in the note and each currency keeps its own minor units.
+- The existing undo route removes the inserted legs and rejects the link.
+  This change uses the current database schema.
+
+### Verification
+
+The Worker regressions cover transfer report totals, duplicate re-import,
+undo, paired and one-sided review, repeated amounts, history-policy filtering,
+currency-specific mappings, reuse across narrowed exports and atomic rollback
+when a saved identity was moved outside the preview window.

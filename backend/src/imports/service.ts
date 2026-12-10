@@ -5,6 +5,7 @@ import {
   csvHeaderSignature,
   detectDelimiter,
   importFingerprint,
+  impliedRateOf,
   parseActualCsv,
   parseCsvTable,
   parseCsvWithMapping,
@@ -20,6 +21,7 @@ import {
   type ParsedAccount,
   type ParsedImportRow,
   type Transaction,
+  type TransferLink,
   type ImportCommitResult,
   type ImportPreview,
   type ImportPreviewRow,
@@ -36,11 +38,12 @@ import {
   rulesTable,
   tagsTable,
   transactionsTable,
+  transferLinksTable,
 } from '../db/tables';
 import { badRequest, conflict, notFound } from '../util/errors';
 import { newId, nowIso, sha256Hex } from '../util/ids';
 import { recordAtmWithdrawals } from '../services/cash';
-import { runTransferMatcher } from '../services/matcher';
+import { linkFromCandidate, linkKind, runTransferMatcher } from '../services/matcher';
 import { getSettings } from '../services/settings';
 import { getTransaction, makeTransaction } from '../services/transactions';
 import { filterMonefyRows, filterStatementRows } from '../history/imports';
@@ -57,7 +60,7 @@ import {
   undoMetadataStatements,
   type MetadataMergeChoice,
 } from './metadata';
-import { isMonefyCsv, parseMonefyCsv } from './monefy';
+import { isMonefyCsv, isMonefySpecialCategory, parseMonefyCsv, type MonefyDetails } from './monefy';
 import {
   duplicateCandidates,
   existingForRows,
@@ -221,7 +224,7 @@ async function parseFile(
   account: Account | null,
   aiDeps: AiDeps,
 ): Promise<{
-  parsed: ParseResult;
+  parsed: ParseResult & { monefy?: MonefyDetails };
   mapping: CsvMapping | null;
   needsMapping: ImportPreview['csv'];
   period: { start: string | null; end: string | null };
@@ -350,6 +353,11 @@ async function parseFile(
  * (same provider id or fingerprint) or already in the account from a sync
  * (reconciled). Nothing is written to transactions until commitImport.
  */
+async function importedAccountId(format: ImportFormat, name: string, currency: string) {
+  const identity = JSON.stringify([format, name.trim().toLowerCase(), currency]);
+  return `acc_import_${await sha256Hex(new TextEncoder().encode(identity))}`;
+}
+
 export async function previewImport(
   env: Env,
   input: ImportFileInput,
@@ -429,7 +437,34 @@ export async function previewImport(
     );
   }
   const { parsed, mapping, needsMapping, period, statementCheck } = parsedResult;
-  const monefy = format === 'csv' && isMonefyCsv(text);
+  const monefy = parsed.monefy;
+  if (
+    monefy?.accounts.some(
+      ({ name, originalName }) =>
+        name !== originalName &&
+        Object.hasOwn(input.accountMappings ?? {}, originalName) &&
+        !monefy.accounts.some((account) => account.name === originalName),
+    )
+  ) {
+    throw badRequest(
+      'Map each Monefy account currency separately using the account names from the preview.',
+      'import_monefy_mapping_required',
+    );
+  }
+  const priorMonefyAccounts = new Map(
+    await Promise.all(
+      (monefy?.accounts ?? []).map(async (source) => {
+        const id = await importedAccountId(format, source.originalName, source.currency);
+        return [
+          source.name,
+          accounts.find(
+            (a) =>
+              a.id === id && a.currency === source.currency && !a.connectionId && !a.externalId,
+          ),
+        ] as const;
+      }),
+    ),
+  );
   const sourceNames = new Set(parsed.rows.map((r) => r.accountName));
   if (chosen && sourceNames.size > 1)
     throw badRequest(
@@ -448,16 +483,30 @@ export async function previewImport(
     if (!name) return chosen;
     if (accountFor.has(name)) return accountFor.get(name)!;
     const info = parsed.accounts.find((a) => a.name === name);
-    const mappedId = input.accountMappings?.[name];
+    const mappedId = Object.hasOwn(input.accountMappings ?? {}, name)
+      ? input.accountMappings?.[name]
+      : undefined;
     const mapped = mappedId ? accounts.find((a) => a.id === mappedId) : undefined;
     if (mappedId && !mapped) throw badRequest('An account mapping points to a missing account.');
     const found =
       chosen ??
       mapped ??
-      matchAccount(monefy ? accounts.filter((a) => !a.connectionId && !a.externalId) : accounts, {
-        name,
-        mask: info?.mask,
-      });
+      priorMonefyAccounts.get(name) ??
+      matchAccount(
+        monefy
+          ? accounts.filter(
+              (a) =>
+                !a.connectionId &&
+                !a.externalId &&
+                a.currency === info?.currency &&
+                !a.id.startsWith('acc_import_'),
+            )
+          : accounts,
+        {
+          name,
+          mask: info?.mask,
+        },
+      );
     accountFor.set(name, found);
     if (!found && info && !toCreate.includes(info)) toCreate.push(info);
     return found;
@@ -499,6 +548,26 @@ export async function previewImport(
     ? filterMonefyRows(rows, accounts, historyState)
     : filterStatementRows(format, rows, accounts, historyState);
   rows = history.rows;
+  const monefyTransfers = [];
+  if (monefy) {
+    const retained = new Set(rows.map((r) => r.line));
+    const unpaired = new Set<number>();
+    for (const pair of monefy.transfers) {
+      const out = retained.has(pair.outLine);
+      const into = retained.has(pair.inLine);
+      if (out && into) monefyTransfers.push(pair);
+      else if (out || into) unpaired.add(out ? pair.outLine : pair.inLine);
+    }
+    // The other account may belong to the bank for this period. Keep the bank's
+    // exclusion count and ask for review of the Monefy leg that lost its partner.
+    for (const line of unpaired)
+      parsed.errors.push({
+        line,
+        message:
+          'The other side of this Monefy transfer is excluded by History sources. Review both accounts before importing it.',
+      });
+    rows = rows.filter((r) => !unpaired.has(r.line));
+  }
   const [existing, sources] = await Promise.all([
     existingForRows(db, rows),
     mergedSources(db, rows),
@@ -513,10 +582,20 @@ export async function previewImport(
   }
   const candidates = duplicateCandidates(rows, existing, new Map(accounts.map((a) => [a.id, a])));
 
+  const existingById = new Map(existing.map((transaction) => [transaction.id, transaction]));
+  const rowsByLine = new Map(rows.map((row) => [row.line, row]));
+  const legacyTransfers = monefyTransfers.some(({ outLine, inLine }) => {
+    const out = existingById.get(rowsByLine.get(outLine)?.matchedTransactionId ?? '');
+    const into = existingById.get(rowsByLine.get(inLine)?.matchedTransactionId ?? '');
+    return out && into && (!out.transferLinkId || out.transferLinkId !== into.transferLinkId);
+  });
+
   const preview: SafeImportPreview = {
-    ...(monefy ? { sourceFormat: 'monefy' as const } : {}),
+    ...(monefy
+      ? { sourceFormat: 'monefy' as const, monefyAccounts: monefy.accounts, monefyTransfers }
+      : {}),
     requiresDateConfirmation:
-      monefy && parsed.dateFormatAmbiguous && input.preferDayFirst === undefined,
+      !!monefy && parsed.dateFormatAmbiguous && input.preferDayFirst === undefined,
     duplicateCandidates: candidates,
     ...(history.review ? { historyPolicy: history.review } : {}),
     dateRange: {
@@ -540,6 +619,11 @@ export async function previewImport(
             monefy
               ? 'Source policy excludes rows separately from parse errors. A replacement month excludes every Monefy row for that account/month, including scattered entries. Bank coverage remains unknown.'
               : 'Source policy excludes statement rows on dates Monefy owns for a connected account, separately from parse errors, so they are not counted twice.',
+          ]
+        : []),
+      ...(legacyTransfers
+        ? [
+            'Some transfer rows were saved without a matching link. Review the prior import before using those rows in reports.',
           ]
         : []),
       ...(candidates.length
@@ -695,6 +779,23 @@ async function commitLocked(
     );
   const skip = new Set(options.skipLines ?? []);
   const keep = new Set(options.keepLines ?? []);
+  if (
+    preview.sourceFormat === 'monefy' &&
+    !preview.monefyAccounts &&
+    preview.rows.some((row) => isMonefySpecialCategory(row.categoryName))
+  ) {
+    throw conflict(
+      'Preview this Monefy file again to review its transfers and opening balances.',
+      'import_preview_changed',
+    );
+  }
+  for (const pair of preview.monefyTransfers ?? []) {
+    if (skip.has(pair.outLine) !== skip.has(pair.inLine))
+      throw badRequest(
+        'Save both sides of a Monefy transfer or skip both.',
+        'import_transfer_requires_pair',
+      );
+  }
   const mergeChoices = options.mergeLines ?? [];
   const mergeLines = new Set(mergeChoices.map((choice) => choice.line));
   if (mergeChoices.some((choice) => keep.has(choice.line) || skip.has(choice.line)))
@@ -723,24 +824,39 @@ async function commitLocked(
   const created: Account[] = [];
   if (preview.accountsToCreate.length > 0 && options.createAccounts !== false) {
     const byName = new Map<string, Account>();
+    const originalLabels = new Map(
+      preview.monefyAccounts?.map((source) => [source.name, source.originalName]),
+    );
     for (const info of preview.accountsToCreate) {
       if (!preview.rows.some((r) => r.accountName === info.name && !skip.has(r.line))) continue;
       // Another preview may have created the same account since this one was shown.
-      const current = matchAccount(
+      const original = originalLabels.get(info.name) ?? info.name;
+      const currency = info.currency ?? 'USD';
+      const id = await importedAccountId(preview.format, original, currency);
+      const eligible =
         preview.sourceFormat === 'monefy'
-          ? existingAccounts.filter((a) => !a.connectionId && !a.externalId)
-          : existingAccounts,
-        info,
-      );
-      const acc = current ?? newAccount(info, 'USD', now);
-      if (!current) {
-        const identity = JSON.stringify([
-          preview.format,
-          info.name.trim().toLowerCase(),
-          acc.currency,
-        ]);
-        acc.id = `acc_import_${await sha256Hex(new TextEncoder().encode(identity))}`;
-      }
+          ? existingAccounts.filter(
+              (a) => !a.connectionId && !a.externalId && a.currency === currency,
+            )
+          : existingAccounts;
+      const current =
+        (preview.sourceFormat === 'monefy' ? eligible.find((a) => a.id === id) : undefined) ??
+        matchAccount(
+          preview.monefyAccounts
+            ? eligible.filter((a) => !a.id.startsWith('acc_import_'))
+            : eligible,
+          info,
+        );
+      if (
+        !current &&
+        preview.sourceFormat === 'monefy' &&
+        existingAccounts.some((a) => a.id === id)
+      )
+        throw badRequest(
+          'This Monefy account was linked or changed. Select its destination explicitly and preview again.',
+          'import_account_required',
+        );
+      const acc = current ?? { ...newAccount(info, currency, now), id };
       if (!current && preview.sourceFormat === 'monefy') acc.includeInNetWorth = false;
       byName.set(info.name, acc);
       if (!current) created.push(acc);
@@ -862,6 +978,7 @@ async function commitLocked(
   // Rules run in memory before the rows are written (one query for the rules, none per row).
   const rules = await selectAll(db, rulesTable, 'enabled = 1');
   const parents: Transaction[] = [];
+  const transferTransactions = new Map<number, Transaction>();
   if (preview.sourceFormat === 'monefy') preview.reviewedBoundaryPairs = [];
   const childrenOf = new Map<Id, Transaction[]>();
   let skipped =
@@ -904,7 +1021,49 @@ async function commitLocked(
           bankTransactionIds: bankIds,
         });
     }
+    if (row.transferHint && preview.sourceFormat === 'monefy')
+      transferTransactions.set(row.line, txn);
     parents.push(txn);
+  }
+
+  const transferLinks: TransferLink[] = [];
+  const checkedRows = new Map(preview.rows.map((row) => [row.line, row]));
+  for (const pair of preview.monefyTransfers ?? []) {
+    if (skip.has(pair.outLine)) continue;
+    const out = transferTransactions.get(pair.outLine);
+    const into = transferTransactions.get(pair.inLine);
+    if (!out || !into) {
+      if (
+        checkedRows.get(pair.outLine)?.decision === 'already_imported' &&
+        checkedRows.get(pair.inLine)?.decision === 'already_imported'
+      )
+        continue;
+      throw conflict(
+        'One side of a Monefy transfer was already saved. Review the existing transactions or skip both rows.',
+        'import_transfer_requires_pair',
+      );
+    }
+    if (out.accountId === into.accountId)
+      throw badRequest(
+        'Map the two sides of a Monefy transfer to different accounts.',
+        'import_transfer_requires_pair',
+      );
+    const kind = linkKind(accounts.get(out.accountId)!, accounts.get(into.accountId)!, out, into);
+    const link = linkFromCandidate(
+      {
+        out,
+        in: into,
+        kind,
+        score: null,
+        impliedRate: impliedRateOf(out.amount, out.currency, into.amount, into.currency),
+      },
+      'confirmed',
+      'user',
+      now,
+    );
+    out.transferLinkId = link.id;
+    into.transferLinkId = link.id;
+    transferLinks.push(link);
   }
 
   // Accounts, categories, parents, children, mapping and completion are ONE D1
@@ -945,6 +1104,7 @@ async function commitLocked(
     historyState.version > 0 ||
     keep.size > 0 ||
     metadataPlan.length > 0 ||
+    !!preview.monefyTransfers?.length ||
     preview.rows.some((row) => !skip.has(row.line) && mergedTarget(row, sources));
   const [historyGuard, historyRelease] = historyGuards(
     historyState.version,
@@ -994,9 +1154,20 @@ async function commitLocked(
     ...metadataMergeSpecs(importId, metadataPlan, now),
     ...bulkInsertSpecs(transactionsTable, parents, 'ignore'),
     ...children,
+    ...bulkInsertSpecs(transferLinksTable, transferLinks),
     {
-      sql: `UPDATE imports SET status = 'committed', rows_added = ${countParents}, rows_matched = ? - ${countParents}, rows_skipped = ?, preview = ?, updated_at = ?, committed_at = ? WHERE id = ? AND status = 'committing'`,
+      // An ignored transaction insert must roll back the whole pair, including
+      // its link and any earlier inserts in the import.
+      sql: `UPDATE imports SET status = CASE WHEN NOT EXISTS (
+        SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (
+          SELECT 1 FROM transactions t WHERE t.id = j.value AND t.import_id = ?
+        )
+      ) THEN 'committed' ELSE NULL END, rows_added = ${countParents}, rows_matched = ? - ${countParents}, rows_skipped = ?, preview = ?, updated_at = ?, committed_at = ? WHERE id = ? AND status = 'committing'`,
       params: [
+        JSON.stringify(
+          transferLinks.flatMap((link) => [link.outTransactionId, link.inTransactionId]),
+        ),
+        importId,
         importId,
         matchedBefore + parents.length,
         importId,
@@ -1081,7 +1252,7 @@ async function commitLocked(
     skipped,
     accountsCreated: created.map((a) => a.id),
     transactionIds: ids,
-    linked: match.linked + atm,
+    linked: transferLinks.length + match.linked + atm,
     suggested: match.suggested,
     warnings,
   };

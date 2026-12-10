@@ -10,6 +10,7 @@ import {
 import { selectAll } from '../db/table';
 import { transactionsTable } from '../db/tables';
 import type { ImportHistoryReview } from '../history/imports';
+import type { MonefyAccountLabel, MonefyTransferPair } from './monefy';
 import { badRequest } from '../util/errors';
 
 export interface DuplicateCandidate {
@@ -22,6 +23,8 @@ export interface SafeImportPreview extends ImportPreview {
   historyPolicy?: ImportHistoryReview;
   reviewedBoundaryPairs?: { monefyTransactionId: string; bankTransactionIds: string[] }[];
   sourceFormat?: 'monefy';
+  monefyAccounts?: MonefyAccountLabel[];
+  monefyTransfers?: MonefyTransferPair[];
   duplicateCandidates?: DuplicateCandidate[];
   mergedRows?: {
     line: number;

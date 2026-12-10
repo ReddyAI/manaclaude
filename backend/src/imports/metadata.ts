@@ -111,6 +111,8 @@ export async function describeMetadataMerge(
 ) {
   if (!row || !transaction || !reviewedIds?.includes(transaction.id))
     throw invalidDuplicate('Choose a transaction listed for this file row.');
+  if (preview.sourceFormat === 'monefy' && row.transferHint)
+    throw invalidDuplicate('Review both sides of a Monefy transfer together.');
   if (
     !row.accountId ||
     !sourceIdentity(row) ||
