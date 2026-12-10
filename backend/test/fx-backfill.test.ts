@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays, DEFAULT_FX_QUOTES } from '@manaclaude/shared';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { backfillMissingHistory } from '../src/fx/service';
@@ -10,6 +10,7 @@ import { makeTransaction } from '../src/services/transactions';
 import { createWorker } from '../src/worker';
 import { updateSettings } from '../src/services/settings';
 import { addAccount, addTxn, addRate, freshDb, testEnv } from './helpers';
+import { client } from './worker';
 
 const db = testEnv.DB;
 const NOW = new Date('2026-11-05T06:30:00Z');
@@ -80,6 +81,77 @@ function interruptBatch(mode: 'before' | 'during' | 'after') {
 }
 
 beforeEach(freshDb);
+
+describe('read FX backfill progress', () => {
+  const path = '/v1/fx/backfill/progress';
+
+  it('lists the default quotes on an empty database', async () => {
+    const res = await client({ now }).api('GET', path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(res.body).toEqual({
+      base: 'USD',
+      source: 'frankfurter_ecb',
+      target: null,
+      quotes: [...DEFAULT_FX_QUOTES].sort().map((quote) => ({
+        quote,
+        verified: null,
+        status: 'no_history',
+      })),
+    });
+  });
+
+  it('reads committed calendar coverage in one query and reflects an older import', async () => {
+    const account = await seed('2026-10-31'); // Saturday, whose rate was published Friday.
+    await addRate('2026-10-30', 'EUR', 0.9);
+    const meter = meterDb(db);
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const app = client({ fetch, now }, { ...testEnv, DB: meter.db });
+    const progress = async () => {
+      const before = meter.used();
+      const res = await app.api('GET', `${path}?quotes=USD,inr,EUR,INR`);
+      expect(res.status).toBe(200);
+      expect(meter.used() - before).toBe(1);
+      return res.body;
+    };
+    const target = { from: '2026-10-31', through: '2026-11-04' };
+    const eur = { quote: 'EUR', verified: null, status: 'unverified' };
+    const usd = { quote: 'USD', verified: null, status: 'base' };
+    expect(await progress()).toMatchObject({
+      target,
+      quotes: [eur, { quote: 'INR', verified: null, status: 'unverified' }, usd],
+    });
+
+    await invoke(provider().fetcher, { now, through: target.through });
+    expect(await progress()).toMatchObject({
+      target,
+      quotes: [eur, { quote: 'INR', verified: target, status: 'caught_up' }, usd],
+    });
+
+    await addTxn(account, { amount: -200, date: '2026-10-02', source: 'import' });
+    expect(await progress()).toMatchObject({
+      target: { ...target, from: '2026-10-02' },
+      quotes: [eur, { quote: 'INR', verified: target, status: 'partial' }, usd],
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('requires the token and rejects malformed or oversized quote lists before querying D1', async () => {
+    const meter = meterDb(db);
+    const app = client({ now }, { ...testEnv, DB: meter.db });
+    expect((await app.api('GET', path, undefined, null)).status).toBe(401);
+    const limit = Array.from({ length: 32 }, () => 'INR').join(',');
+    for (const quotes of ['', 'INR,', 'USD%0A', 'INR%2CEU', `${limit},JPY`]) {
+      const res = await app.api('GET', `${path}?quotes=${quotes}`);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: 'invalid_fx_quotes' });
+    }
+    expect(meter.used()).toBe(0);
+
+    expect((await app.api('GET', `${path}?quotes=${limit}`)).status).toBe(200);
+    expect(meter.used()).toBe(1);
+  });
+});
 
 describe('bounded historical FX', () => {
   it('replaces the reproduced multi-year request and old-EUR false completion with a bounded INR chunk', async () => {
