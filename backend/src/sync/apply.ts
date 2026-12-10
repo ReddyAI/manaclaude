@@ -412,6 +412,7 @@ export async function applySyncResult(
     ]);
     inv = planInvestmentSync({
       connectionId: connection.id,
+      connectorId: connection.connectorId,
       accounts: accountPlan.accountIds,
       securities,
       holdings,

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { resultsFromActivities } from '@manaclaude/shared';
 import { coinbaseAdapter } from '../src/adapters/coinbase';
 import { fromBase64, parsePem, signJwt, toBase64, toBase64Url } from '../src/util/crypto';
 import { fakeFetch, fixture, makeConnection, makeCtx, type FakeCall } from './helpers/fakeFetch';
@@ -7,8 +8,35 @@ import {
   expectRepeatSyncIsQuiet,
   expectSyncShape,
 } from './helpers/contract';
+import { MemoryStore } from './helpers/store';
 
 const H = 'api.coinbase.com/v2';
+
+function ledgerFill(
+  id: string,
+  quantity: string,
+  orderId = 'advanced-order',
+  productId = 'DOGE-USD',
+) {
+  return {
+    id,
+    type: 'advanced_trade_fill',
+    status: 'completed',
+    created_at: '2026-05-01T10:00:00Z',
+    amount: { amount: quantity, currency: 'DOGE' },
+    native_amount: { amount: '99.99', currency: 'USD' },
+    advanced_trade_fill: {
+      order_id: orderId,
+      product_id: productId,
+      fill_price: '0.155',
+      commission: '0.1',
+    },
+  };
+}
+
+function ledgerPage(data: readonly unknown[], next_uri: string | null = null) {
+  return { json: { data, pagination: { next_uri } } };
+}
 
 function pem(label: string, der: Uint8Array): string {
   const b64 = toBase64(der).replace(/(.{64})/g, '$1\n');
@@ -206,6 +234,121 @@ describe('coinbase adapter', () => {
     expect(byId.get('tx-send-2')).toMatchObject({ type: 'transfer_in' });
     expect(byId.has('tx-buy-1')).toBe(false); // buys come from the buys endpoint, not twice
   });
+
+  it('uses paginated base-wallet fills with exact costs even when the asset is fully sold', async () => {
+    const buy = ledgerFill('advanced-buy', '25');
+    const sale = ledgerFill('advanced-sell', '-25', 'second-order');
+    const sell = {
+      ...sale,
+      created_at: '2026-05-02T10:00:00Z',
+      advanced_trade_fill: {
+        ...sale.advanced_trade_fill,
+        order_side: 'SELL',
+        fill_price: '0.21',
+      },
+    };
+    const txPath = '/v2/accounts/wallet-doge/transactions';
+    const withFills = routes({
+      [`GET api.coinbase.com${txPath}`]: (call: FakeCall) =>
+        call.url.searchParams.has('starting_after')
+          ? ledgerPage([buy, sell])
+          : ledgerPage([buy], `${txPath}?starting_after=advanced-buy`),
+    });
+    const { first, store } = await expectRepeatSyncIsQuiet(coinbaseAdapter, () =>
+      makeCtx(S, fakeFetch(withFills)),
+    );
+    expect(first.holdings.some(({ symbol }) => symbol === 'DOGE')).toBe(false);
+    const doge = store.securities.find(({ symbol }) => symbol === 'DOGE');
+    expect(doge).toMatchObject({ type: 'crypto', exchange: 'CRYPTO' });
+    const activities = store.activities.filter((row) => row.securityId === doge?.id);
+    expect(activities).toMatchObject([
+      { type: 'buy', quantity: '25', price: '0.155', fees: 10, amount: -398, date: '2026-05-01' },
+      { type: 'sell', quantity: '25', price: '0.21', fees: 10, amount: 515, date: '2026-05-02' },
+    ]);
+    expect(resultsFromActivities(activities).realized).toMatchObject([
+      { costBasis: 398, proceeds: 515, gain: 117, currency: 'USD' },
+    ]);
+  });
+
+  it('skips incomplete, non-native, quote-side and inconsistent Advanced Trade rows', async () => {
+    const quoted = ledgerFill('quote-leg', '10', 'quote-order', 'BTC-DOGE');
+    const example = ledgerFill('other-fill', '10');
+    const r = await coinbaseAdapter.sync(
+      makeCtx(
+        S,
+        fakeFetch(
+          routes({
+            [`GET ${H}/accounts/wallet-doge/transactions`]: ledgerPage([
+              quoted,
+              ledgerFill('different-currency', '10', 'euro-order', 'DOGE-EUR'),
+              { ...example, id: 'pending-fill', status: 'pending' },
+              {
+                ...example,
+                id: 'invalid-commission',
+                advanced_trade_fill: { ...example.advanced_trade_fill, commission: 'unavailable' },
+              },
+              {
+                ...example,
+                id: 'inconsistent-fill',
+                advanced_trade_fill: { ...example.advanced_trade_fill, order_side: 'SELL' },
+              },
+              { ...example, id: 'conversion', type: 'trade' },
+            ]),
+          }),
+        ),
+      ),
+      makeConnection('coinbase'),
+    );
+    expect(r.activities.some(({ symbol }) => symbol === 'DOGE')).toBe(false);
+  });
+
+  it.each(['retail', 'fill', 'both'] as const)(
+    'reconciles a shared order ID when %s appeared first',
+    async (first) => {
+      const order = {
+        id: 'advanced-order',
+        created_at: '2026-05-01T10:00:00Z',
+        status: 'completed',
+        amount: { amount: '50', currency: 'DOGE' },
+        total: { amount: '7.95', currency: 'USD' },
+      };
+      const fill = ledgerFill('first-fill', '25');
+      const next = ledgerFill('second-fill', '25');
+      const connection = makeConnection('coinbase');
+      const sync = (orders: readonly unknown[], txs: readonly unknown[]) =>
+        coinbaseAdapter.sync(
+          makeCtx(
+            S,
+            fakeFetch(
+              routes({
+                [`GET ${H}/accounts/wallet-doge/buys`]: ledgerPage(orders),
+                [`GET ${H}/accounts/wallet-doge/transactions`]: ledgerPage(txs),
+              }),
+            ),
+          ),
+          connection,
+        );
+      const store = new MemoryStore();
+      const expected =
+        first === 'fill'
+          ? ['coinbase_fill:advanced-order:first-fill', 'coinbase_fill:advanced-order:second-fill']
+          : ['advanced-order'];
+
+      store.apply(
+        connection,
+        await sync(first === 'fill' ? [] : [order], first === 'retail' ? [] : [fill]),
+      );
+      // With a prior retail order, a later page may stop returning the order itself.
+      const later = await sync(first === 'retail' ? [] : [order], [fill, next]);
+      store.apply(connection, later);
+      store.apply(connection, later);
+      expect(
+        store.activities
+          .map(({ externalId }) => externalId)
+          .filter((id) => id?.includes('advanced-order')),
+      ).toEqual(expected);
+    },
+  );
 
   it('derives lots from buys, sells and transfers, matching the held quantity, and stays quiet on repeat', async () => {
     const { store } = await expectRepeatSyncIsQuiet(coinbaseAdapter, () =>
