@@ -48,6 +48,7 @@ import { getSettings } from '../services/settings';
 import { getTransaction, makeTransaction } from '../services/transactions';
 import { filterMonefyRows, filterStatementRows } from '../history/imports';
 import { historyGuards, historySnapshot, readPolicy, writeHistory } from '../history/store';
+import { commitLeaseCutoff } from './cleanup';
 import { categoryMatcher, monefyCategories } from './categories';
 import { extractStatement } from './pdf';
 import {
@@ -141,15 +142,7 @@ function matchAccount(
   return null;
 }
 
-async function loadRecord(
-  db: D1Database,
-  id: Id,
-): Promise<ImportRecord & { preview: SafeImportPreview | null }> {
-  const row = await db
-    .prepare('SELECT * FROM imports WHERE id = ?')
-    .bind(id)
-    .first<Record<string, unknown>>();
-  if (!row) throw notFound('Import not found.');
+function importRecord(row: Record<string, unknown>): ImportRecord {
   return {
     id: String(row.id),
     format: row.format as ImportFormat,
@@ -170,20 +163,34 @@ async function loadRecord(
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     committedAt: (row.committed_at as string | null) ?? null,
+  };
+}
+
+async function loadRecord(
+  db: D1Database,
+  id: Id,
+): Promise<ImportRecord & { preview: SafeImportPreview | null }> {
+  const row = await db
+    .prepare('SELECT * FROM imports WHERE id = ?')
+    .bind(id)
+    .first<Record<string, unknown>>();
+  if (!row) throw notFound('Import not found.');
+  return {
+    ...importRecord(row),
     preview: row.preview ? (JSON.parse(String(row.preview)) as SafeImportPreview) : null,
   };
 }
 
 export async function listImports(db: D1Database): Promise<ImportRecord[]> {
-  const res = await db
-    .prepare('SELECT id FROM imports ORDER BY created_at DESC LIMIT 200')
-    .all<{ id: string }>();
-  const out: ImportRecord[] = [];
-  for (const r of res.results) {
-    const { preview: _preview, ...rec } = await loadRecord(db, r.id);
-    out.push(rec);
-  }
-  return out;
+  // Read the vault list in one snapshot, even if cleanup removes a preview concurrently.
+  const rows = await db
+    .prepare(
+      `SELECT id, format, status, account_id, file_name, content_type, size,
+    sha256, r2_key, rows_total, rows_added, rows_matched, rows_skipped, error, period_start,
+    period_end, created_at, updated_at, committed_at FROM imports ORDER BY created_at DESC LIMIT 200`,
+    )
+    .all<Record<string, unknown>>();
+  return rows.results.map(importRecord);
 }
 
 export async function getImport(db: D1Database, id: Id) {
@@ -655,7 +662,7 @@ export async function previewImport(
   await saveOriginal();
   await db
     .prepare(
-      'INSERT INTO imports (id, format, status, account_id, file_name, content_type, size, sha256, r2_key, rows_total, preview, period_start, period_end, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      "INSERT INTO imports (id, format, status, account_id, file_name, content_type, size, sha256, r2_key, rows_total, preview, period_start, period_end, created_at, updated_at, preview_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', ?, '+30 days'))",
     )
     .bind(
       id,
@@ -671,6 +678,7 @@ export async function previewImport(
       JSON.stringify(preview),
       period.start,
       period.end,
+      now,
       now,
       now,
     )
@@ -737,7 +745,7 @@ export async function commitImport(
   if (!['preview', 'committing'].includes(record.status) || !record.preview)
     throw badRequest('This import has no preview to save.');
   const now = clock().toISOString();
-  const staleBefore = new Date(Date.parse(now) - 5 * 60_000).toISOString();
+  const staleBefore = commitLeaseCutoff(new Date(now));
   // Lock: only one commit of an import can run.
   const lock = await db
     .prepare(
@@ -1109,6 +1117,7 @@ async function commitLocked(
   const [historyGuard, historyRelease] = historyGuards(
     historyState.version,
     protectReview ? historySnapshotAtStart : undefined,
+    { importId },
   );
   const specs: StatementSpec[] = [
     historyGuard,
@@ -1162,7 +1171,7 @@ async function commitLocked(
         SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (
           SELECT 1 FROM transactions t WHERE t.id = j.value AND t.import_id = ?
         )
-      ) THEN 'committed' ELSE NULL END, rows_added = ${countParents}, rows_matched = ? - ${countParents}, rows_skipped = ?, preview = ?, updated_at = ?, committed_at = ? WHERE id = ? AND status = 'committing'`,
+      ) THEN 'committed' ELSE NULL END, preview_expires_at = NULL, rows_added = ${countParents}, rows_matched = ? - ${countParents}, rows_skipped = ?, preview = ?, updated_at = ?, committed_at = ? WHERE id = ? AND status = 'committing'`,
       params: [
         JSON.stringify(
           transferLinks.flatMap((link) => [link.outTransactionId, link.inTransactionId]),
@@ -1291,20 +1300,6 @@ function toTransaction(
     },
     now,
   );
-}
-
-export async function discardImport(db: D1Database, importId: Id): Promise<void> {
-  const record = await loadRecord(db, importId);
-  if (record.status === 'committed')
-    throw conflict('Saved imports can be undone with DELETE /v1/imports/:id/transactions.');
-  if (record.status === 'committing') throw conflict('This import is being saved.');
-  const changed = await db
-    .prepare(
-      "UPDATE imports SET status = 'discarded', updated_at = ? WHERE id = ? AND status NOT IN ('committed', 'committing')",
-    )
-    .bind(nowIso(), importId)
-    .run();
-  if (!changed.meta.changes) throw conflict('This import changed. Refresh before discarding it.');
 }
 
 interface ImportUndoResult {

@@ -27,7 +27,7 @@ import {
 import { historySnapshot, readPolicy } from '../../src/history/store';
 import { splitTransaction } from '../../src/services/splits';
 import { linkManually } from '../../src/services/links';
-import { previewImport, commitImport, undoImport, discardImport } from '../../src/imports/service';
+import { previewImport, commitImport, undoImport } from '../../src/imports/service';
 import { uploadReceipt } from '../../src/receipts/service';
 import { loadCredentials, saveCredentials } from '../../src/sync/credentials';
 import { createSession, getSession, type LinkSession } from '../../src/link/sessions';
@@ -151,7 +151,7 @@ beforeAll(async () => {
   for (const [status, amount] of [
     ['committed', '-3.21'],
     ['undone', '-4.32'],
-    ['discarded', '-5.43'],
+    ['preview', '-5.43'],
   ] as const) {
     const preview = await previewImport(env, {
       bytes: new TextEncoder().encode(
@@ -161,8 +161,7 @@ beforeAll(async () => {
       contentType: 'text/csv',
       accountId: known.account.id,
     });
-    if (status === 'discarded') await discardImport(env.DB, preview.importId);
-    else {
+    if (status !== 'preview') {
       await commitImport(env, preview.importId, {}, () => new Date(now));
       if (status === 'undone') await undoImport(env.DB, preview.importId);
     }
@@ -426,12 +425,12 @@ describe('private D1 and original-file recovery', () => {
       '--manifest-sha256',
       digest,
     ]);
-    expect(JSON.parse(stdout)).toEqual({ tables: 58, files: 4 });
+    expect(JSON.parse(stdout)).toEqual({ tables: 59, files: 4 });
   });
   it('restores all records, balances, notes, categories, splits, transfers and originals to new local D1/R2', async () => {
     const restored = join(root, 'restored');
     const result = await restoreLocal(bundle, digest, restored);
-    expect(result).toEqual({ tables: 58, files: 4 });
+    expect(result).toEqual({ tables: 59, files: 4 });
     const target = await getPlatformProxy<Env>({
       configPath: join(restored, 'wrangler.json'),
       remoteBindings: false,
@@ -701,7 +700,7 @@ describe('private D1 and original-file recovery', () => {
 
   it('requires exact migration triggers and never executes exported trigger bodies', () => {
     const image = inspectDatabase(sql);
-    expect(image.triggers).toHaveLength(25);
+    expect(image.triggers).toHaveLength(26);
     const trigger = image.triggers[0]!;
     expect(() => inspectDatabase(sql + '\nDELETE FROM history_revision;')).toThrow(/revision/);
     expect(() => inspectDatabase(sql + '\nDELETE FROM investment_revision;')).toThrow(/revision/);

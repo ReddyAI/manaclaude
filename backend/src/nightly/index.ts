@@ -1,3 +1,4 @@
+import { cleanImportPreviews } from '../imports/cleanup';
 import {
   addDays,
   addMonthsToMonth,
@@ -215,6 +216,7 @@ export async function runNightlyStep(
         break;
       }
       case 'done':
+        await cleanImportPreviews(env, scheduled);
         break;
     }
     const commitTime = now().getTime();

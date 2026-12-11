@@ -1,3 +1,4 @@
+import { removeImportFile } from '../imports/cleanup';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { ClientInfo, GrantSummary } from '@cloudflare/workers-oauth-provider';
@@ -336,33 +337,7 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
   // transaction comes from it: a saved import is undone first. The record and
   // the original go together, so a backup never finds one without the other.
   app.delete('/v1/vault/:id', async (c) => {
-    const db = c.env.DB;
-    const id = c.req.param('id');
-    const rec = await db
-      .prepare('SELECT status, r2_key FROM imports WHERE id = ?')
-      .bind(id)
-      .first<{ status: string; r2_key: string }>();
-    if (!rec) throw notFound('This file is no longer stored.');
-    if (rec.status === 'committed' || rec.status === 'committing')
-      throw conflict(
-        'Its transactions are saved. Undo this import first, then delete the file.',
-        'import_in_use',
-      );
-    await db
-      .prepare("DELETE FROM imports WHERE id = ? AND status NOT IN ('committed', 'committing')")
-      .bind(id)
-      .run();
-    const still = await db.prepare('SELECT status FROM imports WHERE id = ?').bind(id).first();
-    if (still)
-      throw conflict(
-        'This import was saved while it was being deleted. Undo it first.',
-        'import_in_use',
-      );
-    const shared = await db
-      .prepare('SELECT 1 FROM imports WHERE r2_key = ?')
-      .bind(rec.r2_key)
-      .first();
-    if (!shared) await c.env.FILES.delete(rec.r2_key);
+    await removeImportFile(c.env, c.req.param('id'), 'delete');
     return c.json({ deleted: true });
   });
 
