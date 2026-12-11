@@ -1574,7 +1574,7 @@ Shared types added: `SnaptradeLinkStatus`, `FxBackfillProgressResponse`, `FxBack
 ### Validation
 
 - `npm run check` passed: typecheck, lint, format and **2,085 tests** (shared 147, connectors 388, backend 569, deployment and recovery 62, mobile 919). ESLint needed `NODE_OPTIONS=--max-old-space-size=8192`, as before.
-- New mobile tests, invented data only: `data/backend/__tests__/retryAfter.test.ts` (3), `link/__tests__/accountMapping.test.tsx` (9), 11 more in `link/__tests__/linkRecovery.test.tsx` (Retry-After and SnapTrade status), 4 in `currency/__tests__/rateRanges.test.tsx`, 5 in `import/__tests__/import.test.tsx` and 4 in `importFlow.test.ts`, one more case in `history/__tests__/historyScreens.test.tsx`.
+- New mobile tests, invented data only: `data/backend/__tests__/retryAfter.test.ts` (3), `link/__tests__/accountMapping.test.tsx` (9), 10 more in `link/__tests__/linkRecovery.test.tsx` (Retry-After and SnapTrade status), 4 in `currency/__tests__/rateRanges.test.tsx`, 5 in `import/__tests__/import.test.tsx` and 4 in `importFlow.test.ts`, one more case in `history/__tests__/historyScreens.test.tsx`.
 - **No browser run against a local Worker and no Android device or emulator in this session.**
 
 ### Still open
