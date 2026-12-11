@@ -314,7 +314,7 @@ function MergePanel({
       {notes.available ? (
         <HStack gap="sm" align="center" justify="space-between">
           <VStack gap="xxs" flex={1}>
-            <Text variant="body">Add the file's note</Text>
+            <Text variant="body">{"Add the file's note"}</Text>
             <Text variant="caption" tone="faint" numberOfLines={4}>
               {notes.current
                 ? `Added after the saved note: "${notes.imported ?? ''}"`
@@ -332,7 +332,7 @@ function MergePanel({
       {category.available ? (
         <HStack gap="sm" align="center" justify="space-between">
           <VStack gap="xxs" flex={1}>
-            <Text variant="body">Use the file's category</Text>
+            <Text variant="body">{"Use the file's category"}</Text>
             <Text variant="caption" tone="faint">
               {`${category.currentName ?? 'No category'} becomes ${category.proposedName ?? category.fileLabel ?? "the file's category"}${category.create ? ' (a new category)' : ''}. Later automatic categorizing leaves it alone.`}
             </Text>
@@ -347,7 +347,7 @@ function MergePanel({
       ) : null}
       {!merge.copyNotes && !merge.copyCategory ? (
         <Text variant="caption" tone="pending">
-          Turn one on, or choose Keep both or Skip the file's row.
+          {"Turn one on, or choose Keep both or Skip the file's row."}
         </Text>
       ) : null}
     </VStack>

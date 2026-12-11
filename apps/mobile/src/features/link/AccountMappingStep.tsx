@@ -64,24 +64,25 @@ export function AccountMappingStep({
     [],
   );
 
+  /** Reads the list and shows it; `why` explains a second read. */
   const load = useCallback(
-    async (why: string | null = null) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const next = await linkApi.mappingPreview(connectionId);
-        if (!mounted.current) return;
-        setPreview(next);
-        setPicks((old) => carryPicks(old, next));
-        setNotice(why);
-      } catch (e) {
-        if (!mounted.current) return;
-        if (code(e) === 'account_mapping_unavailable') setNothingWaiting(true);
-        setError(errorText(e));
-      } finally {
-        if (mounted.current) setLoading(false);
-      }
-    },
+    (why: string | null = null): Promise<void> =>
+      linkApi.mappingPreview(connectionId).then(
+        (next) => {
+          if (!mounted.current) return;
+          setError(null);
+          setPreview(next);
+          setPicks((old) => carryPicks(old, next));
+          setNotice(why);
+          setLoading(false);
+        },
+        (e: unknown) => {
+          if (!mounted.current) return;
+          if (code(e) === 'account_mapping_unavailable') setNothingWaiting(true);
+          setError(errorText(e));
+          setLoading(false);
+        },
+      ),
     [connectionId],
   );
 
@@ -109,6 +110,7 @@ export function AccountMappingStep({
       else if (c === 'account_mapping_changed' || c === 'history_policy_changed') {
         setUnsure(null);
         await refreshDataset();
+        setLoading(true);
         await load(
           'Your accounts or History sources changed while you were choosing, so the list was read again. Check your choices, then confirm.',
         );
@@ -153,7 +155,14 @@ export function AccountMappingStep({
           {nothingWaiting ? (
             <Button label="Go on to the sync" onPress={onDone} testID="mapping-skip" />
           ) : (
-            <Button label="Try again" onPress={() => void load()} testID="mapping-retry-load" />
+            <Button
+              label="Try again"
+              onPress={() => {
+                setLoading(true);
+                void load();
+              }}
+              testID="mapping-retry-load"
+            />
           )}
         </VStack>
       </Card>

@@ -1545,3 +1545,39 @@ On top of PR #53. Four of the five items "Still left from the audit". Changed: n
 - In a browser (Playwright on the web build, sample data): at 1280 px Investments has the sidebar with Net worth marked; Budgets from it closes Investments and shows one sidebar; Investments opened by its address, then Accounts, lands on Accounts; at 390 px no sidebar; `/transactions/txn_tandoori` shows the list behind the sheet; all 54 swipe labels on Review are hidden at rest; the allocation legend is one line at 1280 px and full-width rows at 390 px. No page errors.
 - App: `navigation/__tests__/sidebar.test.tsx` (4) and two tests in `features/transactions/__tests__/cashDelete.test.tsx` (the list behind the sheet, not found).
 - `npm run check`: see the pull request.
+
+## 2026-12-11: The app side of Codex's PRs #55 to #65
+
+Started from `main` at `c2956bc` on `claude/youthful-hawking-dprzmr`. Codex merged eleven backend changes after my last entry; this adopts every one that asked for app work. Changed: `apps/mobile/` (link, import, currency, history, vault, settings, data/backend), additive types in `packages/shared/src/api/{index,link}.ts`, and this log. No backend, connector, workflow, dependency or lockfile changes.
+
+### What changed
+
+- Sophtron waits (#65): `BackendError` gains `retryAfterMs`, read from `Retry-After` on a 429 (whole seconds; anything else is ignored). The poller waits that long, at least the normal 3 seconds and at most 2 minutes; with no header it keeps the old 15 seconds.
+- SnapTrade (#64): `GET /v1/link/snaptrade/:linkId` is read. On the web the app reads it every 3 seconds while the SnapTrade tab is open and finishes by itself once it says `returned`, or takes the saved result when it says `done`; Done stays as a fallback. After a lost completion answer the saved result is read before anything else, so a saved repair goes on with no reload and no second POST. `result_unavailable` (from the status or a 409 from the POST) reloads Accounts and offers no retry. An older Worker (404 on the status route) gets the old behaviour.
+- Exchange rates (#60): Settings, Exchange rates has "Past rates checked each night", one line per currency in use (USD left out), from `GET /v1/fx/backfill/progress?quotes=...` (at most 32 codes). Nothing is shown with sample data or for a Worker without the route.
+- History sources (#54): a saved bank statement in Monefy dates now names its file ("from the statement \"savings-may.ofx\"") and says to keep the month with the bank or undo the whole import.
+- Stored statements (#63): the explanation says imported files stay after undo, and a preview is kept 30 days.
+- Import, same purchase (#57): each possible duplicate has "Same purchase: copy details" (one button per saved match when there are several). It asks `POST /v1/imports/:id/duplicate-metadata/preview` and shows a switch for the note and one for the category, each only when the Worker says it is available. The commit sends `mergeLines`. These rows count as "same as saved ones, details copied", not as new rows. With nothing to copy, or both switches off, the row still needs an answer. `invalid_import_merge` clears those answers and says so. A new preview never carries a merge answer over. The result says how many got notes or categories; undo says how many were put back and how many kept their newer edits.
+- Import, Monefy transfers (#58): rows in `monefyTransfers` are marked Transfer, a line says how many transfers will be saved and linked, and leaving out either side (unticking, skipping a duplicate, leaving out its account) leaves out both. Transfer sides are not offered "same purchase". Split-currency sources ("Wallet (USD)") already worked through the existing per-source mapping.
+- Attach a login to accounts you have (#56): Link SimpleFIN and Link Sophtron have "Attach to accounts I already have". On, the link is sent with `reviewAccounts: true` and, before the first sync, a step lists each bank account the login found: New account, or one of the Worker's candidates with a start date (default the candidate's `earliestSyncFrom`, else today). The app checks the date format, the earliest date, each of your accounts picked once and the limit of 20. Commit errors: `account_mapping_changed` and `history_policy_changed` read the list again and keep picks that still fit; no answer or a 5xx offers Try again with the identical body; `account_mapping_history_conflict` and `invalid_account_mapping` say why; `account_mapping_unavailable` offers to go on to the sync. Accounts, Connectors reads `GET /v1/connections` and shows "Choose accounts" for a login whose review is waiting (also after Sync now answers `skippedBecause: 'account_mapping'`); it opens `/link/<connector>?connectionId=...&review=1`.
+
+Shared types added: `SnaptradeLinkStatus`, `FxBackfillProgressResponse`, `FxBackfillQuoteProgress`, `ImportMonefyAccount`, `ImportMonefyTransfer`, `ImportMergedRow`, `DuplicateMetadataRequest`, `DuplicateMetadataPreview`, `ImportMergeLine`, the `AccountMapping*` types and `ConnectionsListResponse`; optional fields on `ImportPreview`, `ImportCommitRequest`, `ImportCommitResult`, `ImportUndoResult`, `SimplefinLinkRequest`, `SophtronStartRequest` and `ConnectionSyncResponse`; three import error codes.
+
+### Defaults chosen
+
+- "Attach to accounts I already have" starts on when you have a visible bank, card, loan or mortgage account with no login, else off.
+- The SnapTrade status is read for up to about 15 minutes on the web, then Done is left to you.
+- A Retry-After longer than 2 minutes is capped at 2 minutes; a 0 means the normal 3-second pace.
+- "Same purchase" turns on every part the Worker says is available; you can turn either off.
+- The nightly rate line is hidden when the Worker can't answer, rather than showing an error under the rate ranges.
+
+### Validation
+
+- `npm run check` passed: typecheck, lint, format and **2,085 tests** (shared 147, connectors 388, backend 569, deployment and recovery 62, mobile 919). ESLint needed `NODE_OPTIONS=--max-old-space-size=8192`, as before.
+- New mobile tests, invented data only: `data/backend/__tests__/retryAfter.test.ts` (3), `link/__tests__/accountMapping.test.tsx` (9), 11 more in `link/__tests__/linkRecovery.test.tsx` (Retry-After and SnapTrade status), 4 in `currency/__tests__/rateRanges.test.tsx`, 5 in `import/__tests__/import.test.tsx` and 4 in `importFlow.test.ts`, one more case in `history/__tests__/historyScreens.test.tsx`.
+- **No browser run against a local Worker and no Android device or emulator in this session.**
+
+### Still open
+
+- From the brief, marked later: gift cards and passes, Amazon and Target orders, the iOS build.
+- Codex's own open items (WazirX history paging, quote-only Coinbase fills, cross-currency Monefy transfers) need no app change until their contracts land.

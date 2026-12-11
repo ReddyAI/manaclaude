@@ -49,6 +49,9 @@ describe('Retry-After on a 429', () => {
       'GET /v1/x': () =>
         new Response('{"error":"internal"}', { status: 500, headers: { 'retry-after': '9' } }),
     });
-    await expect(api('GET', '/v1/x')).rejects.toMatchObject({ status: 500, retryAfterMs: undefined });
+    await expect(api('GET', '/v1/x')).rejects.toMatchObject({
+      status: 500,
+      retryAfterMs: undefined,
+    });
   });
 });
