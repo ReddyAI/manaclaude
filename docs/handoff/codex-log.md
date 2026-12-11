@@ -1998,3 +1998,25 @@ undo stay in the vault.
 - Update the vault's retention explanation when adopting this change. A saved
   or undone statement remains stored. An unfinished preview is temporary,
   and replacing or cancelling one releases its copy.
+
+## 2026-12-11 — Report unknown balances accurately to connected assistants
+
+Started from main at `6392c37` after PR #60. This addresses the
+`list_accounts` issue in Claude's MCP handoff. The tool now reads the same
+manual balance metadata as the app. It distinguishes an unknown balance
+from a confirmed zero and continues to hide hidden accounts by default.
+
+### API contract for Claude
+
+- The MCP `list_accounts` tool includes `currency` on every account. When
+  the current balance is unknown, `balance` and `balanceAsOf` are both
+  null. Known balances, including zero, keep their existing money object
+  and timestamp. Accounts with no manual balance metadata retain their
+  existing balance behavior. The HTTP account routes and mobile types
+  need no changes.
+
+### Verification
+
+The MCP integration test creates an account with an unknown balance through
+the Worker API and checks its result alongside a known zero balance. It
+also exercises the hidden-account option.
