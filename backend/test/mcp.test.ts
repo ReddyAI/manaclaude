@@ -186,6 +186,41 @@ describe('MCP server at /mcp', () => {
     await mcp.close();
   });
 
+  it('distinguishes unknown account balances from confirmed zero balances', async () => {
+    const { api, raw } = client();
+    const created = await api('POST', '/v1/accounts/manual', {
+      idempotencyKey: 'mcp-unknown',
+      name: 'Imported history',
+      type: 'checking',
+      currency: 'INR',
+      currentBalance: null,
+    });
+    expect(created.status).toBe(201);
+    const zero = await addAccount({ type: 'checking', name: 'Zero balance', balance: 0 });
+    const hidden = await addAccount({ type: 'checking', hidden: true });
+    const mcp = await connect(raw, await getAccessToken(raw));
+    const list = async (includeHidden?: boolean) =>
+      json(await mcp.callTool({ name: 'list_accounts', arguments: { includeHidden } })).accounts;
+    expect(await list()).toEqual([
+      expect.objectContaining({
+        name: 'Imported history',
+        currency: 'INR',
+        balance: null,
+        balanceAsOf: null,
+      }),
+      expect.objectContaining({
+        id: zero.id,
+        currency: 'USD',
+        balance: { minor: 0, currency: 'USD', formatted: '$0.00' },
+        balanceAsOf: zero.balanceAsOf,
+      }),
+    ]);
+    expect(await list(true)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: hidden.id })]),
+    );
+    await mcp.close();
+  });
+
   it('exposes write tools only after they are turned on, and they change data', async () => {
     const checking = await addAccount({ type: 'checking' });
     const t = await addTxn(checking, { date: '2026-11-01', amount: -4_500, rawName: 'GREENLEAF' });

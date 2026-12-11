@@ -101,8 +101,14 @@ export function accountFromRow(row: Record<string, unknown>): AccountWithManualB
 }
 
 /** One query, including metadata; no additional query per account. */
-export async function listAccounts(db: D1Database): Promise<AccountWithManualBalance[]> {
-  const rows = await db.prepare(`${accountQuery} ORDER BY a.name`).all<Record<string, unknown>>();
+export async function listAccounts(
+  db: D1Database,
+  { includeHidden = true }: { includeHidden?: boolean } = {},
+): Promise<AccountWithManualBalance[]> {
+  const filter = includeHidden ? '' : ' WHERE a.hidden = 0';
+  const rows = await db
+    .prepare(`${accountQuery}${filter} ORDER BY a.name`)
+    .all<Record<string, unknown>>();
   return rows.results.map(accountFromRow);
 }
 

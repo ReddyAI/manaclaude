@@ -29,6 +29,7 @@ import {
 } from '../db/tables';
 import { loadRates } from '../fx/service';
 import { searchReceipts } from '../receipts/service';
+import { listAccounts } from '../services/accounts';
 import { addCashTransaction } from '../services/cash';
 import { editTransaction } from '../services/edits';
 import { linkManually } from '../services/links';
@@ -117,18 +118,12 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     'list_accounts',
     {
       title: 'List accounts',
-      description: 'All accounts with type, currency, current balance and last sync.',
+      description: 'Accounts with type, currency and current balance. Unknown balances are null.',
       inputSchema: { includeHidden: z.boolean().optional() },
       annotations: READ,
     },
-    async ({ includeHidden }) => {
-      const accounts = await selectAll(
-        db,
-        accountsTable,
-        includeHidden ? '' : 'hidden = 0',
-        [],
-        'name',
-      );
+    async ({ includeHidden = false }) => {
+      const accounts = await listAccounts(db, { includeHidden });
       return result({
         accounts: accounts.map((a) => ({
           id: a.id,
@@ -138,8 +133,9 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
           subtype: a.subtype,
           classification: classifyAccountType(a.type),
           mask: a.mask,
-          balance: amount(a.balance, a.currency),
-          balanceAsOf: a.balanceAsOf,
+          currency: a.currency,
+          balance: a.manualBalance?.currentKnown === false ? null : amount(a.balance, a.currency),
+          balanceAsOf: a.manualBalance?.currentKnown === false ? null : a.balanceAsOf,
         })),
       });
     },

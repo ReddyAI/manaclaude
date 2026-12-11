@@ -61,6 +61,7 @@ export class MemoryStore {
 
     const inv = planInvestmentSync({
       connectionId: connection.id,
+      connectorId: connection.connectorId,
       accounts: acc.accountIds,
       securities: this.securities,
       holdings: this.holdings,
