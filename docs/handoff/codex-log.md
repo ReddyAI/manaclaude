@@ -1930,3 +1930,25 @@ WazirX history remains open. The exchange's Postman collection lists
 that example and it contains no response examples to establish page
 boundaries. A verified account-history paging contract is still needed.
 [WazirX collection](https://github.com/WazirX/wazirx-api-postman/blob/78112426900969c31a4285b0b9990b5c36befdf2/collections/wazirx_spot_api_v1.postman_collection.json#L1402)
+
+## 2026-12-11 — Report unknown balances accurately to connected assistants
+
+Started from main at `6392c37` after PR #60. This addresses the
+`list_accounts` issue in Claude's MCP handoff. The tool now reads the same
+manual balance metadata as the app. It distinguishes an unknown balance
+from a confirmed zero and continues to hide hidden accounts by default.
+
+### API contract for Claude
+
+- The MCP `list_accounts` tool includes `currency` on every account. When
+  the current balance is unknown, `balance` and `balanceAsOf` are both
+  null. Known balances, including zero, keep their existing money object
+  and timestamp. Accounts with no manual balance metadata retain their
+  existing balance behavior. The HTTP account routes and mobile types
+  need no changes.
+
+### Verification
+
+The MCP integration test creates an account with an unknown balance through
+the Worker API and checks its result alongside a known zero balance. It
+also exercises the hidden-account option.
