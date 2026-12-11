@@ -10,6 +10,7 @@ import type {
   SophtronInstitutionsResponse,
   SophtronLinkStatus,
   SophtronStartRequest,
+  SnaptradeLinkStatus,
   SyncHistoryPolicySummary,
 } from '@manaclaude/shared';
 import { api } from '../../data/backend/client';
@@ -29,6 +30,8 @@ export const linkApi = {
     api<LinkDoneResponse>('POST', '/v1/link/simplefin', { setupToken, connectionId }),
   snaptradeStart: (connectionId?: string, returnUrl?: string) =>
     api<BrowserLinkResponse>('POST', '/v1/link/snaptrade/start', { connectionId, returnUrl }),
+  snaptradeStatus: (linkId: string) =>
+    api<SnaptradeLinkStatus>('GET', `/v1/link/snaptrade/${linkId}`),
   snaptradeComplete: (linkId: string) =>
     api<LinkDoneResponse>('POST', `/v1/link/snaptrade/${linkId}/complete`),
   kiteStart: (connectionId?: string, returnUrl?: string) =>

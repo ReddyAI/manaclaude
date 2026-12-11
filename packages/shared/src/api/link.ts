@@ -104,6 +104,19 @@ export interface BrowserLinkResponse {
   url: string;
 }
 
+/**
+ * GET /v1/link/snaptrade/:linkId (Codex's #64). `returned` means SnapTrade's
+ * signed callback came back; the completion POST can go ahead. `done` carries
+ * the saved completion, which a repeated POST answers again with 200.
+ * `result_unavailable` is a done session from before the result was saved.
+ * Unknown or expired sessions are 404.
+ */
+export interface SnaptradeLinkStatus {
+  linkId: Id;
+  status: 'pending' | 'returned' | 'done' | 'failed' | 'result_unavailable';
+  completion: { connectionIds: Id[]; repaired: boolean } | null;
+}
+
 /** POST /v1/link/plaid/link-token */
 export interface PlaidLinkTokenRequest {
   platform: 'android' | 'ios' | 'web';
