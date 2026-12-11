@@ -11,6 +11,12 @@ export class BackendError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /**
+     * For a 429: how long the Worker asked the app to wait, from its
+     * Retry-After header (whole seconds, 0 allowed). Undefined when the
+     * header is missing or not a whole number (an older Worker).
+     */
+    public retryAfterMs?: number,
   ) {
     super(message);
     this.name = 'BackendError';
@@ -70,6 +76,13 @@ const TIMEOUT_MS = 30_000;
 export const http = {
   fetch: (input: string, init?: RequestInit): Promise<Response> => fetch(input, init),
 };
+
+/** Retry-After as whole seconds, in ms; anything else is ignored. */
+export function retryAfterMs(header: string | null | undefined): number | undefined {
+  const v = header?.trim();
+  if (!v || !/^\d+$/.test(v)) return undefined;
+  return Number(v) * 1000;
+}
 
 function message(status: number, code: string, fallback: string): string {
   if (status === 401) return 'The API token is wrong. Check it in Settings, Backend.';
@@ -140,6 +153,7 @@ export async function api<T>(
       res.status,
       err.error ?? 'error',
       message(res.status, err.error ?? '', err.message ?? ''),
+      res.status === 429 ? retryAfterMs(res.headers?.get?.('retry-after')) : undefined,
     );
   }
   return parsed as T;

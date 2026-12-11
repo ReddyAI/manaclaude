@@ -11,7 +11,7 @@ import { getFinance, setFinance } from '../../../data/store';
 import { BrowserFlow } from '../BrowserFlow';
 import { linkApi } from '../linkApi';
 import { SophtronFlow } from '../SophtronFlow';
-import { sophtronTiming } from '../sophtronPoll';
+import { rateLimitWait, sophtronTiming } from '../sophtronPoll';
 
 /**
  * Block N: the app's side of the Worker's recoverable Sophtron completion and
@@ -184,6 +184,32 @@ describe('Sophtron: the linkId is kept and only ever asked about', () => {
     expect(at).toHaveLength(2);
     expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(140);
     expect(screen.queryByTestId('link-error')).toBeNull();
+  });
+
+  it("waits as long as the Worker's Retry-After asks, not the old 15 seconds", async () => {
+    sophtronTiming.rateLimitWaitMs = 5_000;
+    const at: number[] = [];
+    mocked.sophtronStatus.mockImplementation(async () => {
+      at.push(performance.now());
+      if (at.length === 1) throw new BackendError(429, 'rate_limited', 'Too many requests.', 200);
+      return done(['conn_s'], false);
+    });
+    const onLinked = jest.fn();
+    await render(<SophtronFlow connector="sophtron" onLinked={onLinked} />);
+    await signIn();
+    await waitFor(() => expect(onLinked).toHaveBeenCalledWith(['conn_s'], false));
+    expect(at).toHaveLength(2);
+    expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(190);
+    expect(at[1]! - at[0]!).toBeLessThan(2_000);
+  });
+
+  it('caps a very long Retry-After and treats 0 as the normal pace', () => {
+    sophtronTiming.maxRateLimitWaitMs = 1_000;
+    expect(rateLimitWait(new BackendError(429, 'rate_limited', '', 3_600_000))).toBe(1_000);
+    expect(rateLimitWait(new BackendError(429, 'rate_limited', '', 0))).toBe(sophtronTiming.pollMs);
+    expect(rateLimitWait(new BackendError(429, 'rate_limited', ''))).toBe(
+      sophtronTiming.rateLimitWaitMs,
+    );
   });
 
   it.each([

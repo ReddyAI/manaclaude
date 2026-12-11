@@ -17,8 +17,14 @@ import { sentence } from './types';
 export const sophtronTiming = {
   /** Pause between one answer and the next question. */
   pollMs: 3000,
-  /** Pause after the Worker says too many requests (429) before asking again. */
+  /**
+   * Pause after the Worker says too many requests (429) and gives no
+   * Retry-After (a Worker from before PR #65). With the header, its delay is
+   * used instead, never longer than maxRateLimitWaitMs.
+   */
   rateLimitWaitMs: 15_000,
+  /** Longest pause the app takes for one Retry-After. */
+  maxRateLimitWaitMs: 2 * 60_000,
   /** Status requests before the app stops and offers Check again. */
   maxPolls: 60,
   /** Longest total wait before the app stops and offers Check again. */
@@ -51,6 +57,17 @@ export function outcomeUnknown(e: unknown): boolean {
 
 export const isRateLimited = (e: unknown): boolean => e instanceof BackendError && e.status === 429;
 
+/**
+ * How long to wait after a 429: the Worker's Retry-After when it sent one
+ * (0 means ask again at the normal pace), else the old 15-second pause.
+ */
+export function rateLimitWait(e: unknown): number {
+  const t = sophtronTiming;
+  const asked = e instanceof BackendError ? e.retryAfterMs : undefined;
+  if (asked === undefined) return t.rateLimitWaitMs;
+  return Math.min(Math.max(asked, t.pollMs), t.maxRateLimitWaitMs);
+}
+
 export const isResultUnavailable = (e: unknown): boolean =>
   e instanceof BackendError && e.status === 409 && e.code === 'link_result_unavailable';
 
@@ -82,8 +99,8 @@ export async function pollSophtron(
       if (isSuperseded(e)) return { kind: 'ended', message: errorText(e) };
       if (isResultUnavailable(e)) return { kind: 'unavailable' };
       if (isRateLimited(e)) {
-        // Too many requests: wait longer before the same question.
-        wait = t.rateLimitWaitMs;
+        // Too many requests: wait as long as the Worker asked before the same question.
+        wait = rateLimitWait(e);
         continue;
       }
       if (!outcomeUnknown(e)) return { kind: 'ended', message: errorText(e) };

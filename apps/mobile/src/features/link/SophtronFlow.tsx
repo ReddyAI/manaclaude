@@ -15,10 +15,10 @@ import { linkApi } from './linkApi';
 import {
   doneConnection,
   isRateLimited,
+  rateLimitWait,
   isResultUnavailable,
   outcomeUnknown,
   pollSophtron,
-  sophtronTiming,
   type PollEnd,
 } from './sophtronPoll';
 import type { FlowProps } from './types';
@@ -142,7 +142,7 @@ export function SophtronFlow({ connectionId, onLinked }: FlowProps) {
             kind: 'waiting',
             linkId,
             round: roundOf(prev) + 1,
-            firstWaitMs: isRateLimited(e) ? sophtronTiming.rateLimitWaitMs : undefined,
+            firstWaitMs: isRateLimited(e) ? rateLimitWait(e) : undefined,
           }));
         }
       }
