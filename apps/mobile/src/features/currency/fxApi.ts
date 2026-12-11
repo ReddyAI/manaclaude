@@ -1,4 +1,12 @@
-import type { FxLatestResponse, FxRefreshResponse, FxRateSource } from '@manaclaude/shared';
+import type {
+  CurrencyCode,
+  FxBackfillProgressResponse,
+  FxBackfillQuoteProgress,
+  FxLatestResponse,
+  FxRefreshResponse,
+  FxRateSource,
+} from '@manaclaude/shared';
+import { dateWithYear } from './rateRanges';
 import { api } from '../../data/backend/client';
 import { createScopedStore } from '../../data/backend/scopedStore';
 
@@ -17,6 +25,61 @@ export function refreshRates(): Promise<FxRefreshResponse> {
 
 /** The USD to INR rate the Worker has now, in memory only, dropped when the backend changes. */
 export const usdInrStore = createScopedStore(() => getLatestRate('USD', 'INR'));
+
+/** The currencies the progress read is asked about; set by the screen before load(). */
+let progressQuotes: CurrencyCode[] = [];
+
+/**
+ * GET /v1/fx/backfill/progress for the currencies the app uses (USD left out:
+ * it is the base). The Worker takes up to 32; more are cut, alphabetically.
+ */
+export function getBackfillProgress(
+  quotes: readonly CurrencyCode[],
+): Promise<FxBackfillProgressResponse> {
+  const list = [...new Set(quotes.map((q) => q.toUpperCase()))]
+    .filter((q) => q !== 'USD' && /^[A-Z]{3}$/.test(q))
+    .sort()
+    .slice(0, 32);
+  const query = list.length ? `?quotes=${list.join(',')}` : '';
+  return api<FxBackfillProgressResponse>('GET', `/v1/fx/backfill/progress${query}`);
+}
+
+/** The nightly backfill's progress, dropped when the backend changes. */
+export const backfillProgressStore = createScopedStore(() => getBackfillProgress(progressQuotes));
+
+/** Loads the progress for these currencies (a new list loads again). */
+export function loadBackfillProgress(quotes: readonly CurrencyCode[]): Promise<void> {
+  const next = [...new Set(quotes)].sort() as CurrencyCode[];
+  const changed = next.join() !== progressQuotes.join();
+  progressQuotes = next;
+  if (changed && backfillProgressStore.get().value) backfillProgressStore.reset();
+  return backfillProgressStore.load();
+}
+
+/** One line for one currency's nightly backfill, in plain words; null for USD. */
+export function backfillText(
+  q: FxBackfillQuoteProgress,
+  target: FxBackfillProgressResponse['target'],
+): string | null {
+  const range = (r: { from: string; through: string }) =>
+    r.from === r.through
+      ? dateWithYear(r.from)
+      : `${dateWithYear(r.from)} to ${dateWithYear(r.through)}`;
+  switch (q.status) {
+    case 'base':
+      return null;
+    case 'no_history':
+      return `${q.quote}: no transaction is old enough to need past rates yet.`;
+    case 'caught_up':
+      return `${q.quote}: every day checked${target ? ` from ${range(target)}` : q.verified ? ` from ${range(q.verified)}` : ''}. Up to date.`;
+    case 'partial':
+      return `${q.quote}: checked ${q.verified ? range(q.verified) : 'part of the range'} so far${target ? `; the night jobs are still filling in ${range(target)}` : ''}.`;
+    case 'unverified':
+      return `${q.quote}: not checked yet${target ? `. The night jobs will fetch ${range(target)}` : ''}, if the European Central Bank publishes ${q.quote}.`;
+    default:
+      return null;
+  }
+}
 
 export const SOURCE_LABEL: Record<FxRateSource, string> = {
   openexchangerates: 'Open Exchange Rates',

@@ -11,6 +11,9 @@ import { useFinance } from '../../../data/store';
 import { olderThanRatesText, rateRanges, rateRangeText } from '../../currency/rateRanges';
 import { useMoneyDisplay } from '../../currency/useMoneyDisplay';
 import {
+  backfillProgressStore,
+  backfillText,
+  loadBackfillProgress,
   refreshRates,
   refreshText,
   SOURCE_LABEL,
@@ -52,6 +55,20 @@ export function ExchangeRatesSection() {
     [display.mode, display.primaryCurrency, display.secondaryCurrency, display.reportCurrency],
   );
   const ranges = useMemo(() => rateRanges(data, reportCurrencies), [data, reportCurrencies]);
+  const progress = backfillProgressStore.use();
+  const usedCurrencies = useMemo(() => ranges.map((r) => r.currency).join(','), [ranges]);
+  const live = backend.mode === 'live';
+  useEffect(() => {
+    if (ready && live && usedCurrencies)
+      void loadBackfillProgress(usedCurrencies.split(',') as typeof reportCurrencies);
+  }, [ready, live, usedCurrencies, config.scope]);
+  const progressLines = (progress.value?.quotes ?? [])
+    .map((q) => ({
+      quote: q.quote,
+      status: q.status,
+      text: backfillText(q, progress.value!.target),
+    }))
+    .filter((l): l is { quote: string; status: typeof l.status; text: string } => l.text !== null);
 
   const refresh = async () => {
     if (sending.current) return;
@@ -151,6 +168,27 @@ export function ExchangeRatesSection() {
                 })}
               </VStack>
             ) : null
+          }
+        />
+      ) : null}
+      {ready && live && progressLines.length > 0 ? (
+        <SettingsRow
+          label="Past rates checked each night"
+          description="Your Worker fetches past day rates from the European Central Bank in small steps each night, back to your oldest transaction."
+          below
+          control={
+            <VStack gap="xxs" testID="fx-backfill">
+              {progressLines.map((l) => (
+                <Text
+                  key={l.quote}
+                  variant="caption"
+                  tone={l.status === 'caught_up' || l.status === 'no_history' ? 'muted' : 'default'}
+                  testID={`fx-backfill-${l.quote}`}
+                >
+                  {l.text}
+                </Text>
+              ))}
+            </VStack>
           }
         />
       ) : null}

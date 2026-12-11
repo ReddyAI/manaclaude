@@ -660,6 +660,24 @@ export interface FxRatesResponse {
   rates: FxRate[];
 }
 
+/**
+ * GET /v1/fx/backfill/progress?quotes=INR,EUR (Codex's #60). How far the
+ * nightly ECB backfill has verified each currency against USD. `target` is the
+ * oldest saved transaction through yesterday (UTC), null when nothing is old
+ * enough. Up to 32 quotes per call; 400 `invalid_fx_quotes` otherwise.
+ */
+export interface FxBackfillProgressResponse {
+  base: 'USD';
+  source: 'frankfurter_ecb';
+  target: { from: LocalDate; through: LocalDate } | null;
+  quotes: FxBackfillQuoteProgress[];
+}
+export interface FxBackfillQuoteProgress {
+  quote: CurrencyCode;
+  verified: { from: LocalDate; through: LocalDate } | null;
+  status: 'caught_up' | 'partial' | 'unverified' | 'no_history' | 'base';
+}
+
 /** GET /v1/settings, PATCH /v1/settings */
 export type SettingsResponse = Settings;
 
