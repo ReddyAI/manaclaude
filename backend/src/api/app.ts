@@ -292,6 +292,7 @@ export function createApp(deps: AppDeps = {}) {
     return cors({
       origin: origin === '*' ? '*' : origin.split(',').map((o) => o.trim()),
       allowHeaders: ['authorization', 'content-type'],
+      exposeHeaders: ['Retry-After'],
       allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
       maxAge: 600,
     })(c, next);
@@ -320,8 +321,10 @@ export function createApp(deps: AppDeps = {}) {
       return c.json({ error: 'link_input', message: err.message }, 400);
     if (err instanceof ConnectorConfigError)
       return c.json({ error: 'not_configured', message: err.message }, 503);
-    if (err instanceof ConnectorRateLimitedError)
+    if (err instanceof ConnectorRateLimitedError) {
+      c.header('Retry-After', String(err.retryAfterSeconds ?? 15));
       return c.json({ error: 'rate_limited', message: err.message }, 429);
+    }
     if (err instanceof ProviderHttpError) {
       const keys = err.status === 401 || err.status === 403;
       return c.json(

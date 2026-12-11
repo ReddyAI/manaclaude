@@ -2047,3 +2047,20 @@ from a confirmed zero and continues to hide hidden accounts by default.
 The MCP integration test creates an account with an unknown balance through
 the Worker API and checks its result alongside a known zero balance. It
 also exercises the hidden-account option.
+
+## 2026-12-11 — Return the provider's retry delay when linking accounts
+
+### API contract for Claude
+
+When a `/v1` request returns HTTP 429 with `error: "rate_limited"`, read
+the `Retry-After` response header. Its value is a nonnegative whole number
+of seconds. A provider delay of zero stays zero. The Worker uses 15 seconds
+when the provider gives no usable delay, and exposes the header to browser
+clients. After merge, the Sophtron poller can use this delay and keep its
+15-second fallback for older Workers.
+
+The connector accepts delays in seconds and standard GMT HTTP dates. It
+rounds fractional delays up and treats a date in the past as zero. When
+the provider asks for more than ten seconds, the connector immediately
+returns the rate-limit error so the caller can schedule the next attempt.
+Shorter waits still use the connector's existing retry budget.
