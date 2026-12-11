@@ -29,7 +29,7 @@ export function conflictGroups(
     const key =
       c.reason === 'monefy_in_bank_period'
         ? `m:${c.importId ?? 'none'}:${c.accountId}`
-        : `b:${c.accountId}`;
+        : `b:${c.importId ?? 'none'}:${c.accountId}`;
     const g = groups.get(key) ?? {
       reason: c.reason,
       account: c.accountId,
@@ -56,6 +56,14 @@ export function conflictGroups(
       return {
         key,
         text: `${n} Monefy ${n === 1 ? 'entry' : 'entries'} in "${name(g.account)}" ${n === 1 ? 'falls' : 'fall'} on dates the bank would own${dates(g.ids)}. They came from ${file ? `the import "${file}"` : 'an import'}. Undo that import (Import, History), save these settings, then import the same file again: it is read afresh under them. Undo removes everything that import added, in every account.`,
+      };
+    }
+    if (g.importId) {
+      // A saved bank statement (CSV, OFX, QIF or PDF), Codex's #54.
+      const file = fileNames.get(g.importId);
+      return {
+        key,
+        text: `${n} ${n === 1 ? 'transaction' : 'transactions'} in "${name(g.account)}" from ${file ? `the statement "${file}"` : 'a saved bank statement'} ${n === 1 ? 'falls' : 'fall'} on dates Monefy would own${dates(g.ids)}. Nothing is deleted for you: keep ${n === 1 ? 'that month' : 'those months'} with the bank, or undo that whole import (Import, History), save these settings, then import the original file again. Undo removes everything that import added, also outside these dates.`,
       };
     }
     return {
