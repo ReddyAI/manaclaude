@@ -75,10 +75,17 @@ export function encodeForm(
   return buildQuery(form as Query);
 }
 
-function retryAfter(headers: { get(name: string): string | null }): number | null {
-  const raw = headers.get('retry-after');
-  const n = raw === null ? NaN : Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : null;
+function retryAfterSeconds(value: string | null, now: Date): number | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  if (/^\d+(?:\.\d+)?$/.test(raw)) {
+    const seconds = Math.ceil(Number(raw));
+    return Number.isSafeInteger(seconds) ? seconds : null;
+  }
+  // Round-trip the HTTP date because Date.parse also accepts unrelated strings such as "-1".
+  const date = new Date(raw);
+  if (!Number.isFinite(date.getTime()) || date.toUTCString() !== raw) return null;
+  return Math.max(0, Math.ceil((date.getTime() - now.getTime()) / 1000));
 }
 
 /**
@@ -166,10 +173,11 @@ export class HttpClient {
         throw repairNeeded(provider);
       }
       if (res.status === 429) {
-        const wait = retryAfter(res.headers);
-        lastError = new ConnectorRateLimitedError(provider, wait, text);
-        if (attempt + 1 < maxAttempts)
-          await httpRuntime.sleep(Math.min((wait ?? 1) * 1000, 10_000));
+        const wait = retryAfterSeconds(res.headers.get('retry-after'), this.ctx.now());
+        const error = new ConnectorRateLimitedError(provider, wait, text);
+        // A longer pause belongs to the caller. Retrying after only ten seconds would be early.
+        if (attempt + 1 === maxAttempts || (wait !== null && wait > 10)) throw error;
+        await httpRuntime.sleep((wait ?? 1) * 1000);
         continue;
       }
       // 501 and 505 are answers, not outages: do not retry them.

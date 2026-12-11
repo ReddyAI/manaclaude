@@ -100,22 +100,62 @@ describe('http client', () => {
     expect(fetch.calls).toHaveLength(2);
   });
 
-  it('reports a rate limit with the Retry-After value, waiting no more than ten seconds between tries', async () => {
+  it('returns a long provider delay without retrying early', async () => {
     const sleeps: number[] = [];
     const original = httpRuntime.sleep;
     httpRuntime.sleep = async (ms) => void sleeps.push(ms);
     try {
-      const { http } = client({
+      const { http, fetch } = client({
         'GET api.demo.test/v1/a': { status: 429, json: {}, headers: { 'retry-after': '120' } },
       });
       const error = (await http.get('/a').catch((e: unknown) => e)) as ConnectorRateLimitedError;
       expect(error).toBeInstanceOf(ConnectorRateLimitedError);
       expect(error.retryAfterSeconds).toBe(120);
-      expect(Math.max(...sleeps)).toBe(10_000);
+      expect(fetch.calls).toHaveLength(1);
+      expect(sleeps).toEqual([]);
     } finally {
       httpRuntime.sleep = original;
     }
   });
+
+  it.each([
+    ['10', 10_000],
+    ['0', 0],
+    ['1.5', 2000],
+    ['invalid', 1000],
+  ] as const)('waits before retrying a short or unknown delay (%s)', async (value, ms) => {
+    const sleeps: number[] = [];
+    const original = httpRuntime.sleep;
+    httpRuntime.sleep = async (delay) => void sleeps.push(delay);
+    try {
+      const { http } = client({
+        'GET api.demo.test/v1/a': (_call, n) =>
+          n === 1 ? { status: 429, headers: { 'retry-after': value } } : { json: { ok: true } },
+      });
+      await expect(http.get('/a')).resolves.toEqual({ ok: true });
+      expect(sleeps).toEqual([ms]);
+    } finally {
+      httpRuntime.sleep = original;
+    }
+  });
+
+  it.each([
+    ['Thu, 05 Nov 2026 12:02:00 GMT', 120],
+    ['Thu, 05 Nov 2026 11:59:00 GMT', 0],
+    ['-1', null],
+    ['0xff', null],
+    [' ', null],
+    ['9007199254740992', null],
+  ] as const)(
+    'normalizes the Retry-After value %j on the final attempt',
+    async (value, seconds) => {
+      const { http } = client(
+        { 'GET api.demo.test/v1/a': { status: 429, headers: { 'retry-after': value } } },
+        { retries: 0 },
+      );
+      await expect(http.get('/a')).rejects.toMatchObject({ retryAfterSeconds: seconds });
+    },
+  );
 
   it('wraps network failures and non-JSON success bodies', async () => {
     const down = new HttpClient(

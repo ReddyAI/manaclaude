@@ -10,7 +10,7 @@ import type { Env } from '../src/env';
 import { loadCredentials, saveCredentials } from '../src/sync/credentials';
 import { signState } from '../src/link/state';
 import { freshDb, testEnv } from './helpers';
-import { client } from './worker';
+import { client, TOKEN } from './worker';
 
 // Every key, token, password and URL below is invented for these tests.
 const SECRETS = {
@@ -214,6 +214,35 @@ describe('link options', () => {
 });
 
 describe('Sophtron', () => {
+  it.each([
+    ['Thu, 05 Nov 2026 12:02:00 GMT', '120'],
+    ['0', '0'],
+    [undefined, '15'],
+  ] as const)('exposes the retry delay for a rate-limited search (%s)', async (hint, seconds) => {
+    const origin = 'https://app.example.invalid';
+    const fetch = async () =>
+      new Response('invented provider detail', {
+        status: 429,
+        headers: hint === undefined ? {} : { 'Retry-After': hint },
+      });
+    const { raw } = client({ fetch, now: () => NOW }, { ...env, APP_ORIGIN: origin });
+    const res = await raw('/v1/link/sophtron/institutions', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', origin },
+      body: JSON.stringify({ query: 'Demo' }),
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe(seconds);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+    expect(res.headers.get('Access-Control-Expose-Headers')?.toLowerCase().split(/,\s*/)).toContain(
+      'retry-after',
+    );
+    expect(await res.json()).toEqual({
+      error: 'rate_limited',
+      message: 'Sophtron rate limit reached; try again later',
+    });
+  });
+
   it('persists and replays a refresh that completes immediately without a job', async () => {
     await addConnection({ id: 'conn_soph', connectorId: 'sophtron', status: 'needs_repair' });
     await saveCredentials(env, 'conn_soph', { SOPHTRON_USER_INSTITUTION_ID: 'ui-555' });
