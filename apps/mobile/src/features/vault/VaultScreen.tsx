@@ -83,8 +83,9 @@ export function VaultScreen() {
       testID="screen-vault"
     >
       <Text variant="caption" tone="muted">
-        Every file you gave the app to import is kept by your Worker as it was uploaded, whether or
-        not you went on to import it. Undoing an import keeps its file.
+        A statement you imported stays with your Worker as it was uploaded, also after you undo the
+        import. A file you only previewed is kept for 30 days while you decide; cancelling or
+        replacing that preview removes its copy.
       </Text>
       {error ? (
         <Banner tone="danger" icon="triangle-alert">

@@ -289,6 +289,75 @@ export interface ImportPreview {
   historyPolicy?: ImportHistoryPolicyInfo;
   /** Committed explicit keep decisions on boundary pairs; not a writable request field. */
   reviewedBoundaryPairs?: { monefyTransactionId: Id; bankTransactionIds: Id[] }[];
+  /**
+   * Monefy (Codex's #58): each account in the file. A label used in more than
+   * one currency gets one entry per currency, named like "Wallet (USD)"; that
+   * `name` is the rows' accountName and the key of `accountMappings`.
+   */
+  monefyAccounts?: ImportMonefyAccount[];
+  /** Monefy: rows the file marks as the two sides of one transfer. Saved and linked together. */
+  monefyTransfers?: ImportMonefyTransfer[];
+  /** GET /v1/imports/:id only: duplicates whose notes or category were copied (Codex's #57). */
+  mergedRows?: ImportMergedRow[];
+}
+
+export interface ImportMonefyAccount {
+  name: string;
+  originalName: string;
+  currency: CurrencyCode;
+}
+
+export interface ImportMonefyTransfer {
+  outLine: number;
+  inLine: number;
+}
+
+export interface ImportMergedRow {
+  line: number;
+  transactionId: Id;
+  copiedNotes: boolean;
+  copiedCategory: boolean;
+}
+
+/**
+ * POST /v1/imports/:id/duplicate-metadata/preview with `{ line, transactionId }`:
+ * what copying a duplicate file row's notes and category onto the saved
+ * transaction would do. Nothing changes until the commit carries it in `mergeLines`.
+ */
+export interface DuplicateMetadataRequest {
+  line: number;
+  transactionId: Id;
+}
+export interface DuplicateMetadataPreview {
+  line: number;
+  transactionId: Id;
+  previewToken: string;
+  transaction: { name: string; date: LocalDate; amount: MinorUnits; currency: CurrencyCode };
+  notes: {
+    current: string | null;
+    imported: string | null;
+    proposed: string | null;
+    available: boolean;
+  };
+  category: {
+    currentId: Id | null;
+    currentName: string | null;
+    fileLabel: string | null;
+    proposedId: Id | null;
+    proposedName: string | null;
+    /** The Worker makes the named Monefy category on confirmation. */
+    create: boolean;
+    available: boolean;
+  };
+}
+
+/** One confirmed "same purchase, copy from the file" in the commit. */
+export interface ImportMergeLine {
+  line: number;
+  transactionId: Id;
+  previewToken: string;
+  copyNotes?: boolean;
+  copyCategory?: boolean;
 }
 
 /** POST /v1/imports/:id/commit */
@@ -297,6 +366,8 @@ export interface ImportCommitRequest {
   skipLines?: number[];
   /** Possible duplicates the user confirmed as separate transactions. A line cannot be in both lists. */
   keepLines?: number[];
+  /** Duplicates confirmed as the same purchase, copying the file's notes or category (Codex's #57). */
+  mergeLines?: ImportMergeLine[];
   createAccounts?: boolean;
 }
 
@@ -313,6 +384,8 @@ export interface ImportCommitResult {
   warnings?: string[];
   /** Monefy: rows the history policy left out (also counted in `skipped`). */
   policyExcluded?: number;
+  /** Lines in `mergeLines` whose notes or category were copied (also counted in `matched`). */
+  metadataMerged?: number;
 }
 
 /**
@@ -324,7 +397,10 @@ export type ImportErrorCode =
   | 'import_account_required'
   | 'import_duplicates_require_review'
   | 'import_currency_mismatch'
-  | 'import_preview_changed';
+  | 'import_preview_changed'
+  | 'invalid_import_merge'
+  | 'import_transfer_requires_pair'
+  | 'import_monefy_mapping_required';
 
 /** POST /v1/imports with commit=true */
 export interface ImportResponse {
@@ -372,6 +448,10 @@ export interface ImportDetail extends ImportRecord {
 /** DELETE /v1/imports/:id/transactions (undo): how many transactions were removed. */
 export interface ImportUndoResult {
   removed: number;
+  /** Transactions whose notes or category went back to what they were before the import. */
+  metadataRestored?: number;
+  /** Ones left as they are now, because they changed after the import. */
+  metadataKept?: number;
 }
 
 /**
@@ -658,6 +738,24 @@ export interface FxRefreshResponse {
 /** GET /v1/fx/rates?from&to */
 export interface FxRatesResponse {
   rates: FxRate[];
+}
+
+/**
+ * GET /v1/fx/backfill/progress?quotes=INR,EUR (Codex's #60). How far the
+ * nightly ECB backfill has verified each currency against USD. `target` is the
+ * oldest saved transaction through yesterday (UTC), null when nothing is old
+ * enough. Up to 32 quotes per call; 400 `invalid_fx_quotes` otherwise.
+ */
+export interface FxBackfillProgressResponse {
+  base: 'USD';
+  source: 'frankfurter_ecb';
+  target: { from: LocalDate; through: LocalDate } | null;
+  quotes: FxBackfillQuoteProgress[];
+}
+export interface FxBackfillQuoteProgress {
+  quote: CurrencyCode;
+  verified: { from: LocalDate; through: LocalDate } | null;
+  status: 'caught_up' | 'partial' | 'unverified' | 'no_history' | 'base';
 }
 
 /** GET /v1/settings, PATCH /v1/settings */

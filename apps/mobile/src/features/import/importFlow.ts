@@ -5,7 +5,9 @@ import {
   type CurrencyCode,
   type Id,
   type ImportCommitResult,
+  type DuplicateMetadataPreview,
   type ImportDuplicateCandidate,
+  type ImportMergeLine,
   type ImportPreview,
   type ImportPreviewOptions,
   type ImportPreviewRow,
@@ -127,10 +129,23 @@ export function sourcesOf(preview: ImportPreview): SourceInfo[] {
   return [...byName.values()];
 }
 
+/**
+ * "Same purchase": the file row is not added; its notes, its category or both
+ * are copied onto the saved transaction the person picked (Codex's #57).
+ */
+export interface MergeChoice {
+  /** What the Worker said copying would do, with the token the commit sends back. */
+  preview: DuplicateMetadataPreview;
+  copyNotes: boolean;
+  copyCategory: boolean;
+}
+
 /** The choices made while looking at one preview. */
 export interface Review {
-  /** Possible duplicates, by the file row's line. */
-  decisions: Record<number, 'keep' | 'skip'>;
+  /** Possible duplicates, by the file row's line. 'merge' has its details in `merges`. */
+  decisions: Record<number, 'keep' | 'skip' | 'merge'>;
+  /** The details of each 'merge' answer, by line. Tied to this preview; never carried to another. */
+  merges?: Readonly<Record<number, MergeChoice>>;
   /** The lines that could not be read are knowingly left out. */
   skipErrors: boolean;
   /**
@@ -156,32 +171,84 @@ function leftOutBySource(row: ImportPreviewRow, options: ImportOptions): boolean
   return row.accountName !== null && options.sources[row.accountName]?.kind === 'skip';
 }
 
-/** The skipLines and keepLines of the commit request. */
+/**
+ * Monefy transfers: line -> the other side's line. The Worker saves both sides
+ * and their link together, so they are left out together too.
+ */
+export function transferPartners(preview: ImportPreview): Map<number, number> {
+  const partner = new Map<number, number>();
+  for (const t of preview.monefyTransfers ?? []) {
+    partner.set(t.outLine, t.inLine);
+    partner.set(t.inLine, t.outLine);
+  }
+  return partner;
+}
+
+/** A usable "same purchase" answer for this line, or null. */
+export function mergeOf(review: Review, line: number): MergeChoice | null {
+  if (review.decisions[line] !== 'merge') return null;
+  const m = review.merges?.[line];
+  return m && (m.copyNotes || m.copyCategory) ? m : null;
+}
+
+/** The skipLines, keepLines and mergeLines of the commit request. */
 export function commitLines(
   preview: ImportPreview,
   options: ImportOptions,
   review: Review,
-): { skipLines: number[]; keepLines: number[] } {
+): { skipLines: number[]; keepLines: number[]; mergeLines?: ImportMergeLine[] } {
   const skip = new Set<number>();
   for (const row of preview.rows)
     if (leftOutBySource(row, options) || review.leftOut[row.line]) skip.add(row.line);
   if (review.skipErrors) for (const e of preview.errors) skip.add(e.line);
+  for (const c of preview.duplicateCandidates ?? [])
+    if (review.decisions[c.line] === 'skip') skip.add(c.line);
+  // One side of a Monefy transfer left out leaves out the other.
+  const partner = transferPartners(preview);
+  for (const line of [...skip]) {
+    const other = partner.get(line);
+    if (other !== undefined) skip.add(other);
+  }
   const keep = new Set<number>();
+  const merges: ImportMergeLine[] = [];
   for (const c of preview.duplicateCandidates ?? []) {
+    if (skip.has(c.line)) continue;
     const decision = review.decisions[c.line];
-    if (decision === 'skip') skip.add(c.line);
-    else if (decision === 'keep' && !skip.has(c.line)) keep.add(c.line);
+    if (decision === 'keep') keep.add(c.line);
+    const m = partner.has(c.line) ? null : mergeOf(review, c.line);
+    if (m)
+      merges.push({
+        line: c.line,
+        transactionId: m.preview.transactionId,
+        previewToken: m.preview.previewToken,
+        ...(m.copyNotes ? { copyNotes: true } : {}),
+        ...(m.copyCategory ? { copyCategory: true } : {}),
+      });
   }
   const sorted = (s: Set<number>) => [...s].sort((a, b) => a - b);
-  return { skipLines: sorted(skip), keepLines: sorted(keep) };
+  // Only present when there is one, so a request without merges looks as it always did.
+  return merges.length
+    ? {
+        skipLines: sorted(skip),
+        keepLines: sorted(keep),
+        mergeLines: merges.sort((a, b) => a.line - b.line),
+      }
+    : { skipLines: sorted(skip), keepLines: sorted(keep) };
 }
 
 /**
  * The answer to one possible duplicate. A row left out by hand counts as
  * "skip the file's row": it is the same thing said in another place.
  */
-export function duplicateAnswer(review: Review, line: number): 'keep' | 'skip' | undefined {
-  return review.leftOut[line] ? 'skip' : review.decisions[line];
+export function duplicateAnswer(
+  review: Review,
+  line: number,
+): 'keep' | 'skip' | 'merge' | undefined {
+  if (review.leftOut[line]) return 'skip';
+  const d = review.decisions[line];
+  // A 'merge' without its details (or with nothing to copy) is no answer yet.
+  if (d === 'merge') return mergeOf(review, line) ? 'merge' : undefined;
+  return d;
 }
 
 /**
@@ -242,6 +309,10 @@ export interface ImportPlan {
   unplaced: number;
   /** Possible duplicates with no keep or skip yet. */
   undecided: ImportDuplicateCandidate[];
+  /** Duplicates confirmed as the same purchase: not added, their notes or category copied. */
+  merged: number;
+  /** Monefy transfers a save would add, both sides each. */
+  transfers: number;
   /** Unreadable lines not yet acknowledged. */
   unreadable: number;
   /** Plain sentences, each one a reason the save is not allowed yet. Empty means ready. */
@@ -259,8 +330,9 @@ export function planImport(
   review: Review,
   accounts: readonly Account[],
 ): ImportPlan {
-  const { skipLines } = commitLines(preview, options, review);
+  const { skipLines, mergeLines } = commitLines(preview, options, review);
   const skip = new Set(skipLines);
+  const mergedLines = new Set((mergeLines ?? []).map((m) => m.line));
   const creatable = new Set(preview.accountsToCreate.map((a) => a.name));
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const importing: ImportPreviewRow[] = [];
@@ -269,6 +341,7 @@ export function planImport(
   let unplaced = 0;
   for (const row of preview.rows) {
     if (skip.has(row.line)) leftOut += 1;
+    else if (mergedLines.has(row.line)) continue;
     else if (row.decision === 'already_imported' || row.decision === 'existing') alreadyThere += 1;
     else if (
       row.decision === 'needs_account' &&
@@ -278,8 +351,12 @@ export function planImport(
     else importing.push(row);
   }
   const undecided = (preview.duplicateCandidates ?? []).filter(
-    (c) => !skip.has(c.line) && review.decisions[c.line] === undefined,
+    (c) => !skip.has(c.line) && duplicateAnswer(review, c.line) === undefined,
   );
+  const importingLines = new Set(importing.map((r) => r.line));
+  const transfers = (preview.monefyTransfers ?? []).filter(
+    (t) => importingLines.has(t.outLine) && importingLines.has(t.inLine),
+  ).length;
   const unreadable = review.skipErrors ? 0 : preview.errors.length;
   const leftOutByHand = preview.rows.filter(
     (r) => review.leftOut[r.line] && !leftOutBySource(r, options),
@@ -326,7 +403,8 @@ export function planImport(
       blockers.push(
         `${plural(unreadable, 'line', 'lines')} could not be read. Fix the file, or choose to leave ${unreadable === 1 ? 'it' : 'them'} out.`,
       );
-    if (importing.length === 0 && blockers.length === 0) blockers.push('Nothing new to import.');
+    if (importing.length === 0 && mergedLines.size === 0 && blockers.length === 0)
+      blockers.push('Nothing new to import.');
   }
   return {
     importing,
@@ -336,6 +414,8 @@ export function planImport(
     unreadableLeftOut: review.skipErrors ? preview.errors.length : 0,
     unplaced,
     undecided,
+    merged: mergedLines.size,
+    transfers,
     unreadable,
     blockers,
     totals: [...lines.values()],
@@ -367,7 +447,8 @@ export function carryDecisions(
   for (const candidate of after.duplicateCandidates ?? []) {
     const decision = decisions[candidate.line];
     const old = (before.duplicateCandidates ?? []).find((c) => c.line === candidate.line);
-    if (!decision || !old) continue;
+    // A "same purchase" answer was checked against the old preview; ask again.
+    if (!decision || decision === 'merge' || !old) continue;
     const ids = (c: ImportDuplicateCandidate) => [...c.transactionIds].sort().join('|');
     const row = (p: ImportPreview) => p.rows.find((r) => r.line === candidate.line);
     if (ids(old) === ids(candidate) && sameRow(row(before), row(after)))

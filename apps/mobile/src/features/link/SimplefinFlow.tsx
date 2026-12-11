@@ -9,7 +9,7 @@ import { linkApi } from './linkApi';
 import type { FlowProps } from './types';
 
 /** SimpleFIN: paste a setup token from SimpleFIN Bridge; the backend claims it once for the access URL. */
-export function SimplefinFlow({ connectionId, onLinked }: FlowProps) {
+export function SimplefinFlow({ connectionId, onLinked, reviewAccounts }: FlowProps) {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +17,7 @@ export function SimplefinFlow({ connectionId, onLinked }: FlowProps) {
     setBusy(true);
     setError(null);
     try {
-      const done = await linkApi.simplefin(token.trim(), connectionId);
+      const done = await linkApi.simplefin(token.trim(), connectionId, reviewAccounts);
       setToken('');
       onLinked(done.connectionIds, done.repaired);
     } catch (e) {

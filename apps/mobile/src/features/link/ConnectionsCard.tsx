@@ -1,6 +1,7 @@
 import { getConnector } from '@manaclaude/connectors/registry';
 import type { Connection } from '@manaclaude/shared';
-import { useState } from 'react';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
@@ -16,7 +17,7 @@ import { refreshDataset } from '../../data/backend/sync';
 import { useFinance } from '../../data/store';
 import { connectionHealth, lastSyncText } from '../accounts/health';
 import { bankReviewsStore } from '../history/historyApi';
-import { syncHistoryText, syncUntilDone } from './linkApi';
+import { linkApi, syncHistoryText, syncUntilDone } from './linkApi';
 import { startRepair } from './repair';
 
 /** Your logins, each with Sync now (and Repair when it needs one). Shown on the Connectors tab. */
@@ -26,7 +27,30 @@ export function ConnectionsCard() {
   const ready = isBackendReady(config);
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
+  // Logins whose first sync waits for you to choose which accounts they fill.
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
+  const count = data.connections.length;
+  useEffect(() => {
+    if (!ready || count === 0) return;
+    let live = true;
+    Promise.resolve()
+      .then(() => linkApi.connections())
+      .then((r) => {
+        if (live)
+          setWaiting(
+            new Set(r.connections.filter((c) => c.accountMappingPending).map((c) => c.id)),
+          );
+      })
+      // An older Worker or no network: the buttons below still work.
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [ready, count, config.scope]);
   if (data.connections.length === 0) return null;
+
+  const review = (c: Connection) =>
+    router.push(`/link/${c.connectorId}?connectionId=${encodeURIComponent(c.id)}&review=1`);
 
   const syncNow = async (c: Connection) => {
     setBusy((b) => ({ ...b, [c.id]: 'Syncing...' }));
@@ -41,12 +65,15 @@ export function ConnectionsCard() {
       await refreshDataset();
       void bankReviewsStore.load();
       const history = syncHistoryText(report);
+      if (report.skippedBecause === 'account_mapping') setWaiting((w) => new Set([...w, c.id]));
       const text =
-        report.outcome === 'ok'
-          ? `Synced. ${report.summary?.inserted ?? 0} new.${history ? ` ${history}` : ''}`
-          : report.outcome === 'skipped'
-            ? (report.error ?? 'Skipped: repair the login first.')
-            : (report.error ?? 'The sync failed.');
+        report.skippedBecause === 'account_mapping'
+          ? 'Waiting for you to choose which of your accounts this login fills.'
+          : report.outcome === 'ok'
+            ? `Synced. ${report.summary?.inserted ?? 0} new.${history ? ` ${history}` : ''}`
+            : report.outcome === 'skipped'
+              ? (report.error ?? 'Skipped: repair the login first.')
+              : (report.error ?? 'The sync failed.');
       setNotes((n) => ({ ...n, [c.id]: text }));
       haptic(report.outcome === 'ok' ? 'confirm' : 'reject');
     } catch (e) {
@@ -77,7 +104,14 @@ export function ConnectionsCard() {
               <HStack gap="xs">
                 <Badge label={health.label} tone={health.tone} />
                 {ready ? (
-                  needsRepair ? (
+                  waiting.has(c.id) ? (
+                    <Button
+                      label="Choose accounts"
+                      size="sm"
+                      onPress={() => review(c)}
+                      testID={`review-${c.id}`}
+                    />
+                  ) : needsRepair ? (
                     <Button
                       label="Repair"
                       size="sm"

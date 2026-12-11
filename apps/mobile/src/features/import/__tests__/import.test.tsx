@@ -15,6 +15,8 @@ import {
   manualAccountsSupported,
   previewImport,
   undoImport,
+  undoImportResult,
+  previewDuplicateMetadata,
 } from '../importApi';
 import { ImportScreen } from '../ImportScreen';
 import { makePreview, monefyPreview, record, row } from './fixtures';
@@ -42,6 +44,8 @@ jest.mock('../importApi', () => ({
   getImport: jest.fn(),
   listImports: jest.fn(async () => []),
   undoImport: jest.fn(),
+  undoImportResult: jest.fn(),
+  previewDuplicateMetadata: jest.fn(),
   manualAccountsSupported: jest.fn(async () => false),
   createManualAccount: jest.fn(),
 }));
@@ -877,7 +881,11 @@ describe('saves that do not go to plan', () => {
         warnings: ['Transactions saved; automatic transfer processing needs to be retried.'],
       }),
     );
-    (undoImport as jest.Mock).mockResolvedValue(4);
+    (undoImportResult as jest.Mock).mockResolvedValue({
+      removed: 4,
+      metadataRestored: 1,
+      metadataKept: 1,
+    });
     await openWithPreview();
     await press('import-confirm');
     await waitFor(() => expect(screen.getByTestId('import-save-warning')).toBeTruthy());
@@ -885,11 +893,14 @@ describe('saves that do not go to plan', () => {
       /do not import this file again/,
     );
     await press('import-undo');
-    expect(undoImport).not.toHaveBeenCalled();
+    expect(undoImportResult).not.toHaveBeenCalled();
     await press('import-undo-confirm');
     await waitFor(() => expect(screen.getByTestId('import-undone')).toBeTruthy());
-    expect(undoImport).toHaveBeenCalledWith('imp_1');
+    expect(undoImportResult).toHaveBeenCalledWith('imp_1');
     expect(screen.getByTestId('import-undone').props.children).toMatch(/Removed 4 transactions/);
+    expect(screen.getByTestId('import-undone').props.children).toMatch(
+      /copied onto 1 saved transaction were put back as they were. 1 was changed after the import, so it keeps what it has now./,
+    );
   });
 });
 
@@ -1167,5 +1178,158 @@ describe('a new account made by hand', () => {
     expect(disabled('import-confirm')).toBe(true);
     await press('import-preview');
     await waitFor(() => expect(asked()).toEqual({ accountMappings: { Travel: 'acc_made' } }));
+  });
+});
+
+describe('same purchase: copy notes or category from a duplicate (Codex #57)', () => {
+  const metadata = (patch: Record<string, unknown> = {}) => ({
+    line: 2,
+    transactionId: 'txn_x',
+    previewToken: 'tok_1',
+    transaction: { name: 'Corner Grocer', date: '2026-10-03', amount: -1250, currency: 'USD' },
+    notes: { current: null, imported: 'Birthday cake', proposed: 'Birthday cake', available: true },
+    category: {
+      currentId: null,
+      currentName: null,
+      fileLabel: 'Groceries',
+      proposedId: 'cat_groceries',
+      proposedName: 'Groceries',
+      create: false,
+      available: true,
+    },
+    ...patch,
+  });
+
+  async function openDuplicate() {
+    const stored = getFinance().transactions.find((t) => t.accountId === 'acc_checking')!;
+    preview.mockResolvedValue(
+      makePreview({
+        rows: [
+          row(2, {
+            accountId: 'acc_checking',
+            currency: 'USD',
+            amount: stored.amount,
+            date: stored.date,
+            rawName: 'From the file',
+            notes: 'Birthday cake',
+          }),
+          row(3, { accountId: 'acc_checking', currency: 'USD', rawName: 'Plain row' }),
+        ],
+        duplicateCandidates: [{ line: 2, transactionIds: [stored.id] }],
+      }),
+    );
+    (previewDuplicateMetadata as jest.Mock).mockResolvedValue(
+      metadata({ transactionId: stored.id }),
+    );
+    await openWithPreview();
+    return stored;
+  }
+
+  it('asks the Worker, shows what would be copied, and sends it with the commit', async () => {
+    const stored = await openDuplicate();
+    commit.mockResolvedValue(saved({ added: 1, matched: 1, metadataMerged: 1 }));
+    expect(disabled('import-confirm')).toBe(true);
+    await press(`import-merge-2-${stored.id}`);
+    await waitFor(() => expect(screen.getByTestId('import-merge-2')).toBeTruthy());
+    expect(previewDuplicateMetadata).toHaveBeenCalledWith('imp_1', {
+      line: 2,
+      transactionId: stored.id,
+    });
+    expect(screen.getByText('Note: "Birthday cake"')).toBeTruthy();
+    expect(screen.getByText(/No category becomes Groceries/)).toBeTruthy();
+    expect(disabled('import-confirm')).toBe(false);
+    expect(screen.getByTestId('import-counts')).toHaveTextContent(
+      /1 to import · 1 same as saved ones, details copied/,
+    );
+
+    // Only the note: the category switch goes off and is not sent.
+    await fireEvent(screen.getByTestId('import-merge-2-category'), 'valueChange', false);
+    await press('import-confirm');
+    await waitFor(() => expect(screen.getByTestId('import-result')).toBeTruthy());
+    expect(commit).toHaveBeenCalledWith('imp_1', {
+      skipLines: [],
+      keepLines: [],
+      mergeLines: [{ line: 2, transactionId: stored.id, previewToken: 'tok_1', copyNotes: true }],
+    });
+    expect(screen.getByTestId('import-result')).toHaveTextContent(
+      /Notes or categories copied onto 1 saved transaction./,
+    );
+  });
+
+  it('with both switches off, or nothing to copy, the row still needs an answer', async () => {
+    const stored = await openDuplicate();
+    await press(`import-merge-2-${stored.id}`);
+    await waitFor(() => expect(screen.getByTestId('import-merge-2')).toBeTruthy());
+    await fireEvent(screen.getByTestId('import-merge-2-notes'), 'valueChange', false);
+    await fireEvent(screen.getByTestId('import-merge-2-category'), 'valueChange', false);
+    expect(disabled('import-confirm')).toBe(true);
+
+    (previewDuplicateMetadata as jest.Mock).mockResolvedValue(
+      metadata({
+        transactionId: stored.id,
+        notes: { current: null, imported: null, proposed: null, available: false },
+        category: { ...metadata().category, available: false },
+      }),
+    );
+    await press(`import-merge-2-${stored.id}`);
+    await waitFor(() => expect(screen.getByTestId('import-merge-2-nothing')).toBeTruthy());
+    expect(disabled('import-confirm')).toBe(true);
+    // Keep both replaces the merge answer.
+    await press('import-keep-2');
+    expect(screen.queryByTestId('import-merge-2-nothing')).toBeNull();
+    expect(disabled('import-confirm')).toBe(false);
+  });
+
+  it('an older Worker without the route says so and changes nothing', async () => {
+    const stored = await openDuplicate();
+    (previewDuplicateMetadata as jest.Mock).mockRejectedValue(
+      new BackendError(404, 'not_found', ''),
+    );
+    await press(`import-merge-2-${stored.id}`);
+    await waitFor(() => expect(screen.getByTestId('import-merge-error-2')).toBeTruthy());
+    expect(screen.getByTestId('import-merge-error-2')).toHaveTextContent(/cannot copy notes/);
+    expect(disabled('import-confirm')).toBe(true);
+  });
+
+  it('invalid_import_merge clears the answers and asks again, saving nothing', async () => {
+    const stored = await openDuplicate();
+    commit.mockRejectedValue(
+      new BackendError(400, 'invalid_import_merge', 'That transaction can no longer be used.'),
+    );
+    await press(`import-merge-2-${stored.id}`);
+    await waitFor(() => expect(screen.getByTestId('import-merge-2')).toBeTruthy());
+    await press('import-confirm');
+    await waitFor(() =>
+      expect(screen.getByText(/answers were cleared; answer those rows again/)).toBeTruthy(),
+    );
+    expect(screen.queryByTestId('import-merge-2')).toBeNull();
+    expect(disabled('import-confirm')).toBe(true);
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Monefy transfers (Codex #58)', () => {
+  const transferPreview = () =>
+    monefyPreview({
+      monefyTransfers: [{ outLine: 2, inLine: 3 }],
+    });
+
+  it('marks both sides, says they are linked, and leaves both out together', async () => {
+    preview.mockResolvedValue(transferPreview());
+    commit.mockResolvedValue(saved({ added: 1, skipped: 2 }));
+    await openWithPreview();
+    expect(screen.getByTestId('import-transfers')).toHaveTextContent(
+      /1 transfer between your Monefy accounts. Both sides are saved and linked/,
+    );
+    await press('import-row-tick-2');
+    expect(screen.getByTestId('import-transfers')).toHaveTextContent(/none is being imported now/);
+    expect(screen.getByTestId('import-row-tick-3').props.accessibilityState).toMatchObject({
+      checked: false,
+    });
+    await press('import-confirm');
+    await waitFor(() => expect(screen.getByTestId('import-result')).toBeTruthy());
+    expect((commit.mock.calls[0]![1] as { skipLines: number[] }).skipLines).toEqual(
+      expect.arrayContaining([2, 3]),
+    );
   });
 });

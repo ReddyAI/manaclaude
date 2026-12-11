@@ -3,6 +3,11 @@ export interface FlowProps {
   connector: string;
   connectionId?: string;
   onLinked: (connectionIds: string[], repaired: boolean) => void;
+  /**
+   * SimpleFIN and Sophtron: ask the Worker to hold the first sync until you
+   * have said which existing accounts the login's accounts take over.
+   */
+  reviewAccounts?: boolean;
 }
 
 /** Ends a message with a full stop, so another sentence can follow it. */

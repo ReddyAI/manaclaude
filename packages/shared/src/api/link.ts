@@ -4,8 +4,9 @@
  * API keys and access URLs go in, are stored encrypted by the Worker, and are
  * never sent back.
  */
-import type { Id } from '../model/common';
-import type { ConnectionStatus } from '../model/connector';
+import type { AccountType } from '../model/account';
+import type { CurrencyCode, Id, LocalDate } from '../model/common';
+import type { Connection, ConnectionStatus } from '../model/connector';
 
 export type LinkKind = 'bank' | 'brokerage' | 'crypto';
 
@@ -58,6 +59,8 @@ export interface SophtronStartRequest {
   pin?: string;
   connectionId?: Id;
   refresh?: boolean;
+  /** Pause syncing until the provider's accounts are matched to existing ones (Codex's #56). */
+  reviewAccounts?: boolean;
 }
 
 export interface LinkChallenge {
@@ -90,6 +93,8 @@ export type SophtronAnswerRequest =
 export interface SimplefinLinkRequest {
   setupToken: string;
   connectionId?: Id;
+  /** Pause syncing until the provider's accounts are matched to existing ones (Codex's #56). */
+  reviewAccounts?: boolean;
 }
 
 /** POST /v1/link/snaptrade/start and /v1/link/zerodha_kite/start */
@@ -102,6 +107,19 @@ export interface BrowserLinkResponse {
   linkId: Id;
   /** Open this in a browser (the SnapTrade portal, the Kite login page). */
   url: string;
+}
+
+/**
+ * GET /v1/link/snaptrade/:linkId (Codex's #64). `returned` means SnapTrade's
+ * signed callback came back; the completion POST can go ahead. `done` carries
+ * the saved completion, which a repeated POST answers again with 200.
+ * `result_unavailable` is a done session from before the result was saved.
+ * Unknown or expired sessions are 404.
+ */
+export interface SnaptradeLinkStatus {
+  linkId: Id;
+  status: 'pending' | 'returned' | 'done' | 'failed' | 'result_unavailable';
+  completion: { connectionIds: Id[]; repaired: boolean } | null;
 }
 
 /** POST /v1/link/plaid/link-token */
@@ -173,4 +191,69 @@ export interface ConnectionSyncResponse {
     remaining: number;
     more: boolean;
   } | null;
+  /** Why a sync was skipped; 'account_mapping' waits for the account review (Codex's #56). */
+  skippedBecause?: 'disabled' | 'needs_repair' | 'valuation_recent' | 'account_mapping';
+}
+
+// ---------------------------------------------------------------------------
+// Attaching a SimpleFIN or Sophtron login to accounts that already exist
+// (Codex's #56). Start the link with `reviewAccounts: true`; the connection's
+// syncs are skipped (`skippedBecause: 'account_mapping'`) until the commit.
+// ---------------------------------------------------------------------------
+
+/** One existing account a provider account may take over. */
+export interface AccountMappingCandidate {
+  accountId: Id;
+  name: string;
+  institutionName: string | null;
+  mask: string | null;
+  connectionId: Id | null;
+  connectorId: string | null;
+  /** The first allowed `syncFrom`: the day after its newest saved entry; null when it has none. */
+  earliestSyncFrom: LocalDate | null;
+}
+
+export interface AccountMappingProviderAccount {
+  providerAccountId: string;
+  name: string;
+  institutionName: string | null;
+  mask: string | null;
+  type: AccountType;
+  currency: CurrencyCode;
+  /** Already linked to an account of this connection: no choice to make. */
+  linkedAccountId: Id | null;
+  retired: boolean;
+  candidates: AccountMappingCandidate[];
+}
+
+/** POST /v1/connections/:id/account-mapping/preview (no body) */
+export interface AccountMappingPreview {
+  connectionId: Id;
+  providerAccounts: AccountMappingProviderAccount[];
+  previewToken: string;
+}
+
+export interface AccountMappingChoice {
+  providerAccountId: string;
+  accountId: Id;
+  /** The provider starts importing on this day. After the account's newest saved entry. */
+  syncFrom: LocalDate;
+}
+
+/** POST /v1/connections/:id/account-mapping/commit. `mappings: []` attaches nothing. At most 20. */
+export interface AccountMappingCommitRequest {
+  previewToken: string;
+  mappings: AccountMappingChoice[];
+}
+
+export interface AccountMappingCommitResponse {
+  connectionId: Id;
+  mappings: AccountMappingChoice[];
+  /** An exact repeat after a lost answer. */
+  replayed: boolean;
+}
+
+/** GET /v1/connections: the stored connections, each saying whether its account review is waiting. */
+export interface ConnectionsListResponse {
+  connections: (Connection & { accountMappingPending: boolean })[];
 }

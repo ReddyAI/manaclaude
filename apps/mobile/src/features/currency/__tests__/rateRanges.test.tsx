@@ -7,7 +7,7 @@ import { setBackendStatus } from '../../../data/backend/status';
 import { updateSettings } from '../../../data/settingsStore';
 import { setFinance } from '../../../data/store';
 import { ExchangeRatesSection } from '../../settings/sections/ExchangeRatesSection';
-import { usdInrStore } from '../fxApi';
+import { backfillProgressStore, backfillText, getBackfillProgress, usdInrStore } from '../fxApi';
 import { olderThanRatesText, rateRanges, rateRangeText } from '../rateRanges';
 
 jest.mock('expo-secure-store', () => ({
@@ -205,5 +205,102 @@ describe('Settings, Exchange rates', () => {
     await render(<ExchangeRatesSection />);
     expect(screen.queryByTestId('rate-ranges')).toBeNull();
     expect(screen.getByText(/Shown once your Worker's data has loaded/)).toBeTruthy();
+  });
+});
+
+describe('Past rates checked each night (Codex #60)', () => {
+  let backend: ReturnType<typeof fakeBackend>;
+  const target = { from: '2026-03-03', through: '2026-11-04' };
+  const progress = {
+    base: 'USD',
+    source: 'frankfurter_ecb',
+    target,
+    quotes: [
+      { quote: 'CHF', verified: null, status: 'unverified' },
+      { quote: 'INR', verified: { from: '2026-06-01', through: '2026-11-04' }, status: 'partial' },
+    ],
+  };
+
+  beforeEach(async () => {
+    usdInrStore.reset();
+    backfillProgressStore.reset();
+    await act(() => {
+      updateSettings({ ...DEFAULT_SETTINGS });
+      setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' });
+      setFinance({
+        ...createSampleData({ today: '2026-11-05' }),
+        fxRates: rates,
+        transactions: [
+          txn('a', 'INR', '2026-03-03'),
+          txn('b', 'CHF', '2026-10-01'),
+          txn('c', 'USD', '2026-10-02'),
+        ],
+        accounts: [],
+      });
+    });
+  });
+  afterEach(async () => {
+    backend.restore();
+    await act(() => setBackendStatus({ mode: 'sample' }));
+  });
+
+  it('asks about the currencies in use, USD left out, and shows each one', async () => {
+    backend = fakeBackend({ 'GET /v1/fx/backfill/progress': () => json(200, progress) });
+    await act(() => setBackendStatus({ mode: 'live' }));
+    await render(<ExchangeRatesSection />);
+    await waitFor(() => expect(screen.getByTestId('fx-backfill')).toBeTruthy());
+    expect(backend.sent('GET /v1/fx/backfill/progress').map((c) => c.search)).toEqual([
+      '?quotes=CHF,INR',
+    ]);
+    expect(screen.getByTestId('fx-backfill-INR')).toHaveTextContent(
+      'INR: checked Jun 1, 2026 to Nov 4, 2026 so far; the night jobs are still filling in Mar 3, 2026 to Nov 4, 2026.',
+    );
+    expect(screen.getByTestId('fx-backfill-CHF')).toHaveTextContent(
+      /CHF: not checked yet. The night jobs will fetch Mar 3, 2026 to Nov 4, 2026, if the European Central Bank publishes CHF./,
+    );
+  });
+
+  it('shows nothing from an older Worker without the route, or with sample data', async () => {
+    backend = fakeBackend({});
+    await act(() => setBackendStatus({ mode: 'live' }));
+    await render(<ExchangeRatesSection />);
+    await waitFor(() => expect(backend.sent('GET /v1/fx/backfill/progress')).toHaveLength(1));
+    expect(screen.queryByTestId('fx-backfill')).toBeNull();
+
+    backend.restore();
+    backend = fakeBackend({ 'GET /v1/fx/backfill/progress': () => json(200, progress) });
+    backfillProgressStore.reset();
+    await act(() => setBackendStatus({ mode: 'sample' }));
+    expect(backend.sent('GET /v1/fx/backfill/progress')).toHaveLength(0);
+  });
+
+  it('words every status', () => {
+    expect(backfillText({ quote: 'USD', verified: null, status: 'base' }, target)).toBeNull();
+    expect(backfillText({ quote: 'EUR', verified: target, status: 'caught_up' }, target)).toBe(
+      'EUR: every day checked from Mar 3, 2026 to Nov 4, 2026. Up to date.',
+    );
+    expect(backfillText({ quote: 'EUR', verified: null, status: 'no_history' }, null)).toBe(
+      'EUR: no transaction is old enough to need past rates yet.',
+    );
+    expect(backfillText({ quote: 'EUR', verified: null, status: 'unverified' }, null)).toBe(
+      'EUR: not checked yet, if the European Central Bank publishes EUR.',
+    );
+  });
+
+  it('sends at most 32 distinct upper-case codes and never USD', async () => {
+    backend = fakeBackend({ 'GET /v1/fx/backfill/progress': () => json(200, progress) });
+    const many = Array.from(
+      { length: 40 },
+      (_, i) =>
+        `A${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`,
+    );
+    await getBackfillProgress(['usd', 'inr', 'INR', ...many]);
+    const sent = backend
+      .sent('GET /v1/fx/backfill/progress')[0]!
+      .search.slice('?quotes='.length)
+      .split(',');
+    expect(sent).toHaveLength(32);
+    expect(sent).not.toContain('USD');
+    expect(new Set(sent).size).toBe(32);
   });
 });

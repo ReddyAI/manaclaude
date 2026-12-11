@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import type { Connection, SophtronLinkStatus } from '@manaclaude/shared';
+import type { Connection, SnaptradeLinkStatus, SophtronLinkStatus } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
@@ -8,10 +8,10 @@ import { BackendError } from '../../../data/backend/client';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { refreshDataset } from '../../../data/backend/sync';
 import { getFinance, setFinance } from '../../../data/store';
-import { BrowserFlow } from '../BrowserFlow';
+import { BrowserFlow, snaptradeTiming } from '../BrowserFlow';
 import { linkApi } from '../linkApi';
 import { SophtronFlow } from '../SophtronFlow';
-import { sophtronTiming } from '../sophtronPoll';
+import { rateLimitWait, sophtronTiming } from '../sophtronPoll';
 
 /**
  * Block N: the app's side of the Worker's recoverable Sophtron completion and
@@ -184,6 +184,32 @@ describe('Sophtron: the linkId is kept and only ever asked about', () => {
     expect(at).toHaveLength(2);
     expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(140);
     expect(screen.queryByTestId('link-error')).toBeNull();
+  });
+
+  it("waits as long as the Worker's Retry-After asks, not the old 15 seconds", async () => {
+    sophtronTiming.rateLimitWaitMs = 5_000;
+    const at: number[] = [];
+    mocked.sophtronStatus.mockImplementation(async () => {
+      at.push(performance.now());
+      if (at.length === 1) throw new BackendError(429, 'rate_limited', 'Too many requests.', 200);
+      return done(['conn_s'], false);
+    });
+    const onLinked = jest.fn();
+    await render(<SophtronFlow connector="sophtron" onLinked={onLinked} />);
+    await signIn();
+    await waitFor(() => expect(onLinked).toHaveBeenCalledWith(['conn_s'], false));
+    expect(at).toHaveLength(2);
+    expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(190);
+    expect(at[1]! - at[0]!).toBeLessThan(2_000);
+  });
+
+  it('caps a very long Retry-After and treats 0 as the normal pace', () => {
+    sophtronTiming.maxRateLimitWaitMs = 1_000;
+    expect(rateLimitWait(new BackendError(429, 'rate_limited', '', 3_600_000))).toBe(1_000);
+    expect(rateLimitWait(new BackendError(429, 'rate_limited', '', 0))).toBe(sophtronTiming.pollMs);
+    expect(rateLimitWait(new BackendError(429, 'rate_limited', ''))).toBe(
+      sophtronTiming.rateLimitWaitMs,
+    );
   });
 
   it.each([
@@ -546,5 +572,143 @@ describe('SnapTrade repair', () => {
     await render(<BrowserFlow connector="snaptrade" onLinked={onLinked} />);
     await fireEvent.press(screen.getByTestId('browser-open'));
     await waitFor(() => expect(onLinked).toHaveBeenCalledWith(['conn_st'], false));
+  });
+});
+
+describe("SnapTrade: the attempt's saved status (Codex #64)", () => {
+  const REAL_SNAP = { ...snaptradeTiming };
+  const status = (
+    s: SnaptradeLinkStatus['status'],
+    completion: SnaptradeLinkStatus['completion'] = null,
+  ) => ({ linkId: 'link_st', status: s, completion }) as SnaptradeLinkStatus;
+
+  beforeEach(() => {
+    Object.assign(snaptradeTiming, { pollMs: 5, maxPolls: 50 });
+    browser.mockResolvedValue({
+      type: 'success',
+      url: 'billionaire://link?link=snaptrade&status=ok',
+    });
+    mocked.snaptradeStart.mockResolvedValue({ linkId: 'link_st', url: 'https://portal.test/x' });
+  });
+  afterAll(() => Object.assign(snaptradeTiming, REAL_SNAP));
+
+  async function openWeb(connectionId?: string) {
+    browser.mockResolvedValue({ type: 'dismiss' });
+    const onLinked = jest.fn();
+    await render(
+      <BrowserFlow connector="snaptrade" connectionId={connectionId} onLinked={onLinked} />,
+    );
+    await fireEvent.press(screen.getByTestId('browser-open'));
+    return onLinked;
+  }
+
+  it('web: finishes by itself once SnapTrade has returned, with one POST', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      mocked.snaptradeStatus
+        .mockResolvedValueOnce(status('pending'))
+        .mockResolvedValueOnce(status('returned'));
+      mocked.snaptradeComplete.mockResolvedValue({ connectionIds: ['conn_st'], repaired: false });
+      const onLinked = await openWeb();
+      await waitFor(() => expect(onLinked).toHaveBeenCalledWith(['conn_st'], false));
+      expect(mocked.snaptradeComplete.mock.calls).toEqual([['link_st']]);
+      expect(mocked.snaptradeStatus.mock.calls.every(([id]) => id === 'link_st')).toBe(true);
+    } finally {
+      os.restore();
+    }
+  });
+
+  it('web: a saved result is used without sending the completion', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      mocked.snaptradeStatus.mockResolvedValue(
+        status('done', { connectionIds: [SNAP], repaired: true }),
+      );
+      const onLinked = await openWeb(SNAP);
+      await waitFor(() => expect(onLinked).toHaveBeenCalledWith([SNAP], true));
+      expect(mocked.snaptradeComplete).not.toHaveBeenCalled();
+    } finally {
+      os.restore();
+    }
+  });
+
+  it('web: an older Worker with no status route leaves Done to you and sends nothing', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      mocked.snaptradeStatus.mockRejectedValue(err(404, 'not_found'));
+      await openWeb();
+      await waitFor(() => expect(mocked.snaptradeStatus).toHaveBeenCalledTimes(1));
+      await pause(40);
+      expect(mocked.snaptradeStatus).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('browser-done')).toBeTruthy();
+      expect(mocked.snaptradeComplete).not.toHaveBeenCalled();
+    } finally {
+      os.restore();
+    }
+  });
+
+  it('web: a failed attempt says so and offers no Done', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      mocked.snaptradeStatus.mockResolvedValue(status('failed'));
+      await openWeb();
+      await waitFor(() => expect(textOf('link-error')).toMatch(/connection failed/));
+      expect(screen.queryByTestId('browser-done')).toBeNull();
+      expect(mocked.snaptradeComplete).not.toHaveBeenCalled();
+    } finally {
+      os.restore();
+    }
+  });
+
+  it('after a lost answer, the saved repair is read back with no reload and no second POST', async () => {
+    mocked.snaptradeComplete.mockRejectedValueOnce(offline());
+    mocked.snaptradeStatus.mockResolvedValue(
+      status('done', { connectionIds: [SNAP], repaired: true }),
+    );
+    const onLinked = jest.fn();
+    await render(<BrowserFlow connector="snaptrade" connectionId={SNAP} onLinked={onLinked} />);
+    await fireEvent.press(screen.getByTestId('browser-open'));
+    await waitFor(() => expect(onLinked).toHaveBeenCalledWith([SNAP], true));
+    expect(mocked.snaptradeComplete).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('after a lost answer on a returned attempt, Check again is offered with no reload', async () => {
+    mocked.snaptradeComplete
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValueOnce({ connectionIds: ['conn_st'], repaired: false });
+    mocked.snaptradeStatus.mockResolvedValue(status('returned'));
+    const onLinked = jest.fn();
+    await render(<BrowserFlow connector="snaptrade" onLinked={onLinked} />);
+    await fireEvent.press(screen.getByTestId('browser-open'));
+    await waitFor(() => expect(screen.getByTestId('browser-retry')).toBeTruthy());
+    expect(reload).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('browser-retry'));
+    await waitFor(() => expect(onLinked).toHaveBeenCalledWith(['conn_st'], false));
+  });
+
+  it.each([
+    [
+      '409 link_result_unavailable from the POST',
+      () => mocked.snaptradeComplete.mockRejectedValueOnce(err(409, 'link_result_unavailable')),
+    ],
+    [
+      'a lost answer and a status of result_unavailable',
+      () => {
+        mocked.snaptradeComplete.mockRejectedValueOnce(offline());
+        mocked.snaptradeStatus.mockResolvedValue(status('result_unavailable'));
+      },
+    ],
+  ])('%s: reloads Accounts and offers no retry', async (_name, arrange) => {
+    arrange();
+    const onLinked = jest.fn();
+    await render(<BrowserFlow connector="snaptrade" onLinked={onLinked} />);
+    await fireEvent.press(screen.getByTestId('browser-open'));
+    await waitFor(() => expect(textOf('link-error')).toMatch(/can't say what it saved/));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('browser-retry')).toBeNull();
+    expect(screen.queryByTestId('browser-done')).toBeNull();
+    expect(mocked.snaptradeComplete).toHaveBeenCalledTimes(1);
+    expect(onLinked).not.toHaveBeenCalled();
   });
 });

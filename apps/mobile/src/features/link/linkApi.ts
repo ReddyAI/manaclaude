@@ -1,5 +1,9 @@
 import type {
+  AccountMappingCommitRequest,
+  AccountMappingCommitResponse,
+  AccountMappingPreview,
   BrowserLinkResponse,
+  ConnectionsListResponse,
   ConnectionSyncResponse,
   KeyLinkRequest,
   OnchainLinkRequest,
@@ -10,6 +14,7 @@ import type {
   SophtronInstitutionsResponse,
   SophtronLinkStatus,
   SophtronStartRequest,
+  SnaptradeLinkStatus,
   SyncHistoryPolicySummary,
 } from '@manaclaude/shared';
 import { api } from '../../data/backend/client';
@@ -25,10 +30,25 @@ export const linkApi = {
     api<SophtronLinkStatus>('GET', `/v1/link/sophtron/${linkId}`, undefined, { timeoutMs: 60_000 }),
   sophtronAnswer: (linkId: string, answer: SophtronAnswerRequest) =>
     api<SophtronLinkStatus>('POST', `/v1/link/sophtron/${linkId}/answer`, answer),
-  simplefin: (setupToken: string, connectionId?: string) =>
-    api<LinkDoneResponse>('POST', '/v1/link/simplefin', { setupToken, connectionId }),
+  simplefin: (setupToken: string, connectionId?: string, reviewAccounts?: boolean) =>
+    api<LinkDoneResponse>('POST', '/v1/link/simplefin', {
+      setupToken,
+      connectionId,
+      ...(reviewAccounts ? { reviewAccounts: true } : {}),
+    }),
+  connections: () => api<ConnectionsListResponse>('GET', '/v1/connections'),
+  mappingPreview: (connectionId: string) =>
+    api<AccountMappingPreview>('POST', `/v1/connections/${connectionId}/account-mapping/preview`),
+  mappingCommit: (connectionId: string, body: AccountMappingCommitRequest) =>
+    api<AccountMappingCommitResponse>(
+      'POST',
+      `/v1/connections/${connectionId}/account-mapping/commit`,
+      body,
+    ),
   snaptradeStart: (connectionId?: string, returnUrl?: string) =>
     api<BrowserLinkResponse>('POST', '/v1/link/snaptrade/start', { connectionId, returnUrl }),
+  snaptradeStatus: (linkId: string) =>
+    api<SnaptradeLinkStatus>('GET', `/v1/link/snaptrade/${linkId}`),
   snaptradeComplete: (linkId: string) =>
     api<LinkDoneResponse>('POST', `/v1/link/snaptrade/${linkId}/complete`),
   kiteStart: (connectionId?: string, returnUrl?: string) =>

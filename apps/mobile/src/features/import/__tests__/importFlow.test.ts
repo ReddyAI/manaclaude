@@ -140,7 +140,10 @@ describe('what a save would do', () => {
     const none = planImport(preview, EMPTY_OPTIONS, EMPTY_OPTIONS, EMPTY_REVIEW, accounts);
     expect(none.blockers).toEqual(['2 possible duplicates need a choice: keep or skip.']);
     const review = { ...EMPTY_REVIEW, decisions: { 2: 'keep' as const, 3: 'skip' as const } };
-    expect(commitLines(preview, EMPTY_OPTIONS, review)).toEqual({ skipLines: [3], keepLines: [2] });
+    expect(commitLines(preview, EMPTY_OPTIONS, review)).toEqual({
+      skipLines: [3],
+      keepLines: [2],
+    });
     const done = planImport(preview, EMPTY_OPTIONS, EMPTY_OPTIONS, review, accounts);
     expect(done.blockers).toEqual([]);
     expect(done.importing.map((r) => r.line)).toEqual([2, 4]);
@@ -227,7 +230,10 @@ describe('single rows left out by hand', () => {
   it('sends the row as a skipped line and takes it out of the counts and totals', () => {
     const preview = monefyPreview();
     const review = without(preview, [5]);
-    expect(commitLines(preview, EMPTY_OPTIONS, review)).toEqual({ skipLines: [5], keepLines: [] });
+    expect(commitLines(preview, EMPTY_OPTIONS, review)).toEqual({
+      skipLines: [5],
+      keepLines: [],
+    });
     const plan = planImport(preview, EMPTY_OPTIONS, EMPTY_OPTIONS, review, accounts);
     expect(plan.importing.map((r) => r.line)).toEqual([2, 3, 4]);
     expect([plan.leftOut, plan.leftOutByHand]).toEqual([1, 1]);
@@ -447,5 +453,88 @@ describe('small helpers', () => {
       first: '2025-12-31',
       last: '2026-03-04',
     });
+  });
+});
+
+describe('Monefy transfer pairs and "same purchase" answers', () => {
+  const metadata = (line: number, notes: boolean, category: boolean) => ({
+    line,
+    transactionId: `txn_${line}`,
+    previewToken: `tok_${line}`,
+    transaction: { name: 'Saved', date: '2025-10-23', amount: -14_25, currency: 'USD' },
+    notes: { current: null, imported: 'n', proposed: 'n', available: notes },
+    category: {
+      currentId: null,
+      currentName: null,
+      fileLabel: 'Hobbies',
+      proposedId: 'cat_h',
+      proposedName: 'Hobbies',
+      create: false,
+      available: category,
+    },
+  });
+
+  it('skips both sides of a transfer when either is left out, by any route', () => {
+    const preview = monefyPreview({
+      monefyTransfers: [{ outLine: 2, inLine: 5 }],
+      duplicateCandidates: [{ line: 5, transactionIds: ['txn_5'] }],
+    });
+    const row2 = preview.rows.find((r) => r.line === 2)!;
+    const byHand: Review = { ...EMPTY_REVIEW, leftOut: { 2: markOf(row2) } };
+    expect(commitLines(preview, EMPTY_OPTIONS, byHand).skipLines).toEqual([2, 5]);
+    const skipped = { ...EMPTY_REVIEW, decisions: { 5: 'skip' as const } };
+    expect(commitLines(preview, EMPTY_OPTIONS, skipped).skipLines).toEqual([2, 5]);
+    const plan = planImport(preview, EMPTY_OPTIONS, EMPTY_OPTIONS, skipped, []);
+    expect(plan.transfers).toBe(0);
+    expect(plan.importing.map((r) => r.line)).toEqual([3, 4]);
+  });
+
+  it('counts a transfer only when both sides are imported, and never merges a transfer side', () => {
+    const preview = monefyPreview({
+      monefyTransfers: [{ outLine: 2, inLine: 5 }],
+      duplicateCandidates: [{ line: 5, transactionIds: ['txn_5'] }],
+    });
+    const review = {
+      ...EMPTY_REVIEW,
+      decisions: { 5: 'merge' as const },
+      merges: { 5: { preview: metadata(5, true, true), copyNotes: true, copyCategory: true } },
+    };
+    expect(commitLines(preview, EMPTY_OPTIONS, review).mergeLines).toBeUndefined();
+    const kept = { ...EMPTY_REVIEW, decisions: { 5: 'keep' as const } };
+    expect(planImport(preview, EMPTY_OPTIONS, EMPTY_OPTIONS, kept, []).transfers).toBe(1);
+  });
+
+  it('sends a merge with only the parts turned on, and counts it apart from new rows', () => {
+    const preview = monefyPreview({
+      duplicateCandidates: [{ line: 3, transactionIds: ['txn_3'] }],
+    });
+    const review = {
+      ...EMPTY_REVIEW,
+      decisions: { 3: 'merge' as const },
+      merges: { 3: { preview: metadata(3, true, true), copyNotes: false, copyCategory: true } },
+    };
+    expect(commitLines(preview, EMPTY_OPTIONS, review)).toEqual({
+      skipLines: [],
+      keepLines: [],
+      mergeLines: [{ line: 3, transactionId: 'txn_3', previewToken: 'tok_3', copyCategory: true }],
+    });
+    const plan = planImport(preview, EMPTY_OPTIONS, EMPTY_OPTIONS, review, []);
+    expect(plan.merged).toBe(1);
+    expect(plan.undecided).toEqual([]);
+    expect(plan.importing.map((r) => r.line)).toEqual([2, 4, 5]);
+  });
+
+  it('a merge with nothing turned on is no answer, and is never carried to a new preview', () => {
+    const preview = monefyPreview({
+      duplicateCandidates: [{ line: 3, transactionIds: ['txn_3'] }],
+    });
+    const review = {
+      ...EMPTY_REVIEW,
+      decisions: { 3: 'merge' as const },
+      merges: { 3: { preview: metadata(3, true, false), copyNotes: false, copyCategory: false } },
+    };
+    expect(planImport(preview, EMPTY_OPTIONS, EMPTY_OPTIONS, review, []).undecided).toHaveLength(1);
+    const on = { ...review, merges: { 3: { ...review.merges[3], copyNotes: true } } };
+    expect(carryDecisions(preview, preview, on.decisions)).toEqual({});
   });
 });

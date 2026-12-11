@@ -119,7 +119,13 @@ describe('History sources', () => {
     backend = fakeBackend({
       'GET /v1/history-policy': () => json(200, read(0, EMPTY)),
       'GET /v1/history-policy/bank-reviews': () => json(200, { reviews: [] }),
-      'GET /v1/imports': () => json(200, { imports: [{ id: 'imp_m', fileName: 'monefy.csv' }] }),
+      'GET /v1/imports': () =>
+        json(200, {
+          imports: [
+            { id: 'imp_m', fileName: 'monefy.csv' },
+            { id: 'imp_stmt', fileName: 'savings-may.ofx' },
+          ],
+        }),
       'POST /v1/history-policy/preview': (c) =>
         json(
           200,
@@ -142,6 +148,12 @@ describe('History sources', () => {
                 accountId: 'acc_savings',
                 transactionId: 'txn_unknown',
                 importId: null,
+                reason: 'bank_in_monefy_period',
+              },
+              {
+                accountId: 'acc_savings',
+                transactionId: 'txn_statement',
+                importId: 'imp_stmt',
                 reason: 'bank_in_monefy_period',
               },
             ],
@@ -169,6 +181,10 @@ describe('History sources', () => {
     expect(screen.getAllByTestId('history-conflict')[1]).toHaveTextContent(/from an import\./);
     expect(screen.getAllByTestId('history-conflict')[2]).toHaveTextContent(
       /1 bank transaction in "High-Yield Savings" falls on dates Monefy would own/,
+    );
+    // A saved statement in Monefy dates names its file and the undo it needs (Codex's #54).
+    expect(screen.getAllByTestId('history-conflict')[3]).toHaveTextContent(
+      /from the statement "savings-may.ofx" falls on dates Monefy would own.*undo that whole import/,
     );
     expect(screen.getByTestId('history-pending-reviews')).toHaveTextContent(
       /2 bank transactions wait/,

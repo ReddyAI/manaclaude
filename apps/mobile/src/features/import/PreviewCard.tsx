@@ -11,7 +11,9 @@ import { PressableScale } from '../../design/components/PressableScale';
 import { Text } from '../../design/components/Text';
 import {
   commitLines,
+  duplicateAnswer,
   rowChoices,
+  transferPartners,
   type ImportOptions,
   type ImportPlan,
   type Review,
@@ -82,6 +84,7 @@ export function PreviewCard({
 }) {
   const [shown, setShown] = useState(SHOWN_ROWS);
   const skipped = new Set(commitLines(preview, options, review).skipLines);
+  const partners = transferPartners(preview);
   const choices = rowChoices(preview, options, review);
   const candidates = new Set((preview.duplicateCandidates ?? []).map((c) => c.line));
   const creatable = new Set(preview.accountsToCreate.map((a) => a.name));
@@ -93,6 +96,7 @@ export function PreviewCard({
   const parts = [
     `${plan.importing.length} to import`,
     plan.alreadyThere ? `${plan.alreadyThere} already there` : null,
+    plan.merged ? `${plan.merged} same as saved ones, details copied` : null,
     leftOutText(plan),
     plan.unplaced ? `${plan.unplaced} with no account` : null,
   ].filter(Boolean);
@@ -105,7 +109,12 @@ export function PreviewCard({
       [label, tone] = ['Already in', 'neutral'];
     else if (candidates.has(line))
       [label, tone] =
-        review.decisions[line] === 'keep' ? ['Kept', 'income'] : ['Possible duplicate', 'pending'];
+        review.decisions[line] === 'keep'
+          ? ['Kept', 'income']
+          : duplicateAnswer(review, line) === 'merge'
+            ? ['Same purchase', 'neutral']
+            : ['Possible duplicate', 'pending'];
+    else if (partners.has(line)) [label, tone] = ['Transfer', 'accent'];
     else if (decision === 'needs_account')
       [label, tone] =
         accountName && creatable.has(accountName)
@@ -123,6 +132,13 @@ export function PreviewCard({
         {preview.dateRange && (preview.dateRange.from || preview.dateRange.to) ? (
           <Text variant="caption" tone="muted" testID="import-excluded">
             {`Only ${preview.dateRange.from ?? 'the start'} to ${preview.dateRange.to ?? 'the end'}, both days included. ${excluded} ${excluded === 1 ? 'row is' : 'rows are'} outside these dates and will not be imported.`}
+          </Text>
+        ) : null}
+        {partners.size > 0 ? (
+          <Text variant="caption" tone="muted" testID="import-transfers">
+            {plan.transfers > 0
+              ? `${plan.transfers} ${plan.transfers === 1 ? 'transfer' : 'transfers'} between your Monefy accounts. Both sides are saved and linked, so they stay out of spending and income. Leaving out one side leaves out the other.`
+              : 'The file marks transfers between your Monefy accounts; none is being imported now. Leaving out one side leaves out the other.'}
           </Text>
         ) : null}
         <PolicyExcludedSection preview={preview} accounts={accounts} />
