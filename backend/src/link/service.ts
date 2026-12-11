@@ -176,6 +176,26 @@ export async function loadConnectionFor(
   return c;
 }
 
+export function newLinkConnection(
+  connectorId: string,
+  institutionName: string,
+  now: string,
+): Connection {
+  return {
+    id: newId('conn'),
+    connectorId,
+    institutionName: institutionName.slice(0, 120) || getConnector(connectorId)?.name || 'Bank',
+    status: 'syncing',
+    lastSyncAt: null,
+    lastSuccessfulSyncAt: null,
+    lastError: null,
+    syncCursor: null,
+    accountIds: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 /**
  * Saves a finished login. A repair (connectionId) keeps the connection, its
  * accounts and history, merges the new credentials over the old ones and uses
@@ -212,20 +232,7 @@ export async function finishLink(
     return { connectionId: c.id, repaired: true };
   }
   await assertCanLink(env.DB, input.connectorId);
-  const connection: Connection = {
-    id: newId('conn'),
-    connectorId: input.connectorId,
-    institutionName:
-      input.institutionName.slice(0, 120) || getConnector(input.connectorId)?.name || 'Bank',
-    status: 'syncing',
-    lastSyncAt: null,
-    lastSuccessfulSyncAt: null,
-    lastError: null,
-    syncCursor: null,
-    accountIds: [],
-    createdAt: now,
-    updatedAt: now,
-  };
+  const connection = newLinkConnection(input.connectorId, input.institutionName, now);
   await saveCredentials(env, connection.id, input.credentials, { replace: true });
   await env.DB.batch([
     insertStatement(env.DB, connectionsTable, connection),
