@@ -8,7 +8,6 @@ import {
   exchangeKiteRequestToken,
   exchangePlaidPublicToken,
   kiteLoginUrl,
-  listSnaptradeAuthorizations,
   registerSnaptradeUser,
   searchSophtronInstitutions,
   snaptradePortalUrl,
@@ -53,7 +52,11 @@ import { connectionsTable } from '../db/tables';
 import { ApiError, badRequest, conflict, notFound } from '../util/errors';
 import { newId } from '../util/ids';
 import { sophtronStatus } from '../link/sophtron';
-import { completeSnaptradeRepair, snaptradeRepairCredentials } from '../link/snaptrade';
+import {
+  completeSnaptradeLogin,
+  completeSnaptradeRepair,
+  snaptradeRepairCredentials,
+} from '../link/snaptrade';
 
 /**
  * Account linking (session E2). Every route under /v1/link needs the bearer
@@ -203,17 +206,6 @@ async function snaptradeUser(c: C): Promise<SnaptradeUser> {
     { replace: true },
   );
   return user;
-}
-
-/** Authorization ids already attached to a SnapTrade connection. */
-async function linkedSnaptradeAuthorizations(env: Env): Promise<Map<string, string>> {
-  const conns = await selectAll(env.DB, connectionsTable, "connector_id = 'snaptrade'");
-  const out = new Map<string, string>();
-  for (const conn of conns) {
-    const creds = await loadCredentials(env, conn.id);
-    if (creds.SNAPTRADE_AUTHORIZATION_ID) out.set(creds.SNAPTRADE_AUTHORIZATION_ID, conn.id);
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -396,45 +388,40 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
     );
   });
 
-  app.post('/v1/link/snaptrade/:linkId/complete', async (c) => {
-    requireConfigured(c.env, 'snaptrade');
+  app.get('/v1/link/snaptrade/:linkId', async (c) => {
     const session = await getSession(c.env, c.req.param('linkId'), 'snaptrade', nowOf(c));
-    if (!session || session.status === 'done' || session.status === 'failed')
+    if (!session) throw notFound('This link has expired. Start again.');
+    // Older Workers could mark a session done without recording all of its connections.
+    const status =
+      session.status === 'done' && !session.completion ? 'result_unavailable' : session.status;
+    return c.json({ linkId: session.id, status, completion: session.completion });
+  });
+
+  app.post('/v1/link/snaptrade/:linkId/complete', async (c) => {
+    const session = await getSession(c.env, c.req.param('linkId'), 'snaptrade', nowOf(c));
+    if (!session || session.status === 'failed')
       throw notFound('This link has expired. Start again.');
-    if (session.connectionId) {
-      return c.json(
-        await completeSnaptradeRepair(c.env, session, contextOf(c, 'snaptrade'), () => nowOf(c)),
-      );
-    }
-    const user = await snaptradeUser(c);
-    const auths = await listSnaptradeAuthorizations(contextOf(c, 'snaptrade'), user);
-    const linked = await linkedSnaptradeAuthorizations(c.env);
-    const fresh = auths.filter((a) => !a.disabled && !linked.has(a.id));
-    if (fresh.length === 0) {
+    if (session.status === 'done') {
+      if (session.completion) return c.json(session.completion);
       throw conflict(
-        'No new brokerage found yet. Finish connecting in the SnapTrade window, then tap Done again.',
-        'not_finished',
+        'This older sign-in has no saved result. Reload Accounts before starting again.',
+        'link_result_unavailable',
       );
     }
-    await assertCanLink(c.env.DB, 'snaptrade', fresh.length);
-    if (!(await moveSession(c.env, session.id, ['pending', 'returned'], 'done', nowOf(c))))
-      throw conflict('This link was already finished.');
-    const ids: string[] = [];
-    for (const a of fresh) {
-      const done = await finishLink(c.env, {
-        now: nowOf(c),
-        connectorId: 'snaptrade',
-        institutionName: a.name,
-        credentials: {
-          SNAPTRADE_USER_ID: user.userId,
-          SNAPTRADE_USER_SECRET: user.userSecret,
-          SNAPTRADE_AUTHORIZATION_ID: a.id,
-        },
-      });
-      ids.push(done.connectionId);
+    requireConfigured(c.env, 'snaptrade');
+    const ctx = contextOf(c, 'snaptrade');
+    const now = () => nowOf(c);
+    try {
+      if (session.connectionId)
+        return c.json(await completeSnaptradeRepair(c.env, session, ctx, now));
+      const result = await completeSnaptradeLogin(c.env, session, ctx, await snaptradeUser(c), now);
+      return c.json(result, 201);
+    } catch (error) {
+      // A concurrent completion may already have committed, even after a provider error or lost reply.
+      const current = await getSession(c.env, session.id, 'snaptrade', now());
+      if (current?.status === 'done' && current.completion) return c.json(current.completion);
+      throw error;
     }
-    await endSession(c.env, session.id, 'done', nowOf(c));
-    return c.json({ connectionIds: ids, repaired: false } satisfies LinkDoneResponse, 201);
   });
 
   // ---- Zerodha Kite: login redirect with a signed state, daily re-login ---------

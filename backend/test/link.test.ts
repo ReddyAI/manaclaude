@@ -478,11 +478,21 @@ describe('SnapTrade', () => {
       'https://manaclaude-api.demo.workers.dev/v1/link/snaptrade/callback',
     );
 
+    const statusPath = `/v1/link/snaptrade/${start.body.linkId}`;
+    expect((await a.call('GET', statusPath)).body).toMatchObject({
+      status: 'pending',
+      completion: null,
+    });
+
     // The browser comes back through the callback and on to the app.
     const back = await a.raw(`/v1/link/snaptrade/callback?${redirect.searchParams.toString()}`);
     expect(back.status).toBe(302);
     expect(back.location).toMatch(/^billionaire:\/\/link\?link=snaptrade&status=ok/);
 
+    expect((await a.call('GET', statusPath)).body).toMatchObject({
+      status: 'returned',
+      completion: null,
+    });
     const done = await a.call<{ connectionIds: string[] }>(
       'POST',
       `/v1/link/snaptrade/${start.body.linkId}/complete`,
@@ -499,12 +509,58 @@ describe('SnapTrade', () => {
     );
     expect(await slots()).toEqual({ snaptrade: 1 });
 
+    const providerCalls = fetch.calls.length;
+    expect((await a.call('GET', statusPath)).body).toEqual({
+      linkId: start.body.linkId,
+      status: 'done',
+      completion: done.body,
+    });
+    expect((await a.call('POST', `${statusPath}/complete`)).body).toEqual(done.body);
+    expect(fetch.calls).toHaveLength(providerCalls);
+
     // A second link reuses the SnapTrade user and finds nothing new until another brokerage is added.
     const again = await a.call<{ linkId: string }>('POST', '/v1/link/snaptrade/start', {});
     const none = await a.call('POST', `/v1/link/snaptrade/${again.body.linkId}/complete`);
     expect(none.status).toBe(409);
     expect(fetch.calls.filter((c) => c.url.pathname.endsWith('/registerUser'))).toHaveLength(1);
     await expectNoLeaks();
+  });
+
+  it('rolls back all brokerages and slots after a failed completion and permits a retry', async () => {
+    const a = api(
+      fakeFetch(
+        routes([
+          { id: 'auth-a', name: 'Invented A', disabled: false },
+          { id: 'auth-b', name: 'Invented B', disabled: false },
+        ]),
+      ),
+    );
+    const start = await a.call<{ linkId: string }>('POST', '/v1/link/snaptrade/start', {});
+    const path = `/v1/link/snaptrade/${start.body.linkId}`;
+    await db
+      .prepare(
+        "CREATE TRIGGER fail_brokers BEFORE UPDATE OF completion_json ON link_sessions BEGIN SELECT RAISE(ABORT, 'invented interruption'); END",
+      )
+      .run();
+    try {
+      expect((await a.call('POST', `${path}/complete`)).status).toBe(500);
+    } finally {
+      await db.prepare('DROP TRIGGER fail_brokers').run();
+    }
+    expect((await a.call('GET', path)).body).toMatchObject({ status: 'pending', completion: null });
+    expect(await slots()).toEqual({});
+    expect(
+      await db
+        .prepare("SELECT count(*) n FROM connections WHERE connector_id = 'snaptrade'")
+        .first('n'),
+    ).toBe(0);
+    const results = await Promise.all([
+      a.call('POST', `${path}/complete`),
+      a.call('POST', `${path}/complete`),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(results[0]!.body).toEqual(results[1]!.body);
+    expect(await slots()).toEqual({ snaptrade: 2 });
   });
 
   it('repairs with reconnect set to the same authorization', async () => {

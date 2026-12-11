@@ -387,7 +387,7 @@ describe('SnapTrade exact saved authorization repair', () => {
       .bind(c.id)
       .run();
     release.resolve(Response.json([snapEnabled]));
-    expect((await first).body).toMatchObject({ error: 'connection_changed' });
+    expect((await first).body).toEqual({ connectionIds: [c.id], repaired: true });
     expect(await selectOne(db, connectionsTable, 'id = ?', [c.id])).toMatchObject({
       status: 'needs_repair',
       lastError: 'New failure',
@@ -450,8 +450,31 @@ describe('SnapTrade exact saved authorization repair', () => {
     expect(await conns()).toEqual([{ ...c, status: 'syncing', lastError: null }]);
     expect(await row(s.id)).toMatchObject({ status: 'done' });
     expect(await loadCredentials(env, s.id)).toEqual({});
-    expect((await a.api('POST', path)).status).toBe(404);
+    expect((await a.api('POST', path)).body).toEqual({ connectionIds: [c.id], repaired: true });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports an older finished session without guessing its result and enforces expiry and auth', async () => {
+    const { s, path } = await snaptrade();
+    const read = `/v1/link/snaptrade/${s.id}`;
+    await db.prepare("UPDATE link_sessions SET status = 'done' WHERE id = ?").bind(s.id).run();
+    const a = api(() => {
+      throw new Error('unexpected provider request');
+    });
+    expect((await a.api('GET', read, undefined, null)).status).toBe(401);
+    expect((await a.api('GET', read)).body).toEqual({
+      linkId: s.id,
+      status: 'result_unavailable',
+      completion: null,
+    });
+    expect((await a.api('POST', path)).body).toMatchObject({ error: 'link_result_unavailable' });
+    await db
+      .prepare('UPDATE link_sessions SET expires_at = ? WHERE id = ?')
+      .bind('2020-01-01', s.id)
+      .run();
+    expect((await a.api('GET', read)).status).toBe(404);
+    expect((await a.api('POST', path)).status).toBe(404);
+    expect(a.fetch).not.toHaveBeenCalled();
   });
 
   it('does not accept a different saved authorization after the portal was opened', async () => {

@@ -1956,3 +1956,30 @@ undo stay in the vault.
 - Update the vault's retention explanation when adopting this change. A saved
   or undone statement remains stored. An unfinished preview is temporary,
   and replacing or cancelling one releases its copy.
+
+## 2026-12-10 — SnapTrade portal status and replayable completion
+
+Started from main at `a7e87e1`. Addresses the SnapTrade completion and
+browser-status requests. The Worker saves the completion result together with
+the affected connections. A lost reply can be recovered until the session
+expires. New brokerages, their credentials and slot usage are saved in one
+transaction. A repair still verifies that the saved authorization is enabled.
+
+### API contract for Claude
+
+- Poll authenticated `GET /v1/link/snaptrade/:linkId`. It returns
+  `{ linkId, status, completion }`. A new session is `pending`. The signed
+  browser callback moves it to `returned`. Closing the tab can leave it
+  pending until expiry. A returned session can proceed to the existing
+  completion action. Polling reads local session state only.
+- A confirmed `done` contains `completion: { connectionIds, repaired }`.
+  Repeating the existing completion POST returns that saved result with
+  HTTP 200. The first successful new login returns 201 and a repair returns 200. A legacy done session without a saved result reports
+  `result_unavailable` with null completion and returns 409
+  `link_result_unavailable` from POST. Reload Accounts for those sessions.
+  Pending, returned and failed sessions have null completion. Unknown or
+  expired sessions return 404.
+- If another session changes the linked brokerages during a save, refresh
+  Accounts and retry after 409 `connection_changed`. The session's completion
+  response describes that sign-in, even if a later sync requires repair.
+  These routes use the existing link-session schema.
