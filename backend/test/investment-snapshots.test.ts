@@ -257,6 +257,34 @@ describe('authoritative holdings snapshots', () => {
   });
 });
 
+it('keeps a saved Coinbase order when wallet fills for it arrive on a later sync', async () => {
+  const c = { ...(await connection()), connectorId: 'coinbase' };
+  await db
+    .prepare('UPDATE connections SET connector_id = ? WHERE id = ?')
+    .bind(c.connectorId, c.id)
+    .run();
+  const account = await addAccount({ type: 'crypto', connectionId: c.id, externalId: 'orchard' });
+  const r = portfolio([account]);
+  r.activities = [act('retail-order', 'buy', '2', -2000)];
+  await applySyncResult(db, c, r, NOW);
+
+  r.activities = [
+    act('coinbase_fill:retail-order:ledger-one', 'buy', '2', -2000),
+    act('coinbase_fill:other-order:ledger-two', 'sell', '2', 2800),
+  ];
+  await applySyncResult(db, c, r, NOW);
+  await applySyncResult(db, c, r, NOW);
+
+  const stored = await selectAll(db, activitiesTable);
+  expect(stored.map(({ externalId }) => externalId).sort()).toEqual([
+    'coinbase_fill:other-order:ledger-two',
+    'retail-order',
+  ]);
+  expect(resultsFromActivities(stored).realized).toMatchObject([
+    { proceeds: 2800, costBasis: 2000 },
+  ]);
+});
+
 it('overlapping mocked provider calls cannot let a stale empty snapshot remove newer positions or health', async () => {
   const c = await connection();
   await db
