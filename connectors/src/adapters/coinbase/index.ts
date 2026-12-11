@@ -19,6 +19,7 @@ import {
   providerAccount,
 } from '../../kit';
 import { ProviderDataError, ProviderHttpError } from '../../errors';
+import { mapCoinbaseAdvancedFill, type CoinbaseAdvancedLedgerRow } from './advanced';
 
 /**
  * Coinbase (v2 API, Coinbase Developer Platform keys).
@@ -34,8 +35,8 @@ import { ProviderDataError, ProviderHttpError } from '../../errors';
  *   account per wallet; one account is easier to read next to a bank list.
  * - Signs: buys are cash out (total including the fee), sells are cash in
  *   (net of the fee); staking rewards and interest are income.
- * - Lots: Coinbase gives no cost basis on holdings, so lots are derived from the
- *   buy and sell history by the shared sync.
+ * - Lots: Coinbase gives no cost basis on holdings, so lots are derived from
+ *   ordinary buys and sells and completed Advanced Trade fills in the wallet ledger.
  * - Repair: 401 or 403 (revoked or expired key).
  */
 
@@ -88,13 +89,10 @@ interface CbOrder {
   committed?: boolean;
 }
 
-interface CbTransaction {
-  id: string;
+interface CbTransaction extends CoinbaseAdvancedLedgerRow {
   type: string;
-  status?: string;
   amount: CbMoney;
   native_amount: CbMoney;
-  created_at: string;
   description?: string | null;
 }
 
@@ -132,8 +130,8 @@ async function listAll<T>(
   const visited = new Set<string>();
   let next: string | null = `${path}${path.includes('?') ? '&' : '?'}limit=100`;
   for (let i = 0; i < 200 && next; i++) {
-    if (inventory && visited.has(next)) {
-      inventory.complete = false;
+    if (visited.has(next)) {
+      if (inventory) inventory.complete = false;
       break;
     }
     visited.add(next);
@@ -311,7 +309,7 @@ export async function syncCoinbase(
   result.holdings = holdings;
   holdingsSnapshot(result, accountId, inventory.complete ? 'complete' : 'partial');
 
-  // History for lots: buys and sells with their fees, plus rewards and transfers from the ledger.
+  // History for lots: retail orders, plus Advanced Trade fills, rewards and transfers from the ledger.
   for (const w of wallets.filter((x) => !isFiat(x))) {
     const symbol = codeOf(w);
     for (const kind of ['buy', 'sell'] as const) {
@@ -323,7 +321,12 @@ export async function syncCoinbase(
     }
     const txs = await listAll<CbTransaction>(http, `/v2/accounts/${w.id}/transactions`);
     for (const t of txs) {
-      result.activities.push(...mapCoinbaseTransaction(t, accountId, symbol));
+      if (t.type.toLowerCase() === 'advanced_trade_fill') {
+        const fill = mapCoinbaseAdvancedFill(t, accountId, symbol, native);
+        if (fill) result.activities.push(fill);
+      } else {
+        result.activities.push(...mapCoinbaseTransaction(t, accountId, symbol));
+      }
     }
   }
   result.nextCursor = sinceCursor(today);

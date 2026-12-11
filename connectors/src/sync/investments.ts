@@ -21,6 +21,7 @@ import {
   subDec,
   valueInMinor,
 } from '@manaclaude/shared';
+import { reconcileCoinbaseFills } from '../adapters/coinbase/advanced';
 import { defaultIdFactory, type IdFactory, type Update } from './types';
 
 /**
@@ -41,6 +42,7 @@ export const OPENING_LOT_ID = 'opening_balance';
 
 export interface InvestmentSyncInput {
   connectionId: Id;
+  connectorId?: string;
   /** Provider account id to our Account id. */
   accounts: ReadonlyMap<string, Id>;
   securities: readonly Security[];
@@ -107,6 +109,7 @@ export function planInvestmentSync(input: InvestmentSyncInput): InvestmentSyncOu
     warnings: [],
   };
   const today: LocalDate = input.now.slice(0, 10);
+  const isCoinbase = input.connectorId === 'coinbase';
 
   // -- securities ----------------------------------------------------------
   const securities = [...input.securities];
@@ -152,17 +155,18 @@ export function planInvestmentSync(input: InvestmentSyncInput): InvestmentSyncOu
   }
   function ensureSecurityForActivity(a: ProviderActivity): Security | null {
     if (!a.symbol) return null;
-    const found = findSecurity(a.symbol, null);
+    const exchange = isCoinbase ? 'CRYPTO' : null;
+    const found = findSecurity(a.symbol, exchange);
     if (found) return found;
     const created: Security = {
       id: newId('sec'),
       symbol: a.symbol,
       name: a.symbol,
-      type: 'equity',
-      exchange: null,
+      type: isCoinbase ? 'crypto' : 'equity',
+      exchange,
       currency: a.currency,
       isin: null,
-      assetClass: a.currency === 'USD' ? 'us_stocks' : 'intl_stocks',
+      assetClass: isCoinbase ? 'crypto' : a.currency === 'USD' ? 'us_stocks' : 'intl_stocks',
       isBenchmark: false,
     };
     addSecurity(created);
@@ -181,8 +185,11 @@ export function planInvestmentSync(input: InvestmentSyncInput): InvestmentSyncOu
   for (const a of allActivities) {
     if (a.externalId) knownActivity.set(`${a.accountId}\u0000${a.externalId}`, a);
   }
+  const incoming = isCoinbase
+    ? reconcileCoinbaseFills(input.result.activities, input.activities, input.accounts)
+    : input.result.activities;
   const incomingActivityIds = new Set<string>();
-  for (const pa of input.result.activities) {
+  for (const pa of incoming) {
     const accountId = input.accounts.get(pa.accountExternalId);
     if (!accountId) continue;
     const k = `${accountId}\u0000${pa.externalId}`;

@@ -1931,6 +1931,48 @@ that example and it contains no response examples to establish page
 boundaries. A verified account-history paging contract is still needed.
 [WazirX collection](https://github.com/WazirX/wazirx-api-postman/blob/78112426900969c31a4285b0b9990b5c36befdf2/collections/wazirx_spot_api_v1.postman_collection.json#L1402)
 
+## 2026-12-10 — Include Coinbase Advanced Trade fills in investment history
+
+Started from main at `6392c37` after PR #60. Finding 14 noted that Coinbase
+sync discarded `advanced_trade_fill` wallet rows. A public redacted response
+shows the completed base wallet entry and nested product, order, price and
+commission. Rotki documents the signed wallet amount and optional order side,
+including the two wallet legs that a fill can produce. The tests here use
+invented trades. [Redacted wallet response](https://github.com/eprbell/dali-rp2/issues/91) · [Wallet fill semantics](https://github.com/rotki/rotki/blob/253e5657d6c5cfb8de9c2c57ffd992e1195160dc/rotkehlchen/exchanges/coinbase.py#L1003)
+
+### API contract for Claude
+
+- The existing Coinbase sync uses the same paginated wallet ledger and
+  credentials. A completed Advanced Trade fill with a base wallet row,
+  a provider order ID and a quote matching the account's native currency
+  now produces a normal investment buy or sell. The gross is the executed
+  unit price times the units. Buys include quote commission in cost. Sells
+  subtract it from proceeds. If the provider supplies an order side, it
+  must agree with the signed base amount.
+- The fill's wallet row ID identifies the activity, so repeated pages and
+  repeated syncs cannot add it a second time. Fills belonging to the same
+  order remain distinct. If an ordinary buy or sell and Advanced fills
+  share an exact provider order ID and side, the stored representation
+  takes precedence. For a first sync with both, the ordinary order is used.
+  Amounts and dates are never used to decide that trades are duplicates.
+- Previously sold coins can contribute to realized gains even when no
+  current position uses their activity. The ordinary investment dataset
+  still supplies the activities, lots, and securities. No client change or
+  database migration is required for this sync behavior.
+- Coverage is limited to completed base-leg rows available in the wallet
+  history, with the existing page cap. Quote-only fills, non-native quote
+  amounts and generic `trade` conversions still need separate handling.
+  Current holdings are independent of the available trade history.
+
+### Verification
+
+Connector tests cover an older row without `order_side`, a sell with an
+explicit side, multiple pages and a repeated fill, exact minor-unit costs
+and realized gains on a sold-out coin, unsupported rows, and both orders of
+cross-source overlap. The Worker test saves an ordinary order, brings in a
+later fill for it, and verifies that the database and realized gain only
+count the order once.
+
 ## 2026-12-10 — Clean up abandoned statement import previews
 
 Started from main at `6392c37`. Migration 0015 gives unfinished previews a
@@ -1956,6 +1998,28 @@ undo stay in the vault.
 - Update the vault's retention explanation when adopting this change. A saved
   or undone statement remains stored. An unfinished preview is temporary,
   and replacing or cancelling one releases its copy.
+
+## 2026-12-11 — Report unknown balances accurately to connected assistants
+
+Started from main at `6392c37` after PR #60. This addresses the
+`list_accounts` issue in Claude's MCP handoff. The tool now reads the same
+manual balance metadata as the app. It distinguishes an unknown balance
+from a confirmed zero and continues to hide hidden accounts by default.
+
+### API contract for Claude
+
+- The MCP `list_accounts` tool includes `currency` on every account. When
+  the current balance is unknown, `balance` and `balanceAsOf` are both
+  null. Known balances, including zero, keep their existing money object
+  and timestamp. Accounts with no manual balance metadata retain their
+  existing balance behavior. The HTTP account routes and mobile types
+  need no changes.
+
+### Verification
+
+The MCP integration test creates an account with an unknown balance through
+the Worker API and checks its result alongside a known zero balance. It
+also exercises the hidden-account option.
 
 ## 2026-12-11 — Return the provider's retry delay when linking accounts
 
