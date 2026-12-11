@@ -1,14 +1,9 @@
+import { removeImportFile } from '../src/imports/cleanup';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { selectAll } from '../src/db/table';
 import { accountsTable, categoriesTable } from '../src/db/tables';
 import { D1_QUERIES_PER_INVOCATION, meterDb } from '../src/db/meter';
-import {
-  commitImport,
-  discardImport,
-  getImport,
-  previewImport,
-  undoImport,
-} from '../src/imports/service';
+import { commitImport, getImport, previewImport, undoImport } from '../src/imports/service';
 import { type SafeImportPreview } from '../src/imports/safety';
 import { addAccount, addTxn, allTxns, db, file, freshDb, testEnv } from './helpers';
 import { client, upload } from './worker';
@@ -306,6 +301,24 @@ describe('atomic import saves and recovery', () => {
     expect((await getImport(db, p.importId)).status).toBe('preview');
   });
 
+  it('rolls back a delayed save whose preview has already been removed', async () => {
+    const p = await previewImport(testEnv, file(monefy, 'history.csv'));
+    // Simulate cleanup winning the race after the lease was acquired.
+    await db
+      .prepare(
+        `CREATE TRIGGER test_discard_after_lock AFTER UPDATE OF status ON imports
+      WHEN NEW.status = 'committing' BEGIN DELETE FROM imports WHERE id = NEW.id; END`,
+      )
+      .run();
+    try {
+      await expect(commitImport(testEnv, p.importId)).rejects.toMatchObject({ status: 409 });
+    } finally {
+      await db.prepare('DROP TRIGGER test_discard_after_lock').run();
+    }
+    expect(await allTxns()).toEqual([]);
+    expect(await selectAll(db, accountsTable)).toEqual([]);
+  });
+
   it('saves a multi-chunk import within the Workers Free query limit', async () => {
     const account = await addAccount({ type: 'checking' });
     const text =
@@ -401,7 +414,9 @@ describe('atomic import saves and recovery', () => {
     await expect(commitImport(testEnv, p.importId, {}, clock)).rejects.toMatchObject({
       status: 409,
     });
-    await expect(discardImport(db, p.importId)).rejects.toMatchObject({ status: 409 });
+    await expect(removeImportFile(testEnv, p.importId, 'discard', clock())).rejects.toMatchObject({
+      status: 409,
+    });
     await expect(undoImport(db, p.importId)).rejects.toMatchObject({ status: 409 });
     await db
       .prepare('UPDATE imports SET updated_at = ? WHERE id = ?')
