@@ -72,6 +72,7 @@ const TABLES = [
   'receipts',
   'fx_rates',
   'imports',
+  'import_file_deletions',
   'import_mappings',
   'ai_examples',
   'alerts',

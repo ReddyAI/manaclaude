@@ -1,3 +1,4 @@
+import { removeImportFile } from '../imports/cleanup';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
@@ -48,7 +49,6 @@ import {
 } from '../fx/service';
 import {
   commitImport,
-  discardImport,
   getImport,
   listImports,
   previewImport,
@@ -676,7 +676,7 @@ export function createApp(deps: AppDeps = {}) {
     return c.json(await commitImport(c.env, c.req.param('id'), b, c.get('deps').now));
   });
   app.post('/v1/imports/:id/discard', async (c) => {
-    await discardImport(c.env.DB, c.req.param('id'));
+    await removeImportFile(c.env, c.req.param('id'), 'discard', c.get('deps').now?.());
     return c.json({ ok: true });
   });
   app.delete('/v1/imports/:id/transactions', async (c) =>

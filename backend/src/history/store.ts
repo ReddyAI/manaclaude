@@ -33,17 +33,20 @@ export const tokenFor = (value: unknown) =>
 export function historyGuards(
   version: number,
   snapshot?: string,
-  connection?: { id: string; mappingResult: string | null },
+  subject?: { id: string; mappingResult: string | null } | { importId: string },
 ): [StatementSpec, StatementSpec] {
+  const connection = subject && 'id' in subject ? subject : undefined;
+  const importId = subject && 'importId' in subject ? subject.importId : undefined;
   const token = newId('history');
   return [
     {
-      sql: `INSERT INTO history_write_guard (token, valid) VALUES (?, CASE WHEN coalesce((SELECT version FROM history_policy WHERE id = 1), 0) = ?${snapshot === undefined ? '' : ` AND (${historyRevisionSql}) = ?`}${connection ? ' AND EXISTS (SELECT 1 FROM connections WHERE id = ? AND account_review IS NULL AND account_review_result IS ?)' : ''} THEN 1 ELSE 0 END)`,
+      sql: `INSERT INTO history_write_guard (token, valid) VALUES (?, CASE WHEN coalesce((SELECT version FROM history_policy WHERE id = 1), 0) = ?${snapshot === undefined ? '' : ` AND (${historyRevisionSql}) = ?`}${connection ? ' AND EXISTS (SELECT 1 FROM connections WHERE id = ? AND account_review IS NULL AND account_review_result IS ?)' : ''}${importId ? ' AND EXISTS (SELECT 1 FROM imports WHERE id = ?)' : ''} THEN 1 ELSE 0 END)`,
       params: [
         token,
         version,
         ...(snapshot === undefined ? [] : [snapshot]),
         ...(connection ? [connection.id, connection.mappingResult] : []),
+        ...(importId ? [importId] : []),
       ],
       rows: 1,
     },

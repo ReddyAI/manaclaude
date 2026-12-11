@@ -82,6 +82,24 @@ beforeEach(async () => {
 });
 
 describe('resumable nightly work', () => {
+  it('cleans up abandoned previews in bounded pages during idle ticks', async () => {
+    await setPhase('done');
+    const insert = db.prepare(`INSERT INTO imports
+      (id, format, status, file_name, content_type, size, sha256, r2_key, created_at, updated_at)
+      VALUES (?, 'csv', 'discarded', 'invented.csv', 'text/csv', 0, '', ?, ?, ?)`);
+    for (let i = 0; i < 9; i++) {
+      const key = `vault/test-nightly/${i}.csv`;
+      await testEnv.FILES.put(key, '');
+      await insert.bind(`preview_${i}`, key, NOW.toISOString(), NOW.toISOString()).run();
+    }
+    await step();
+    expect(await db.prepare('SELECT count(*) AS n FROM imports').first('n')).toBe(1);
+    expect((await testEnv.FILES.list({ prefix: 'vault/test-nightly/' })).objects).toHaveLength(1);
+    await step();
+    expect(await db.prepare('SELECT count(*) AS n FROM imports').first('n')).toBe(0);
+    expect((await testEnv.FILES.list({ prefix: 'vault/test-nightly/' })).objects).toHaveLength(0);
+  });
+
   it('finishes 1,463 invented USD/INR transactions within the full scheduled invocation budget', async () => {
     const accounts = [
       await addAccount({ type: 'checking', balance: 98765 }),

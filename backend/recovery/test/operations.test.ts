@@ -212,7 +212,7 @@ describe('GitHub recovery flow against real wrangler dev', () => {
   it('captures all originals AND an empty unreferenced object, exact metadata and both revisions', async () => {
     expect(snapshot.manifest.files).toHaveLength(2);
     expect(snapshot.manifest.bucket).toHaveLength(3);
-    expect(snapshot.image.triggers).toHaveLength(25);
+    expect(snapshot.image.triggers).toHaveLength(26);
     expect(
       snapshot.manifest.bucket?.find((o) => o.key === 'invented-extra/not-referenced'),
     ).toMatchObject({ bytes: 0, customMetadata: { invented: 'retained' } });

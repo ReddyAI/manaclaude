@@ -1931,6 +1931,32 @@ that example and it contains no response examples to establish page
 boundaries. A verified account-history paging contract is still needed.
 [WazirX collection](https://github.com/WazirX/wazirx-api-postman/blob/78112426900969c31a4285b0b9990b5c36befdf2/collections/wazirx_spot_api_v1.postman_collection.json#L1402)
 
+## 2026-12-10 — Clean up abandoned statement import previews
+
+Started from main at `6392c37`. Migration 0015 gives unfinished previews a
+30-day review window. Existing unfinished previews get the full window when
+the migration runs. Once the daily maintenance jobs finish, each spare nightly
+tick can remove up to eight expired previews or previously discarded copies
+and process up to eight queued original-file deletions. Unreadable files
+remain available for manual deletion. Saved imports and files retained after
+undo stay in the vault.
+
+### API contract for Claude
+
+- `POST /v1/imports/:id/discard` returns `{ ok: true }` after removing an
+  unsaved preview and its original. Calling it again is safe. After discard
+  or expiry the import and vault file reads return 404. The discard route
+  returns 409 for a saved or undone import and for a save lease up to five
+  minutes old. An older lease can be discarded. Expiry also requires that
+  the preview's review window has elapsed.
+- The vault's file-deletion route keeps its existing response. Both routes
+  record pending file deletion in the same D1 transaction that removes the
+  import. After a storage failure, a retry or nightly cleanup can finish the
+  deletion. Another import that references the same original keeps it.
+- Update the vault's retention explanation when adopting this change. A saved
+  or undone statement remains stored. An unfinished preview is temporary,
+  and replacing or cancelling one releases its copy.
+
 ## 2026-12-11 — Report unknown balances accurately to connected assistants
 
 Started from main at `6392c37` after PR #60. This addresses the

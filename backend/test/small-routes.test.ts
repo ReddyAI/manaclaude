@@ -1,3 +1,4 @@
+import { cleanImportPreviews, removeImportFile } from '../src/imports/cleanup';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { commitImport, previewImport, undoImport } from '../src/imports/service';
 import { addAccount, db, file, freshDb, testEnv } from './helpers';
@@ -49,6 +50,91 @@ describe('stored statement files', () => {
     expect(await db.prepare('SELECT count(*) AS n FROM imports').first('n')).toBe(0);
     expect(await testEnv.FILES.get(key!)).toBeNull();
     expect((await client().api('DELETE', `/v1/vault/${p.importId}`)).status).toBe(404);
+  });
+
+  it('discards an expired save lease, retries file deletion and preserves another copy', async () => {
+    const a = await addAccount({ type: 'checking' });
+    const upload = { ...statement(), format: 'csv' as const, accountId: a.id };
+    const old = await previewImport(testEnv, upload);
+    const keep = await previewImport(testEnv, upload);
+    const now = new Date('2026-11-06T12:00:00Z');
+    const { api } = client({ now: () => now });
+    const discard = () => api('POST', `/v1/imports/${old.importId}/discard`);
+    await db
+      .prepare("UPDATE imports SET status = 'committing', updated_at = ? WHERE id = ?")
+      .bind('2026-11-06T11:55:00.000Z', old.importId)
+      .run();
+    expect((await discard()).status).toBe(409);
+    now.setTime(now.getTime() + 1);
+    const original = await db
+      .prepare('SELECT r2_key FROM imports WHERE id = ?')
+      .bind(old.importId)
+      .first<string>('r2_key');
+    const broken = {
+      ...testEnv,
+      FILES: {
+        async delete() {
+          throw new Error('invented storage failure');
+        },
+      } as unknown as R2Bucket,
+    };
+    await expect(removeImportFile(broken, old.importId, 'discard', now)).rejects.toThrow(
+      'invented storage failure',
+    );
+    expect((await api('GET', `/v1/imports/${old.importId}`)).status).toBe(404);
+    expect(await testEnv.FILES.head(original!)).not.toBeNull();
+    expect((await discard()).body).toEqual({ ok: true });
+    expect((await discard()).status).toBe(200);
+    expect(await testEnv.FILES.head(original!)).toBeNull();
+    expect((await commitImport(testEnv, keep.importId)).added).toBe(2);
+    expect((await api('POST', `/v1/imports/${keep.importId}/discard`)).status).toBe(409);
+    await undoImport(db, keep.importId);
+    expect((await api('POST', `/v1/imports/${keep.importId}/discard`)).status).toBe(409);
+  });
+
+  it('expires only eligible previews and keeps saved and shared originals', async () => {
+    const a = await addAccount({ type: 'checking' });
+    const upload = () => previewImport(testEnv, { ...statement(), accountId: a.id });
+    const saved = await upload();
+    await commitImport(testEnv, saved.importId);
+    const savedKey = await db
+      .prepare('SELECT r2_key FROM imports WHERE id = ?')
+      .bind(saved.importId)
+      .first<string>('r2_key');
+    const preview = await upload();
+    const { r2_key: key, preview_expires_at: expires } = (await db
+      .prepare('SELECT r2_key, preview_expires_at FROM imports WHERE id = ?')
+      .bind(preview.importId)
+      .first<{ r2_key: string; preview_expires_at: string }>())!;
+    const now = new Date(expires);
+    await cleanImportPreviews(testEnv, new Date(now.getTime() - 1));
+    expect(await testEnv.FILES.head(key)).not.toBeNull();
+    const put = db.prepare(
+      "INSERT INTO imports(id, format, status, file_name, content_type, size, sha256, r2_key, created_at, updated_at, preview_expires_at) VALUES (?, 'csv', ?, 'sample.csv', 'text/csv', 1, 'sample', ?, ?, ?, ?)",
+    );
+    // Historical copies may refer to the same original.
+    for (const [id, status, updated] of [
+      ['old_mapping', 'needs_mapping', '2020-01-01'],
+      ['old_discard', 'discarded', '2020-01-01'],
+      ['used_import', 'discarded', '2020-01-01'],
+      ['old_lease', 'committing', '2020-01-01'],
+      ['live_lease', 'committing', expires],
+      ['failed', 'failed', expires],
+    ])
+      await put.bind(id, status, savedKey, expires, updated, expires).run();
+    await db
+      .prepare(
+        "UPDATE transactions SET import_id = 'used_import' WHERE id = (SELECT id FROM transactions LIMIT 1)",
+      )
+      .run();
+    await cleanImportPreviews(testEnv, now);
+    expect(await testEnv.FILES.head(key)).toBeNull();
+    expect(await testEnv.FILES.head(savedKey!)).not.toBeNull();
+    const remaining = await db.prepare('SELECT id FROM imports').all<{ id: string }>();
+    expect(remaining.results.map((row) => row.id).sort()).toEqual(
+      [saved.importId, 'failed', 'live_lease', 'used_import'].sort(),
+    );
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM import_file_deletions').first('n')).toBe(0);
   });
 
   it('refuses while its transactions are saved, and deletes after an undo', async () => {
