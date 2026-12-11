@@ -1,5 +1,9 @@
 import type {
+  AccountMappingCommitRequest,
+  AccountMappingCommitResponse,
+  AccountMappingPreview,
   BrowserLinkResponse,
+  ConnectionsListResponse,
   ConnectionSyncResponse,
   KeyLinkRequest,
   OnchainLinkRequest,
@@ -26,8 +30,21 @@ export const linkApi = {
     api<SophtronLinkStatus>('GET', `/v1/link/sophtron/${linkId}`, undefined, { timeoutMs: 60_000 }),
   sophtronAnswer: (linkId: string, answer: SophtronAnswerRequest) =>
     api<SophtronLinkStatus>('POST', `/v1/link/sophtron/${linkId}/answer`, answer),
-  simplefin: (setupToken: string, connectionId?: string) =>
-    api<LinkDoneResponse>('POST', '/v1/link/simplefin', { setupToken, connectionId }),
+  simplefin: (setupToken: string, connectionId?: string, reviewAccounts?: boolean) =>
+    api<LinkDoneResponse>('POST', '/v1/link/simplefin', {
+      setupToken,
+      connectionId,
+      ...(reviewAccounts ? { reviewAccounts: true } : {}),
+    }),
+  connections: () => api<ConnectionsListResponse>('GET', '/v1/connections'),
+  mappingPreview: (connectionId: string) =>
+    api<AccountMappingPreview>('POST', `/v1/connections/${connectionId}/account-mapping/preview`),
+  mappingCommit: (connectionId: string, body: AccountMappingCommitRequest) =>
+    api<AccountMappingCommitResponse>(
+      'POST',
+      `/v1/connections/${connectionId}/account-mapping/commit`,
+      body,
+    ),
   snaptradeStart: (connectionId?: string, returnUrl?: string) =>
     api<BrowserLinkResponse>('POST', '/v1/link/snaptrade/start', { connectionId, returnUrl }),
   snaptradeStatus: (linkId: string) =>

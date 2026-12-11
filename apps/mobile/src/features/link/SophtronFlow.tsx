@@ -53,7 +53,7 @@ type Step =
  * the outcome can't be known, the app reloads Accounts and waits for you to
  * decide.
  */
-export function SophtronFlow({ connectionId, onLinked }: FlowProps) {
+export function SophtronFlow({ connectionId, onLinked, reviewAccounts }: FlowProps) {
   const first: Step = connectionId ? { kind: 'choose' } : { kind: 'search' };
   const [step, setStep] = useState<Step>(first);
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +114,9 @@ export function SophtronFlow({ connectionId, onLinked }: FlowProps) {
     once(async () => {
       setBank(body.institutionName ?? null);
       try {
-        follow(await linkApi.sophtronStart(body));
+        follow(
+          await linkApi.sophtronStart(reviewAccounts ? { ...body, reviewAccounts: true } : body),
+        );
       } catch (e) {
         if (isResultUnavailable(e)) unconfirmed('result_unavailable');
         else if (outcomeUnknown(e) || isRateLimited(e)) unconfirmed('start_lost');
