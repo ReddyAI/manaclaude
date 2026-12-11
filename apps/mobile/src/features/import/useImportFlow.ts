@@ -13,8 +13,9 @@ import {
   errorStatus,
   getImport,
   manualAccountsSupported,
+  previewDuplicateMetadata,
   previewImport,
-  undoImport,
+  undoImportResult,
   type PickedFile,
 } from './importApi';
 import {
@@ -30,6 +31,8 @@ import {
   rowSpan,
   sourcesOf,
   toRequest,
+  transferPartners,
+  type MergeChoice,
   type ImportOptions,
   type Review,
   type TotalLine,
@@ -85,6 +88,8 @@ export interface FlowState {
   unsure: Unsure | null;
   /** How many transactions an undo removed; null until one ran. */
   undone: number | null;
+  /** After an undo: copied notes and categories put back, and ones left because they changed since. */
+  undoneMetadata: { restored: number; kept: number } | null;
   /** The Worker can make a bank account by hand (POST /v1/accounts/manual). */
   manualAccounts: boolean;
   pendingAccount: UnsureAccount | null;
@@ -106,6 +111,7 @@ const START: FlowState = {
   saved: null,
   unsure: null,
   undone: null,
+  undoneMetadata: null,
   manualAccounts: false,
   pendingAccount: null,
   savedLayout: false,
@@ -152,11 +158,64 @@ export function useImportFlow() {
   const decide = useCallback(
     (lines: readonly number[], decision: 'keep' | 'skip') => {
       const decisions = { ...ref.current.review.decisions };
-      for (const line of lines) decisions[line] = decision;
+      const merges = { ...ref.current.review.merges };
+      for (const line of lines) {
+        decisions[line] = decision;
+        delete merges[line];
+      }
       // An answer given here replaces an earlier untick of the same row in the list.
       const leftOut = { ...ref.current.review.leftOut };
       for (const line of lines) delete leftOut[line];
-      setReview({ decisions, leftOut });
+      setReview({ decisions, leftOut, merges });
+    },
+    [setReview],
+  );
+
+  /**
+   * "Same purchase as this saved transaction": asks the Worker what copying the
+   * file row's notes and category would do. Nothing is changed until the save.
+   * Returns a sentence when it could not be asked.
+   */
+  const askMerge = useCallback(
+    async (line: number, transactionId: string): Promise<string | null> => {
+      const preview = ref.current.preview;
+      if (!preview) return null;
+      try {
+        const answer = await previewDuplicateMetadata(preview.importId, { line, transactionId });
+        // The file was read again meanwhile: this answer is for the old preview.
+        if (ref.current.preview?.importId !== preview.importId) return null;
+        const choice: MergeChoice = {
+          preview: answer,
+          copyNotes: answer.notes.available,
+          copyCategory: answer.category.available,
+        };
+        const leftOut = { ...ref.current.review.leftOut };
+        delete leftOut[line];
+        setReview({
+          decisions: { ...ref.current.review.decisions, [line]: 'merge' },
+          merges: { ...ref.current.review.merges, [line]: choice },
+          leftOut,
+        });
+        return null;
+      } catch (e) {
+        if (isSuperseded(e)) return errorText(e);
+        if (errorStatus(e) === 404)
+          return 'Your Worker cannot copy notes or categories from a file yet. Keep both or skip the row.';
+        return errorText(e);
+      }
+    },
+    [setReview],
+  );
+
+  /** Turns copying the notes or the category of one "same purchase" answer on or off. */
+  const setMergeCopy = useCallback(
+    (line: number, patch: Partial<Pick<MergeChoice, 'copyNotes' | 'copyCategory'>>) => {
+      const current = ref.current.review.merges?.[line];
+      if (!current) return;
+      const next = { ...current, ...patch };
+      next.copyNotes = next.copyNotes && current.preview.notes.available;
+      next.copyCategory = next.copyCategory && current.preview.category.available;
+      setReview({ merges: { ...ref.current.review.merges, [line]: next } });
     },
     [setReview],
   );
@@ -165,9 +224,14 @@ export function useImportFlow() {
   const leaveOut = useCallback(
     (line: number, out: boolean) => {
       const leftOut = { ...ref.current.review.leftOut };
-      const row = ref.current.preview?.rows.find((r) => r.line === line);
-      if (!out) delete leftOut[line];
-      else if (row) leftOut[line] = markOf(row);
+      const preview = ref.current.preview;
+      // The two sides of a Monefy transfer are saved together, so they go in and out together.
+      const other = preview ? transferPartners(preview).get(line) : undefined;
+      for (const l of other === undefined ? [line] : [line, other]) {
+        const row = preview?.rows.find((r) => r.line === l);
+        if (!out) delete leftOut[l];
+        else if (row) leftOut[l] = markOf(row);
+      }
       setReview({ leftOut });
     },
     [setReview],
@@ -271,6 +335,7 @@ export function useImportFlow() {
             decisions: dropDecisions ? {} : carryDecisions(old, next, review.decisions),
             skipErrors: review.skipErrors && sameErrors,
             leftOut: carried.leftOut,
+            merges: {},
           },
         });
         // The review shows the stored side of each possible duplicate; load any the app does not have yet.
@@ -361,6 +426,16 @@ export function useImportFlow() {
         set({ busy: null });
         await refreshDataset();
         await loadPreview(HISTORY_NOTICE, true);
+      } else if (code === 'invalid_import_merge') {
+        // A "same purchase" answer no longer fits (the transaction changed or went): ask again.
+        void clearPendingImport(preview.importId);
+        const decisions = { ...ref.current.review.decisions };
+        for (const line of Object.keys(ref.current.review.merges ?? {}))
+          delete decisions[Number(line)];
+        set({
+          review: { ...ref.current.review, decisions, merges: {} },
+          error: `${errorText(e)} The "same purchase" answers were cleared; answer those rows again.`,
+        });
       } else if (code === 'import_preview_changed' || code === 'import_duplicates_require_review') {
         // Something was added to the account since the preview: look again, never save blind.
         void clearPendingImport(preview.importId);
@@ -386,8 +461,14 @@ export function useImportFlow() {
     if (!saved) return;
     set({ busy: 'undo', error: null });
     try {
-      const removed = await undoImport(saved.result.importId);
-      set({ undone: removed });
+      const r = await undoImportResult(saved.result.importId);
+      set({
+        undone: r.removed,
+        undoneMetadata:
+          r.metadataRestored || r.metadataKept
+            ? { restored: r.metadataRestored ?? 0, kept: r.metadataKept ?? 0 }
+            : null,
+      });
       await refreshDataset();
     } catch (e) {
       set({ error: errorText(e) });
@@ -511,6 +592,8 @@ export function useImportFlow() {
     setOptions,
     setReview,
     decide,
+    askMerge,
+    setMergeCopy,
     leaveOut,
     putRowsBack,
     pick,

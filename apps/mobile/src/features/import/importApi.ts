@@ -1,4 +1,6 @@
 import type {
+  DuplicateMetadataPreview,
+  DuplicateMetadataRequest,
   ImportCommitRequest,
   ImportCommitResult,
   ImportDetail,
@@ -66,14 +68,30 @@ export async function previewImport(
 /** POST /v1/imports/:id/commit: saves the rows, leaving out `skipLines` and keeping `keepLines` as separate transactions. */
 export function commitImport(
   importId: string,
-  lines: Pick<ImportCommitRequest, 'skipLines' | 'keepLines'> = {},
+  lines: Pick<ImportCommitRequest, 'skipLines' | 'keepLines' | 'mergeLines'> = {},
 ): Promise<ImportCommitResult> {
   const body: ImportCommitRequest = { createAccounts: true };
   if (lines.skipLines?.length) body.skipLines = lines.skipLines;
   if (lines.keepLines?.length) body.keepLines = lines.keepLines;
+  if (lines.mergeLines?.length) body.mergeLines = lines.mergeLines;
   return api<ImportCommitResult>('POST', `/v1/imports/${importId}/commit`, body, {
     timeoutMs: 120_000,
   });
+}
+
+/**
+ * POST /v1/imports/:id/duplicate-metadata/preview: what "same purchase, copy
+ * from the file" would do to one saved transaction. Nothing is changed.
+ */
+export function previewDuplicateMetadata(
+  importId: string,
+  body: DuplicateMetadataRequest,
+): Promise<DuplicateMetadataPreview> {
+  return api<DuplicateMetadataPreview>(
+    'POST',
+    `/v1/imports/${importId}/duplicate-metadata/preview`,
+    body,
+  );
 }
 
 export function discardImport(importId: string): Promise<unknown> {
@@ -97,7 +115,12 @@ export async function listImportMappings(): Promise<ImportMapping[]> {
 
 /** DELETE /v1/imports/:id/transactions: removes what a saved import added. The file stays in the vault. */
 export async function undoImport(importId: string): Promise<number> {
-  return (await api<ImportUndoResult>('DELETE', `/v1/imports/${importId}/transactions`)).removed;
+  return (await undoImportResult(importId)).removed;
+}
+
+/** The same undo, with what happened to copied notes and categories. */
+export function undoImportResult(importId: string): Promise<ImportUndoResult> {
+  return api<ImportUndoResult>('DELETE', `/v1/imports/${importId}/transactions`);
 }
 
 /** The backend's error code ("import_preview_changed", "conflict"...), or '' for anything else. */

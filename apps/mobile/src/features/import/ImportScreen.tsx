@@ -94,12 +94,16 @@ export function ImportScreen() {
             <Text variant="headline">{undone ? 'Import undone' : 'Imported'}</Text>
             {undone ? (
               <Text variant="body" tone="muted" testID="import-undone">
-                {`Removed ${state.undone} ${state.undone === 1 ? 'transaction' : 'transactions'} from ${saved.fileName}. The file stays in the vault. Accounts and categories the import made are still there.`}
+                {`Removed ${state.undone} ${state.undone === 1 ? 'transaction' : 'transactions'} from ${saved.fileName}. The file stays in the vault. Accounts and categories the import made are still there.${
+                  state.undoneMetadata
+                    ? `${state.undoneMetadata.restored ? ` Notes and categories copied onto ${state.undoneMetadata.restored} saved ${state.undoneMetadata.restored === 1 ? 'transaction were' : 'transactions were'} put back as they were.` : ''}${state.undoneMetadata.kept ? ` ${state.undoneMetadata.kept} ${state.undoneMetadata.kept === 1 ? 'was' : 'were'} changed after the import, so ${state.undoneMetadata.kept === 1 ? 'it keeps' : 'they keep'} what ${state.undoneMetadata.kept === 1 ? 'it has' : 'they have'} now.` : ''}`
+                    : ''
+                }`}
               </Text>
             ) : (
               <>
                 <Text variant="body" tone="muted" testID="import-result">
-                  {`${result.added} added, ${result.matched} already there, ${result.skipped} left out${result.policyExcluded ? ` (${result.policyExcluded} of them by History sources)` : ''}.${result.linked ? ` ${result.linked} linked as transfers.` : ''}`}
+                  {`${result.added} added, ${result.matched} already there, ${result.skipped} left out${result.policyExcluded ? ` (${result.policyExcluded} of them by History sources)` : ''}.${result.linked ? ` ${result.linked} linked as transfers.` : ''}${result.metadataMerged ? ` Notes or categories copied onto ${result.metadataMerged} saved ${result.metadataMerged === 1 ? 'transaction' : 'transactions'}.` : ''}`}
                 </Text>
                 {(result.warnings ?? []).map((w) => (
                   <Banner key={w} tone="pending" icon="triangle-alert">
@@ -322,6 +326,8 @@ export function ImportScreen() {
               accounts={data.accounts}
               transactions={data.transactions}
               onDecide={flow.decide}
+              onAskMerge={flow.askMerge}
+              onMergeCopy={flow.setMergeCopy}
             />
             {plan.blockers.length > 0 ? (
               <Card tone="sunken">
@@ -342,7 +348,9 @@ export function ImportScreen() {
                 label={
                   plan.importing.length > 0
                     ? `Import ${plan.importing.length} ${plan.importing.length === 1 ? 'row' : 'rows'}`
-                    : 'Nothing to import'
+                    : plan.merged > 0
+                      ? `Copy details to ${plan.merged} saved ${plan.merged === 1 ? 'transaction' : 'transactions'}`
+                      : 'Nothing to import'
                 }
                 disabled={plan.blockers.length > 0 || (working && busy !== 'save')}
                 loading={busy === 'save'}
