@@ -34,6 +34,16 @@ const FLOWS: Record<string, ComponentType<FlowProps>> = {
   coinstats: KeysFlow,
   wise: KeysFlow,
   ibkr_flex: KeysFlow,
+  lunch_flow: KeysFlow,
+  trading212: KeysFlow,
+  questrade: KeysFlow,
+  indexa: KeysFlow,
+  coinspot: KeysFlow,
+  akahu: KeysFlow,
+  up: KeysFlow,
+  redbark: KeysFlow,
+  monobank: KeysFlow,
+  fio: KeysFlow,
   onchain: OnchainFlow,
 };
 

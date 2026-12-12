@@ -39,15 +39,29 @@ export const LINKABLE = [
   'onchain',
   'wise',
   'ibkr_flex',
+  'lunch_flow',
+  'trading212',
+  'questrade',
+  'indexa',
+  'coinspot',
+  'akahu',
+  'up',
+  'redbark',
+  'monobank',
+  'fio',
 ] as const;
 export type LinkableConnector = (typeof LINKABLE)[number];
 
 /**
- * Direct links to one provider's own accounts, offered after the
- * aggregators. They stay out of LINK_ORDER, which picks the connector for a
- * new bank or brokerage login: Wise only reaches Wise, IBKR only IBKR.
+ * Direct links to one provider's own accounts, or to one country's banks,
+ * offered after the aggregators. They stay out of LINK_ORDER, which picks the
+ * connector for a new bank or brokerage login: Wise only reaches Wise, IBKR
+ * only IBKR, Akahu only New Zealand banks.
  */
-const DIRECT = { bank: ['wise'], brokerage: ['ibkr_flex'] } as const;
+const DIRECT = {
+  bank: ['wise', 'akahu', 'up', 'redbark', 'monobank', 'fio'],
+  brokerage: ['ibkr_flex', 'trading212', 'questrade', 'indexa'],
+} as const;
 
 /** The Android package name registered with Plaid (app.json). */
 export const ANDROID_PACKAGE = 'com.reddyai.manaclaude';
@@ -124,7 +138,9 @@ export async function linkOptions(env: Env): Promise<LinkOptionsResponse> {
       blockedReason = 'Plaid is off until you say so. Nothing is sent to Plaid.';
     else if (!isConfigured(env, id))
       blockedReason = `Not set up yet: add ${(WORKER_SECRETS_BY_CONNECTOR[id] ?? []).filter((n) => n !== 'PLAID_ENV').join(' and ')} as GitHub secrets.`;
-    else if (slots.exhausted) blockedReason = 'No free slots left.';
+    // A paid connector has no free slots to run out of (Lunch Flow: 0 of 0).
+    else if (slots.exhausted && def.availability === 'available')
+      blockedReason = 'No free slots left.';
     return {
       id,
       name: def.name,
@@ -141,7 +157,7 @@ export async function linkOptions(env: Env): Promise<LinkOptionsResponse> {
     );
   return {
     order: {
-      bank: usable([...LINK_ORDER.bank, ...DIRECT.bank]),
+      bank: usable([...LINK_ORDER.bank, ...DIRECT.bank, ...LINK_ORDER.paidFallback]),
       brokerage: usable([...LINK_ORDER.brokerage, ...DIRECT.brokerage]),
       crypto: usable(LINK_ORDER.crypto),
     },
@@ -268,7 +284,11 @@ export async function markRepaired(
   return { connectionId: c.id, repaired: true };
 }
 
-/** Checks a pasted key with the adapter's cheap health call, before anything is saved. */
+/**
+ * Checks a pasted key with the adapter's cheap health call, before anything is
+ * saved. Connectors with `skipCheck` (Questrade, Monobank, Fio) are checked by
+ * their first sync instead.
+ */
 export async function checkKeys(
   env: Env,
   connectorId: KeyConnectorId,
@@ -276,6 +296,7 @@ export async function checkKeys(
   injectedFetch: typeof fetch | undefined,
   now: () => Date = () => new Date(),
 ): Promise<void> {
+  if (KEY_LINKS[connectorId].skipCheck) return;
   const adapter = getAdapter(connectorId);
   if (!adapter?.checkHealth) return;
   const timestamp = nowIso(now());
