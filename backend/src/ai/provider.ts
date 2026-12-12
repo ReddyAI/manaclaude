@@ -93,39 +93,46 @@ export async function completeJson<T>(ai: AiClient, req: AiRequest): Promise<T> 
 // Workers AI
 // ---------------------------------------------------------------------------
 
-async function countWorkersAiCall(env: Env, today: string): Promise<void> {
+export function aiUsageDay(deps: AiDeps): string {
+  return deps.today ?? new Date().toISOString().slice(0, 10);
+}
+
+export function workersAiDailyLimit(env: Env): number {
   const limit = Number(env.AI_DAILY_CALL_LIMIT ?? '300');
-  const row = await env.DB.prepare(
-    'INSERT INTO ai_usage (day, provider, calls) VALUES (?, ?, 1) ON CONFLICT (day, provider) DO UPDATE SET calls = calls + 1 RETURNING calls',
+  return Number.isSafeInteger(limit) && limit >= 0 ? limit : 0;
+}
+
+// Count in-flight requests so two devices cannot spend the last call together.
+// A refused request never changes the counter, even on the first call of the day.
+async function reserveWorkersAiCall(env: Env, day: string): Promise<void> {
+  const limit = workersAiDailyLimit(env);
+  const reserved = await env.DB.prepare(
+    `INSERT INTO ai_usage (day, provider, calls)
+     SELECT ?1, 'workers_ai', 1 WHERE ?2 > 0
+     ON CONFLICT (day, provider) DO UPDATE SET calls = calls + 1 WHERE calls < ?2
+     RETURNING calls`,
   )
-    .bind(today, 'workers_ai')
-    .first<{ calls: number }>();
-  if ((row?.calls ?? 0) > limit) {
+    .bind(day, limit)
+    .first();
+  if (!reserved) {
     throw new AiUnavailableError(
       `Today's Workers AI allowance (${limit} calls) is used up. Try again tomorrow.`,
     );
   }
 }
 
-function workersAi(env: Env, deps: AiDeps): AiClient {
+function workersAi(env: Env): AiClient {
   const binding = env.AI;
   if (!binding) throw new AiUnavailableError('Workers AI is not bound to this Worker.');
   return {
     provider: 'workers_ai',
     async complete(req) {
-      await countWorkersAiCall(env, deps.today ?? new Date().toISOString().slice(0, 10));
       let prompt = req.prompt;
       if (req.pdf) {
         if (!binding.toMarkdown) throw new AiUnavailableError('Workers AI cannot read PDFs here.');
-        const [doc] = await binding
-          .toMarkdown([
-            { name: req.pdf.fileName, blob: new Blob([req.pdf.data], { type: 'application/pdf' }) },
-          ])
-          .catch((e: unknown) => {
-            throw new AiUnavailableError(
-              `Workers AI could not read the PDF (${e instanceof Error ? e.message.slice(0, 120) : 'error'}).`,
-            );
-          });
+        const [doc] = await binding.toMarkdown([
+          { name: req.pdf.fileName, blob: new Blob([req.pdf.data], { type: 'application/pdf' }) },
+        ]);
         if (!doc || doc.error || !doc.data)
           throw new AiUnavailableError('Could not read text from this PDF.');
         prompt = `${req.prompt}\n\nStatement text:\n${doc.data}`;
@@ -135,7 +142,9 @@ function workersAi(env: Env, deps: AiDeps): AiClient {
             { type: 'text', text: prompt },
             {
               type: 'image_url',
-              image_url: { url: `data:${req.image.mediaType};base64,${toBase64(req.image.data)}` },
+              image_url: {
+                url: `data:${req.image.mediaType};base64,${toBase64(req.image.data)}`,
+              },
             },
           ]
         : prompt;
@@ -150,18 +159,10 @@ function workersAi(env: Env, deps: AiDeps): AiClient {
       const model = req.image
         ? (env.AI_VISION_MODEL ?? DEFAULT_MODELS.workersVision)
         : (env.AI_TEXT_MODEL ?? DEFAULT_MODELS.workersText);
-      let out: { response?: unknown };
-      try {
-        out = (await binding.run(model, inputs)) as { response?: unknown };
-      } catch (e) {
-        throw new AiUnavailableError(
-          `Workers AI could not answer (${e instanceof Error ? e.message.slice(0, 120) : 'error'}).`,
-        );
-      }
-      const response = out?.response;
-      if (response === undefined || response === null)
-        throw new AiUnavailableError('Workers AI returned nothing.');
-      return typeof response === 'string' ? response : JSON.stringify(response);
+      const out = (await binding.run(model, inputs)) as { response?: unknown };
+      if (typeof out?.response === 'string') return out.response;
+      if (req.schema && out?.response != null) return JSON.stringify(out.response);
+      throw new AiUnavailableError('Workers AI returned no answer.');
     },
   };
 }
@@ -296,9 +297,44 @@ function openAiLike(
 export function getAi(env: Env, settings: Settings, deps: AiDeps = {}): AiClient {
   if (!settings.aiEnabled) throw new AiDisabledError();
   if (deps.client) return deps.client;
-  switch (settings.aiProvider) {
+  const client = providerClient(env, settings.aiProvider, deps);
+  const name = client.provider === 'workers_ai' ? 'Workers AI' : client.provider;
+  return {
+    provider: client.provider,
+    async complete(req) {
+      const day = client.provider === 'workers_ai' ? aiUsageDay(deps) : null;
+      if (day !== null) await reserveWorkersAiCall(env, day);
+      try {
+        const text = await client.complete(req);
+        if (typeof text !== 'string' || !text.trim())
+          throw new AiUnavailableError(`${name} returned no text.`);
+        if (req.schema) {
+          const result = parseJsonReply<unknown>(text);
+          if (!result || typeof result !== 'object' || Array.isArray(result))
+            throw new AiUnavailableError(`${name} returned an invalid response.`);
+        }
+        return text;
+      } catch (error) {
+        if (day !== null) {
+          // Release the reservation on its original day even if the call crossed midnight.
+          await env.DB.prepare(
+            "UPDATE ai_usage SET calls = calls - 1 WHERE day = ? AND provider = 'workers_ai' AND calls > 0",
+          )
+            .bind(day)
+            .run();
+        }
+        // SDK and network errors can include request data. Only expose messages we wrote.
+        if (error instanceof AiUnavailableError) throw error;
+        throw new AiUnavailableError(`${name} could not answer. Try again later.`);
+      }
+    },
+  };
+}
+
+function providerClient(env: Env, provider: AiProvider, deps: AiDeps): AiClient {
+  switch (provider) {
     case 'workers_ai':
-      return workersAi(env, deps);
+      return workersAi(env);
     case 'anthropic':
       return anthropic(env, deps);
     case 'openai':

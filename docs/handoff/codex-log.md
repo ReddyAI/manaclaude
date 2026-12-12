@@ -2085,3 +2085,24 @@ of the incoming receipt takes precedence and is reflected in the response.
 Migration 0016 returns older receipts with a one-sided match to review.
 It keeps the photo named on the transaction and leaves the stored files
 and receipt details available.
+
+## 2026-12-11 — Keep failed AI calls out of the daily allowance
+
+Started from main at `722a14c` after PR #68. This addresses the AI failure
+reports in Claude's Blocks D and E. No migration or mobile changes are needed.
+
+### API contract for Claude
+
+- `GET /v1/ai/status` keeps the existing response. `workersAiCallsToday`
+  includes requests in progress so two devices cannot use the last call.
+  A refusal at the cap leaves the count alone. A failed PDF conversion,
+  provider error, empty answer or unreadable JSON reply releases the slot
+  on the UTC day the request started. A successful PDF read still counts
+  once. The default is 300 calls per day. An invalid limit disables calls.
+- `POST /v1/ai/ask` returns 503 `ai_unavailable` for provider failures,
+  including Anthropic SDK errors and network or response failures from
+  OpenAI, compatible services and paid Gemini. The message omits raw
+  provider errors. AI switched off still returns 409 `ai_disabled`.
+- This counter tracks the app's allowance. Cloudflare can meter work even
+  if the request fails. An interrupted Worker that cannot release its
+  reservation can leave it counted until the UTC day changes.
