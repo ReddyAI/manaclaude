@@ -40,6 +40,8 @@ export interface MonefyDetails {
 interface TransferLeg {
   row: ParsedImportRow;
   description: string;
+  convertedAmount: number;
+  convertedCurrency: string;
   direction: 'To' | 'From';
   other: string;
 }
@@ -70,21 +72,6 @@ function monefyAmount(text: string, currency: string) {
 }
 
 function pairTransfers(legs: TransferLeg[]) {
-  const groups = new Map<string, { out: TransferLeg[]; into: TransferLeg[] }>();
-  for (const leg of legs) {
-    const { row } = leg;
-    const outbound = leg.direction === 'To';
-    const key = JSON.stringify([
-      outbound ? row.accountName : leg.other,
-      outbound ? leg.other : row.accountName,
-      row.date,
-      row.currency,
-      Math.abs(row.amount),
-    ]);
-    const group = groups.get(key) ?? { out: [], into: [] };
-    (outbound ? group.out : group.into).push(leg);
-    groups.set(key, group);
-  }
   const pairs: MonefyTransferPair[] = [];
   const paired = new Set<number>();
   const pair = (out: TransferLeg, into: TransferLeg) => {
@@ -92,9 +79,61 @@ function pairTransfers(legs: TransferLeg[]) {
     paired.add(out.row.line);
     paired.add(into.row.line);
   };
+  // Prefer exact original amounts. The second pass uses only the export's
+  // own common currency as evidence for otherwise unmatched FX legs.
+  pairByValue(legs, false, pair);
+  pairByValue(
+    legs.filter((l) => !paired.has(l.row.line)),
+    true,
+    pair,
+  );
+  return { pairs, paired };
+}
+
+function pairByValue(
+  legs: TransferLeg[],
+  fx: boolean,
+  pair: (out: TransferLeg, into: TransferLeg) => void,
+) {
+  const groups = new Map<string, { out: TransferLeg[]; into: TransferLeg[] }>();
+  for (const leg of legs) {
+    const { row } = leg;
+    if (
+      fx &&
+      (Math.sign(leg.convertedAmount) !== Math.sign(row.amount) ||
+        (leg.convertedCurrency === row.currency && leg.convertedAmount !== row.amount))
+    )
+      continue;
+    const outbound = leg.direction === 'To';
+    const key = JSON.stringify([
+      outbound ? row.accountName : leg.other,
+      outbound ? leg.other : row.accountName,
+      row.date,
+      fx ? leg.convertedCurrency : row.currency,
+      Math.abs(fx ? leg.convertedAmount : row.amount),
+    ]);
+    const group = groups.get(key) ?? { out: [], into: [] };
+    (outbound ? group.out : group.into).push(leg);
+    groups.set(key, group);
+  }
+  const sameValue = (side: TransferLeg[]) =>
+    side.every(
+      (l) => l.row.currency === side[0]!.row.currency && l.row.amount === side[0]!.row.amount,
+    );
+  const match = (out: TransferLeg[], into: TransferLeg[]) => {
+    if (!out.length || out.length !== into.length) return;
+    // Multiple different originals can round to the same converted value.
+    // Only interchangeable copies may be paired by file order.
+    if (
+      fx &&
+      (out[0]!.row.currency === into[0]!.row.currency || !sameValue(out) || !sameValue(into))
+    )
+      return;
+    out.forEach((leg, i) => pair(leg, into[i]!));
+  };
   for (const { out, into } of groups.values()) {
     if (out.length === 1 && into.length === 1) {
-      pair(out[0]!, into[0]!);
+      match(out, into);
       continue;
     }
     // A repeated amount may represent several real transfers. Only use equal
@@ -105,12 +144,8 @@ function pairTransfers(legs: TransferLeg[]) {
       (leg.direction === 'To' ? group.out : group.into).push(leg);
       byDescription.set(leg.description, group);
     }
-    for (const group of byDescription.values()) {
-      if (group.out.length !== group.into.length) continue;
-      group.out.forEach((leg, i) => pair(leg, group.into[i]!));
-    }
+    for (const group of byDescription.values()) match(group.out, group.into);
   }
-  return { pairs, paired };
 }
 
 function assignAccountLabels(rows: ParsedImportRow[]) {
@@ -208,9 +243,11 @@ export async function parseMonefyCsv(
       fail('Cannot read the original Monefy amount.');
       continue;
     }
+    const convertedAmount = monefyAmount(converted!, convertedCurrency);
     if (
       !/^[A-Z]{3}$/.test(convertedCurrency) ||
-      !Number.isSafeInteger(monefyAmount(converted!, convertedCurrency))
+      convertedAmount === null ||
+      !Number.isSafeInteger(convertedAmount)
     ) {
       fail('Cannot read the converted Monefy amount or currency.');
       continue;
@@ -240,6 +277,8 @@ export async function parseMonefyCsv(
       legs.push({
         row,
         description,
+        convertedAmount,
+        convertedCurrency,
         direction: transfer[1] as TransferLeg['direction'],
         other: transfer[2]!,
       });
@@ -255,7 +294,7 @@ export async function parseMonefyCsv(
     result.errors.push({
       line: r.line,
       message:
-        'Monefy transfer needs an unambiguous opposite row with the same date, amount and original currency.',
+        'Monefy transfer needs an unambiguous opposite row on the same date with matching original amounts or matching conversions in a common currency.',
     });
     return false;
   });

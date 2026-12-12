@@ -9,7 +9,6 @@ import {
   LOOKS,
   type CsvMapping,
   type ImportFormat,
-  type Rule,
   type AiStatusResponse,
   type FxLatestResponse,
   type ImportResponse,
@@ -80,7 +79,7 @@ import { loadDataset } from '../services/dataset';
 import { editTransaction } from '../services/edits';
 import { confirmLink, linkManually, listLinks, rejectLink } from '../services/links';
 import { runTransferMatcher } from '../services/matcher';
-import { runRules } from '../services/rules';
+import { previewRule, runRules, saveRule } from '../services/rules';
 import { ensureDefaultCategories, loadDatasetIntoDb } from '../services/seed';
 import { getSettings, updateSettings } from '../services/settings';
 import { splitTransaction, undoSplit } from '../services/splits';
@@ -216,6 +215,13 @@ const ruleSchema = z.object({
   match: z.enum(['all', 'any']).default('all'),
   conditions: z.array(conditionSchema).min(1).max(20),
   actions: z.array(actionSchema).min(1).max(10),
+});
+
+const ruleSaveSchema = ruleSchema.extend({
+  previewToken: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
 });
 
 const policyValues = z
@@ -591,28 +597,28 @@ export function createApp(deps: AppDeps = {}) {
   app.get('/v1/rules', async (c) =>
     c.json({ rules: await selectAll(c.env.DB, rulesTable, '', [], 'priority') }),
   );
+  app.post('/v1/rules/preview', async (c) =>
+    c.json(await previewRule(c.env.DB, await body(c, ruleSchema))),
+  );
+  app.post('/v1/rules/:id/preview', async (c) =>
+    c.json(await previewRule(c.env.DB, await body(c, ruleSchema), c.req.param('id'))),
+  );
   app.post('/v1/rules', async (c) => {
-    const b = await body(c, ruleSchema);
-    const now = nowIso();
-    const rule: Rule = {
-      id: newId('rule'),
-      source: 'user',
-      createdAt: now,
-      updatedAt: now,
-      ...b,
-    } as Rule;
-    await insertStatement(c.env.DB, rulesTable, rule).run();
-    const applied = c.req.query('apply') === 'false' ? 0 : await runRules(c.env.DB);
-    return c.json({ rule, applied }, 201);
+    const { previewToken, ...input } = await body(c, ruleSaveSchema);
+    return c.json(
+      await saveRule(c.env.DB, input, { apply: c.req.query('apply') !== 'false', previewToken }),
+      201,
+    );
   });
   app.put('/v1/rules/:id', async (c) => {
-    const b = await body(c, ruleSchema);
-    const id = c.req.param('id');
-    const current = await selectOne(c.env.DB, rulesTable, 'id = ?', [id]);
-    if (!current) throw notFound('Rule not found.');
-    const rule = { ...current, ...b, updatedAt: nowIso() } as Rule;
-    await insertStatement(c.env.DB, rulesTable, rule, 'upsert').run();
-    return c.json({ rule, applied: await runRules(c.env.DB) });
+    const { previewToken, ...input } = await body(c, ruleSaveSchema);
+    return c.json(
+      await saveRule(c.env.DB, input, {
+        id: c.req.param('id'),
+        apply: c.req.query('apply') !== 'false',
+        previewToken,
+      }),
+    );
   });
   app.delete('/v1/rules/:id', async (c) => {
     await c.env.DB.prepare('DELETE FROM rules WHERE id = ?').bind(c.req.param('id')).run();

@@ -5,7 +5,8 @@ import {
   type Transaction,
   type UserEditableField,
 } from '@manaclaude/shared';
-import { insertStatement, updateStatement } from '../db/table';
+import { bulkInsertSpecs, toStatement } from '../db/bulk';
+import { updateStatement } from '../db/table';
 import { rulesTable, transactionsTable } from '../db/tables';
 import { cleanMerchantName, merchantKey } from '../ai/merchant';
 import { badRequest } from '../util/errors';
@@ -119,7 +120,7 @@ export async function editTransaction(
   return { ...txn, ...changes };
 }
 
-/** Example + learned rule for a category correction. The newest correction for a merchant wins. */
+/** Example + learned rule for a category correction. Only untouched automatic rules may be replaced. */
 function learnStatements(
   db: D1Database,
   txn: Transaction,
@@ -140,12 +141,17 @@ function learnStatements(
     createdAt: now,
     updatedAt: now,
   };
+  // Older clients left source='learned' on edits but changed updated_at.
+  // Check ownership in the write itself so a concurrent manual save always wins.
+  const upsert = bulkInsertSpecs(rulesTable, [rule], 'upsert')[0]!;
+  upsert.sql +=
+    " WHERE rules.source = 'learned' AND rules.enabled = 1 AND rules.created_at = rules.updated_at";
   return [
     db
       .prepare(
         'INSERT INTO ai_examples (id, normalized_name, raw_name, amount, currency, category_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
       .bind(newId('ex'), key, txn.rawName, txn.amount, txn.currency, categoryId, now),
-    insertStatement(db, rulesTable, rule, 'upsert'),
+    toStatement(db, upsert),
   ];
 }

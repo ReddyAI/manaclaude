@@ -1,9 +1,5 @@
-import {
-  normalizeAiStatement,
-  type AiStatementJson,
-  type CurrencyCode,
-  type ParsedStatement,
-} from '@manaclaude/shared';
+import { z } from 'zod';
+import { normalizeAiStatement, type CurrencyCode } from '@manaclaude/shared';
 import { completeJson, type AiClient, type JsonSchema } from '../ai/provider';
 
 export const STATEMENT_SCHEMA: JsonSchema = {
@@ -53,19 +49,55 @@ Rules:
 - accountMask is the last 4 digits of the account number, never the full number.
 - Use null when the statement does not show a value.`;
 
-/** Sends the PDF to the AI layer and checks the result (opening + rows = closing). */
-export async function extractStatement(
-  ai: AiClient,
+// Keep only statement fields used by the parser. Never persist an arbitrary
+// provider response, a full account number, or a resolved account ID here.
+const field = z.string().nullish();
+const readingSchema = z.object({
+  currency: field,
+  periodStart: field,
+  periodEnd: field,
+  openingBalance: field,
+  closingBalance: field,
+  transactions: z.array(
+    z.object({
+      date: field,
+      description: field,
+      amount: field,
+      debit: field,
+      credit: field,
+    }),
+  ),
+});
+
+/** Capture the ordered reading before filtering dates or resolving duplicates.
+ * Re-parse dates and amounts with the current fallback when the file omits currency. */
+export async function readStatement(
+  db: D1Database,
+  sha256: string,
+  ai: () => AiClient,
   pdf: Uint8Array<ArrayBuffer>,
   fileName: string,
   fallbackCurrency: CurrencyCode,
-): Promise<ParsedStatement> {
-  const json = await completeJson<AiStatementJson>(ai, {
-    system: SYSTEM,
-    prompt: 'Extract the account details and every transaction from this statement.',
-    schema: STATEMENT_SCHEMA,
-    pdf: { data: pdf, fileName },
-    maxTokens: 8000,
-  });
-  return normalizeAiStatement(json, fallbackCurrency);
+) {
+  const saved = await db
+    .prepare(
+      `SELECT pdf_reading FROM imports
+    WHERE sha256 = ? AND format = 'pdf' AND pdf_reading IS NOT NULL ORDER BY rowid LIMIT 1`,
+    )
+    .bind(sha256)
+    .first<string>('pdf_reading');
+  const json: unknown = saved
+    ? JSON.parse(saved)
+    : await completeJson(ai(), {
+        system: SYSTEM,
+        prompt: 'Extract the account details and every transaction from this statement.',
+        schema: STATEMENT_SCHEMA,
+        pdf: { data: pdf, fileName },
+        maxTokens: 8000,
+      });
+  const result = readingSchema.safeParse(json);
+  if (!result.success) throw new Error('Could not read the transaction list from the statement.');
+  const statement = normalizeAiStatement(result.data, fallbackCurrency);
+  const pdfReading = saved ?? (statement.rows.length ? JSON.stringify(result.data) : null);
+  return { statement, pdfReading };
 }

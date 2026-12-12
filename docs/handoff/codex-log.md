@@ -2180,3 +2180,51 @@ removes the other side. Apply both migrations before using this Worker.
   transfer categories. Declining a suggestion leaves both transactions
   alone. Reload the dataset after changes to pick up removed suggestions.
   Mobile and shared API type changes remain with Claude after merge.
+
+## 2026-12-12 — Rule previews, edited learned rules, FX transfers and repeat PDFs
+
+Continued PR #72 from `976ebfe` at the user's request. Apply migration 0020
+after 0018 and 0019 before deploying. It adds a private PDF reading to each
+retained import. Older imports have no reading until the PDF is uploaded
+again. No mobile or shared files changed.
+
+### API contract for Claude
+
+- Use authenticated `POST /v1/rules/preview` for a new rule or
+  `POST /v1/rules/:id/preview` for an edit or toggle. Send the same complete
+  rule body as a save. The 200 response contains `previewToken`, `changed`,
+  `changedByRule` and `samples`. Preview writes nothing. A missing edit
+  target returns 404. The simulation replaces the old rule and uses actual
+  priority and field protection, excluding split parents.
+- `changed` counts distinct transactions that would change under all enabled
+  rules. `changedByRule` counts those where the draft contributes a change.
+  Each of up to ten samples contains `transactionId`, `before` and `after`
+  with just the changed fields, and a boolean `changedByRule`. Draft examples
+  come first. Disabling a rule leaves previously applied values intact.
+- Pass the returned `previewToken` as an additional JSON field with the same
+  draft on `POST /v1/rules` or `PUT /v1/rules/:id`. A different draft,
+  changed rules or changed history can return 409 `rule_preview_changed`.
+  Preview again before saving. The token is optional for older clients.
+  Both routes accept `?apply=false` to save for future transactions only.
+  Otherwise the saved rule and all resulting changes commit together.
+  The existing `{ rule, applied }` response and `POST /v1/rules/run` remain.
+- An edited or disabled learned rule becomes `source: 'user'` with its
+  original ID. Remove the warning that the next correction can replace
+  it. Corrections still add examples and update untouched learned rules.
+  Older learned rules with separate creation and edit times are protected.
+- Monefy uses the existing preview pairs and commit routes. After matching
+  equal original amounts in one currency, reciprocal To/From rows in
+  different currencies can pair on the same day with equal, opposite,
+  nonzero converted amounts in the same currency. Repeated amounts need
+  matching descriptions or identical copies. Conflicting or ambiguous
+  values remain line errors. Each leg keeps its original currency and
+  amount. The implied rate uses both original major-unit amounts.
+- Identical PDF bytes reuse the first retained, usable extraction on
+  `POST /v1/imports`. Each upload still gets a separate import ID and
+  original. Keep the previous preview until the replacement succeeds.
+  Line numbers survive changes to the destination and date filters.
+  Currency fallback, history policy and duplicate checks run again.
+  Failed and empty readings can be retried. Removing the last stored
+  reading permits fresh extraction. Overlapping first uploads may both
+  call AI, but a conflicting preview retries using the winning reading.
+  AI must still be enabled. No extra client fields are required.
