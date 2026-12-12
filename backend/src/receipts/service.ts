@@ -15,7 +15,7 @@ import { cleanMerchantName } from '../ai/merchant';
 import { guardedWrite } from '../services/account-writes';
 import { insertStatement, selectAll, selectOne, updateStatement } from '../db/table';
 import { categoriesTable, receiptsTable, transactionsTable } from '../db/tables';
-import { badRequest, notFound } from '../util/errors';
+import { ApiError, badRequest, notFound } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
 import { getSettings } from '../services/settings';
 import { splitTransaction } from '../services/splits';
@@ -268,41 +268,47 @@ export async function receiptCandidates(db: D1Database, receipt: Receipt): Promi
 }
 
 export async function matchReceipt(db: D1Database, receipt: Receipt): Promise<ReceiptResponse> {
-  if (!receipt.date || receipt.total === null) return { receipt, match: null, candidates: [] };
-  const txns = await selectAll(
-    db,
-    transactionsTable,
-    "date >= date(?, '-3 days') AND date <= date(?, '+3 days') AND amount < 0",
-    [receipt.date, receipt.date],
-  );
-  const candidates = scoreReceiptMatches(receipt, txns);
+  let candidates = await receiptCandidates(db, receipt);
   const best = candidates[0];
   // Auto-match only a clear winner.
-  const clear =
+  if (
     best &&
     best.score >= 0.6 &&
-    (candidates.length === 1 || best.score - candidates[1]!.score >= 0.15);
-  if (best && clear) {
-    const attached = await attachReceipt(db, receipt.id, best.transactionId, 'matched');
-    return { receipt: attached, match: best, candidates: candidates.slice(1, 4) };
+    (candidates.length === 1 || best.score - candidates[1]!.score >= 0.15)
+  ) {
+    try {
+      const attached = await attachReceipt(db, receipt.id, best.transactionId, 'automatic');
+      return { receipt: attached, match: best, candidates: candidates.slice(1, 4) };
+    } catch (err) {
+      if (!(err instanceof ApiError) || !['account_changed', 'not_found'].includes(err.code))
+        throw err;
+      // The candidate may have disappeared or been claimed since scoring. Leave the choice to the user.
+      candidates = await receiptCandidates(db, receipt);
+    }
   }
-  const status = candidates.length > 0 ? 'needs_review' : receipt.status;
-  if (status !== receipt.status) {
-    await updateStatement(
-      db,
-      receiptsTable,
-      { id: receipt.id },
-      { status, updatedAt: nowIso() },
-    ).run();
+  // A manual selection can finish while the upload is finding candidates.
+  if (best) {
+    await db
+      .prepare(
+        "UPDATE receipts SET status = 'needs_review', updated_at = ? WHERE id = ? AND matched_transaction_id IS NULL",
+      )
+      .bind(nowIso(), receipt.id)
+      .run();
   }
-  return { receipt: { ...receipt, status }, match: null, candidates: candidates.slice(0, 4) };
+  const current = await selectOne(db, receiptsTable, 'id = ?', [receipt.id]);
+  if (!current) throw notFound('Receipt not found.');
+  return {
+    receipt: current,
+    match: null,
+    candidates: current.matchedTransactionId ? [] : candidates.slice(0, 4),
+  };
 }
 
 export async function attachReceipt(
   db: D1Database,
   receiptId: Id,
   transactionId: Id,
-  status: Receipt['status'] = 'matched',
+  mode: 'manual' | 'automatic' = 'manual',
 ): Promise<Receipt> {
   const receipt = await selectOne(db, receiptsTable, 'id = ?', [receiptId]);
   if (!receipt) throw notFound('Receipt not found.');
@@ -313,12 +319,29 @@ export async function attachReceipt(
     db,
     [
       {
-        sql: "SELECT CASE WHEN EXISTS (SELECT 1 FROM transactions WHERE id = ?1) THEN 'present' ELSE 'missing' END",
+        sql:
+          mode === 'automatic'
+            ? "SELECT 'present' FROM transactions WHERE id = ?1 AND receipt_id IS NULL"
+            : "SELECT 'present' FROM transactions WHERE id = ?1",
         id: transactionId,
+        state: 'present',
+      },
+      {
+        sql:
+          mode === 'automatic'
+            ? "SELECT 'present' FROM receipts WHERE id = ?1 AND matched_transaction_id IS NULL"
+            : "SELECT 'present' FROM receipts WHERE id = ?1",
+        id: receiptId,
         state: 'present',
       },
     ],
     [
+      db
+        .prepare(
+          `UPDATE receipts SET matched_transaction_id = NULL, status = 'needs_review', updated_at = ?
+         WHERE matched_transaction_id = ? AND id <> ?`,
+        )
+        .bind(now, transactionId, receiptId),
       db
         .prepare('UPDATE transactions SET receipt_id = NULL, updated_at = ? WHERE receipt_id = ?')
         .bind(now, receiptId),
@@ -329,11 +352,11 @@ export async function attachReceipt(
         db,
         receiptsTable,
         { id: receiptId },
-        { matchedTransactionId: transactionId, status, updatedAt: now },
+        { matchedTransactionId: transactionId, status: 'matched', updatedAt: now },
       ),
     ],
   );
-  return { ...receipt, matchedTransactionId: transactionId, status, updatedAt: now };
+  return { ...receipt, matchedTransactionId: transactionId, status: 'matched', updatedAt: now };
 }
 
 /**
