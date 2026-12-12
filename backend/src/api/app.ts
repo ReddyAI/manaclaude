@@ -63,7 +63,13 @@ import {
   undoImport,
 } from '../imports/service';
 import { metadataMergeSchema, metadataTargetSchema } from '../imports/metadata';
-import { attachReceipt, searchReceipts, splitByReceipt, uploadReceipt } from '../receipts/service';
+import {
+  attachReceipt,
+  retryReceiptScan,
+  searchReceipts,
+  splitByReceipt,
+  uploadReceipt,
+} from '../receipts/service';
 import { workerStatus } from '../services/status';
 import { addCashTransaction, createCashAccount } from '../services/cash';
 import { createManualAccount, listAccounts, manualAccountSchema } from '../services/accounts';
@@ -751,9 +757,13 @@ export function createApp(deps: AppDeps = {}) {
     return new Response(obj.body, {
       headers: {
         'content-type': obj.httpMetadata?.contentType ?? 'image/jpeg',
-        'cache-control': 'private, max-age=3600',
+        'cache-control': 'private, no-store',
       },
     });
+  });
+  app.post('/v1/receipts/:id/retry', async (c) => {
+    const deps = c.get('deps');
+    return c.json(await retryReceiptScan(c.env, c.req.param('id'), deps, deps.now));
   });
   app.post('/v1/receipts/:id/attach', async (c) => {
     const b = await body(c, z.object({ transactionId: z.string() }));
