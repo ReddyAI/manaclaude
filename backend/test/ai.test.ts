@@ -97,14 +97,81 @@ describe('Workers AI (default provider)', () => {
     expect(usage?.calls).toBe(1);
   });
 
-  it('stops at the daily call limit', async () => {
-    const { binding } = fakeBinding(() => ({ response: 'hi' }));
+  it('reserves the last call atomically and releases it on failure for the same UTC day', async () => {
+    let start!: () => void;
+    let fail!: (error: Error) => void;
+    const started = new Promise<void>((resolve) => {
+      start = resolve;
+    });
+    const pending = new Promise<never>((_, reject) => {
+      fail = reject;
+    });
+    const { binding, calls } = fakeBinding(() => {
+      start();
+      return calls.length === 1 ? pending : { response: 'A reply' };
+    });
     const env = { ...testEnv, AI: binding, AI_DAILY_CALL_LIMIT: '1' };
-    const ai = getAi(env, await getSettings(db), { today: '2026-11-05' });
-    await ai.complete({ system: 's', prompt: 'p' });
+    const deps = { today: '2026-11-05' };
+    const { api } = client(deps, env);
+    const ask = () => api('POST', '/v1/ai/ask', { question: 'What did I spend?' });
+    const usage = async () =>
+      (await api<{ workersAiCallsToday: number }>('GET', '/v1/ai/status')).body.workersAiCallsToday;
+    const first = ask();
+    await started;
+    expect(await ask()).toMatchObject({ status: 503, body: { error: 'ai_unavailable' } });
+    expect(calls).toHaveLength(1);
+    expect(await usage()).toBe(1);
+    fail(new Error('private provider details'));
+    const failed = await first;
+    expect(failed).toMatchObject({ status: 503, body: { error: 'ai_unavailable' } });
+    expect(JSON.stringify(failed.body)).not.toContain('private provider details');
+    expect(await usage()).toBe(0);
+    expect((await ask()).status).toBe(200);
+    expect((await ask()).status).toBe(503);
+    expect(await usage()).toBe(1);
+    expect(calls).toHaveLength(2);
+    const next = client({ today: '2026-11-06' }, env);
+    expect((await next.api('POST', '/v1/ai/ask', { question: 'What did I spend?' })).status).toBe(
+      200,
+    );
+    expect(calls).toHaveLength(3);
+  });
+
+  it('does not contact the provider or increase usage with a zero daily limit', async () => {
+    const { binding, calls } = fakeBinding(() => ({ response: 'hi' }));
+    const env = { ...testEnv, AI: binding, AI_DAILY_CALL_LIMIT: '0' };
+    const ai = getAi(env, await getSettings(db));
     await expect(ai.complete({ system: 's', prompt: 'p' })).rejects.toBeInstanceOf(
       AiUnavailableError,
     );
+    expect(calls).toEqual([]);
+    expect(await db.prepare('SELECT coalesce(sum(calls), 0) AS n FROM ai_usage').first('n')).toBe(
+      0,
+    );
+  });
+
+  it('keeps earlier successes when a PDF conversion or a model response fails', async () => {
+    const { binding, calls } = fakeBinding(() => {
+      if (calls.length === 1) return { response: 'ok' };
+      if (calls.length === 2) return { response: '   ' };
+      if (calls.length === 3) return { response: 'not JSON' };
+      return { response: null };
+    });
+    binding.toMarkdown = async () => {
+      throw new Error('private document');
+    };
+    const ai = getAi({ ...testEnv, AI: binding }, await getSettings(db));
+    const req = { system: 's', prompt: 'p' };
+    await ai.complete(req);
+    await expect(
+      ai.complete({ ...req, pdf: { data: PNG, fileName: 'test.pdf' } }),
+    ).rejects.toBeInstanceOf(AiUnavailableError);
+    await expect(ai.complete(req)).rejects.toBeInstanceOf(AiUnavailableError);
+    await expect(
+      ai.complete({ ...req, schema: { type: 'object', properties: {} } }),
+    ).rejects.toBeInstanceOf(AiUnavailableError);
+    await expect(ai.complete(req)).rejects.toBeInstanceOf(AiUnavailableError);
+    expect(await db.prepare('SELECT calls FROM ai_usage').first('calls')).toBe(1);
   });
 
   it('reads a receipt photo with the vision model and matches it to the card charge', async () => {
@@ -239,4 +306,32 @@ describe('OpenAI (own API key)', () => {
     const prompt = (bodies[0]!.messages as { content: string }[])[1]!.content;
     expect(prompt).toContain('Restaurants $412.80');
   });
+});
+
+describe('Ask AI provider errors', () => {
+  it.each(['anthropic', 'openai', 'openai_compatible', 'gemini_paid'] as const)(
+    'returns a safe unavailable response for %s failures',
+    async (aiProvider) => {
+      await updateSettings(db, { aiProvider });
+      const env = {
+        ...testEnv,
+        ANTHROPIC_API_KEY: 'sk-ant-test',
+        OPENAI_API_KEY: 'sk-test',
+        OPENAI_BASE_URL: 'https://example.test',
+        GEMINI_API_KEY: 'sk-test',
+      };
+      const fetchFake = (async () => {
+        if (aiProvider === 'anthropic')
+          return Response.json({ error: { message: 'private details' } }, { status: 400 });
+        if (aiProvider === 'gemini_paid') return new Response('private details');
+        throw new TypeError('private details');
+      }) as typeof fetch;
+      const res = await client({ fetch: fetchFake }, env).api('POST', '/v1/ai/ask', {
+        question: 'What did I spend?',
+      });
+      expect(res).toMatchObject({ status: 503, body: { error: 'ai_unavailable' } });
+      expect(JSON.stringify(res.body)).not.toContain('private details');
+      expect(await db.prepare('SELECT calls FROM ai_usage').first()).toBeNull();
+    },
+  );
 });

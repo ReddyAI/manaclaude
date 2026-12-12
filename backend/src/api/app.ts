@@ -27,7 +27,14 @@ import {
 } from '@manaclaude/connectors';
 import { localSampleSeedEnabled, type Env } from '../env';
 import { sampleReviewSchema, seedBankReview } from '../history/sample-review';
-import { AiDisabledError, AiUnavailableError, providerStatus, type AiDeps } from '../ai/provider';
+import {
+  AiDisabledError,
+  AiUnavailableError,
+  aiUsageDay,
+  workersAiDailyLimit,
+  providerStatus,
+  type AiDeps,
+} from '../ai/provider';
 import { answerQuestion } from '../ai/jobs/ask';
 import { JOBS, runJob, type JobName } from '../ai/jobs';
 import { listRecaps } from '../ai/jobs/recap';
@@ -813,14 +820,14 @@ export function createApp(deps: AppDeps = {}) {
     const usage = await c.env.DB.prepare(
       "SELECT calls FROM ai_usage WHERE day = ? AND provider = 'workers_ai'",
     )
-      .bind(todayLocal())
+      .bind(aiUsageDay(c.get('deps')))
       .first<{ calls: number }>();
     const res: AiStatusResponse = {
       enabled: settings.aiEnabled,
       provider: settings.aiProvider,
       configured: providerStatus(c.env),
       workersAiCallsToday: usage?.calls ?? 0,
-      workersAiDailyLimit: Number(c.env.AI_DAILY_CALL_LIMIT ?? '300'),
+      workersAiDailyLimit: workersAiDailyLimit(c.env),
     };
     return c.json(res);
   });
