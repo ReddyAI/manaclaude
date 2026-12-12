@@ -244,10 +244,18 @@ describe('MCP server at /mcp', () => {
     const cash = json(
       await mcp.callTool({
         name: 'add_cash_transaction',
-        arguments: { amount: -800, currency: 'USD', name: 'Parking' },
+        arguments: { amount: -800, currency: 'USD', name: 'Parking', idempotencyKey: 'parking' },
       }),
     );
     expect(cash.amount).toMatchObject({ minor: -800 });
+    const again = json(
+      await mcp.callTool({
+        name: 'add_cash_transaction',
+        arguments: { amount: -800, currency: 'USD', name: 'Parking', idempotencyKey: 'parking' },
+      }),
+    );
+    expect(again).toEqual(cash);
+    expect((await allTxns()).filter((t) => t.name === 'Parking')).toHaveLength(1);
     const txns = await allTxns();
     expect(txns.find((x) => x.id === t.id)).toMatchObject({
       categoryId: 'cat_gifts',

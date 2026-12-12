@@ -1,7 +1,7 @@
 import { impliedRateOf, type Id, type TransferLink } from '@manaclaude/shared';
-import { selectAll, selectOne } from '../db/table';
+import { insertStatement, selectAll, selectOne, updateStatement } from '../db/table';
 import { accountsTable, transferLinksTable } from '../db/tables';
-import { badRequest, conflict, notFound } from '../util/errors';
+import { ApiError, badRequest, conflict, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
 import { linkFromCandidate } from './matcher';
 import { guardedWrite } from './account-writes';
@@ -20,65 +20,74 @@ export function listLinks(
     : selectAll(db, transferLinksTable, '', [], 'created_at DESC');
 }
 
-/** Activates a link: both transactions point at it and other suggestions for them go away. */
+const markKindEdited = `CASE WHEN EXISTS (SELECT 1 FROM json_each(user_edited_fields) WHERE value = 'kind')
+  THEN user_edited_fields ELSE json_insert(user_edited_fields, '$[#]', 'kind') END`;
+
+/** A stale suggestion must never activate after either side was edited, split or linked. */
 async function activate(
   db: D1Database,
   link: TransferLink,
-  status: 'confirmed',
+  previous: TransferLink | null,
 ): Promise<TransferLink> {
   const now = nowIso();
+  const confirmed: TransferLink = {
+    ...link,
+    status: 'confirmed',
+    matchedBy: 'user',
+    updatedAt: now,
+  };
+  const { outTransactionId: out, inTransactionId: into } = link;
+  const checks = [
+    {
+      sql: `SELECT count(*) || '' FROM transactions t JOIN json_each(?1) j
+        ON t.id = json_extract(j.value, '$[0]')
+        WHERE t.amount = json_extract(j.value, '$[1]') AND t.currency = json_extract(j.value, '$[2]')
+          AND t.transfer_link_id IS json_extract(j.value, '$[3]')
+          AND t.is_split_parent = 0 AND t.split_parent_id IS NULL`,
+      id: JSON.stringify([
+        [out, -link.outAmount, link.outCurrency, previous?.status === 'auto' ? link.id : null],
+        [into, link.inAmount, link.inCurrency, previous?.status === 'auto' ? link.id : null],
+      ]),
+      state: '2',
+    },
+  ];
+  if (previous)
+    checks.push({
+      sql: 'SELECT status FROM transfer_links WHERE id = ?1',
+      id: link.id,
+      state: previous.status,
+    });
   try {
-    const res = await guardedWrite(
-      db,
-      [
-        {
-          sql: `SELECT CASE WHEN (SELECT count(*) FROM transactions
-        WHERE id IN (json_extract(?1, '$[0]'), json_extract(?1, '$[1]'))
-        AND transfer_link_id IS NULL) = 2
-        AND EXISTS (SELECT 1 FROM transfer_links WHERE id = json_extract(?1, '$[2]'))
-        THEN 'present' ELSE 'missing' END`,
-          id: JSON.stringify([link.outTransactionId, link.inTransactionId, link.id]),
-          state: 'present',
-        },
-      ],
-      [
-        db
-          .prepare(
-            `UPDATE transfer_links SET status = ?, updated_at = CASE WHEN
-          (SELECT count(*) FROM transactions WHERE id IN (?, ?)) = 2 THEN ? ELSE NULL END WHERE id = ?`,
-          )
-          .bind(status, link.outTransactionId, link.inTransactionId, now, link.id),
-        db
-          .prepare(
-            'UPDATE transactions SET transfer_link_id = ?, updated_at = ? WHERE id IN (?, ?) AND transfer_link_id IS NULL RETURNING id',
-          )
-          .bind(link.id, now, link.outTransactionId, link.inTransactionId),
-        db
-          .prepare(
-            "DELETE FROM transfer_links WHERE status = 'suggested' AND id != ? AND (out_transaction_id IN (?, ?) OR in_transaction_id IN (?, ?))",
-          )
-          .bind(
-            link.id,
-            link.outTransactionId,
-            link.inTransactionId,
-            link.outTransactionId,
-            link.inTransactionId,
-          ),
-      ],
-    );
-    if ((res[2]?.results.length ?? 0) !== 2) {
-      throw conflict('One side of this transfer is already linked to something else.');
-    }
-  } catch (e) {
+    await guardedWrite(db, checks, [
+      previous
+        ? updateStatement(db, transferLinksTable, { id: link.id }, confirmed)
+        : insertStatement(db, transferLinksTable, confirmed),
+      db
+        .prepare(
+          `UPDATE transactions SET transfer_link_id = ?1, kind_before_confirmation = kind,
+        kind = ?2, reviewed = 1, reviewed_at = ?3, updated_at = ?3, user_edited_fields = ${markKindEdited}
+        WHERE id IN (?4, ?5)`,
+        )
+        .bind(link.id, link.kind === 'atm_withdrawal' ? 'transfer' : link.kind, now, out, into),
+      db
+        .prepare(
+          `DELETE FROM transfer_links WHERE status = 'suggested'
+        AND (out_transaction_id IN (?1, ?2) OR in_transaction_id IN (?1, ?2))`,
+        )
+        .bind(out, into),
+    ]);
+  } catch (error) {
     if (
-      e instanceof Error &&
-      e.name === 'ApiError' &&
-      !('code' in e && e.code === 'account_changed')
+      (error instanceof ApiError && error.code === 'account_changed') ||
+      (error instanceof Error &&
+        error.message.includes('UNIQUE constraint failed: transfer_links.'))
     )
-      throw e;
-    throw conflict('One side of this transfer is already linked to something else.');
+      throw conflict(
+        'One side of this transfer has changed or is already linked. Reload before trying again.',
+      );
+    throw error;
   }
-  return { ...link, status, updatedAt: now };
+  return confirmed;
 }
 
 /** Confirms a suggested (or auto) link. */
@@ -86,16 +95,8 @@ export async function confirmLink(db: D1Database, id: Id): Promise<TransferLink>
   const link = await getLink(db, id);
   if (!link) throw notFound('No such transfer link.');
   if (link.status === 'confirmed') return link;
-  if (link.status === 'auto') {
-    const now = nowIso();
-    await db
-      .prepare('UPDATE transfer_links SET status = ?, updated_at = ? WHERE id = ?')
-      .bind('confirmed', now, id)
-      .run();
-    return { ...link, status: 'confirmed', updatedAt: now };
-  }
   if (link.status === 'rejected') throw conflict('This pair was unlinked; link it again by hand.');
-  return activate(db, link, 'confirmed');
+  return activate(db, link, link);
 }
 
 /**
@@ -106,16 +107,26 @@ export async function rejectLink(db: D1Database, id: Id): Promise<TransferLink> 
   const link = await getLink(db, id);
   if (!link) throw notFound('No such transfer link.');
   const now = nowIso();
-  await db.batch([
-    db
-      .prepare('UPDATE transfer_links SET status = ?, updated_at = ? WHERE id = ?')
-      .bind('rejected', now, id),
-    db
-      .prepare(
-        'UPDATE transactions SET transfer_link_id = NULL, updated_at = ? WHERE transfer_link_id = ?',
-      )
-      .bind(now, id),
-  ]);
+  await guardedWrite(
+    db,
+    [{ sql: 'SELECT status FROM transfer_links WHERE id = ?1', id, state: link.status }],
+    [
+      db
+        .prepare('UPDATE transfer_links SET status = ?, updated_at = ? WHERE id = ?')
+        .bind('rejected', now, id),
+      db
+        .prepare(
+          `UPDATE transactions SET transfer_link_id = NULL, updated_at = ?, kind_before_confirmation = NULL,
+          kind = 'regular', reviewed = 0, reviewed_at = NULL, user_edited_fields = ${markKindEdited},
+          category_id = CASE WHEN c.kind = 'transfer' THEN NULL ELSE category_id END,
+          category_source = CASE WHEN c.kind = 'transfer' THEN NULL ELSE category_source END,
+          ai_category_confidence = CASE WHEN c.kind = 'transfer' THEN NULL ELSE ai_category_confidence END
+          FROM (SELECT t.id AS txn_id, cat.kind FROM transactions t LEFT JOIN categories cat ON cat.id = t.category_id
+            WHERE t.transfer_link_id = ?) c WHERE transactions.id = c.txn_id`,
+        )
+        .bind(now, id),
+    ],
+  );
   return { ...link, status: 'rejected', updatedAt: now };
 }
 
@@ -123,6 +134,8 @@ export async function rejectLink(db: D1Database, id: Id): Promise<TransferLink> 
 export async function linkManually(db: D1Database, aId: Id, bId: Id): Promise<TransferLink> {
   const [a, b] = await Promise.all([getTransaction(db, aId), getTransaction(db, bId)]);
   if (!a || !b) throw notFound('Transaction not found.');
+  if (a.isSplitParent || b.isSplitParent || a.splitParentId || b.splitParentId)
+    throw badRequest('Undo the split before linking these transactions.', 'invalid_split');
   if (a.accountId === b.accountId) throw badRequest('Both sides are in the same account.');
   if (Math.sign(a.amount) === Math.sign(b.amount) || a.amount === 0 || b.amount === 0) {
     throw badRequest('A transfer needs money out of one account and into another.');
@@ -142,7 +155,7 @@ export async function linkManually(db: D1Database, aId: Id, bId: Id): Promise<Tr
         ? 'loan_payment'
         : inAcc?.type === 'brokerage' || inAcc?.type === 'retirement'
           ? 'investment_contribution'
-          : inAcc?.type === 'cash'
+          : inAcc?.type === 'cash' && accounts.find((x) => x.id === out.accountId)?.type !== 'cash'
             ? 'atm_withdrawal'
             : 'transfer';
   const existing = await selectOne(
@@ -151,47 +164,23 @@ export async function linkManually(db: D1Database, aId: Id, bId: Id): Promise<Tr
     'out_transaction_id = ? AND in_transaction_id = ?',
     [out.id, into.id],
   );
-  const link =
-    existing ??
-    linkFromCandidate(
-      {
-        out,
-        in: into,
-        kind,
-        score: null,
-        impliedRate: impliedRateOf(out.amount, out.currency, into.amount, into.currency),
-      },
-      'suggested',
-      'user',
-      nowIso(),
-    );
-  if (!existing) {
-    await db
-      .prepare(
-        'INSERT INTO transfer_links (id, out_transaction_id, in_transaction_id, out_amount, out_currency, in_amount, in_currency, implied_rate, status, kind, match_score, matched_by, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM transactions WHERE id = ?2) AND EXISTS (SELECT 1 FROM transactions WHERE id = ?3)',
-      )
-      .bind(
-        link.id,
-        link.outTransactionId,
-        link.inTransactionId,
-        link.outAmount,
-        link.outCurrency,
-        link.inAmount,
-        link.inCurrency,
-        link.impliedRate,
-        'suggested',
-        link.kind,
-        null,
-        'user',
-        link.createdAt,
-        link.updatedAt,
-      )
-      .run();
-  } else {
-    await db
-      .prepare("UPDATE transfer_links SET matched_by = 'user' WHERE id = ?")
-      .bind(link.id)
-      .run();
+  const link = linkFromCandidate(
+    {
+      out,
+      in: into,
+      kind,
+      score: null,
+      impliedRate: impliedRateOf(out.amount, out.currency, into.amount, into.currency),
+    },
+    'confirmed',
+    'user',
+    nowIso(),
+  );
+  if (existing) {
+    if (existing.status === 'confirmed' || existing.status === 'auto')
+      throw conflict('One side is already linked.');
+    link.id = existing.id;
+    link.createdAt = existing.createdAt;
   }
-  return activate(db, { ...link, matchedBy: 'user' }, 'confirmed');
+  return activate(db, link, existing);
 }

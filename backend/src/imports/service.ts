@@ -1069,8 +1069,10 @@ async function commitLocked(
       'user',
       now,
     );
-    out.transferLinkId = link.id;
-    into.transferLinkId = link.id;
+    for (const side of [out, into]) {
+      side.transferLinkId = link.id;
+      side.kind = kind === 'atm_withdrawal' ? 'transfer' : kind;
+    }
     transferLinks.push(link);
   }
 

@@ -7,7 +7,6 @@ import {
   DISPLAY_CURRENCY_MODES,
   IMPORT_FORMATS,
   LOOKS,
-  todayLocal,
   type CsvMapping,
   type ImportFormat,
   type Rule,
@@ -71,7 +70,8 @@ import {
   uploadReceipt,
 } from '../receipts/service';
 import { workerStatus } from '../services/status';
-import { addCashTransaction, createCashAccount } from '../services/cash';
+import { saveCashEntry, saveCashAccount } from '../services/cash';
+import { cashRequestKey } from '../services/cash-requests';
 import { createManualAccount, listAccounts, manualAccountSchema } from '../services/accounts';
 import { accountDetail, accountPatchSchema, patchAccount } from '../services/account-editing';
 import { accountDeleteSchema, deletionPreview, deleteAccount } from '../services/account-deletion';
@@ -163,13 +163,14 @@ const splitSchema = z.object({
 });
 
 const cashSchema = z.object({
+  idempotencyKey: cashRequestKey.optional(),
   amount: money,
   currency,
   categoryId: z.string().nullable().optional(),
   name: z.string().max(200).optional(),
   date: isoDate.optional(),
   notes: z.string().max(2000).nullable().optional(),
-  accountId: z.string().optional(),
+  accountId: z.string().min(1).optional(),
 });
 
 const conditionSchema = z.union([
@@ -448,13 +449,15 @@ export function createApp(deps: AppDeps = {}) {
     const b = await body(
       c,
       z.object({
-        name: z.string().min(1).max(100),
+        idempotencyKey: cashRequestKey.optional(),
+        name: z.string().trim().min(1).max(100),
         currency,
         balance: money.optional(),
         isDefault: z.boolean().optional(),
       }),
     );
-    return c.json({ account: await createCashAccount(c.env.DB, b) }, 201);
+    const { value: account, replayed } = await saveCashAccount(c.env.DB, b, c.get('deps').now);
+    return c.json(b.idempotencyKey ? { account, replayed } : { account }, replayed ? 200 : 201);
   });
 
   app.get('/v1/transactions', async (c) => {
@@ -477,7 +480,11 @@ export function createApp(deps: AppDeps = {}) {
   });
   app.patch('/v1/transactions/:id', async (c) => {
     const patch = await body(c, patchSchema);
-    return c.json({ transaction: await editTransaction(c.env.DB, c.req.param('id'), patch) });
+    return c.json({
+      transaction: await editTransaction(c.env.DB, c.req.param('id'), patch, {
+        now: c.get('deps').now,
+      }),
+    });
   });
   app.post('/v1/transactions/:id/review', async (c) => {
     const b = await body(c, z.object({ reviewed: z.boolean() }));
@@ -528,8 +535,11 @@ export function createApp(deps: AppDeps = {}) {
 
   app.post('/v1/cash', async (c) => {
     const b = await body(c, cashSchema);
-    const transaction = await addCashTransaction(c.env.DB, { ...b, date: b.date ?? todayLocal() });
-    return c.json({ transaction }, 201);
+    const { value: transaction, replayed } = await saveCashEntry(c.env.DB, b, c.get('deps').now);
+    return c.json(
+      b.idempotencyKey ? { transaction, replayed } : { transaction },
+      replayed ? 200 : 201,
+    );
   });
 
   // ---- Categories and rules ------------------------------------------------

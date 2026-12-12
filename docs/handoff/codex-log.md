@@ -2136,3 +2136,47 @@ responses so an empty result cannot permanently block another attempt.
   An empty, oversized or unsupported stored image returns 400.
 - `GET /v1/receipts/:id/image` now sends `Cache-Control: private, no-store`.
   The retry button still needs to be added on mobile after merge.
+
+## 2026-12-12 — Cash corrections, retry protection, validation and confirmed transfers
+
+Started from main at `f64f509` after PR #71. Migration 0018 records cash
+request identities. Migration 0019 updates both sides of existing confirmed
+links and preserves their earlier classification if sync or import undo
+removes the other side. Apply both migrations before using this Worker.
+
+### API contract for Claude
+
+- `POST /v1/accounts/cash` and `POST /v1/cash` accept an optional
+  `idempotencyKey` of 1–200 ASCII letters, digits, underscores or hyphens.
+  Make one key per new action and keep the original body and key across
+  retries, including a lost reply. Account and entry keys are independent.
+  The MCP tool `add_cash_transaction` accepts the same entry key.
+- With a key, the existing response gains `replayed: false` on creation
+  (201) or `replayed: true` on a retry (200). The latter returns the
+  current account or transaction, even after an edit or a default wallet
+  change. Reload on replay to avoid applying the balance movement twice.
+  Changed details return 409 `idempotency_conflict`. A deleted subject
+  returns 409 `cash_record_missing`. Without a key the old 201 response
+  remains and each request can create a separate record.
+- `PATCH /v1/transactions/:id` keeps the transaction response. Refresh
+  accounts after editing a hand-entered cash amount and update the text
+  in `EditTransactionSheet`. The wallet now replaces the recorded effect
+  with the new signed amount. Deleting reverses the latest effect. Entries
+  from before a manual balance reset leave that balance alone. An unknown
+  balance stays unknown. For 409 `cash_balance_unknown` on a legacy entry,
+  ask the user to set the current wallet balance first. A 409
+  `cash_balance_overflow` leaves the edit unsaved. Reload after 409
+  `account_changed` before retrying.
+- Transaction edits and cash entry dates must be real `YYYY-MM-DD` dates
+  from 1900 through today in UTC. Amounts must be nonzero safe integers in minor
+  units. Missing tags on an edit or `POST /v1/transactions/:id/split` return 400. Only name, notes and review state can change on the whole, including
+  via the category and review routes. Edit categories on the parts. Undo
+  the split before changing amounts or linking either the whole or a part.
+- `POST /v1/transactions/:id/link` and `POST /v1/transfer-links/:id/confirm`
+  persist the matching kind, review state and link on both sides. ATM
+  withdrawal legs use `transfer`. Linked amount and kind edits return 400.
+  `POST /v1/transactions/:id/unlink` and `POST /v1/transfer-links/:id/reject`
+  release active sides as regular, unreviewed transactions and clear
+  transfer categories. Declining a suggestion leaves both transactions
+  alone. Reload the dataset after changes to pick up removed suggestions.
+  Mobile and shared API type changes remain with Claude after merge.

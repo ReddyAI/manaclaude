@@ -17,6 +17,7 @@ function changedFields(before: Transaction, after: Transaction): Partial<Transac
     'excluded',
   ];
   for (const k of keys) {
+    if (k === 'kind' && before.transferLinkId) continue;
     if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) {
       (out as Record<string, unknown>)[k] = after[k];
     }

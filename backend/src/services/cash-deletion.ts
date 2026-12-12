@@ -2,6 +2,7 @@ import { selectOne, updateStatement } from '../db/table';
 import { accountsTable, transactionsTable } from '../db/tables';
 import { conflict, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
+import { cashImpact, handEntered, type CashEffect } from './cash-effects';
 import { getAccount } from './accounts';
 import { accountStateSql, guardedWrite, transactionStateSql } from './account-writes';
 
@@ -29,15 +30,7 @@ export async function deleteCashTransaction(
     account.type !== 'cash' ||
     account.connectionId ||
     account.externalId ||
-    txn.source !== 'manual' ||
-    txn.connectionId ||
-    txn.externalId ||
-    txn.pendingExternalId ||
-    txn.importId ||
-    txn.importFingerprint ||
-    txn.splitParentId ||
-    txn.isSplitParent ||
-    txn.transferLinkId ||
+    !handEntered(txn) ||
     dependencies.slice(1).some(Boolean)
   )
     throw conflict(
@@ -52,21 +45,9 @@ export async function deleteCashTransaction(
     LEFT JOIN cash_entry_effects e ON e.transaction_id = ?1 WHERE a.id = ?2`,
     )
     .bind(id, account.id)
-    .first<{ amount: number | null; generation: number | null; current_generation: number }>();
+    .first<CashEffect>();
   if (!effect) throw notFound('Account not found.');
-  const impact =
-    (effect.generation ?? 0) < effect.current_generation
-      ? 0
-      : effect.generation !== null
-        ? effect.amount
-        : txn.userEditedFields.includes('amount')
-          ? null
-          : txn.amount;
-  if (impact === null)
-    throw conflict(
-      'The original balance effect is unknown. Set the cash account’s current balance first, then retry.',
-      'cash_balance_unknown',
-    );
+  const impact = cashImpact(txn, effect) ?? 0;
   const known = account.manualBalance?.currentKnown !== false;
   const balance = known ? account.balance - impact : 0;
   if (!Number.isSafeInteger(balance))

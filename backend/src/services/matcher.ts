@@ -44,7 +44,12 @@ export interface MatchPlan {
 
 function eligible(t: Transaction): boolean {
   return (
-    !t.isSplitParent && !t.excluded && !t.pending && t.transferLinkId === null && t.amount !== 0
+    !t.isSplitParent &&
+    !t.splitParentId &&
+    !t.excluded &&
+    !t.pending &&
+    t.transferLinkId === null &&
+    t.amount !== 0
   );
 }
 
@@ -213,13 +218,18 @@ export function existingLinkSpecs(links: TransferLink[]): StatementSpec[] {
   const fields = Object.keys(transferLinksTable.columns);
   const out = fields.indexOf('outTransactionId');
   const into = fields.indexOf('inTransactionId');
+  const outAmount = fields.indexOf('outAmount');
+  const inAmount = fields.indexOf('inAmount');
   return bulkInsertSpecs(transferLinksTable, links, 'ignore').map((s) => ({
     ...s,
     sql: s.sql.replace(
       'WHERE true',
       `WHERE EXISTS (SELECT 1 FROM transactions
-      WHERE id = json_extract(value, '$[${out}]')) AND EXISTS (SELECT 1 FROM transactions
-      WHERE id = json_extract(value, '$[${into}]'))`,
+      WHERE id = json_extract(value, '$[${out}]') AND amount = -json_extract(value, '$[${outAmount}]')
+      AND is_split_parent = 0 AND split_parent_id IS NULL AND transfer_link_id IS NULL)
+      AND EXISTS (SELECT 1 FROM transactions
+      WHERE id = json_extract(value, '$[${into}]') AND amount = json_extract(value, '$[${inAmount}]')
+      AND is_split_parent = 0 AND split_parent_id IS NULL AND transfer_link_id IS NULL)`,
     ),
   }));
 }
