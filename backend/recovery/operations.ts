@@ -12,6 +12,7 @@ import { backup, restoreLocal, verify } from './cli.ts';
 import { inventory, type BucketEntry, type BucketSource } from './bucket.ts';
 import { canonical, RecoveryError, sha256, MAX_FILE_BYTES } from './data.ts';
 import { decryptBackup, encryptBackup, fileHash } from './encryption.ts';
+import { gitIn, installSource } from './source.ts';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const worker = 'manaclaude-api';
@@ -287,6 +288,8 @@ async function configure(
   api: CloudflareApi,
   root: string,
   values: Awaited<ReturnType<typeof existing>>,
+  source = repo,
+  release = process.env.GITHUB_SHA!,
 ) {
   const namespaces = await api.call<{ id: string; title: string }[]>(
     'GET',
@@ -294,13 +297,13 @@ async function configure(
   );
   const kv = namespaces.result?.find((n) => (KV_TITLES as readonly string[]).includes(n.title));
   if (!kv) throw new RecoveryError('Existing OAuth namespace not found.');
-  const source = await readFile(join(repo, 'backend/wrangler.toml'), 'utf8');
-  const config = renderWranglerConfig(source, {
+  const toml = await readFile(join(source, 'backend/wrangler.toml'), 'utf8');
+  const config = renderWranglerConfig(toml, {
     databaseId: values.database,
     kvId: kv.id,
     publicUrl: values.origin,
-  }).replace('[vars]', `[vars]\nRELEASE_COMMIT = "${process.env.GITHUB_SHA}"`);
-  await writeFile(join(repo, 'backend/wrangler.deploy.toml'), config, { mode: 0o600 });
+  }).replace('[vars]', `[vars]\nRELEASE_COMMIT = "${release}"`);
+  await writeFile(join(source, 'backend/wrangler.deploy.toml'), config, { mode: 0o600 });
   await writeFile(join(root, 'database.json'), JSON.stringify(values), { mode: 0o600 });
 }
 async function activeRelease(
@@ -637,20 +640,32 @@ export async function run(action: string) {
       throw new RecoveryError(
         'Maintenance is already installed; leave the first-install choice off.',
       );
+    // The first installation applies no migration, so it installs the gate on
+    // the newest main commit whose migrations equal production's journal: main
+    // itself when nothing is pending. The next release backs up, applies the
+    // pending migrations after approval and deploys main.
+    let source = repo,
+      release = process.env.GITHUB_SHA!;
     if (firstInstall) {
       phase = 'first installation schema gate';
       const journal = (
         await query(api, values.database, 'SELECT name FROM d1_migrations ORDER BY name')
-      ).map((r) => r.name);
-      const names = (await readdir(join(repo, 'backend/migrations')))
-        .filter((n) => n.endsWith('.sql'))
-        .sort();
-      if (canonical(journal) !== canonical(names))
-        throw new RecoveryError(
-          'First maintenance installation requires no pending D1 migrations.',
+      ).map((r) => String(r.name));
+      const chosen = await installSource(gitIn(repo), journal);
+      if (chosen.head !== process.env.GITHUB_SHA)
+        throw new RecoveryError('Workflow main changed; run the current main workflow.');
+      if (chosen.commit !== chosen.head) {
+        phase = 'prepare the Worker source that matches production';
+        source = join(root, 'source');
+        release = chosen.commit;
+        await gitIn(repo)(['worktree', 'add', '--detach', source, chosen.commit]);
+        await privateCommand(root, 'npm', ['ci'], source);
+        report(
+          `First installation uses main at ${chosen.commit}, the newest commit whose database matches production. ${chosen.pending.length} newer migration(s) (${chosen.pending.join(', ')}) wait for the next release, which backs up first and asks for approval.`,
         );
+      }
     }
-    await configure(api, root, values);
+    await configure(api, root, values, source, release);
     phase = 'operator authentication';
     await api.call('PUT', `/workers/scripts/${worker}/secrets`, {
       name: 'RECOVERY_OPERATOR_TOKEN',
@@ -663,14 +678,14 @@ export async function run(action: string) {
         root,
         process.execPath,
         [
-          join(repo, 'node_modules/wrangler/bin/wrangler.js'),
+          join(source, 'node_modules/wrangler/bin/wrangler.js'),
           'deploy',
           '--config',
           'wrangler.deploy.toml',
           '--tag',
-          process.env.GITHUB_SHA!,
+          release,
         ],
-        join(repo, 'backend'),
+        join(source, 'backend'),
       );
     }
     phase = 'confirm maintenance control installation';

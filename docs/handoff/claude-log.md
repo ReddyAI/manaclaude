@@ -1604,3 +1604,24 @@ Started from main at `0974262` (PR #66 merged). The adapters were already there 
 - App: 3 new tests in `features/link/__tests__/link.test.tsx` (Other countries section and "Try first", Akahu's two hidden tokens, Monobank's Save and caption).
 - `npm run check`: see the pull request.
 - No real key or provider was used. The provider steps in the key screen and setup guide were written from the providers' public descriptions, not checked against their current screens.
+
+## 2026-12-12: First release with migrations merged since the last one
+
+Started from main at `455acfe` on `claude/first-release-pending-migrations`. Sankar asked me to make this change because Codex isn't available to him now; it touches `backend/recovery/` and `.github/workflows/`, which are Codex's, on his explicit request. Changed: new `backend/recovery/source.ts` and `backend/recovery/test/source.test.ts`, `backend/recovery/operations.ts` (bootstrap only), `.github/workflows/deploy-worker.yml` (bootstrap job only), `docs/setup.md` section 6, `docs/handoff/production-backup-rollout.md` step 3 and this log. No migration, no Worker or app change.
+
+### The problem
+
+Production last deployed on 2026-11-16 from `3f0e162`, before the maintenance gate (#40) and with migrations up to 0012. Main has 0013 to 0016 since. The first-install run refused any pending migration ("First maintenance installation requires no pending D1 migrations."), because it deploys code with no migration step. A normal release refused without the gate. Neither path could run.
+
+### What changed
+
+- First install (`bootstrap`) still applies no migration. When production's `d1_migrations` journal equals main's migrations it deploys main, as before. When main has more, the journal must be an exact prefix of main's list; it then walks main's first-parent history (`git rev-list --first-parent`, at most 2,000 commits) to the newest commit whose migrations equal the journal, requires that commit's `backend/src/maintenance.ts` and `backend/wrangler.toml` to equal main's, checks it out as a worktree under the private runner root, runs `npm ci` there privately and deploys it with `RELEASE_COMMIT` and the Wrangler tag set to that commit. It reports the commit and the pending migrations. Anything else stops before Cloudflare is touched beyond the existing operator secret.
+- For today's production this selects `394adb1` (PR #55, 2026-12-09), the last main commit before 0013. Its maintenance gate, wrangler.toml, deploy and recovery code are identical to main's; `npm ci` and `wrangler deploy --dry-run` succeed on it.
+- The bootstrap job checks out full history (`fetch-depth: 0`) and its timeout is 30 minutes for the second `npm ci`.
+- The next normal release already handles an older deployed release: `release-backup` reads the served release, checks it is an ancestor of main, backs up against production's own journal, and after approval the Worker job applies 0013 to 0016, deploys main and `release-resume` activates main's release. The docs now say to run that release next instead of the standalone backup (which only accepts a Worker deployed from the exact main commit).
+
+### Validation
+
+- `recovery/test/source.test.ts` (6, invented repository): main itself when nothing is pending; the newest matching commit with pending migrations listed; first-parent only across a merge; refusal on a changed gate, on a journal that isn't a prefix of main's, and when no commit matches.
+- The selection run against this repository's history with the 0001 to 0012 journal returned `394adb1` and pending 0013 to 0016.
+- `npm run check`: see the pull request. No Cloudflare account or production call was used.

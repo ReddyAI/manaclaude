@@ -22,10 +22,16 @@ local CLI tools, API keys on your computer, or encrypted disk setup is needed.
    **install_maintenance**, and press the green button. Open the run, choose
    **Review deployments**, approve **production-migrations**, and press **Approve
    and deploy**. This one-time run installs only the missing maintenance gate,
-   closed to writes, and finishes with maintenance on. It refuses pending D1
-   migrations and does not apply any. Leave this first-install checkbox off for
-   all future releases. Continue with **Take a backup** below; that next run waits
-   for the initial quarantine, makes the backup and resumes writes on success.
+   closed to writes, and finishes with maintenance on. It applies no D1 migration.
+   When main has migrations production has not applied, it installs the gate on
+   the newest main first-parent commit whose migrations equal production's
+   journal and whose maintenance gate and wrangler.toml equal main's, and names
+   that commit and the pending migrations; otherwise it deploys main. Leave this
+   first-install checkbox off for all future releases. Next, run **Deploy to
+   Cloudflare** again with the checkbox off (not **Take a backup**, which accepts
+   only a Worker deployed from the exact main commit): it waits for the initial
+   quarantine, makes the verified backup, asks for approval, applies the pending
+   migrations, deploys main and resumes writes on success.
 
 The first release adds the switch that older Workers did not have. Its initial
 quarantine covers Cloudflare's documented 20-minute runtime-update retirement grace

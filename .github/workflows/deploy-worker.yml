@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       install_maintenance:
-        description: First release only — install the missing maintenance gate with no pending D1 migrations
+        description: First release only — install the missing maintenance gate (applies no D1 migrations)
         type: boolean
         default: false
 
@@ -27,7 +27,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && inputs.install_maintenance
     environment: production-migrations
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       GITHUB_TOKEN: ${{ github.token }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -35,7 +35,11 @@ jobs:
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
       INSTALL_MAINTENANCE: 'true'
     steps:
+      # Full history: when main has migrations production lacks, the gate is
+      # installed from the newest main commit whose migrations match production.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
