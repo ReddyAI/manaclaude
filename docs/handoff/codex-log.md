@@ -2064,3 +2064,24 @@ rounds fractional delays up and treats a date in the past as zero. When
 the provider asks for more than ten seconds, the connector immediately
 returns the rate-limit error so the caller can schedule the next attempt.
 Shorter waits still use the connector's existing retry budget.
+
+## 2026-12-12 — Keep a single receipt attached to each purchase
+
+### API contract for Claude
+
+An explicit attachment through `POST /v1/receipts/:id/attach` or an upload
+to `POST /v1/receipts` with `transactionId` selects the photo for that
+transaction. If it replaces a previous receipt, the Worker returns the old
+receipt to `needs_review` with `matchedTransactionId: null`. The image and
+line items stay available. Moving a receipt also clears its previous
+transaction. Reload the dataset after a replacement to see both receipts.
+
+An upload without a selected transaction can auto-match only while the
+receipt and purchase are both available. If another request claims the
+purchase during matching, the upload still returns 201 with the saved
+receipt, `match: null`, and any remaining candidates. A manual attachment
+of the incoming receipt takes precedence and is reflected in the response.
+
+Migration 0016 returns older receipts with a one-sided match to review.
+It keeps the photo named on the transaction and leaves the stored files
+and receipt details available.
