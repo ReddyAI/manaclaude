@@ -1155,7 +1155,7 @@ describe('Keys for Lunch Flow and banks and brokerages in other countries', () =
     await expectNoLeaks();
   });
 
-  it('offers paid Lunch Flow and Akahu with no Worker secrets, even after a Lunch Flow login', async () => {
+  it('offers paid Lunch Flow and SimpleFIN and Akahu with no Worker secrets, even after a Lunch Flow login', async () => {
     const a = api(accepting());
     await a.call('POST', '/v1/link/keys', {
       connectorId: 'lunch_flow',
@@ -1165,6 +1165,8 @@ describe('Keys for Lunch Flow and banks and brokerages in other countries', () =
     const res = await a.call<LinkOptionsResponse>('GET', '/v1/link/options');
     const option = (id: string) => res.body.connectors.find((c) => c.id === id);
     expect(option('lunch_flow')).toMatchObject({ configured: true, blockedReason: null });
+    // SimpleFIN is paid too, with no free slots: it was shown as out of slots before.
+    expect(option('simplefin')).toMatchObject({ configured: true, blockedReason: null });
     expect(option('akahu')).toMatchObject({ configured: true, blockedReason: null });
   });
 
