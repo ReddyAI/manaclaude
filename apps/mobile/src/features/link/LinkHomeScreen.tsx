@@ -1,4 +1,4 @@
-import { getConnector } from '@manaclaude/connectors/registry';
+import { getConnector, LINK_ORDER } from '@manaclaude/connectors/registry';
 import type { LinkConnectorOption, LinkKind, LinkOptionsResponse } from '@manaclaude/shared';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -34,7 +34,36 @@ const NOTES: Record<string, string> = {
   onchain: 'A public wallet address: Bitcoin, Ethereum, Solana, Polkadot, Cosmos',
   wise: 'Your Wise balances, with a read-only token',
   ibkr_flex: 'Interactive Brokers, with a Flex token and query',
+  lunch_flow: 'Paid; reaches banks the free links cannot (MX, Finicity, Stripe)',
+  trading212: 'UK and EU; an API key and its secret',
+  questrade: 'Canada; a token from the API centre',
+  indexa: 'Spain; an API token',
+  coinspot: 'Australia; a read-only API key',
+  akahu: 'New Zealand banks, with your Akahu tokens',
+  up: 'Australia; a personal access token',
+  redbark: 'Australian banks, with a Redbark API key',
+  monobank: 'Ukraine; a personal token',
+  fio: 'Czech Republic; a read-only token',
 };
+
+/** Regions shown in the main sections; a connector for none of them goes under Other countries. */
+const HOME_REGIONS = new Set(['US', 'IN', 'Global']);
+
+export function isAbroad(id: string): boolean {
+  const regions = getConnector(id)?.regions ?? [];
+  return regions.length > 0 && !regions.some((r) => HOME_REGIONS.has(r));
+}
+
+/** Only a connector the order is built around gets "Try first", never a direct or paid link. */
+function canTryFirst(kind: LinkKind, id: string): boolean {
+  return (LINK_ORDER[kind] as readonly string[]).includes(id);
+}
+
+function optionsFor(options: LinkOptionsResponse, kind: LinkKind): LinkConnectorOption[] {
+  return options.order[kind]
+    .map((id) => options.connectors.find((c) => c.id === id))
+    .filter((c): c is LinkConnectorOption => !!c);
+}
 
 export function slotText(o: LinkConnectorOption): string | null {
   if (o.slots.total === null || o.slots.total === 0) return null;
@@ -43,10 +72,12 @@ export function slotText(o: LinkConnectorOption): string | null {
 
 /**
  * Add account (session E2): every way to link, in the order to try them.
- * US banks and cards: Sophtron, SimpleFIN, then Plaid; Wise direct after them.
- * Brokerages: SnapTrade, Zerodha Kite, Sophtron; IBKR Flex direct after them.
- * Crypto: the exchange's own API, CoinStats, or a public address. India NRE
- * and NRO: statement import.
+ * US banks and cards: Sophtron, SimpleFIN, then Plaid; Wise direct after them,
+ * then Lunch Flow (paid). Brokerages: SnapTrade, Zerodha Kite, Sophtron; IBKR
+ * Flex direct after them. Crypto: the exchange's own API, CoinStats, or a
+ * public address. India NRE and NRO: statement import. Banks, brokerages and
+ * exchanges for one other country (Akahu, Up, Trading 212...) come last,
+ * under Other countries.
  */
 export function LinkHomeScreen() {
   const config = useBackendConfig();
@@ -118,10 +149,11 @@ export function LinkHomeScreen() {
       ) : null}
       {options
         ? SECTIONS.map((s) => {
-            const list = options.order[s.kind]
-              .map((id) => options.connectors.find((c) => c.id === id))
-              .filter((c): c is LinkConnectorOption => !!c);
-            const firstUsable = list.find((c) => c.blockedReason === null)?.id;
+            const list = optionsFor(options, s.kind).filter((c) => !isAbroad(c.id));
+            if (list.length === 0) return null;
+            const firstUsable = list.find(
+              (c) => c.blockedReason === null && canTryFirst(s.kind, c.id),
+            )?.id;
             return (
               <View key={s.kind}>
                 <SectionHeader title={s.title} />
@@ -132,6 +164,18 @@ export function LinkHomeScreen() {
             );
           })
         : null}
+      {options && SECTIONS.some((s) => optionsFor(options, s.kind).some((c) => isAbroad(c.id))) ? (
+        <View>
+          <SectionHeader title="Other countries" />
+          <Card padding="none">
+            {SECTIONS.flatMap((s) =>
+              optionsFor(options, s.kind)
+                .filter((c) => isAbroad(c.id))
+                .map((c) => row(c, false, s.icon, s.kind)),
+            )}
+          </Card>
+        </View>
+      ) : null}
       {ready ? (
         <View>
           <SectionHeader title="India NRE and NRO" />

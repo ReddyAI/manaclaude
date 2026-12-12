@@ -204,6 +204,26 @@ On wise.com open Settings, then API tokens, add a token and choose Read only. If
 3. On the same page, turn on the Flex Web Service and copy its token. The token lasts up to a year; when it runs out, the account shows Repair and you paste a new one.
 4. In the app: +, Interactive Brokers Flex, paste the token and the query ID, Check and save.
 
+### Lunch Flow (paid, for banks the free links cannot reach)
+
+Lunch Flow (lunchflow.app) charges per connection and reaches banks through MX, Finicity, Stripe and GoCardless. Use it only for a bank that Sophtron, SimpleFIN and Plaid cannot read. Connect the bank in Lunch Flow first, then copy your API key from its dashboard. In the app: +, Lunch Flow, paste the key, Check and save. It needs no GitHub secret.
+
+### Banks, brokerages and exchanges in other countries
+
+These are under Other countries on the Add account screen. Each takes a key or token from your own account there, and none needs a GitHub secret.
+
+- Akahu (New Zealand banks): sign in at my.akahu.nz, open Developers and make a personal app, connect your banks to it, and paste its user access token and its app ID token.
+- Up (Australia): get a personal access token at api.up.com.au with the Up app.
+- Redbark (Australian banks): connect your banks in Redbark, then make an API key in its settings.
+- CoinSpot (Australia): make a Read Only API key and paste the key and its secret.
+- Monobank (Ukraine): open api.monobank.ua and scan the QR code with the Monobank app to get your token.
+- Fio banka (Czech Republic): in internet banking open Settings, then API, and add a read-only token.
+- Trading 212 (UK and EU): in the app open Settings, then API, and make a key that can only read; paste the key and its secret.
+- Questrade (Canada): in the API centre register a personal app and generate a manual token. Questrade replaces the token each time it is used, so paste it into Billionaire before using it anywhere else.
+- Indexa Capital (Spain): make an API token in your user settings.
+
+Billionaire checks each key with the provider before saving it, except Questrade, Monobank and Fio: a check would spend Questrade's one-use token, and Monobank and Fio answer only once every minute or 30 seconds. Their first sync is the check, and a refused token shows Repair.
+
 ### On-chain wallets (Bitcoin, Ethereum, Solana, Polkadot, Cosmos)
 
 No sign-up and no key. In the app: +, On-chain wallets, pick the chain, paste the wallet's public address (the one you would give someone to send you coins), and add it. Never paste a private key or seed phrase. The Worker reads the balance and transfers from each chain's public service (mempool.space, Blockscout for Ethereum, public Solana, Polkadot and Cosmos services) and prices from CoinGecko. The first balance counts as one opening purchase with no known cost. Each address is its own wallet; the same address twice is refused.

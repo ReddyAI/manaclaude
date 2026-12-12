@@ -141,7 +141,23 @@ export interface PlaidExchangeRequest {
 
 /** Connectors linked with a key or token pasted into the app (POST /v1/link/keys). */
 export type KeyConnectorId =
-  'coinbase' | 'wazirx' | 'kraken' | 'binance' | 'coinstats' | 'wise' | 'ibkr_flex';
+  | 'coinbase'
+  | 'wazirx'
+  | 'kraken'
+  | 'binance'
+  | 'coinstats'
+  | 'wise'
+  | 'ibkr_flex'
+  | 'lunch_flow'
+  | 'trading212'
+  | 'questrade'
+  | 'indexa'
+  | 'coinspot'
+  | 'akahu'
+  | 'up'
+  | 'redbark'
+  | 'monobank'
+  | 'fio';
 
 /**
  * POST /v1/link/keys: a read-only key, checked with the provider before it is
@@ -149,11 +165,14 @@ export type KeyConnectorId =
  */
 export interface KeyLinkRequest {
   connectorId: KeyConnectorId;
-  /** The API key; Wise: the personal token; IBKR: the Flex token. */
+  /**
+   * The API key; Wise, Up, Monobank, Fio, Indexa: the personal token; IBKR: the
+   * Flex token; Questrade: the refresh token; Akahu: the user access token.
+   */
   apiKey: string;
   /**
-   * The key's secret; CoinStats: the portfolio ID; IBKR: the Flex query ID.
-   * Wise has none.
+   * The key's secret; CoinStats: the portfolio ID; IBKR: the Flex query ID;
+   * Akahu: the app ID token. Connectors whose token is the whole login have none.
    */
   apiSecret?: string;
   /** Binance only, and required there: Binance.US ('us') or Binance.com ('global'). */

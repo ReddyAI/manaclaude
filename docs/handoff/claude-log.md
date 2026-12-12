@@ -1581,3 +1581,26 @@ Shared types added: `SnaptradeLinkStatus`, `FxBackfillProgressResponse`, `FxBack
 
 - From the brief, marked later: gift cards and passes, Amazon and Target orders, the iOS build.
 - Codex's own open items (WazirX history paging, quote-only Coinbase fills, cross-currency Monefy transfers) need no app change until their contracts land.
+
+## 2026-12-12: Lunch Flow and ten more key links from the app
+
+Started from main at `0974262` (PR #66 merged). The adapters were already there with tests; the app had no way to link them. Changed: `backend/src/link/{keys,service}.ts`, `backend/src/sync/secrets.ts`, `packages/shared/src/api/link.ts` (`KeyConnectorId` widened), `connectors/src/adapters/akahu/index.ts`, `connectors/README.md`, `apps/mobile/src/features/link/{KeysFlow,LinkHomeScreen,ConnectorLinkScreen}.tsx`, tests, `docs/setup.md` and this log. No migration.
+
+### API contract
+
+- `POST /v1/link/keys` also takes `lunch_flow`, `trading212`, `questrade`, `indexa`, `coinspot`, `akahu`, `up`, `redbark`, `monobank` and `fio`. Each is saved under the names its adapter reads: `LUNCHFLOW_API_KEY`, `T212_API_KEY`/`T212_API_SECRET`, `QUESTRADE_REFRESH_TOKEN`, `INDEXA_API_TOKEN`, `COINSPOT_API_KEY`/`COINSPOT_API_SECRET`, `AKAHU_USER_TOKEN` (apiKey) with `AKAHU_APP_TOKEN` (apiSecret), `UP_ACCESS_TOKEN`, `REDBARK_API_KEY`, `MONOBANK_TOKEN`, `FIO_TOKEN`.
+- Questrade, Monobank and Fio are saved without a provider call (`skipCheck` in `keys.ts`): a check would spend Questrade's one-use refresh token, and Monobank and Fio answer once a minute or once every 30 seconds, which the first sync needs. Their first sync is the check; a refused token leaves the connection needing repair. The others are checked with their adapter's probe first, as before.
+- Akahu's app token is now per login, not a Worker secret: `akahu` left `WORKER_SECRETS_BY_CONNECTOR`, and the adapter reads `AKAHU_APP_TOKEN` as a login credential (missing means repair). The deploy never copied that Worker secret, so Akahu could not have been set up before.
+- `GET /v1/link/options`: bank adds `akahu`, `up`, `redbark`, `monobank`, `fio` after `wise`, then `lunch_flow` (LINK_ORDER.paidFallback); brokerage adds `trading212`, `questrade`, `indexa` after `ibkr_flex`; crypto now includes `coinspot` (already in LINK_ORDER.crypto). A paid connector is no longer reported as "No free slots left" (Lunch Flow has 0 of 0 free slots).
+
+### What changed in the app
+
+- Add account: connectors whose registry regions include none of US, IN or Global (Akahu, Up, Redbark, Monobank, Fio, Trading 212, Questrade, Indexa, CoinSpot) move to a last section, Other countries, each with its country in the note. Lunch Flow stays under Banks and cards with a "Paid" note. "Try first" goes only to a connector in LINK_ORDER for that section, never to a direct or paid link. An empty section is not shown.
+- The key screen has steps for each provider. Single tokens are one hidden field; Akahu takes both tokens, hidden. For Questrade, Monobank and Fio the button says Save and a caption says the first sync checks the token.
+
+### Validation
+
+- `backend/test/link.test.ts` (5 new, 1 updated): every new connector saved with the names its adapter reads after one probe each; Questrade, Monobank and Fio saved with no provider call; Akahu's missing app token and an Akahu refusal save nothing; Lunch Flow and Akahu offered with no Worker secrets, also after a Lunch Flow login; an Akahu login's first sync sends its own app token in `X-Akahu-Id` and leaves the connection healthy with two accounts.
+- App: 3 new tests in `features/link/__tests__/link.test.tsx` (Other countries section and "Try first", Akahu's two hidden tokens, Monobank's Save and caption).
+- `npm run check`: see the pull request.
+- No real key or provider was used. The provider steps in the key screen and setup guide were written from the providers' public descriptions, not checked against their current screens.

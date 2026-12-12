@@ -10,7 +10,6 @@ import {
   emptyResult,
   providerAccount,
   providerTransaction,
-  appSecret,
 } from '../../kit';
 import { ProviderDataError } from '../../errors';
 
@@ -21,7 +20,8 @@ import { ProviderDataError } from '../../errors';
  * akahu_entry/processor.rb (signs).
  *
  * - Secrets: AKAHU_APP_TOKEN (the app id token) and AKAHU_USER_TOKEN (personal
- *   user access token); both come from my.akahu.nz.
+ *   user access token), both per login: a personal app on my.akahu.nz has one
+ *   user, and both tokens come from it. A missing one means a repair.
  * - Signs: Akahu amounts are negative for money out, the model's rule. Credit
  *   card and loan balances come negative when owed and are negated.
  * - Pending: /transactions/pending rows get an id from their content; the
@@ -83,7 +83,7 @@ function client(ctx: ConnectorContext): HttpClient {
     baseUrl: AKAHU_API,
     headers: {
       Authorization: bearer(connectionSecret(ctx, 'AKAHU_USER_TOKEN', 'Akahu')),
-      'X-Akahu-Id': appSecret(ctx, 'AKAHU_APP_TOKEN', 'Akahu'),
+      'X-Akahu-Id': connectionSecret(ctx, 'AKAHU_APP_TOKEN', 'Akahu'),
     },
   });
 }

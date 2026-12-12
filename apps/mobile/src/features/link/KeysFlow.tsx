@@ -14,14 +14,25 @@ interface KeyHelp {
   key: string;
   /** The key is the whole login (a token): hide it as it is typed. */
   keyIsSecret?: boolean;
-  /** Null when there is no second field (Wise). */
+  /** Null when there is no second field (Wise and the other single tokens). */
   secret: {
     label: string;
     hidden: boolean;
     multiline?: boolean;
     ok: (s: string) => boolean;
   } | null;
+  /** Why the Worker saves this key without asking the provider first; the first sync checks it. */
+  checkedBySync?: string;
 }
+
+/** A token that is the whole login: one hidden field. */
+const token = (steps: string, key: string, checkedBySync?: string): KeyHelp => ({
+  steps,
+  key,
+  keyIsSecret: true,
+  secret: null,
+  ...(checkedBySync ? { checkedBySync } : {}),
+});
 
 const longEnough = (s: string) => s.length >= 8;
 
@@ -56,13 +67,10 @@ export const KEY_HELP: Record<KeyConnectorId, KeyHelp> = {
     key: 'API key',
     secret: { label: 'Portfolio ID', hidden: false, ok: (s) => /^[A-Za-z0-9_-]{4,100}$/.test(s) },
   },
-  wise: {
-    steps:
-      'Make a read-only token: on wise.com open Settings, then API tokens, add a token and choose Read only. Copy the token. If you do not see API tokens, your Wise account does not offer them.',
-    key: 'API token',
-    keyIsSecret: true,
-    secret: null,
-  },
+  wise: token(
+    'Make a read-only token: on wise.com open Settings, then API tokens, add a token and choose Read only. Copy the token. If you do not see API tokens, your Wise account does not offer them.',
+    'API token',
+  ),
   ibkr_flex: {
     steps:
       'In IBKR Client Portal open Performance & Reports, then Flex Queries. Make an Activity Flex Query in XML with Account Information, Open Positions (with lot details), Trades, Cash Transactions, Cash Report and Change in Position Value, and note its query ID. Then turn on the Flex Web Service there and copy its token.',
@@ -70,14 +78,66 @@ export const KEY_HELP: Record<KeyConnectorId, KeyHelp> = {
     keyIsSecret: true,
     secret: { label: 'Query ID', hidden: false, ok: (s) => /^\d{3,12}$/.test(s) },
   },
+  lunch_flow: token(
+    'Lunch Flow is a paid service that reaches banks through MX, Finicity, Stripe and GoCardless. Sign up at lunchflow.app, connect your banks there, then copy your API key from its dashboard.',
+    'API key',
+  ),
+  trading212: {
+    steps:
+      'In the Trading 212 app open Settings, then API, and generate a key that can only read your account, portfolio and history. Leave order placing off. Copy the API key and its secret.',
+    key: 'API key',
+    secret: { label: 'API secret', hidden: true, ok: longEnough },
+  },
+  questrade: token(
+    'Log in to questrade.com, open the API centre, register a personal app and generate a new manual token. Copy the token and paste it here before using it anywhere else.',
+    'Refresh token',
+    'Questrade replaces the token every time it is used, so it is not checked before it is saved. The first sync checks it.',
+  ),
+  indexa: token(
+    'In the Indexa Capital web app open your user settings and create an API token. Copy it.',
+    'API token',
+  ),
+  coinspot: {
+    steps:
+      'Make a read-only key: on coinspot.com.au open your account settings, then API keys, and create a Read Only key. Copy the key and its secret.',
+    key: 'API key',
+    secret: { label: 'Secret', hidden: true, ok: longEnough },
+  },
+  akahu: {
+    steps:
+      'Sign in at my.akahu.nz, open Developers and create a personal app for your own accounts, then connect your banks to it. Copy its user access token and its app ID token.',
+    key: 'User access token',
+    keyIsSecret: true,
+    secret: { label: 'App ID token', hidden: true, ok: (s) => /^\S{8,500}$/.test(s) },
+  },
+  up: token(
+    'Open api.up.com.au and follow the steps there to get your personal access token with the Up app. Copy the token.',
+    'Personal access token',
+  ),
+  redbark: token(
+    'Connect your banks in Redbark, then create an API key in your Redbark account settings and copy it.',
+    'API key',
+  ),
+  monobank: token(
+    'Open api.monobank.ua, scan the QR code with the Monobank app and copy the personal token it shows.',
+    'Personal token',
+    'Monobank answers once a minute, so the token is not checked before it is saved. The first sync checks it.',
+  ),
+  fio: token(
+    'In Fio internet banking open Settings, then API, and add a token with the read-only permission (watch the account only). Copy the token.',
+    'API token',
+    'Fio answers once every 30 seconds, so the token is not checked before it is saved. The first sync checks it.',
+  ),
 };
 
 const isKeyConnector = (id: string): id is KeyConnectorId => id in KEY_HELP;
 
 /**
  * A read-only key or token pasted into the app: exchanges (Coinbase, WazirX,
- * Kraken, Binance), CoinStats, Wise and Interactive Brokers Flex. The Worker
- * checks it with the provider before anything is saved.
+ * Kraken, Binance, CoinSpot), CoinStats, Wise, Interactive Brokers Flex, Lunch
+ * Flow, and brokerages and banks in other countries. The Worker checks it with
+ * the provider before anything is saved, except where `checkedBySync` says why
+ * not.
  */
 export function KeysFlow({ connector, connectionId, onLinked }: FlowProps) {
   const which: KeyConnectorId = isKeyConnector(connector) ? connector : 'coinbase';
@@ -151,13 +211,18 @@ export function KeysFlow({ connector, connectionId, onLinked }: FlowProps) {
             testID="keys-secret"
           />
         ) : null}
+        {help.checkedBySync ? (
+          <Text variant="caption" tone="muted" testID="keys-checked-by-sync">
+            {help.checkedBySync}
+          </Text>
+        ) : null}
         {error ? (
           <Text variant="caption" tone="danger" testID="link-error">
             {error}
           </Text>
         ) : null}
         <Button
-          label="Check and save"
+          label={help.checkedBySync ? 'Save' : 'Check and save'}
           loading={busy}
           disabled={!ready}
           onPress={save}

@@ -126,6 +126,44 @@ describe('Add account', () => {
     ).toBeTruthy();
   });
 
+  it('puts banks and brokerages for other countries last, and never marks a direct link to try first', async () => {
+    const option = (id: string, name: string, blockedReason: string | null = null) => ({
+      id,
+      name,
+      configured: blockedReason === null,
+      blockedReason,
+      slots: slots(null, null),
+    });
+    mocked.options.mockResolvedValue({
+      ...OPTIONS,
+      order: {
+        bank: ['sophtron', 'wise', 'akahu', 'lunch_flow'],
+        brokerage: ['snaptrade', 'trading212'],
+        crypto: ['coinbase', 'coinspot'],
+      },
+      connectors: [
+        option('sophtron', 'Sophtron', 'Not set up yet: add SOPHTRON_USER_ID as GitHub secrets.'),
+        option('wise', 'Wise'),
+        option('akahu', 'Akahu'),
+        { ...option('lunch_flow', 'Lunch Flow'), slots: slots(0, 0) },
+        option('snaptrade', 'SnapTrade'),
+        option('trading212', 'Trading 212'),
+        option('coinbase', 'Coinbase'),
+        option('coinspot', 'CoinSpot'),
+      ],
+    });
+    await render(<LinkHomeScreen />);
+    await waitFor(() => expect(screen.getByText('Other countries')).toBeTruthy());
+    // Sophtron is blocked, and Wise and Lunch Flow are not what the bank order is built around.
+    expect(screen.getAllByText('Try first').length).toBe(2);
+    expect(screen.getByTestId('link-bank-lunch_flow')).toBeTruthy();
+    expect(screen.getByText(/^Paid; reaches banks the free links cannot/)).toBeTruthy();
+    expect(screen.queryByText('No free slots left.')).toBeNull();
+    for (const id of ['bank-akahu', 'brokerage-trading212', 'crypto-coinspot'])
+      expect(screen.getByTestId(`link-${id}`)).toBeTruthy();
+    expect(screen.getByText('New Zealand banks, with your Akahu tokens')).toBeTruthy();
+  });
+
   it('asks to set up the backend first when it is not set', async () => {
     setBackendConfigForTests({ token: '' });
     await render(<LinkHomeScreen />);
@@ -287,6 +325,42 @@ describe('SimpleFIN and keys', () => {
       apiKey: '00000000-demo-wise-token-0000',
       connectionId: 'conn_wise',
     });
+  });
+
+  it('takes both Akahu tokens, hidden, and sends them together', async () => {
+    mocked.keys.mockResolvedValue({ connectionIds: ['conn_akahu'], repaired: false });
+    const onLinked = jest.fn();
+    await render(<KeysFlow connector="akahu" onLinked={onLinked} />);
+    expect(screen.getByTestId('keys-key').props.secureTextEntry).toBe(true);
+    expect(screen.getByTestId('keys-secret').props.secureTextEntry).toBe(true);
+    await fireEvent.changeText(screen.getByTestId('keys-key'), 'user_token_demo_6f0a2c');
+    expect(screen.getByTestId('keys-save').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByTestId('keys-secret'), 'app_token_demo_91be44');
+    expect(screen.queryByTestId('keys-checked-by-sync')).toBeNull();
+    await fireEvent.press(screen.getByText('Check and save'));
+    await waitFor(() => expect(onLinked).toHaveBeenCalledWith(['conn_akahu'], false));
+    expect(mocked.keys).toHaveBeenCalledWith({
+      connectorId: 'akahu',
+      apiKey: 'user_token_demo_6f0a2c',
+      apiSecret: 'app_token_demo_91be44',
+      connectionId: undefined,
+    });
+  });
+
+  it('says a Monobank token is checked by the first sync, and only saves it', async () => {
+    mocked.keys.mockResolvedValue({ connectionIds: ['conn_mono'], repaired: false });
+    await render(<KeysFlow connector="monobank" onLinked={jest.fn()} />);
+    expect(screen.getByTestId('keys-checked-by-sync')).toHaveTextContent(/first sync checks it/);
+    expect(screen.queryByTestId('keys-secret')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('keys-key'), 'demo-monobank-token-90aa1');
+    await fireEvent.press(screen.getByText('Save'));
+    await waitFor(() =>
+      expect(mocked.keys).toHaveBeenCalledWith({
+        connectorId: 'monobank',
+        apiKey: 'demo-monobank-token-90aa1',
+        connectionId: undefined,
+      }),
+    );
   });
 
   it('waits for a numeric IBKR query ID and shows the Worker refusal', async () => {

@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection, LinkOptionsResponse, SophtronLinkStatus } from '@manaclaude/shared';
+import akahuAccounts from '../../connectors/fixtures/akahu/accounts.json';
+import akahuPendingNone from '../../connectors/fixtures/akahu/pending_none.json';
+import akahuCardTxns from '../../connectors/fixtures/akahu/transactions_card.json';
+import akahuPosted from '../../connectors/fixtures/akahu/transactions_chk_posted.json';
 import kiteSession from '../../connectors/fixtures/zerodha_kite/session_token.json';
 import sophtronAccounts from '../../connectors/fixtures/sophtron/accounts.json';
 import sophtronTxns1 from '../../connectors/fixtures/sophtron/transactions_001.json';
@@ -32,6 +36,17 @@ const SECRETS = {
   coinstatsKey: 'demo-coinstats-key-4a21',
   wiseToken: '00000000-demo-wise-token-0000',
   ibkrToken: '000111222333444555666777',
+  lunchflowKey: 'demo-lunchflow-key-5c1e',
+  t212Secret: 'demo-t212-secret-80aa',
+  questradeToken: 'demo-questrade-refresh-71',
+  indexaToken: 'demo-indexa-token-3b9f02',
+  coinspotSecret: 'demo-coinspot-secret-e44d',
+  akahuUser: 'user_token_demo_6f0a2c',
+  akahuApp: 'app_token_demo_91be44',
+  upToken: 'up:yeah:demo-up-token-0042',
+  redbarkKey: 'demo-redbark-key-2d7c',
+  monobankToken: 'demo-monobank-token-90aa1',
+  fioToken: 'demo-fio-token-000111222333',
 };
 
 const env: Env = {
@@ -56,12 +71,12 @@ type Handler = Reply | ((url: URL, body: string) => Reply);
 
 /** A fetch that answers from routes ("METHOD host/path") and records every call. */
 function fakeFetch(routes: Record<string, Handler>) {
-  const calls: { method: string; url: URL; body: string }[] = [];
+  const calls: { method: string; url: URL; body: string; headers: Headers }[] = [];
   const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input.toString());
     const method = (init?.method ?? 'GET').toUpperCase();
     const body = typeof init?.body === 'string' ? init.body : '';
-    calls.push({ method, url, body });
+    calls.push({ method, url, body, headers: new Headers(init?.headers) });
     const h = routes[`${method} ${url.host}${url.pathname}`];
     if (!h) return new Response('{"error":"no route"}', { status: 404 });
     const r = typeof h === 'function' ? h(url, body) : h;
@@ -172,9 +187,28 @@ describe('link options', () => {
     const res = await api().call<LinkOptionsResponse>('GET', '/v1/link/options');
     expect(res.status).toBe(200);
     expect(res.body.order).toEqual({
-      bank: ['sophtron', 'simplefin', 'plaid', 'wise'],
-      brokerage: ['snaptrade', 'zerodha_kite', 'sophtron', 'ibkr_flex'],
-      crypto: ['coinbase', 'wazirx', 'kraken', 'binance', 'onchain', 'coinstats'],
+      bank: [
+        'sophtron',
+        'simplefin',
+        'plaid',
+        'wise',
+        'akahu',
+        'up',
+        'redbark',
+        'monobank',
+        'fio',
+        'lunch_flow',
+      ],
+      brokerage: [
+        'snaptrade',
+        'zerodha_kite',
+        'sophtron',
+        'ibkr_flex',
+        'trading212',
+        'questrade',
+        'indexa',
+      ],
+      crypto: ['coinbase', 'wazirx', 'kraken', 'binance', 'coinspot', 'onchain', 'coinstats'],
     });
     expect(res.body.connectors.map((c) => c.id)).not.toContain('teller');
     const plaid = res.body.connectors.find((c) => c.id === 'plaid');
@@ -994,6 +1028,171 @@ describe('More keys: Kraken, Binance, CoinStats, Wise, IBKR Flex', () => {
     expect(repair.body).toEqual({ connectionIds: [id], repaired: true });
     expect((await loadCredentials(env, id)).BINANCE_BASE_URL).toBe('https://api.binance.com');
     expect(await slots()).toEqual({ binance: 1 });
+  });
+});
+
+describe('Keys for Lunch Flow and banks and brokerages in other countries', () => {
+  const accepting = () =>
+    fakeFetch({
+      'GET lunchflow.app/api/v1/accounts': { json: { accounts: [] } },
+      'GET live.trading212.com/api/v0/equity/account/summary': { json: { currency: 'GBP' } },
+      'GET api.indexacapital.com/users/me': { json: { accounts: [] } },
+      'POST www.coinspot.com.au/api/v2/ro/status': { json: { status: 'ok' } },
+      'GET api.akahu.io/v1/me': { json: { success: true } },
+      'GET api.up.com.au/api/v1/util/ping': { json: { meta: { statusEmoji: 'ok' } } },
+      'GET api.redbark.com/v1/connections': { json: { data: [], hasMore: false } },
+    });
+
+  it('saves what each adapter reads, after one check with the provider', async () => {
+    const fetch = accepting();
+    const a = api(fetch);
+    const link = async (body: Record<string, unknown>) => {
+      const res = await a.call<{ connectionIds: string[] }>('POST', '/v1/link/keys', body);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return loadCredentials(env, res.body.connectionIds[0]!);
+    };
+    expect(await link({ connectorId: 'lunch_flow', apiKey: SECRETS.lunchflowKey })).toEqual({
+      LUNCHFLOW_API_KEY: SECRETS.lunchflowKey,
+    });
+    expect(
+      await link({
+        connectorId: 'trading212',
+        apiKey: 'demo-t212-key-19',
+        apiSecret: SECRETS.t212Secret,
+      }),
+    ).toEqual({ T212_API_KEY: 'demo-t212-key-19', T212_API_SECRET: SECRETS.t212Secret });
+    expect(await link({ connectorId: 'indexa', apiKey: SECRETS.indexaToken })).toEqual({
+      INDEXA_API_TOKEN: SECRETS.indexaToken,
+    });
+    expect(
+      await link({
+        connectorId: 'coinspot',
+        apiKey: 'demo-coinspot-key-63',
+        apiSecret: SECRETS.coinspotSecret,
+      }),
+    ).toEqual({
+      COINSPOT_API_KEY: 'demo-coinspot-key-63',
+      COINSPOT_API_SECRET: SECRETS.coinspotSecret,
+    });
+    expect(
+      await link({ connectorId: 'akahu', apiKey: SECRETS.akahuUser, apiSecret: SECRETS.akahuApp }),
+    ).toEqual({ AKAHU_USER_TOKEN: SECRETS.akahuUser, AKAHU_APP_TOKEN: SECRETS.akahuApp });
+    expect(await link({ connectorId: 'up', apiKey: SECRETS.upToken })).toEqual({
+      UP_ACCESS_TOKEN: SECRETS.upToken,
+    });
+    expect(await link({ connectorId: 'redbark', apiKey: SECRETS.redbarkKey })).toEqual({
+      REDBARK_API_KEY: SECRETS.redbarkKey,
+    });
+
+    expect(fetch.calls.map((c) => `${c.method} ${c.url.host}${c.url.pathname}`)).toEqual([
+      'GET lunchflow.app/api/v1/accounts',
+      'GET live.trading212.com/api/v0/equity/account/summary',
+      'GET api.indexacapital.com/users/me',
+      'POST www.coinspot.com.au/api/v2/ro/status',
+      'GET api.akahu.io/v1/me',
+      'GET api.up.com.au/api/v1/util/ping',
+      'GET api.redbark.com/v1/connections',
+    ]);
+    // Akahu's app token comes from the login, not from a Worker secret.
+    expect(fetch.calls[4]!.headers.get('x-akahu-id')).toBe(SECRETS.akahuApp);
+    const names = (await selectAll(db, connectionsTable)).map((c) => c.institutionName).sort();
+    expect(names).toEqual([
+      'Akahu',
+      'CoinSpot',
+      'Indexa Capital',
+      'Lunch Flow',
+      'Redbark',
+      'Trading 212',
+      'Up',
+    ]);
+    await expectNoLeaks();
+  });
+
+  it('saves Questrade, Monobank and Fio tokens without asking the provider first', async () => {
+    const fetch = fakeFetch({});
+    const a = api(fetch);
+    const saved: Record<string, string>[] = [];
+    for (const [connectorId, apiKey] of [
+      ['questrade', SECRETS.questradeToken],
+      ['monobank', SECRETS.monobankToken],
+      ['fio', SECRETS.fioToken],
+    ] as const) {
+      const res = await a.call<{ connectionIds: string[] }>('POST', '/v1/link/keys', {
+        connectorId,
+        apiKey,
+      });
+      expect(res.status, connectorId).toBe(201);
+      saved.push(await loadCredentials(env, res.body.connectionIds[0]!));
+    }
+    expect(saved).toEqual([
+      { QUESTRADE_REFRESH_TOKEN: SECRETS.questradeToken },
+      { MONOBANK_TOKEN: SECRETS.monobankToken },
+      { FIO_TOKEN: SECRETS.fioToken },
+    ]);
+    // A check would spend Questrade's one-use token and Monobank's and Fio's one call a minute.
+    expect(fetch.calls).toHaveLength(0);
+    await expectNoLeaks();
+  });
+
+  it('asks for both Akahu tokens and saves nothing Akahu refuses', async () => {
+    const fetch = fakeFetch({ 'GET api.akahu.io/v1/me': { status: 401, json: {} } });
+    const a = api(fetch);
+    const missing = await a.call('POST', '/v1/link/keys', {
+      connectorId: 'akahu',
+      apiKey: SECRETS.akahuUser,
+    });
+    expect(missing.status).toBe(400);
+    expect(JSON.stringify(missing.body)).toMatch(/Paste the app ID token too/);
+    expect(fetch.calls).toHaveLength(0);
+    const refused = await a.call('POST', '/v1/link/keys', {
+      connectorId: 'akahu',
+      apiKey: SECRETS.akahuUser,
+      apiSecret: SECRETS.akahuApp,
+    });
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.body)).toMatch(/Akahu did not accept these tokens/);
+    expect(await selectAll(db, connectionsTable)).toEqual([]);
+    await expectNoLeaks();
+  });
+
+  it('offers paid Lunch Flow and Akahu with no Worker secrets, even after a Lunch Flow login', async () => {
+    const a = api(accepting());
+    await a.call('POST', '/v1/link/keys', {
+      connectorId: 'lunch_flow',
+      apiKey: SECRETS.lunchflowKey,
+    });
+    expect(await slots()).toEqual({ lunch_flow: 1 });
+    const res = await a.call<LinkOptionsResponse>('GET', '/v1/link/options');
+    const option = (id: string) => res.body.connectors.find((c) => c.id === id);
+    expect(option('lunch_flow')).toMatchObject({ configured: true, blockedReason: null });
+    expect(option('akahu')).toMatchObject({ configured: true, blockedReason: null });
+  });
+
+  it("an Akahu login's first sync sends its own app token", async () => {
+    const H = 'api.akahu.io/v1';
+    const fetch = fakeFetch({
+      [`GET ${H}/me`]: { json: { success: true } },
+      [`GET ${H}/accounts`]: { json: akahuAccounts },
+      [`GET ${H}/accounts/acc_ak_chk/transactions`]: { json: akahuPosted },
+      [`GET ${H}/accounts/acc_ak_card/transactions`]: { json: akahuCardTxns },
+      [`GET ${H}/transactions/pending`]: { json: akahuPendingNone },
+    });
+    const a = api(fetch);
+    const linked = await a.call<{ connectionIds: string[] }>('POST', '/v1/link/keys', {
+      connectorId: 'akahu',
+      apiKey: SECRETS.akahuUser,
+      apiSecret: SECRETS.akahuApp,
+    });
+    const id = linked.body.connectionIds[0]!;
+    const synced = await a.call('POST', `/v1/connections/${id}/sync`);
+    expect(synced.status, JSON.stringify(synced.body)).toBe(200);
+    expect((await selectOne(db, connectionsTable, 'id = ?', [id]))?.status).toBe('healthy');
+    const accounts = await db.prepare('SELECT COUNT(*) AS n FROM accounts').first<number>('n');
+    expect(accounts).toBe(2);
+    const akahu = fetch.calls.filter((c) => c.url.host === 'api.akahu.io');
+    expect(akahu.length).toBeGreaterThan(2);
+    expect(akahu.every((c) => c.headers.get('x-akahu-id') === SECRETS.akahuApp)).toBe(true);
+    await expectNoLeaks();
   });
 });
 
