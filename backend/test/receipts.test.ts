@@ -14,6 +14,7 @@ import { beforeBatch } from './history-fixtures';
 import { fakeAi } from './fakes';
 import { addAccount, addTxn, allTxns, db, freshDb, spending, testEnv } from './helpers';
 import { client } from './worker';
+import { updateSettings } from '../src/services/settings';
 
 beforeEach(freshDb);
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]) as Uint8Array<ArrayBuffer>;
@@ -126,6 +127,7 @@ describe('receipts', () => {
     const img = await raw(`/v1/receipts/${res.body.receipt.id}/image`, {
       headers: { authorization: 'Bearer test-app-token' },
     });
+    expect(img.headers.get('cache-control')).toBe('private, no-store');
     expect(new Uint8Array(await img.arrayBuffer())).toEqual(JPEG);
     const bad = new FormData();
     bad.set('file', new File(['x'], 'r.txt', { type: 'text/plain' }));
@@ -246,5 +248,192 @@ describe('receipts', () => {
       updatedAt: '',
     };
     expect(scoreReceiptMatches(r, [])).toEqual([]);
+  });
+});
+
+describe('retrying a receipt scan', () => {
+  const retry = (id: string) => `/v1/receipts/${id}/retry`;
+  const failedUpload = async (transactionId?: string) => {
+    const failed = fakeAi();
+    failed.client.complete = async () => {
+      throw new Error('private provider details');
+    };
+    return (await uploadReceipt(testEnv, { ...photo, transactionId }, failed.deps)).receipt;
+  };
+
+  it('uses the original photo, matches a clear winner, and refuses a second scan', async () => {
+    const original = await failedUpload();
+    expect(original.status).toBe('failed');
+    const card = await addAccount({ type: 'credit_card' });
+    const charge = await addTxn(card, {
+      date: '2026-11-02',
+      amount: -4137,
+      rawName: 'GREENLEAF BISTRO',
+    });
+    const ai = fakeAi({ receipt: receiptJson });
+    const { api } = client(ai.deps);
+    const path = retry(original.id);
+    expect((await api('POST', path, undefined, null)).status).toBe(401);
+    const result = await api<ReceiptResponse>('POST', path);
+    expect(result.status).toBe(200);
+    expect(result.body.receipt).toMatchObject({
+      id: original.id,
+      r2Key: original.r2Key,
+      createdAt: original.createdAt,
+      merchant: receiptJson.merchant,
+      total: 4137,
+      status: 'matched',
+      matchedTransactionId: charge.id,
+    });
+    expect(result.body.receipt.lineItems.map((l) => l.amount)).toEqual([2200, 800, 800]);
+    expect(result.body.match?.transactionId).toBe(charge.id);
+    expect(result.body.receipt).toEqual(await stored(original.id));
+    expect((await allTxns())[0]?.receiptId).toBe(original.id);
+    expect(await db.prepare('SELECT count(*) AS n FROM receipts').first('n')).toBe(1);
+    expect(await api('POST', path)).toMatchObject({
+      status: 409,
+      body: { error: 'receipt_scan_unavailable' },
+    });
+    expect(ai.calls).toHaveLength(1);
+    expect(ai.calls[0]?.image).toEqual({ mediaType: 'image/jpeg', data: JPEG });
+  });
+
+  it('respects the AI switch, leaves failures retryable and offers ambiguous matches for review', async () => {
+    await updateSettings(db, { aiEnabled: false });
+    const ai = fakeAi({ receipt: receiptJson });
+    const original = (await uploadReceipt(testEnv, photo, ai.deps)).receipt;
+    expect(original.status).toBe('uploaded');
+    const path = retry(original.id);
+    const { api } = client(ai.deps);
+    expect(await api('POST', path)).toMatchObject({ status: 409, body: { error: 'ai_disabled' } });
+    expect(ai.calls).toHaveLength(0);
+    await updateSettings(db, { aiEnabled: true });
+    const invalid = fakeAi({ receipt: { lineItems: [] } });
+    const bad = await client(invalid.deps).api('POST', path);
+    expect(bad).toMatchObject({ status: 503, body: { error: 'ai_unavailable' } });
+    expect(await stored(original.id)).toEqual(original);
+    const card = await addAccount({ type: 'checking' });
+    for (let i = 0; i < 2; i++)
+      await addTxn(card, { date: '2026-11-02', amount: -4137, rawName: 'GREENLEAF BISTRO' });
+    const result = await api<ReceiptResponse>('POST', path);
+    expect(result.status).toBe(200);
+    expect(result.body.receipt.status).toBe('needs_review');
+    expect(result.body.match).toBeNull();
+    expect(result.body.candidates).toHaveLength(2);
+    expect(ai.calls).toHaveLength(1);
+  });
+
+  it('keeps the original on an outage and permits a fresh attempt immediately', async () => {
+    const original = await failedUpload();
+    const offline = fakeAi();
+    offline.client.complete = async () => {
+      throw new Error('private provider details');
+    };
+    const error = await client(offline.deps).api('POST', retry(original.id));
+    expect(error).toMatchObject({ status: 503, body: { error: 'ai_unavailable' } });
+    expect(JSON.stringify(error.body)).not.toContain('private provider details');
+    expect(await stored(original.id)).toEqual(original);
+    const online = fakeAi({ receipt: receiptJson });
+    const res = await client(online.deps).api('POST', retry(original.id));
+    expect(res.status).toBe(200);
+    expect(await stored(original.id)).toMatchObject({ status: 'parsed', total: 4137 });
+  });
+
+  it('does not recreate a deleted receipt when a scan finishes late', async () => {
+    const original = await failedUpload();
+    const ai = fakeAi();
+    const { api } = client(ai.deps);
+    ai.client.complete = async () => {
+      await api('DELETE', `/v1/receipts/${original.id}`);
+      return JSON.stringify(receiptJson);
+    };
+    expect(await api('POST', retry(original.id))).toMatchObject({
+      status: 409,
+      body: { error: 'receipt_changed' },
+    });
+    expect(await stored(original.id)).toBeNull();
+    expect(await testEnv.FILES.head(original.r2Key)).toBeNull();
+  });
+
+  it('keeps a hand-picked purchase even when another charge matches better', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    const chosen = await addTxn(card, { date: '2026-11-01', amount: -5000 });
+    const other = await addTxn(card, {
+      date: '2026-11-02',
+      amount: -4137,
+      rawName: 'GREENLEAF BISTRO',
+    });
+    const original = await failedUpload(chosen.id);
+    const { api } = client(fakeAi({ receipt: receiptJson }).deps);
+    expect(await api('POST', retry(original.id))).toMatchObject({
+      status: 200,
+      body: {
+        receipt: { status: 'matched', matchedTransactionId: chosen.id, total: 4137 },
+        match: null,
+        candidates: [],
+      },
+    });
+    expect((await allTxns()).find((t) => t.id === other.id)?.receiptId).toBeNull();
+  });
+
+  it('does not send missing photos or deleted receipts to AI', async () => {
+    const original = await failedUpload();
+    const ai = fakeAi({ receipt: receiptJson });
+    const { api } = client(ai.deps);
+    await testEnv.FILES.delete(original.r2Key);
+    expect((await api('POST', retry(original.id))).status).toBe(404);
+    expect((await api('POST', retry('missing'))).status).toBe(404);
+    expect(ai.calls).toHaveLength(0);
+    expect(await stored(original.id)).toEqual(original);
+  });
+
+  it('preserves manual line items added while AI is reading and refuses to overwrite them later', async () => {
+    const original = await failedUpload();
+    const lineItems = [
+      { id: 'entered', description: 'Fruit', quantity: null, amount: 120, categoryId: null },
+    ];
+    const ai = fakeAi({ receipt: receiptJson });
+    const { api } = client(ai.deps);
+    ai.client.complete = async () => {
+      await api('PATCH', `/v1/receipts/${original.id}`, { lineItems });
+      return JSON.stringify(receiptJson);
+    };
+    expect(await api('POST', retry(original.id))).toMatchObject({
+      status: 409,
+      body: { error: 'receipt_changed' },
+    });
+    expect(await api('POST', retry(original.id))).toMatchObject({
+      status: 409,
+      body: { error: 'receipt_scan_unavailable' },
+    });
+    expect(await stored(original.id)).toMatchObject({
+      lineItems,
+      merchant: null,
+      status: 'failed',
+    });
+  });
+
+  it('blocks concurrent scans, lets an expired scan be replaced and ignores its late result', async () => {
+    const original = await failedUpload();
+    const path = retry(original.id);
+    const first = fakeAi();
+    const second = fakeAi({ receipt: receiptJson });
+    const start = Date.parse('2026-11-04T11:00:00Z');
+    const scanAt = (ms: number) =>
+      client({ ...second.deps, now: () => new Date(start + ms) }).api('POST', path);
+    const attempts: number[] = [];
+    first.client.complete = async () => {
+      attempts.push((await scanAt(299999)).status);
+      attempts.push((await scanAt(300000)).status);
+      return JSON.stringify({ ...receiptJson, merchant: 'Stale answer' });
+    };
+    const result = await client({ ...first.deps, now: () => new Date(start) }).api('POST', path);
+    expect(attempts).toEqual([409, 200]);
+    expect(second.calls).toHaveLength(1);
+    expect(result).toMatchObject({ status: 409, body: { error: 'receipt_changed' } });
+    expect(await stored(original.id)).toMatchObject({
+      merchant: receiptJson.merchant,
+      status: 'parsed',
+    });
   });
 });

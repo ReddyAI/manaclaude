@@ -2106,3 +2106,33 @@ reports in Claude's Blocks D and E. No migration or mobile changes are needed.
 - This counter tracks the app's allowance. Cloudflare can meter work even
   if the request fails. An interrupted Worker that cannot release its
   reservation can leave it counted until the UTC day changes.
+
+## 2026-12-11 — Retry a saved receipt photo after an AI failure
+
+Started from main at `455acfe` after PR #69. Migration 0017 adds a private
+scan timestamp. Retrying reads the original R2 image in place. It creates
+no receipt or file copy. New uploads and retries reject unreadable AI
+responses so an empty result cannot permanently block another attempt.
+
+### API contract for Claude
+
+- Offer a deliberate retry for an unread receipt. Call authenticated
+  `POST /v1/receipts/:id/retry` with no body. A receipt can be `failed`,
+  `uploaded`, `matched` or `needs_review`. Its merchant, date, currency,
+  total, subtotal, tax, tip and AI confidence must all be null and its
+  line items empty. An attachment can hide a previous scan failure.
+- On 200 use the upload's existing `ReceiptResponse` shape. A previously
+  attached receipt stays with the selected transaction, with `match: null`
+  and no candidates. Unattached receipts follow the usual automatic
+  matching and candidate review rules. Refresh the dataset after success
+  or a lost response before offering another retry.
+- A 409 `receipt_scan_unavailable` means a scan is in progress or the
+  receipt already has details. A new request can replace a stalled scan
+  after five minutes. A 409 `receipt_changed` means the receipt changed
+  during the scan. Reload before trying again. A failed scan leaves
+  existing details and attachments alone.
+- AI off returns 409 `ai_disabled`. A provider failure or unreadable reply
+  returns 503 `ai_unavailable`. A missing receipt or image returns 404.
+  An empty, oversized or unsupported stored image returns 400.
+- `GET /v1/receipts/:id/image` now sends `Cache-Control: private, no-store`.
+  The retry button still needs to be added on mobile after merge.

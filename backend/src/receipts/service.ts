@@ -9,18 +9,25 @@ import {
   type ReceiptMatch,
   type ReceiptResponse,
 } from '@manaclaude/shared';
+import { z } from 'zod';
 import type { Env } from '../env';
-import { completeJson, getAi, type AiDeps, type JsonSchema } from '../ai/provider';
+import {
+  AiUnavailableError,
+  completeJson,
+  getAi,
+  type AiDeps,
+  type JsonSchema,
+} from '../ai/provider';
 import { cleanMerchantName } from '../ai/merchant';
 import { guardedWrite } from '../services/account-writes';
-import { insertStatement, selectAll, selectOne, updateStatement } from '../db/table';
+import { fromRow, insertStatement, selectAll, selectOne, updateStatement } from '../db/table';
 import { categoriesTable, receiptsTable, transactionsTable } from '../db/tables';
-import { ApiError, badRequest, notFound } from '../util/errors';
+import { ApiError, badRequest, conflict, notFound } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
 import { getSettings } from '../services/settings';
 import { splitTransaction } from '../services/splits';
 
-const RECEIPT_SCHEMA: JsonSchema = {
+const RECEIPT_SCHEMA: JsonSchema & z.core.JSONSchema.JSONSchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
@@ -60,6 +67,8 @@ const RECEIPT_SCHEMA: JsonSchema = {
   ],
 };
 
+const receiptResult = z.fromJSONSchema(RECEIPT_SCHEMA);
+
 interface ReceiptJson {
   merchant: string | null;
   date: string | null;
@@ -77,6 +86,7 @@ interface ReceiptJson {
   }[];
 }
 
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 /** Restaurants get a tip window when matching a receipt to a card charge. */
@@ -167,7 +177,12 @@ async function readReceipt(
     schema: RECEIPT_SCHEMA,
     image: { data: image, mediaType },
     maxTokens: 2000,
+  }).catch((err: unknown) => {
+    if (err instanceof AiUnavailableError) throw err;
+    throw new AiUnavailableError('The AI could not read this receipt. Try again.');
   });
+  if (!receiptResult.safeParse(json).success)
+    throw new AiUnavailableError('The AI returned an unreadable receipt. Try again.');
   const currency = (json.currency ?? 'USD').toUpperCase().slice(0, 3);
   const amount = (v: string | null) => (v ? parseAmountText(v, currency) : null);
   const byName = new Map(categories.map((c) => [c.name.toLowerCase(), c.id]));
@@ -180,11 +195,15 @@ async function readReceipt(
       categoryId: l.category ? (byName.get(l.category.toLowerCase()) ?? null) : null,
     }))
     .filter((l) => l.amount > 0);
+  const total = amount(json.total);
+  const date = z.iso.date().safeParse(json.date).data ?? null;
+  if (!json.merchant?.trim() && !date && total === null && !lineItems.length)
+    throw new AiUnavailableError('The AI could not read this receipt. Try again.');
   return {
     merchant: json.merchant,
-    date: json.date && /^\d{4}-\d{2}-\d{2}$/.test(json.date) ? json.date : null,
+    date,
     currency,
-    total: amount(json.total) === null ? null : Math.abs(amount(json.total)!),
+    total: total === null ? null : Math.abs(total),
     subtotal: amount(json.subtotal),
     tax: amount(json.tax),
     tip: amount(json.tip),
@@ -205,7 +224,7 @@ export async function uploadReceipt(
 ): Promise<ReceiptResponse> {
   if (!MEDIA_TYPES.includes(input.contentType))
     throw badRequest('Send a JPEG, PNG, WebP or GIF image.');
-  if (input.bytes.byteLength > 10 * 1024 * 1024) throw badRequest('Receipt images up to 10 MB.');
+  if (input.bytes.byteLength > MAX_IMAGE_BYTES) throw badRequest('Receipt images up to 10 MB.');
   const now = nowIso();
   const id = newId('rcpt');
   const r2Key = `receipts/${now.slice(0, 7)}/${id}`;
@@ -249,6 +268,88 @@ export async function uploadReceipt(
     };
   }
   return matchReceipt(env.DB, receipt);
+}
+
+const SCAN_LEASE_MS = 5 * 60_000;
+
+/** Retry an unread photo in place. A manual attachment can mask a failed scan's status. */
+export async function retryReceiptScan(
+  env: Env,
+  id: Id,
+  aiDeps: AiDeps = {},
+  clock: () => Date = () => new Date(),
+): Promise<ReceiptResponse> {
+  const db = env.DB;
+  const now = clock();
+  const started = nowIso(now);
+  const claimed = await db
+    .prepare(
+      `UPDATE receipts SET scan_started_at = ? WHERE id = ?
+       AND (scan_started_at IS NULL OR scan_started_at <= ?)
+       AND status IN ('failed', 'uploaded', 'matched', 'needs_review')
+       AND ai_confidence IS NULL AND merchant IS NULL AND date IS NULL AND currency IS NULL
+       AND total IS NULL AND subtotal IS NULL AND tax IS NULL AND tip IS NULL AND line_items = '[]'
+     RETURNING *`,
+    )
+    .bind(started, id, nowIso(new Date(now.getTime() - SCAN_LEASE_MS)))
+    .first();
+  if (!claimed) {
+    if (!(await selectOne(db, receiptsTable, 'id = ?', [id]))) throw notFound('Receipt not found.');
+    throw conflict(
+      'This receipt is being read or already has details. Reload it first.',
+      'receipt_scan_unavailable',
+    );
+  }
+  const receipt = fromRow(receiptsTable, claimed);
+  let saved: Record<string, unknown> | null;
+  try {
+    const obj = await env.FILES.get(receipt.r2Key);
+    if (!obj) throw notFound('Image missing.');
+    const type = obj.httpMetadata?.contentType;
+    if (!type || !MEDIA_TYPES.includes(type) || obj.size > MAX_IMAGE_BYTES || !obj.size)
+      throw badRequest('The saved image cannot be read.');
+    const image = new Uint8Array(await obj.arrayBuffer());
+    const result = await readReceipt(env, image, type, aiDeps);
+    // Compare the original selection and details as well as the lease. An old
+    // response must never overwrite a manual edit or a newer scan.
+    saved = await db
+      .prepare(
+        `UPDATE receipts SET merchant = ?, date = ?, currency = ?, total = ?, subtotal = ?,
+         tax = ?, tip = ?, line_items = ?, ai_confidence = ?, updated_at = ?,
+         status = CASE WHEN matched_transaction_id IS NULL THEN 'parsed' ELSE 'matched' END,
+         scan_started_at = NULL
+       WHERE id = ? AND scan_started_at = ? AND r2_key = ? AND updated_at = ?
+         AND status = ? AND matched_transaction_id IS ? AND line_items = '[]'
+       RETURNING *`,
+      )
+      .bind(
+        result.merchant,
+        result.date,
+        result.currency,
+        result.total,
+        result.subtotal,
+        result.tax,
+        result.tip,
+        JSON.stringify(result.lineItems),
+        result.aiConfidence,
+        nowIso(clock()),
+        id,
+        started,
+        receipt.r2Key,
+        receipt.updatedAt,
+        receipt.status,
+        receipt.matchedTransactionId,
+      )
+      .first();
+    if (!saved) throw conflict('The receipt changed. Reload it first.', 'receipt_changed');
+  } catch (err) {
+    await db
+      .prepare('UPDATE receipts SET scan_started_at = NULL WHERE id = ? AND scan_started_at = ?')
+      .bind(id, started)
+      .run();
+    throw err;
+  }
+  return matchReceipt(db, fromRow(receiptsTable, saved));
 }
 
 /**
