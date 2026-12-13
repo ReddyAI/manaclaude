@@ -59,6 +59,15 @@ export function cashDeleteCheck(
   return { offer: true };
 }
 
+/** True for a cash entry typed in by hand, whose amount moves its wallet's balance. */
+export function isHandEnteredCash(
+  txn: Transaction,
+  data: Pick<FinanceDataset, 'accounts' | 'transferLinks'>,
+): boolean {
+  const check = cashDeleteCheck(txn, data);
+  return check.offer || check.todo !== null;
+}
+
 /** How the cash balance moved, from the Worker's answer. */
 export function reversedText(reversed: number, account: Account): string {
   if (isBalanceUnknown(account))

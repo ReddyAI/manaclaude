@@ -229,7 +229,22 @@ describe('Ask AI', () => {
     expect(screen.queryByTestId('ask-waiting')).toBeNull();
   });
 
-  it('clears the answers on request', async () => {
+  it('sends the earlier turns with a follow-up', async () => {
+    answering();
+    await render(<AskScreen />);
+    await type(QUESTION);
+    await press('ask-send');
+    await waitFor(() => expect(screen.getByText(ANSWER)).toBeTruthy());
+    await type('And in September?');
+    await press('ask-send');
+    await waitFor(() => expect(backend.sent(ASK)).toHaveLength(2));
+    expect(backend.sent(ASK)[1]!.body).toEqual({
+      question: 'And in September?',
+      history: [{ question: QUESTION, answer: ANSWER }],
+    });
+  });
+
+  it('starts a new conversation on request, with no history sent', async () => {
     answering();
     await render(<AskScreen />);
     await type(QUESTION);
@@ -237,6 +252,10 @@ describe('Ask AI', () => {
     await waitFor(() => expect(screen.getByText(ANSWER)).toBeTruthy());
     await press('ask-clear');
     expect(screen.queryByText(ANSWER)).toBeNull();
+    await type('What about groceries?');
+    await press('ask-send');
+    await waitFor(() => expect(backend.sent(ASK)).toHaveLength(2));
+    expect(backend.sent(ASK)[1]!.body).toEqual({ question: 'What about groceries?' });
   });
 });
 

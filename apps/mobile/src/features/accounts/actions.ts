@@ -13,15 +13,20 @@ import type {
 import { api } from '../../data/backend/client';
 import { canSaveToBackend, scheduleRefresh } from '../../data/backend/sync';
 import { updateFinance } from '../../data/store';
+import { newRetryKey, sendKeyed } from '../../data/backend/retryKey';
 
 /**
  * POST /v1/accounts/cash. Made on the Worker first, so the account has the
  * Worker's id; then put into the app's data (never into sample data) and the
- * data is loaded again. The route has no retry key: an answer that never
- * arrives may still have made the account.
+ * data is loaded again. The body carries a retry key: a lost answer is sent
+ * once more with it, and the Worker answers with the account the first send
+ * made (`replayed: true`) instead of making a second one.
  */
 export async function createCashAccount(body: CreateCashAccountRequest): Promise<Account> {
-  const { account } = await api<AccountResponse>('POST', '/v1/accounts/cash', body);
+  const keyed = { ...body, idempotencyKey: body.idempotencyKey ?? newRetryKey() };
+  const { account } = await sendKeyed(() =>
+    api<AccountResponse>('POST', '/v1/accounts/cash', keyed),
+  );
   if (canSaveToBackend()) {
     updateFinance((d) =>
       d.accounts.some((a) => a.id === account.id)

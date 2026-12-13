@@ -14,9 +14,11 @@ import type {
   ImportUndoResult,
   ManualAccountRequest,
   ManualAccountResponse,
+  Page,
 } from '@manaclaude/shared';
 import { api, BackendError } from '../../data/backend/client';
 import { isBackendReady } from '../../data/backend/config';
+import { nextCursorOf, pagePath } from '../../data/backend/paging';
 import { fileForm } from '../../data/backend/upload';
 
 export interface PickedFile {
@@ -103,9 +105,15 @@ export function getImport(importId: string): Promise<ImportDetail> {
   return api<ImportDetail>('GET', `/v1/imports/${importId}`);
 }
 
-/** GET /v1/imports: the newest import records. */
+/** GET /v1/imports: the newest import records (the first page). */
 export async function listImports(): Promise<ImportRecord[]> {
-  return (await api<ImportListResponse>('GET', '/v1/imports')).imports;
+  return (await listImportsPage()).items;
+}
+
+/** GET /v1/imports with paging (Codex's #73): 200 a page, `cursor` for the next. */
+export async function listImportsPage(cursor?: string | null): Promise<Page<ImportRecord>> {
+  const r = await api<ImportListResponse>('GET', pagePath('/v1/imports', cursor));
+  return { items: r.imports, nextCursor: nextCursorOf(r) };
 }
 
 /** GET /v1/import-mappings: the saved CSV layouts, most recently used first. */

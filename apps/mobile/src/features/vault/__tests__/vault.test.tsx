@@ -7,7 +7,7 @@ import { setFinance } from '../../../data/store';
 import { VaultFileScreen } from '../VaultFileScreen';
 import { VaultScreen } from '../VaultScreen';
 import { getVaultState, loadVault, resetVaultForTests } from '../vaultStore';
-import { LISTED, stored } from './fixtures';
+import { LISTED } from './fixtures';
 
 /** What the stand-in for the phone's file system saw. */
 const mockFs = {
@@ -128,7 +128,7 @@ describe('stored statements list', () => {
     expect(screen.getByText('Not imported')).toBeTruthy();
     expect(backend.sent(LIST)).toHaveLength(1);
     expect(backend.sent(LIST)[0]!.token).toBe('Bearer demo-token');
-    expect(screen.queryByTestId('vault-limit')).toBeNull();
+    expect(screen.queryByTestId('vault-older')).toBeNull();
   });
 
   it('opens the page of a file', async () => {
@@ -155,11 +155,21 @@ describe('stored statements list', () => {
     backend.restore();
 
     resetVaultForTests();
-    const many = Array.from({ length: 200 }, (_, i) => stored(`imp_${i}`, { sha256: `s${i}` }));
-    worker({ [LIST]: () => json(200, { files: many }) });
+  });
+
+  it('shows older stored copies a page at a time', async () => {
+    worker({
+      [LIST]: (call) =>
+        call.search === '?cursor=c2'
+          ? json(200, { files: LISTED.slice(1), nextCursor: null })
+          : json(200, { files: LISTED.slice(0, 1), nextCursor: 'c2' }),
+    });
     await render(<VaultScreen />);
-    await waitFor(() => expect(screen.getByTestId('vault-limit')).toBeTruthy());
-    expect(text('vault-limit')).toMatch(/newest 200 stored copies/);
+    await waitFor(() => expect(screen.getByTestId('vault-older')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('vault-older'));
+    await waitFor(() => expect(screen.queryByTestId('vault-older')).toBeNull());
+    expect(backend.sent(LIST).map((c) => c.search)).toEqual(['', '?cursor=c2']);
+    expect(getVaultState().records).toEqual(LISTED);
   });
 
   it('asks for the backend when it is not set, and sends nothing', async () => {
@@ -178,7 +188,13 @@ describe('stored statements list', () => {
     late.release(200, { files: LISTED });
     await load;
     await settle();
-    expect(getVaultState()).toEqual({ records: null, loading: false, error: null });
+    expect(getVaultState()).toEqual({
+      records: null,
+      loading: false,
+      error: null,
+      nextCursor: null,
+      loadingMore: false,
+    });
   });
 
   it('removes a copy an earlier open left on the phone', async () => {

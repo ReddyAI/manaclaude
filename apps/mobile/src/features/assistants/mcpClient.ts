@@ -1,5 +1,6 @@
 import type { McpClientRequest, McpClientResponse } from '@manaclaude/shared';
 import { api, BackendError } from '../../data/backend/client';
+import { newRetryKey, sendKeyed } from '../../data/backend/retryKey';
 import { normalizeUrl } from '../../data/backend/config';
 
 /**
@@ -88,7 +89,7 @@ export const NOT_CONFIGURED_TEXT =
   "Your Worker can't make assistant clients: its sign-in for assistants (OAuth) is not running, so nothing was made. Deploy the Worker with the steps in docs/setup.md, then try again.";
 
 export const LOST_TEXT =
-  "The answer from your Worker didn't arrive, so a client may have been made anyway. Nothing was sent again. If the assistant still needs a client ID and secret, make one more on purpose; an unused client does no harm, since nobody has its secret.";
+  "The answer from your Worker didn't arrive, even when the app asked once more, so a client may have been made anyway. If the assistant still needs a client ID and secret, make one more on purpose; an unused client does no harm, since nobody has its secret.";
 
 export const SUPERSEDED_TEXT =
   'The backend changed while the client was being made, so its answer was dropped. A client may have been made on the previous backend. Nothing was sent again.';
@@ -97,7 +98,7 @@ export const SUPERSEDED_TEXT =
 export function createFailure(e: unknown): CreateFailure {
   if (e instanceof BackendError) {
     if (e.superseded) return { kind: 'unknown', text: SUPERSEDED_TEXT };
-    if (e.status === 503 && e.code === 'not_configured')
+    if (e.status === 503 && (e.code === 'not_configured' || e.code === 'oauth_unavailable'))
       return { kind: 'refused', text: NOT_CONFIGURED_TEXT };
     // No answer, or the server failed somewhere we can't see: it may have made one.
     if (e.status === 0 || e.status >= 500) return { kind: 'unknown', text: LOST_TEXT };
@@ -106,7 +107,16 @@ export function createFailure(e: unknown): CreateFailure {
   return { kind: 'unknown', text: LOST_TEXT };
 }
 
-/** POST /v1/mcp/clients, sent once. The answer holds the secret: never store or log it. */
+/**
+ * POST /v1/mcp/clients with a retry key. A lost answer is asked once more
+ * with the same key; the Worker then names the client the first send made,
+ * with `clientSecret: null` and `replayed: true`, since a secret is shown
+ * only once. The answer holds the secret: never store or log it.
+ */
 export function createMcpClient(body: McpClientRequest): Promise<McpClientResponse> {
-  return api<McpClientResponse>('POST', '/v1/mcp/clients', body);
+  const keyed = { ...body, idempotencyKey: body.idempotencyKey ?? newRetryKey() };
+  return sendKeyed(() => api<McpClientResponse>('POST', '/v1/mcp/clients', keyed));
 }
+
+export const REPLAYED_TEXT =
+  "Your Worker made this client, but its first answer was lost, so the secret can't be shown again. Remove this client under Connected assistants and make a new one.";

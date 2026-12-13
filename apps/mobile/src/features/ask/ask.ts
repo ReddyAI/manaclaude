@@ -1,4 +1,4 @@
-import type { AiProvider, AiStatusResponse } from '@manaclaude/shared';
+import type { AiProvider, AiStatusResponse, AskHistoryTurn } from '@manaclaude/shared';
 import { BackendError, errorText } from '../../data/backend/client';
 
 /** The Worker takes questions of 3 to 500 characters. */
@@ -20,6 +20,40 @@ const MISSING: Record<AiProvider, string> = {
   openai_compatible: 'The OpenAI-compatible address or key is not set on the Worker.',
   gemini_paid: 'No Gemini key is set on the Worker.',
 };
+
+/** What the Worker takes as conversation history with a question (Codex's #73). */
+export const HISTORY_TURNS = 5;
+export const HISTORY_ANSWER_MAX = 4000;
+export const HISTORY_TOTAL_MAX = 8000;
+
+/**
+ * The earlier turns to send with a follow-up, oldest first: the newest five
+ * that fit the Worker's limits, dropping older turns first. `newestFirst` is
+ * the screen's list, newest at the top. A turn the Worker would refuse (an
+ * answer over 4000 characters, for one) ends the history there, so the
+ * question still goes out.
+ */
+export function askHistory(newestFirst: { question: string; answer: string }[]): AskHistoryTurn[] {
+  const kept: AskHistoryTurn[] = [];
+  let total = 0;
+  for (const turn of newestFirst) {
+    if (kept.length >= HISTORY_TURNS) break;
+    const question = turn.question.trim();
+    const answer = turn.answer.trim();
+    if (
+      question.length < QUESTION_MIN ||
+      question.length > QUESTION_MAX ||
+      answer.length < 1 ||
+      answer.length > HISTORY_ANSWER_MAX
+    )
+      break;
+    const size = question.length + answer.length;
+    if (total + size > HISTORY_TOTAL_MAX) break;
+    total += size;
+    kept.push({ question, answer });
+  }
+  return kept.reverse();
+}
 
 /** Why a question cannot be sent yet, or null. */
 export function questionProblem(text: string): string | null {

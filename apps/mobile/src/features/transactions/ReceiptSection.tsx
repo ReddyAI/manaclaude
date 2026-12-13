@@ -13,6 +13,7 @@ import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { attachReceipt, removeReceipt } from './actions';
 import { ReceiptImage } from './ReceiptImage';
+import { ReceiptRetryButton } from './ReceiptRetryButton';
 import { isOnWorker } from './receiptInbox';
 import { pickReceiptImage, receiptSourcesAvailable, type ReceiptSource } from './receiptFiles';
 import { SplitByItemsSheet } from './SplitByItemsSheet';
@@ -136,6 +137,8 @@ export function ReceiptSection({
           ) : null}
         </VStack>
       </HStack>
+
+      <ReceiptRetryButton receipt={receipt} />
 
       {receipt.lineItems.length > 0 ? (
         <VStack gap="xs">

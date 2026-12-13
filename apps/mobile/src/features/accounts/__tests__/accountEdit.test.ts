@@ -3,6 +3,7 @@ import { createSampleData } from '@manaclaude/shared/sample';
 import {
   checkAccountEdit,
   chooseBalance,
+  defaultCashLock,
   draftFrom,
   isProviderAccount,
   kindLock,
@@ -142,6 +143,67 @@ describe('the account edit form', () => {
     expect(matchesEdit({ ...saved, name: 'NRE' }, body)).toBe(false);
     expect(matchesEdit(unknown, { currentBalance: null })).toBe(true);
     expect(matchesEdit(nre, { currentBalance: null })).toBe(false);
+  });
+});
+
+describe('opening balance and default wallet', () => {
+  it('starts from the opening balance the Worker has', () => {
+    expect(draftFrom(unknown, TODAY)).toMatchObject({
+      opening: 'set',
+      openingAmount: '5000.00',
+      openingDate: '2026-03-01',
+    });
+    expect(draftFrom(nre, TODAY)).toMatchObject({ opening: 'none', openingAmount: '' });
+  });
+
+  it('sets, changes and clears the opening balance, sending it only when it changed', () => {
+    const d = draftFrom(nre, TODAY);
+    const set = {
+      ...d,
+      opening: 'set' as const,
+      openingAmount: '1200.50',
+      openingDate: '2025-01-01',
+    };
+    expect(checkAccountEdit(set, nre, ctx(nre)).body).toEqual({
+      openingBalance: { amount: 1200_50, date: '2025-01-01' },
+    });
+    expect(checkAccountEdit(draftFrom(unknown, TODAY), unknown, ctx(unknown)).unchanged).toBe(true);
+    const cleared = { ...draftFrom(unknown, TODAY), opening: 'none' as const };
+    expect(checkAccountEdit(cleared, unknown, ctx(unknown)).body).toEqual({ openingBalance: null });
+  });
+
+  it('refuses an opening balance the Worker would refuse', () => {
+    const d = { ...draftFrom(nre, TODAY), opening: 'set' as const };
+    expect(
+      checkAccountEdit({ ...d, openingAmount: 'abc', openingDate: '2025-01-01' }, nre, ctx(nre))
+        .problems.openingAmount,
+    ).toMatch(/as a number/);
+    expect(
+      checkAccountEdit({ ...d, openingAmount: '1', openingDate: '2026-11-15' }, nre, ctx(nre))
+        .problems.openingDate,
+    ).toMatch(/after today/);
+    const late = { ...d, openingAmount: '1', openingDate: '2026-11-12', asOfDate: '2026-11-10' };
+    expect(checkAccountEdit(late, nre, ctx(nre)).problems.date).toMatch(/2026-11-12/);
+  });
+
+  it('makes a visible cash wallet the default, and never unsets one', () => {
+    const other = { ...cash, id: 'acc_cash_2', isDefaultCash: false };
+    expect(defaultCashLock(other)).toBeNull();
+    expect(defaultCashLock({ ...other, hidden: true })).toMatch(/hidden/);
+    expect(defaultCashLock({ ...other, isDefaultCash: true })).toMatch(/another INR wallet/);
+    expect(defaultCashLock(nre)).toMatch(/Only a cash account/);
+    const d = { ...draftFrom(other, TODAY), defaultCash: true };
+    expect(checkAccountEdit(d, other, ctx(other)).body).toEqual({ isDefaultCash: true });
+    expect(matchesEdit(other, { isDefaultCash: true })).toBe(false);
+    expect(matchesEdit({ ...other, isDefaultCash: true }, { isDefaultCash: true })).toBe(true);
+  });
+
+  it('knows when the Worker already has the opening balance', () => {
+    expect(matchesEdit(unknown, { openingBalance: { amount: 5000_00, date: '2026-03-01' } })).toBe(
+      true,
+    );
+    expect(matchesEdit(unknown, { openingBalance: null })).toBe(false);
+    expect(matchesEdit(nre, { openingBalance: null })).toBe(true);
   });
 });
 

@@ -1625,3 +1625,25 @@ Production last deployed on 2026-11-16 from `3f0e162`, before the maintenance ga
 - `recovery/test/source.test.ts` (6, invented repository): main itself when nothing is pending; the newest matching commit with pending migrations listed; first-parent only across a merge; refusal on a changed gate, on a journal that isn't a prefix of main's, and when no commit matches.
 - The selection run against this repository's history with the 0001 to 0012 journal returned `394adb1` and pending 0013 to 0016.
 - `npm run check`: see the pull request. No Cloudflare account or production call was used.
+
+## 2026-12-13: The app side of Codex's PRs #68, #69 and #71 to #75
+
+Started from main at `04c74a6` on `claude/app-side-codex-68-75`. App and shared types only: no Worker, connector, migration or workflow change. Contracts are the ones in `codex-log.md` for those PRs.
+
+### What changed
+
+- Ask AI sends up to five earlier question and answer pairs (`history`, oldest first, at most 8,000 characters, older pairs dropped first). "New conversation" clears them. An AI job that is already running (409 `ai_job_in_progress`) shows as running, not failed.
+- Receipts: an unread receipt (failed, or saved with nothing read) offers "Read again" (`POST /v1/receipts/:id/retry`), on its page and on the attach sheet. A receipt that replaces another on the same purchase sends the old one back to review in the app's copy, as the Worker does. Uploads carry an `idempotencyKey` and a lost answer is sent once more with it.
+- Paged lists: the vault, imports, alerts and dismissed alerts load older pages with "Show older" (`cursor`/`nextCursor`). The fixed limits in the text are gone.
+- Categories: groups can be added, renamed, moved and removed when empty. A category's colour and icon can change, it can move to another group (with its kind when the group's kind differs) and an unused one can be deleted. Up and down now send one reorder of the whole group (`POST /v1/category-groups/:id/reorder`); a 409 reloads.
+- Accounts: the edit sheet sets, changes or clears the opening balance, and makes a visible cash wallet the default for its currency (`isDefaultCash: true`; the accounts are read again). A Zerodha-linked INR brokerage account offers "Import past trades": the Console tradebook CSV is previewed, then sent again with the preview's token. A lost answer or 409 `tradebook_changed` previews again; nothing is saved twice by itself.
+- Cash: entries and new cash accounts carry an `idempotencyKey` and a lost answer is sent once more with it. The cash account sheet keeps one key while the details stay the same. Editing a hand-entered cash amount reads the accounts again, says the wallet moves with it, and words 409 `cash_balance_unknown`, `cash_balance_overflow` and `account_changed`.
+- Rules: Save first asks the Worker for a preview (`/v1/rules/preview` or `/v1/rules/:id/preview`) and shows the counts and up to ten examples. "Save and apply" sends the preview token; "Save for new only" adds `?apply=false`. A 409 `rule_preview_changed` shows a new preview. Changing the rule on screen drops the old preview. The learned-rule note no longer says a correction rewrites it.
+- FX refresh words each source from `sources` and counts a refresh that changed nothing as working; 503 `fx_refresh_failed` says neither source worked.
+- Sophtron start and each answer, and new MCP clients, carry an `idempotencyKey`; a lost answer is sent once more. A replayed MCP client says its secret can't be shown again.
+- Sync already continues while `more: true`, whatever `remaining` says; unchanged.
+
+### Validation
+
+- New and updated tests in ask, aiJobs, receiptRetry, vault, alerts, import, categories, categoriesScreen, accountEdit, accountEditSheet, tradebook, rulesScreen and exchangeRates. All data is invented.
+- `npm run check`: see the pull request. Nothing was run against a real Worker or provider.

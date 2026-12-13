@@ -6,6 +6,7 @@ import {
   isBackendReady,
   subscribeBackendConfig,
 } from '../../data/backend/config';
+import { appendPage } from '../../data/backend/paging';
 import { listVault } from './vaultApi';
 
 /**
@@ -18,9 +19,18 @@ export interface VaultState {
   records: ImportRecord[] | null;
   loading: boolean;
   error: string | null;
+  /** Set while the Worker has older records than those shown. */
+  nextCursor: string | null;
+  loadingMore: boolean;
 }
 
-const EMPTY: VaultState = { records: null, loading: false, error: null };
+const EMPTY: VaultState = {
+  records: null,
+  loading: false,
+  error: null,
+  nextCursor: null,
+  loadingMore: false,
+};
 
 type Listener = () => void;
 let state: VaultState = EMPTY;
@@ -59,8 +69,9 @@ export function loadVault(): Promise<void> {
   set({ loading: true, error: null });
   const run: Promise<void> = listVault()
     .then(
-      (records) => {
-        if (asked === scope) set({ records, loading: false });
+      (page) => {
+        if (asked === scope)
+          set({ records: page.items, nextCursor: page.nextCursor, loading: false });
       },
       (e: unknown) => {
         if (asked !== scope || isSuperseded(e)) return;
@@ -72,6 +83,27 @@ export function loadVault(): Promise<void> {
     });
   inFlight = run;
   return run;
+}
+
+/** Adds the next older page to the list. Does nothing on the last page. */
+export async function loadMoreVault(): Promise<void> {
+  follow();
+  const cursor = state.nextCursor;
+  if (!cursor || state.loadingMore || inFlight) return;
+  const asked = scope;
+  set({ loadingMore: true, error: null });
+  try {
+    const page = await listVault(cursor);
+    if (asked !== scope) return;
+    set({
+      records: appendPage(state.records ?? [], page.items),
+      nextCursor: page.nextCursor,
+      loadingMore: false,
+    });
+  } catch (e) {
+    if (asked !== scope || isSuperseded(e)) return;
+    set({ loadingMore: false, error: errorText(e) });
+  }
 }
 
 export function getVaultState(): VaultState {

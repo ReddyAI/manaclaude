@@ -1,6 +1,7 @@
 import {
   todayLocal,
   type Account,
+  type CashRequest,
   type CashResponse,
   type CashTransactionDeleteResponse,
   type MatchRunResponse,
@@ -23,10 +24,16 @@ import {
   rememberReceiptUri,
   scheduleRefresh,
 } from '../../data/backend/sync';
+import { newRetryKey, sendKeyed } from '../../data/backend/retryKey';
 import { fileForm, imageTypeOf } from '../../data/backend/upload';
 import { getFinance, updateFinance } from '../../data/store';
 import { applyAddCash, type CashEntry } from './cash';
-import { applyCashDelete, cashDeleteErrorText, reversedText } from './cashDelete';
+import {
+  applyCashDelete,
+  cashDeleteErrorText,
+  isHandEnteredCash,
+  reversedText,
+} from './cashDelete';
 import {
   applyAttachReceipt,
   applyRemoveReceipt,
@@ -138,12 +145,31 @@ export function editTransaction(transactionId: string, patch: TransactionPatchRe
       t.id === transactionId ? applyEdit(t, patch, now) : t,
     ),
   }));
+  const txn = before.transactions.find((t) => t.id === transactionId);
+  // A hand-entered cash amount moves its wallet's balance, so the accounts are read again.
+  const movesCash = patch.amount !== undefined && !!txn && isHandEnteredCash(txn, before);
   void persist(
     'edit',
     before,
     () => api<TxnResponse>('PATCH', `/v1/transactions/${transactionId}`, patch),
-    { onSaved: savedTxn },
+    { onSaved: savedTxn, refreshAfter: movesCash, explain: editErrorText },
   );
+}
+
+/** The Worker's refusals of an edit in plain words; null for its own message. */
+export function editErrorText(e: unknown): string | null {
+  if (!(e instanceof BackendError) || e.status !== 409) return null;
+  switch (e.code) {
+    case 'cash_balance_unknown':
+      return "This cash entry is from before your Worker kept a record of what each entry did to the wallet balance. Enter the wallet's balance first (Accounts, the cash account, Edit), then change the amount again.";
+    case 'cash_balance_overflow':
+      return 'The new amount would make the wallet balance too large to store, so the edit was not saved.';
+    case 'account_changed':
+      scheduleRefresh();
+      return 'The wallet or this entry changed while saving. Your data is being loaded again; look at the entry and try again.';
+    default:
+      return null;
+  }
 }
 
 // Transfers -----------------------------------------------------------------
@@ -219,22 +245,33 @@ export async function runTransferMatching(): Promise<MatchRunResponse> {
 /** Uploads a receipt photo from the phone and swaps the local record for the backend's. */
 function uploadReceipt(localId: string, localUri: string, transactionId?: string): void {
   const before = getFinance();
+  // One key per photo: a lost answer is sent once more with the same key and bytes.
+  const idempotencyKey = newRetryKey();
   void persist(
     'receipt',
     before,
-    async () =>
-      api<ReceiptResponse>(
-        'POST',
-        '/v1/receipts',
-        await fileForm(localUri, 'receipt.jpg', imageTypeOf(localUri), { transactionId }),
-        { timeoutMs: 90_000 },
+    () =>
+      sendKeyed(async () =>
+        api<ReceiptResponse>(
+          'POST',
+          '/v1/receipts',
+          await fileForm(localUri, 'receipt.jpg', imageTypeOf(localUri), {
+            transactionId,
+            idempotencyKey,
+          }),
+          { timeoutMs: 90_000 },
+        ),
       ),
     {
       onSaved: ({ receipt }) => {
         rememberReceiptUri(receipt.id, localUri);
         updateFinance((d) => ({
           ...d,
-          receipts: d.receipts.map((r) => (r.id === localId ? { ...receipt, localUri } : r)),
+          receipts: releaseReplaced(
+            d.receipts.map((r) => (r.id === localId ? { ...receipt, localUri } : r)),
+            receipt,
+            nowIso(),
+          ),
           transactions: d.transactions.map((t) =>
             t.receiptId === localId ? { ...t, receiptId: receipt.id } : t,
           ),
@@ -347,20 +384,23 @@ export function addCashTransaction(
   updateFinance((d) => applyAddCash(d, { ...entry, id, now, date }));
   const account = before.accounts.find((a) => a.id === entry.accountId);
   if (account) {
+    // One key per entry, so a lost answer is sent once more without making a second entry.
+    const body: CashRequest = {
+      amount: entry.direction === 'expense' ? -entry.amount : entry.amount,
+      currency: account.currency,
+      categoryId: entry.categoryId,
+      name: entry.note?.trim() || undefined,
+      date,
+      accountId: account.id,
+      idempotencyKey: newRetryKey(),
+    };
     void persist(
       'cash',
       before,
-      () =>
-        api<CashResponse>('POST', '/v1/cash', {
-          amount: entry.direction === 'expense' ? -entry.amount : entry.amount,
-          currency: account.currency,
-          categoryId: entry.categoryId,
-          name: entry.note?.trim() || undefined,
-          date,
-          accountId: account.id,
-        }),
+      () => sendKeyed(() => api<CashResponse>('POST', '/v1/cash', body)),
       {
         onSaved: ({ transaction }) => mergeTransactions([transaction], { [id]: transaction.id }),
+        // A replay answers with the entry as it is now, so the wallet balance is read again too.
         refreshAfter: true,
       },
     );
@@ -455,13 +495,32 @@ export type AttachOutcome =
   | { kind: 'refused'; text: string }
   | { kind: 'unsure'; text: string };
 
+/**
+ * Codex's #68: attaching a receipt to a purchase that already had one replaces
+ * it, and the Worker sends the old one back to "needs review" with no
+ * transaction. The app does the same until the data is loaded again.
+ */
+export function releaseReplaced(
+  receipts: readonly Receipt[],
+  kept: Receipt,
+  now: string,
+): Receipt[] {
+  return receipts.map((r) =>
+    r.id !== kept.id &&
+    kept.matchedTransactionId !== null &&
+    r.matchedTransactionId === kept.matchedTransactionId
+      ? { ...r, matchedTransactionId: null, status: 'needs_review', updatedAt: now }
+      : r,
+  );
+}
+
 /** The Worker's receipt replaces the app's copy; the transaction points at it. */
 function putAttached(receipt: Receipt): void {
   if (!canSaveToBackend()) return;
   const now = nowIso();
   updateFinance((d) => ({
     ...d,
-    receipts: d.receipts.map((r) =>
+    receipts: releaseReplaced(d.receipts, receipt, now).map((r) =>
       r.id === receipt.id ? { ...receipt, localUri: r.localUri ?? receipt.localUri } : r,
     ),
     transactions: d.transactions.map((t) =>
@@ -555,7 +614,10 @@ function putUploaded(receipt: Receipt, localUri: string): void {
   const now = nowIso();
   updateFinance((d) => ({
     ...d,
-    receipts: [...d.receipts.filter((r) => r.id !== receipt.id), { ...receipt, localUri }],
+    receipts: [
+      ...releaseReplaced(d.receipts, receipt, now).filter((r) => r.id !== receipt.id),
+      { ...receipt, localUri },
+    ],
     transactions: d.transactions.map((t) =>
       t.id === receipt.matchedTransactionId
         ? { ...t, receiptId: receipt.id, updatedAt: now }
@@ -570,15 +632,16 @@ function putUploaded(receipt: Receipt, localUri: string): void {
  * POST /v1/receipts without a transaction, waiting for the Worker's answer so
  * its match and likely purchases can be shown. Sent once: after a lost answer
  * the data is loaded again to see whether a new receipt arrived, and nothing
- * is sent again by itself. Null when the backend changed meanwhile.
+ * is sent once more with the same retry key, which the Worker answers with the receipt the first send stored. Null when the backend changed meanwhile.
  */
 export async function uploadReceiptForMatches(
   localUri: string,
 ): Promise<ReceiptUploadOutcome | null> {
   const before = new Set(getFinance().receipts.map((r) => r.id));
-  let form: FormData;
+  const idempotencyKey = newRetryKey();
+  const form = () => fileForm(localUri, 'receipt.jpg', imageTypeOf(localUri), { idempotencyKey });
   try {
-    form = await fileForm(localUri, 'receipt.jpg', imageTypeOf(localUri));
+    await form();
   } catch {
     return {
       kind: 'refused',
@@ -586,9 +649,10 @@ export async function uploadReceiptForMatches(
     };
   }
   try {
-    const response = await api<ReceiptResponse>('POST', '/v1/receipts', form, {
-      timeoutMs: 90_000,
-    });
+    // Keyed: a lost answer is sent once more and the Worker answers with the same receipt.
+    const response = await sendKeyed(async () =>
+      api<ReceiptResponse>('POST', '/v1/receipts', await form(), { timeoutMs: 90_000 }),
+    );
     if (canSaveToBackend()) {
       rememberReceiptUri(response.receipt.id, localUri);
       putUploaded(response.receipt, localUri);
@@ -603,19 +667,19 @@ export async function uploadReceiptForMatches(
         return {
           kind: 'unsure',
           found: null,
-          text: "Your Worker's answer was lost and your data could not be loaded again, so it is not known whether the receipt was stored. Nothing was sent again. Look in Receipts to attach before sharing it again.",
+          text: "Your Worker's answer was lost and your data could not be loaded again, so it is not known whether the receipt was stored. The app asked once more with the same upload, which can't store it twice. Look in Receipts to attach before sharing it again.",
         };
       const fresh = getFinance().receipts.filter((r) => !before.has(r.id));
       if (fresh.length === 1)
         return {
           kind: 'unsure',
           found: fresh[0]!,
-          text: 'Your Worker stored the receipt, but its answer with the likely purchases was lost. Nothing was sent again.',
+          text: 'Your Worker stored the receipt, but its answer with the likely purchases was lost.',
         };
       return {
         kind: 'unsure',
         found: null,
-        text: "Your Worker's answer was lost and the receipt is not in your data yet. Nothing was sent again. Your Worker may still be reading it: if it is not in Receipts to attach in a minute, share it again.",
+        text: "Your Worker's answer was lost and the receipt is not in your data yet. The app asked once more with the same upload, which can't store it twice. Your Worker may still be reading it: if it is not in Receipts to attach in a minute, share it again.",
       };
     }
     return { kind: 'refused', text: `The receipt was not stored. ${errorText(e)}` };

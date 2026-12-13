@@ -1,13 +1,15 @@
-import type { ImportRecord, VaultListResponse } from '@manaclaude/shared';
+import type { ImportRecord, Page, VaultListResponse } from '@manaclaude/shared';
 import { api, BackendError, http, supersededError } from '../../data/backend/client';
 import { getBackendConfig, isBackendReady } from '../../data/backend/config';
+import { nextCursorOf, pagePath } from '../../data/backend/paging';
 
-/** The Worker lists at most this many records, newest first. */
-export const VAULT_LISTED = 200;
-
-/** GET /v1/vault: one record per stored copy of a file, newest first (at most 200). */
-export async function listVault(): Promise<ImportRecord[]> {
-  return (await api<VaultListResponse>('GET', '/v1/vault')).files;
+/**
+ * GET /v1/vault: one record per stored copy of a file, newest first, 200 a
+ * page. `cursor` asks for the page after the one that gave it.
+ */
+export async function listVault(cursor?: string | null): Promise<Page<ImportRecord>> {
+  const r = await api<VaultListResponse>('GET', pagePath('/v1/vault', cursor));
+  return { items: r.files, nextCursor: nextCursorOf(r) };
 }
 
 /**

@@ -16,6 +16,7 @@ import { BackAction } from '../planning/BackAction';
 import { categoriesStore, changeCategory, moveCategory } from './actions';
 import { AddCategorySheet } from './AddCategorySheet';
 import { CategorySheet } from './CategorySheet';
+import { GroupsSection } from './GroupsSection';
 import { TagsSection } from '../tags/TagsSection';
 import { sectionCategories, type CategorySection } from './categories';
 
@@ -23,8 +24,9 @@ import { sectionCategories, type CategorySection } from './categories';
  * Categories as the Worker has them (GET /v1/categories): the name, archived,
  * left out of budgets and the order (PATCH /v1/categories/:id), new ones in an
  * existing group (POST), and merging one into another of the same kind (POST
- * /v1/categories/:id/merge). Tags are below, made, renamed, merged or deleted.
- * Groups can't be changed.
+ * /v1/categories/:id/merge). Since Codex's #74 also the colour, icon and
+ * group, deleting an unused category, one reorder call per move, and the
+ * groups themselves. Tags are below, made, renamed, merged or deleted.
  */
 export function CategoriesScreen() {
   const config = useBackendConfig();
@@ -101,14 +103,18 @@ export function CategoriesScreen() {
             icon="chevron-up"
             accessibilityLabel={`Move ${c.name} up`}
             disabled={index === 0 || busy !== null}
-            onPress={() => void run(c.id, () => moveCategory(section.active, c.id, -1))}
+            onPress={() =>
+              void run(c.id, () => moveCategory(categories ?? [], section.groupId, c.id, -1))
+            }
             testID={`category-up-${c.id}`}
           />
           <IconButton
             icon="chevron-down"
             accessibilityLabel={`Move ${c.name} down`}
             disabled={index === section.active.length - 1 || busy !== null}
-            onPress={() => void run(c.id, () => moveCategory(section.active, c.id, 1))}
+            onPress={() =>
+              void run(c.id, () => moveCategory(categories ?? [], section.groupId, c.id, 1))
+            }
             testID={`category-down-${c.id}`}
           />
         </HStack>
@@ -174,9 +180,9 @@ export function CategoriesScreen() {
         <>
           <VStack gap="sm">
             <Text variant="caption" tone="muted">
-              Tap a category to rename it, leave it out of budgets, archive it or merge it into
-              another. An archived category stays on its transactions and in reports but is no
-              longer offered when you pick one. Groups cannot be changed here.
+              Tap a category to rename it, change its colour, icon or group, leave it out of
+              budgets, archive it or merge it into another. An archived category stays on its
+              transactions and in reports but is no longer offered when you pick one.
             </Text>
             <Button
               label="Add a category"
@@ -232,12 +238,14 @@ export function CategoriesScreen() {
               </Card>
             </View>
           ) : null}
+          <GroupsSection groups={groups} categories={categories} />
           <TagsSection />
         </>
       )}
       <CategorySheet
         category={editingCategory}
         categories={categories ?? []}
+        groups={groups}
         onClose={() => setEditing(null)}
         onMerged={setMerged}
       />

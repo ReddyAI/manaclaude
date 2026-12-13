@@ -11,7 +11,9 @@ import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { errorText } from '../../data/backend/client';
 import { refreshDataset } from '../../data/backend/sync';
-import { listImports, undoImport } from './importApi';
+import { appendPage } from '../../data/backend/paging';
+import { ShowOlder } from '../../data/backend/ShowOlder';
+import { listImportsPage, undoImport } from './importApi';
 import { importStatusLabel } from './labels';
 
 const TONE: Record<string, BadgeTone> = {
@@ -35,14 +37,39 @@ export function ImportHistory() {
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  const [older, setOlder] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+
   const load = useCallback(
     () =>
-      listImports().then(
-        (list) => setRecords(list.filter((r) => LISTED.includes(r.status))),
+      listImportsPage().then(
+        (page) => {
+          setRecords(page.items.filter((r) => LISTED.includes(r.status)));
+          setOlder(page.nextCursor);
+        },
         (e: unknown) => setError(errorText(e)),
       ),
     [],
   );
+  const loadOlder = async () => {
+    if (!older || loadingOlder) return;
+    setLoadingOlder(true);
+    setError(null);
+    try {
+      const page = await listImportsPage(older);
+      setRecords((shown) =>
+        appendPage(
+          shown ?? [],
+          page.items.filter((r) => LISTED.includes(r.status)),
+        ),
+      );
+      setOlder(page.nextCursor);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
   useEffect(() => {
     void load();
   }, [load]);
@@ -173,6 +200,12 @@ export function ImportHistory() {
           ))}
         </Card>
       ) : null}
+      <ShowOlder
+        more={older !== null}
+        loading={loadingOlder}
+        onPress={() => void loadOlder()}
+        testID="import-history-older"
+      />
     </VStack>
   );
 }

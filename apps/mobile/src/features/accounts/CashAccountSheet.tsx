@@ -10,6 +10,7 @@ import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { useFinanceSelector } from '../../data/store';
+import { newRetryKey } from '../../data/backend/retryKey';
 import { createCashAccount } from './actions';
 import {
   CASH_NAME_MAX,
@@ -32,8 +33,11 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState<string | null>(null);
-  // Set at once on a tap: the route has no retry key, so a second tap would make a second account.
+  // Set at once on a tap, so a fast second tap cannot send twice.
   const sending = useRef(false);
+  // One retry key per account being made, kept while the details stay the same: tapping Add
+  // again after a lost answer then gets the same account back instead of a second one.
+  const retry = useRef<{ body: string; key: string } | null>(null);
   if (visible !== open) {
     setOpen(visible);
     if (visible) {
@@ -57,14 +61,20 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
     setBusy(true);
     setProblem(null);
     try {
-      const account = await createCashAccount(check.body);
+      const sent = JSON.stringify(check.body);
+      if (retry.current?.body !== sent) retry.current = { body: sent, key: newRetryKey() };
+      const account = await createCashAccount({
+        ...check.body,
+        idempotencyKey: retry.current.key,
+      });
+      retry.current = null;
       haptic('confirm');
       setMade(account.name);
     } catch (e) {
       if (isSuperseded(e)) return;
       setProblem(
         e instanceof BackendError && (e.offline || e.status >= 500)
-          ? `${errorText(e)} The account may have been made all the same. Pull down on Accounts to check before trying again.`
+          ? `${errorText(e)} The account may have been made all the same. Tapping Add again with the same details is safe: it gets that account back instead of making a second one.`
           : errorText(e),
       );
     } finally {

@@ -18,6 +18,7 @@ import {
   balanceLabel,
   checkAccountEdit,
   chooseBalance,
+  defaultCashLock,
   draftFrom,
   isProviderAccount,
   kindLock,
@@ -383,8 +384,73 @@ export function AccountEditSheet({
               />
             </HStack>
           </VStack>
+          <VStack gap="xs">
+            <Text variant="label" tone="muted">
+              Opening balance
+            </Text>
+            <SegmentedControl
+              accessibilityLabel="Record a past balance?"
+              value={draft.opening}
+              onChange={(opening) =>
+                set(
+                  opening === 'set' && !draft.openingDate
+                    ? { opening, openingDate: today }
+                    : { opening },
+                )
+              }
+              options={[
+                { value: 'none', label: 'None' },
+                { value: 'set', label: 'Record one' },
+              ]}
+            />
+            {draft.opening === 'set' ? (
+              <>
+                <TextField
+                  label={`Opening balance (${liveCurrency})`}
+                  value={draft.openingAmount}
+                  onChangeText={(openingAmount) => set({ openingAmount })}
+                  keyboardType="numbers-and-punctuation"
+                  placeholder="0.00"
+                  error={tried ? check.problems.openingAmount : undefined}
+                  testID="account-edit-opening-amount"
+                />
+                <TextField
+                  label="Opening date (YYYY-MM-DD)"
+                  value={draft.openingDate}
+                  onChangeText={(openingDate) => set({ openingDate })}
+                  placeholder={today}
+                  error={
+                    tried || check.problems.openingDate ? check.problems.openingDate : undefined
+                  }
+                  testID="account-edit-opening-date"
+                />
+              </>
+            ) : null}
+            <Text variant="caption" tone="faint" testID="account-edit-opening-note">
+              What the account held on an earlier day. It does not change the balance now, and on
+              the same day the balance now wins.
+            </Text>
+          </VStack>
+          {account.type === 'cash' ? (
+            <HStack gap="md" align="center" justify="space-between">
+              <VStack gap="xxs" flex={1}>
+                <Text variant="bodyStrong">{`Default ${account.currency} wallet`}</Text>
+                <Text variant="caption" tone="muted" testID="account-edit-default-note">
+                  {defaultCashLock(account) ??
+                    `Quick ${account.currency} cash entries and ATM withdrawals go to this wallet instead of the current default.`}
+                </Text>
+              </VStack>
+              <Switch
+                value={draft.defaultCash}
+                onValueChange={(defaultCash) => set({ defaultCash })}
+                disabled={defaultCashLock(account) !== null}
+                accessibilityLabel={`Default ${account.currency} wallet`}
+                testID="account-edit-default-cash"
+              />
+            </HStack>
+          ) : null}
           <Text variant="caption" tone="faint">
-            {`Currency (${account.currency}) and the opening balance cannot be changed. A new balance does not add a transaction.`}
+            {`The currency (${account.currency}) cannot be changed. A new balance does not add a transaction.`}
           </Text>
           {problem ? (
             <Text variant="caption" tone="danger" testID="account-edit-problem">

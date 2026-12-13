@@ -234,7 +234,12 @@ export function persist<T>(
   label: string,
   before: FinanceDataset,
   call: () => Promise<T>,
-  opts: { onSaved?: (result: T) => void; refreshAfter?: boolean } = {},
+  opts: {
+    onSaved?: (result: T) => void;
+    refreshAfter?: boolean;
+    /** Plain words for a refusal; null falls back to the Worker's message. */
+    explain?: (e: unknown) => string | null;
+  } = {},
 ): Promise<T | null> {
   if (!canSaveToBackend()) return Promise.resolve(null);
   const scope = getBackendConfig().scope;
@@ -251,7 +256,7 @@ export function persist<T>(
       if (isSuperseded(e) || getBackendConfig().scope !== scope) return null;
       if (getFinance() === after) setFinance(before);
       else scheduleRefresh();
-      reportBackendError(`Not saved (${label}). ${errorText(e)}`);
+      reportBackendError(`Not saved (${label}). ${opts.explain?.(e) ?? errorText(e)}`);
       return null;
     },
   );

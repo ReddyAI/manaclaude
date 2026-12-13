@@ -12,7 +12,14 @@ import { Text } from '../../design/components/Text';
 import { isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { BackAction } from '../planning/BackAction';
-import { askFailure, questionProblem, QUESTION_MAX, statusLines, type AskFailure } from './ask';
+import {
+  askFailure,
+  askHistory,
+  questionProblem,
+  QUESTION_MAX,
+  statusLines,
+  type AskFailure,
+} from './ask';
 import { aiStatusStore } from './aiStatus';
 import { askQuestion } from './askApi';
 
@@ -35,7 +42,8 @@ interface Exchange {
  *
  * Questions and answers live only in this screen's state: nothing is written
  * to the device, and all of it is gone when the screen closes or the backend
- * changes.
+ * changes. The latest turns go with each new question (Codex's #73), so a
+ * follow-up like "and in September?" makes sense; New conversation clears them.
  */
 export function AskScreen() {
   const config = useBackendConfig();
@@ -88,7 +96,7 @@ export function AskScreen() {
     setAsking(q);
     setFailure(null);
     try {
-      const answer = await askQuestion(q);
+      const answer = await askQuestion(q, askHistory(answers));
       seq.current += 1;
       setAnswers((list) => [{ id: seq.current, question: q, answer }, ...list]);
       setQuestion('');
@@ -199,8 +207,9 @@ export function AskScreen() {
           />
           <Text variant="caption" tone="muted">
             To answer, the Worker sends the AI your account names and balances and six months of
-            totals by category. Single transactions are not sent. Questions and answers are not
-            kept: they are gone when you leave this screen.
+            totals by category. Single transactions are not sent. Your last few questions and
+            answers on this screen go with each new one, so you can ask a follow-up. They are not
+            kept: they are gone when you leave this screen or start a new conversation.
           </Text>
         </VStack>
       </Card>
@@ -234,10 +243,13 @@ export function AskScreen() {
             </Card>
           ))}
           <Button
-            label="Clear"
+            label="New conversation"
             size="sm"
             variant="ghost"
-            onPress={() => setAnswers([])}
+            onPress={() => {
+              setAnswers([]);
+              setFailure(null);
+            }}
             testID="ask-clear"
           />
         </VStack>

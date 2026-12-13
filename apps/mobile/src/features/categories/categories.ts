@@ -103,34 +103,6 @@ export function sectionCategories(
   return { sections, archived: sorted.filter((c) => c.archived) };
 }
 
-/**
- * The `order` values to send so that `id` moves one place up (-1) or down (1)
- * inside its group. Only categories whose value changes are listed. The
- * group keeps the values it already used, made strictly increasing, so
- * categories that shared one value (a new category gets 999) still move.
- */
-export function moveOrders(
-  active: readonly Category[],
-  id: string,
-  direction: -1 | 1,
-): { id: string; order: number }[] {
-  const list = [...active].sort(compareCategories);
-  const from = list.findIndex((c) => c.id === id);
-  const to = from + direction;
-  if (from < 0 || to < 0 || to >= list.length) return [];
-  const moved = [...list];
-  [moved[from], moved[to]] = [moved[to]!, moved[from]!];
-  const values = list.map((c) => c.order);
-  const out: { id: string; order: number }[] = [];
-  let previous = -Infinity;
-  moved.forEach((c, i) => {
-    const order = Math.max(values[i]!, previous + 1);
-    previous = order;
-    if (order !== c.order) out.push({ id: c.id, order });
-  });
-  return out;
-}
-
 /** The `order` for a new category: after every other one in its group. */
 export function orderAtEnd(active: readonly Category[]): number | undefined {
   if (active.length === 0) return undefined;
@@ -169,4 +141,49 @@ export function nameProblem(
       ? `"${same.name}" is archived in this group. Bring it back from Archived instead.`
       : `This group already has "${same.name}".`;
   return null;
+}
+
+/** `ids` with `id` moved one place up (-1) or down (1). The same list when it cannot move. */
+export function moveId(ids: readonly string[], id: string, direction: -1 | 1): string[] {
+  const from = ids.indexOf(id);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= ids.length) return [...ids];
+  const out = [...ids];
+  [out[from], out[to]] = [out[to]!, out[from]!];
+  return out;
+}
+
+/**
+ * The ids to send to the group's reorder call so `id` moves one place among
+ * the categories in use: every category of the group, archived ones
+ * included (the Worker wants them all), with the archived ones kept after.
+ */
+export function categoryReorder(
+  all: readonly Category[],
+  groupId: string,
+  id: string,
+  direction: -1 | 1,
+): string[] {
+  const inGroup = all.filter((c) => c.groupId === groupId).sort(compareCategories);
+  const active = inGroup.filter((c) => !c.archived).map((c) => c.id);
+  const archived = inGroup.filter((c) => c.archived).map((c) => c.id);
+  return [...moveId(active, id, direction), ...archived];
+}
+
+/** The Worker takes group names of 1 to 60 characters, distinct within a kind. */
+export function groupNameProblem(
+  name: string,
+  groups: readonly CategoryGroup[],
+  kind: CategoryKind,
+  exceptId?: string,
+): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return 'Type a name.';
+  if (trimmed.length > CATEGORY_NAME_MAX)
+    return `Use at most ${CATEGORY_NAME_MAX} characters (${trimmed.length} now).`;
+  const same = groups.find(
+    (g) =>
+      g.id !== exceptId && g.kind === kind && g.name.trim().toLowerCase() === trimmed.toLowerCase(),
+  );
+  return same ? `There is already a group called "${same.name}".` : null;
 }

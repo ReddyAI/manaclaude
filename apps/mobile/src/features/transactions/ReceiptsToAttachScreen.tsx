@@ -26,6 +26,7 @@ import { BackAction } from '../planning/BackAction';
 import { attachReceiptOnWorker, checkAttached, type AttachOutcome } from './actions';
 import { pickReceiptImage, receiptSourcesAvailable, type ReceiptSource } from './receiptFiles';
 import { ReceiptImage } from './ReceiptImage';
+import { ReceiptRetryButton } from './ReceiptRetryButton';
 import { ReceiptMatches, useReceiptUpload } from './ReceiptMatches';
 import { attachCandidates, receiptsToAttach, waitingReason } from './receiptInbox';
 import { receiptCandidatesFor, withWorkerPicks } from './receiptCandidates';
@@ -266,6 +267,7 @@ function AttachReceiptSheet({
               <MoneyText amount={receipt.total} currency={receipt.currency} size="small" />
             ) : null}
           </VStack>
+          <ReceiptRetryButton receipt={receipt} />
 
           {outcome && outcome.kind !== 'attached' ? (
             <Text

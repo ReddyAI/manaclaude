@@ -1,6 +1,6 @@
 import type { AiStatusResponse } from '@manaclaude/shared';
 import { BackendError } from '../../../data/backend/client';
-import { askFailure, questionProblem, statusLines } from '../ask';
+import { askFailure, askHistory, questionProblem, statusLines } from '../ask';
 
 const status = (patch: Partial<AiStatusResponse> = {}): AiStatusResponse => ({
   enabled: true,
@@ -75,5 +75,38 @@ describe('askFailure', () => {
       text: "No answer. The backend can't be reached.",
     });
     expect(askFailure(new BackendError(409, 'needs_repair', 'x')).kind).toBe('other');
+  });
+});
+
+describe('askHistory', () => {
+  const turn = (n: number, answer = `Answer ${n}.`) => ({ question: `Question ${n}?`, answer });
+
+  it('sends nothing for the first question', () => {
+    expect(askHistory([])).toEqual([]);
+  });
+
+  it('keeps the newest five turns, oldest first', () => {
+    // The screen lists the newest at the top.
+    const list = [7, 6, 5, 4, 3, 2, 1].map((n) => turn(n));
+    expect(askHistory(list).map((t) => t.question)).toEqual([
+      'Question 3?',
+      'Question 4?',
+      'Question 5?',
+      'Question 6?',
+      'Question 7?',
+    ]);
+  });
+
+  it('drops older turns first to stay within 8000 characters', () => {
+    const long = (n: number) => turn(n, 'x'.repeat(3000));
+    expect(askHistory([long(3), long(2), long(1)]).map((t) => t.question)).toEqual([
+      'Question 2?',
+      'Question 3?',
+    ]);
+  });
+
+  it('stops at a turn the Worker would refuse, so the question still goes', () => {
+    expect(askHistory([turn(2), turn(1, 'x'.repeat(4001))])).toEqual([turn(2)]);
+    expect(askHistory([turn(1, 'x'.repeat(4001))])).toEqual([]);
   });
 });

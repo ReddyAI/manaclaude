@@ -310,10 +310,13 @@ describe('a shared receipt with no transaction', () => {
     expect(backend!.sent(attachKey('rcpt_demo1'))).toHaveLength(1);
   });
 
-  it('after a lost upload answer finds the stored receipt and never sends again', async () => {
+  it('after a lost upload answer asks once more with the same key, then finds the stored receipt', async () => {
+    let stored = false;
     await live({
       [UPLOAD]: () => {
-        storeOnWorker(twoLikely());
+        // The same key stores one receipt, however often it is sent.
+        if (!stored) storeOnWorker(twoLikely());
+        stored = true;
         return Promise.reject(new TypeError('Network request failed'));
       },
     });
@@ -326,18 +329,18 @@ describe('a shared receipt with no transaction', () => {
       /waiting in Receipts to attach/,
     );
     await settle(20);
-    expect(backend!.sent(UPLOAD)).toHaveLength(1);
+    expect(backend!.sent(UPLOAD)).toHaveLength(2);
   });
 
-  it('after a lost upload answer with nothing stored, says so and sends nothing again', async () => {
+  it('after a lost upload answer with nothing stored, asks once more and says so', async () => {
     await live({ [UPLOAD]: () => Promise.reject(new TypeError('Network request failed')) });
     await share();
     await waitFor(() => expect(screen.getByTestId('receipt-upload-unsure')).toBeTruthy());
     expect(screen.getByTestId('receipt-upload-unsure').props.children).toMatch(
-      /not in your data yet. Nothing was sent again/,
+      /not in your data yet. The app asked once more with the same upload/,
     );
     await settle(20);
-    expect(backend!.sent(UPLOAD)).toHaveLength(1);
+    expect(backend!.sent(UPLOAD)).toHaveLength(2);
   });
 
   it("passes on the Worker's reason when it refuses the photo", async () => {

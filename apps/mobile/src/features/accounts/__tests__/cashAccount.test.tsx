@@ -114,6 +114,7 @@ describe('adding a cash account', () => {
       currency: 'INR',
       balance: 5000_00,
       isDefault: true,
+      idempotencyKey: expect.stringMatching(/^[A-Za-z0-9_-]{1,200}$/),
     });
     expect(getFinance().accounts.some((a) => a.id === 'acc_new_cash')).toBe(true);
   });
@@ -145,7 +146,7 @@ describe('adding a cash account', () => {
     });
   });
 
-  it('says the account may exist when the answer is lost, and sends nothing again by itself', async () => {
+  it('after a lost answer asks once more with the same key, and a second tap keeps that key', async () => {
     backend = await goLive(noInrCash(), {
       'POST /v1/accounts/cash': () => Promise.reject(new TypeError('Network request failed')),
     });
@@ -158,7 +159,15 @@ describe('adding a cash account', () => {
       /may have been made all the same/,
     );
     await settle();
-    expect(backend.sent('POST /v1/accounts/cash')).toHaveLength(1);
+    const keyOf = (i: number) =>
+      (backend!.sent('POST /v1/accounts/cash')[i]!.body as { idempotencyKey: string })
+        .idempotencyKey;
+    expect(backend.sent('POST /v1/accounts/cash')).toHaveLength(2);
+    expect(keyOf(1)).toBe(keyOf(0));
+    await press('cash-account-save');
+    await settle();
+    expect(backend.sent('POST /v1/accounts/cash')).toHaveLength(4);
+    expect(keyOf(3)).toBe(keyOf(0));
   });
 
   it('never puts the account into sample data', async () => {

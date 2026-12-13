@@ -7,6 +7,7 @@ import type { AiProvider, Settings, MoneyPolicies } from '../model/settings';
 import type {
   ColorSlot,
   CurrencyCode,
+  DecimalString,
   Id,
   IsoDateTime,
   LocalDate,
@@ -25,8 +26,9 @@ import type {
   TransferLink,
 } from '../model/transaction';
 import type { Account } from '../model/account';
+import type { InvestmentActivityType } from '../model/investment';
 import type { Goal } from '../model/budget';
-import type { Category, Tag } from '../model/category';
+import type { Category, CategoryGroup, CategoryIcon, CategoryKind, Tag } from '../model/category';
 import type { CsvMapping } from '../import/csv';
 import type { StatementCheck } from '../import/statement';
 import type {
@@ -112,10 +114,17 @@ export interface CashRequest {
   date?: LocalDate;
   notes?: string | null;
   accountId?: Id;
+  /**
+   * Optional retry key: 1 to 200 ASCII letters, digits, underscores or
+   * hyphens, made once per action and sent again only with the same body.
+   */
+  idempotencyKey?: string;
 }
 
 export interface CashResponse {
   transaction: Transaction;
+  /** Only with a key: true when this answers an earlier send of the same entry. */
+  replayed?: boolean;
 }
 
 /** POST /v1/accounts/cash */
@@ -124,10 +133,17 @@ export interface CreateCashAccountRequest {
   currency: CurrencyCode;
   balance?: MinorUnits;
   isDefault?: boolean;
+  /**
+   * Optional retry key: 1 to 200 ASCII letters, digits, underscores or
+   * hyphens, made once per action and sent again only with the same body.
+   */
+  idempotencyKey?: string;
 }
 
 export interface AccountResponse {
   account: Account;
+  /** Only on POST /v1/accounts/cash with a key: true when this answers an earlier send. */
+  replayed?: boolean;
 }
 
 /** POST /v1/categories */
@@ -145,12 +161,62 @@ export interface CategoryResponse {
   category: Category;
 }
 
-/** PATCH /v1/categories/:id. Only these keys are accepted; any other key is refused. */
+/**
+ * PATCH /v1/categories/:id. Only these keys are accepted; any other key is
+ * refused. Codex's #74 added icon, color, groupId and kind: the kind must
+ * match the group's, and only an unused category can change kind.
+ */
 export interface CategoryPatchRequest {
   name?: string;
   archived?: boolean;
   excludeFromBudget?: boolean;
   order?: number;
+  icon?: CategoryIcon;
+  color?: ColorSlot;
+  groupId?: Id;
+  kind?: CategoryKind;
+}
+
+/** DELETE /v1/categories/:id: only a category nothing uses. */
+export interface CategoryDeleteResponse {
+  deleted: true;
+}
+
+/** GET /v1/category-groups (Codex's #74) */
+export interface CategoryGroupsResponse {
+  groups: CategoryGroup[];
+}
+
+/** POST /v1/category-groups (201) and PATCH /v1/category-groups/:id */
+export interface CategoryGroupResponse {
+  group: CategoryGroup;
+}
+
+/** POST /v1/category-groups. Group names are distinct within a kind. */
+export interface CategoryGroupCreateRequest {
+  name: string;
+  kind: CategoryKind;
+  order?: number;
+}
+
+/** PATCH /v1/category-groups/:id. DELETE takes only an empty group. */
+export interface CategoryGroupPatchRequest {
+  name?: string;
+  order?: number;
+}
+
+/**
+ * POST /v1/category-groups/reorder (every group) or
+ * /v1/category-groups/:id/reorder (every category of the group, archived
+ * ones included): 1 to 2000 distinct ids in the new order. 409 means the
+ * list changed: load it again.
+ */
+export interface ReorderRequest {
+  ids: Id[];
+}
+
+export interface ReorderResponse {
+  ids: Id[];
 }
 
 /** POST /v1/rules, PUT /v1/rules/:id */
@@ -160,6 +226,34 @@ export interface RuleResponse {
   rule: Rule;
   /** Transactions changed when the rule was applied to existing rows. */
   applied: number;
+}
+
+/**
+ * POST /v1/rules (or PUT /v1/rules/:id) after a preview: the same rule with
+ * the preview's token. 409 `rule_preview_changed` when the draft, the rules
+ * or the history changed since; preview again. `?apply=false` saves the rule
+ * for future transactions only.
+ */
+export type RuleSaveRequest = RuleInput & { previewToken?: string };
+
+/** One transaction a rule preview would change: only the changed fields. */
+export interface RulePreviewSample {
+  transactionId: Id;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  /** True when this draft makes the change, false when other rules do. */
+  changedByRule: boolean;
+}
+
+/** POST /v1/rules/preview or /v1/rules/:id/preview, with the full rule. Writes nothing. */
+export interface RulePreviewResponse {
+  previewToken: string;
+  /** Transactions that would change under all enabled rules. */
+  changed: number;
+  /** Of those, the ones where this draft makes a change. */
+  changedByRule: number;
+  /** Up to ten, this draft's own first. */
+  samples: RulePreviewSample[];
 }
 
 /** GET /v1/rules, by priority. */
@@ -431,13 +525,26 @@ export interface ImportRecord {
   committedAt: IsoDateTime | null;
 }
 
+/**
+ * GET /v1/vault?cursor&limit. Codex's #73: `nextCursor` is set when there is
+ * an older page; pass it back as `cursor`. limit 1 to 200 (default 200).
+ * 400 `invalid_cursor` or `invalid_limit`.
+ */
 export interface VaultListResponse {
   files: ImportRecord[];
+  nextCursor?: string | null;
 }
 
-/** GET /v1/imports: the newest 200 import records, newest first. */
+/** GET /v1/imports?cursor&limit: import records, newest first, 200 a page at most. */
 export interface ImportListResponse {
   imports: ImportRecord[];
+  nextCursor?: string | null;
+}
+
+/** One page of a list the Worker pages with `nextCursor` (Codex's #73). */
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
 }
 
 /** GET /v1/imports/:id: the record with its stored preview. */
@@ -598,6 +705,18 @@ export interface AccountPatchRequest {
    */
   currentBalance?: ManualCurrentBalance | null;
   includeInNetWorth?: boolean;
+  /**
+   * Only true is accepted, on a visible cash wallet with no connection: it
+   * becomes the wallet for quick cash entries in its currency, and the
+   * Worker clears the mark on the old one (read the accounts again to see it).
+   */
+  isDefaultCash?: true;
+  /**
+   * A balance that was true on a past day, in minor units, or null to clear
+   * it. The current balance stays as it is; on a shared date the current
+   * reading wins. Dates after today are refused.
+   */
+  openingBalance?: ManualOpeningBalance | null;
 }
 
 /** Why GET /v1/accounts/:id/deletion-preview says an account cannot be removed. */
@@ -686,6 +805,8 @@ export interface ReceiptResponse {
   match: ReceiptMatch | null;
   /** Other close candidates the user can pick. */
   candidates: ReceiptMatch[];
+  /** Only when the upload carried a key: true when this answers an earlier send of it. */
+  replayed?: boolean;
 }
 
 export interface ReceiptMatch {
@@ -730,9 +851,27 @@ export interface FxLatestResponse {
  * source has no key, could not be reached or answered with an error; the
  * Worker does not say which.
  */
+export type FxSourceStatus =
+  'ok' | 'not_configured' | 'unavailable' | 'invalid_response' | 'storage_error';
+
+/** How one rate source did on a refresh. */
+export interface FxSourceResult {
+  status: FxSourceStatus;
+  /** Rates received from the source. */
+  received: number;
+  /** Rows that changed. */
+  changed: number;
+  httpStatus?: number;
+}
+
+/**
+ * The two counts are rows changed per source; a working refresh can change
+ * none. 503 `fx_refresh_failed` (with the same body) when neither source worked.
+ */
 export interface FxRefreshResponse {
   openExchangeRates: number;
   frankfurter: number;
+  sources?: Partial<Record<'openExchangeRates' | 'frankfurter', FxSourceResult>>;
 }
 
 /** GET /v1/fx/rates?from&to */
@@ -771,6 +910,7 @@ export interface AiStatusResponse {
   provider: AiProvider;
   /** Which providers have their key or binding set up on the Worker. */
   configured: Record<AiProvider, boolean>;
+  /** Calls finished today plus calls still running (Codex's #69). */
   workersAiCallsToday: number;
   workersAiDailyLimit: number;
 }
@@ -785,9 +925,21 @@ export interface AiJobResponse {
   note: string | null;
 }
 
-/** POST /v1/ai/ask */
+/** One earlier turn of an Ask AI conversation (Codex's #73). */
+export interface AskHistoryTurn {
+  /** 3 to 500 characters. */
+  question: string;
+  /** 1 to 4000 characters. */
+  answer: string;
+}
+
+/**
+ * POST /v1/ai/ask. `history` holds up to 5 earlier turns, oldest first, with
+ * at most 8000 characters in all, so the AI can answer a follow-up.
+ */
 export interface AskRequest {
   question: string;
+  history?: AskHistoryTurn[];
 }
 
 export interface AskResponse {
@@ -808,9 +960,10 @@ export interface Alert {
   dismissedAt: IsoDateTime | null;
 }
 
-/** GET /v1/alerts */
+/** GET /v1/alerts?dismissed&cursor&limit: 100 a page at most, `nextCursor` for the next. */
 export interface AlertsResponse {
   alerts: Alert[];
+  nextCursor?: string | null;
 }
 
 /** GET /v1/recaps?kind=weekly|monthly (newest first). Session C's recap screens read these. */
@@ -837,6 +990,11 @@ export interface MatchRunResponse {
 export interface McpClientRequest {
   name: string;
   redirectUris: string[];
+  /**
+   * Optional retry key: 1 to 200 ASCII letters, digits, underscores or
+   * hyphens, made once per action and sent again only with the same body.
+   */
+  idempotencyKey?: string;
 }
 
 /**
@@ -845,7 +1003,9 @@ export interface McpClientRequest {
  */
 export interface McpClientResponse {
   clientId: string;
+  /** Null on a replay (`replayed: true`): the secret is only ever shown once. */
   clientSecret: string | null;
+  replayed?: boolean;
 }
 
 // ---- History sources: which of Monefy or the bank owns each account and date ----
@@ -1210,3 +1370,36 @@ export interface WorkerStatusResponse {
 }
 
 export * from './link';
+
+// ---------------------------------------------------------------------------
+// Zerodha Console tradebook (POST /v1/accounts/:id/zerodha-tradebook/...)
+// ---------------------------------------------------------------------------
+
+/** One fill the tradebook would add, as the preview shows it. */
+export interface ZerodhaTradebookExample {
+  date: LocalDate;
+  symbol: string;
+  type: InvestmentActivityType;
+  quantity: DecimalString | null;
+  price: DecimalString | null;
+  /** Gross INR in minor units, without brokerage charges. */
+  amount: MinorUnits;
+}
+
+/** What a commit returns: the counts and any warnings. */
+export interface ZerodhaTradebookResult {
+  /** Rows read from the file. */
+  rows: number;
+  /** Fills your Worker already had. */
+  duplicates: number;
+  /** Fills that are (or would be) added. */
+  added: number;
+  warnings: string[];
+}
+
+/** What a preview returns; send `previewToken` with the same file to commit. */
+export interface ZerodhaTradebookPreview extends ZerodhaTradebookResult {
+  previewToken: string;
+  /** Up to ten of the fills that would be added. */
+  examples: ZerodhaTradebookExample[];
+}

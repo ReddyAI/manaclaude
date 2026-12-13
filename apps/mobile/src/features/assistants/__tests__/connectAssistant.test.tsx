@@ -96,6 +96,7 @@ describe('connecting an assistant', () => {
     expect(backend.sent(CREATE)[0]!.body).toEqual({
       name: 'Perplexity',
       redirectUris: [REDIRECT, 'https://assistant.demo.test/cb2'],
+      idempotencyKey: expect.stringMatching(/^[A-Za-z0-9_-]{1,200}$/),
     });
     expect(screen.getByTestId('mcp-made').props.children).toBe('Client made for "Perplexity"');
     expect(screen.getByTestId('mcp-client-id').props.children).toBe(CLIENT_ID);
@@ -227,7 +228,7 @@ describe('connecting an assistant', () => {
   it.each([
     ['a lost answer', (a: ReturnType<typeof held>) => a.fail()],
     ['a server failure', (a: ReturnType<typeof held>) => a.release(500, { error: 'internal' })],
-  ])('after %s, says a client may exist and never sends again by itself', async (_, end) => {
+  ])('after %s, asks once more with the same key, then says a client may exist', async (_, end) => {
     const answer = held();
     backend = fakeBackend({ [CREATE]: () => answer.promise });
     await render(<ConnectAssistantScreen />);
@@ -237,7 +238,29 @@ describe('connecting an assistant', () => {
     await waitFor(() => expect(screen.getByTestId('mcp-failure')).toBeTruthy());
     expect(screen.getByTestId('mcp-failure').props.children).toBe(LOST_TEXT);
     await settle(20);
-    expect(backend.sent(CREATE)).toHaveLength(1);
+    const sent = backend.sent(CREATE);
+    expect(sent).toHaveLength(2);
+    expect((sent[1]!.body as { idempotencyKey: string }).idempotencyKey).toBe(
+      (sent[0]!.body as { idempotencyKey: string }).idempotencyKey,
+    );
+  });
+
+  it('after a lost first answer, shows the replayed client without a secret', async () => {
+    let calls = 0;
+    backend = fakeBackend({
+      [CREATE]: () => {
+        calls += 1;
+        return calls === 1
+          ? json(502, { error: 'bad_gateway', message: 'Bad gateway' })
+          : json(200, { clientId: CLIENT_ID, clientSecret: null, replayed: true });
+      },
+    });
+    await render(<ConnectAssistantScreen />);
+    await fill();
+    await press('mcp-create');
+    await waitFor(() => expect(screen.getByTestId('mcp-replayed')).toBeTruthy());
+    expect(screen.queryByTestId('mcp-client-secret')).toBeNull();
+    expect(screen.getByTestId('mcp-client-id').props.children).toBe(CLIENT_ID);
   });
 
   it('drops the secret when the backend changes', async () => {

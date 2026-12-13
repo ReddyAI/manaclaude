@@ -7,6 +7,7 @@ import {
   type AccountType,
   type Connection,
   type FinanceDataset,
+  type ManualOpeningBalance,
 } from '@manaclaude/shared';
 import { manualBalanceOf } from '../../data/manualBalance';
 import { isRealDate } from '../transactions/edit';
@@ -16,9 +17,10 @@ import { isRealDate } from '../transactions/edit';
  * /v1/accounts/:id body (the contract in docs/handoff/codex-log.md, "Item 2").
  *
  * Only what changed is sent, with the version token the form was loaded with.
- * Currency, subtype, opening balance, provider fields, the default-cash mark
- * and the hidden flag cannot change through this route; the form does not
- * offer them.
+ * The opening balance (contract "19. Account corrections") can be set,
+ * changed or cleared, and a visible cash wallet can become the default for
+ * its currency. Currency, subtype, provider fields and the hidden flag
+ * cannot change through this route; the form does not offer them.
  */
 
 export const ACCOUNT_NAME_MAX = 100;
@@ -81,6 +83,13 @@ export interface AccountDraft {
   /** "YYYY-MM-DD": the day the balance was true. */
   asOfDate: string;
   includeInNetWorth: boolean;
+  /** Whether a past balance is recorded. */
+  opening: 'none' | 'set';
+  openingAmount: string;
+  /** "YYYY-MM-DD": the day the opening balance was true. */
+  openingDate: string;
+  /** Make this cash wallet the one quick entries in its currency go to. */
+  defaultCash: boolean;
 }
 
 /** Minor units as text with the currency's decimals, keeping the sign: -1234 USD is "-12.34". */
@@ -101,6 +110,7 @@ export function balanceKnown(account: Account): boolean {
 /** The form as the Worker's account is now. An unknown balance starts empty, never as 0. */
 export function draftFrom(account: Account, today: string): AccountDraft {
   const known = balanceKnown(account);
+  const opening = openingOf(account);
   return {
     name: account.name,
     type: account.type,
@@ -108,7 +118,29 @@ export function draftFrom(account: Account, today: string): AccountDraft {
     amount: known ? signedAmountText(account.balance, account.currency) : '',
     asOfDate: known ? account.balanceAsOf.slice(0, 10) : today,
     includeInNetWorth: known && account.includeInNetWorth,
+    opening: opening ? 'set' : 'none',
+    openingAmount: opening ? signedAmountText(opening.amount, account.currency) : '',
+    openingDate: opening?.date ?? '',
+    defaultCash: account.isDefaultCash,
   };
+}
+
+/** The opening balance the Worker has, or null. */
+export function openingOf(account: Account): ManualOpeningBalance | null {
+  return manualBalanceOf(account)?.openingBalance ?? null;
+}
+
+/**
+ * Why this account cannot become the default cash wallet, or null when it
+ * can. Only a visible cash account qualifies; one that already is the
+ * default stays so until another wallet takes over.
+ */
+export function defaultCashLock(account: Account): string | null {
+  if (account.type !== 'cash') return 'Only a cash account can take quick cash entries.';
+  if (account.hidden) return 'A hidden wallet cannot take quick cash entries. Show it first.';
+  if (account.isDefaultCash)
+    return `Quick ${account.currency} cash entries go here. To change that, make another ${account.currency} wallet the default.`;
+  return null;
 }
 
 /**
@@ -138,7 +170,12 @@ export type AccountEditBody = Omit<AccountPatchRequest, 'expectedVersion'>;
 export interface AccountEditCheck {
   /** The PATCH body without the version, or null when there is a problem or nothing changed. */
   body: AccountEditBody | null;
-  problems: Partial<Record<'name' | 'type' | 'amount' | 'date', string>>;
+  problems: Partial<
+    Record<
+      'name' | 'type' | 'amount' | 'date' | 'openingAmount' | 'openingDate' | 'defaultCash',
+      string
+    >
+  >;
   /** The balance (known or unknown, amount or date) differs from the Worker's. */
   balanceChanged: boolean;
   unchanged: boolean;
@@ -178,11 +215,12 @@ export function checkAccountEdit(
     else if (!Number.isSafeInteger(amount)) problems.amount = 'That number is too large.';
     else if (account.type === 'cash' && amount < 0)
       problems.amount = 'Cash on hand cannot be below zero.';
-    const opening = manualBalanceOf(account)?.openingBalance ?? null;
+    const openingDate =
+      draft.opening === 'set' && isRealDate(draft.openingDate) ? draft.openingDate : null;
     if (!isRealDate(draft.asOfDate)) problems.date = 'Use a real date written as YYYY-MM-DD.';
     else if (draft.asOfDate > ctx.today) problems.date = 'The date cannot be after today.';
-    else if (opening && opening.date > draft.asOfDate)
-      problems.date = `The date cannot be before the opening balance date (${opening.date}).`;
+    else if (openingDate && openingDate > draft.asOfDate)
+      problems.date = `The date cannot be before the opening balance date (${openingDate}).`;
     if (amount !== null && !problems.amount && !problems.date) {
       balanceChanged =
         !wasKnown ||
@@ -190,6 +228,37 @@ export function checkAccountEdit(
         draft.asOfDate !== account.balanceAsOf.slice(0, 10);
       if (balanceChanged) body.currentBalance = { amount, asOf: asOfFor(draft.asOfDate) };
     }
+  }
+
+  const opening = openingOf(account);
+  if (draft.opening === 'none') {
+    if (opening) body.openingBalance = null;
+  } else {
+    const amount = draft.openingAmount.trim()
+      ? parseMoneyInput(draft.openingAmount, account.currency)
+      : null;
+    if (amount === null)
+      problems.openingAmount = `Type the opening balance as a number, with at most ${minorDigits(account.currency)} decimals.`;
+    else if (!Number.isSafeInteger(amount)) problems.openingAmount = 'That number is too large.';
+    else if (account.type === 'cash' && amount < 0)
+      problems.openingAmount = 'Cash on hand cannot be below zero.';
+    if (!isRealDate(draft.openingDate))
+      problems.openingDate = 'Use a real date written as YYYY-MM-DD.';
+    else if (draft.openingDate > ctx.today)
+      problems.openingDate = 'The opening date cannot be after today.';
+    if (
+      amount !== null &&
+      !problems.openingAmount &&
+      !problems.openingDate &&
+      (!opening || opening.amount !== amount || opening.date !== draft.openingDate)
+    )
+      body.openingBalance = { amount, date: draft.openingDate };
+  }
+
+  if (draft.defaultCash && !account.isDefaultCash) {
+    const lock = defaultCashLock(account);
+    if (lock) problems.defaultCash = lock;
+    else body.isDefaultCash = true;
   }
 
   const include = draft.balance === 'known' && draft.includeInNetWorth;
@@ -218,6 +287,14 @@ export function matchesEdit(account: Account, body: AccountEditBody): boolean {
   }
   if (body.includeInNetWorth !== undefined && account.includeInNetWorth !== body.includeInNetWorth)
     return false;
+  if (body.isDefaultCash && !account.isDefaultCash) return false;
+  if (body.openingBalance !== undefined) {
+    const opening = openingOf(account);
+    if (body.openingBalance === null) return opening === null;
+    if (!opening) return false;
+    if (opening.amount !== body.openingBalance.amount) return false;
+    if (opening.date !== body.openingBalance.date) return false;
+  }
   return true;
 }
 
