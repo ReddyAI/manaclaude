@@ -1,5 +1,6 @@
 import {
   DEFAULT_FX_QUOTES,
+  parseDateWithFormat,
   findRate,
   parseFrankfurter,
   parseOpenExchangeRates,
@@ -84,4 +85,87 @@ export async function latestRate(db: D1Database, base: CurrencyCode, quote: Curr
     findRate(oxr.length > 0 ? oxr : rates, base, quote, { mode: 'latest' }) ??
     findRate(rates, base, quote, { mode: 'latest' })
   );
+}
+
+/** Preserve the count fields for installed clients. Only count changed D1 rows. */
+export async function refreshRates(env: Env, doFetch: FetchFn = fetch) {
+  const quotes = await quoteCurrencies(env.DB);
+  async function read(oxr: boolean) {
+    const failed = (
+      status: 'not_configured' | 'unavailable' | 'invalid_response' | 'storage_error',
+      httpStatus?: number,
+    ) => ({ status, received: 0, changed: 0, ...(httpStatus ? { httpStatus } : {}) });
+    if (oxr && !env.OXR_APP_ID) return failed('not_configured');
+    const url = oxr
+      ? OXR_LATEST_URL + '?app_id=' + encodeURIComponent(env.OXR_APP_ID!)
+      : FRANKFURTER_URL + '/latest?base=USD';
+    let response: Response;
+    try {
+      response = await doFetch(url, {
+        signal: AbortSignal.timeout(20_000),
+        redirect: 'error',
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) return failed('unavailable', response.status);
+    } catch {
+      return failed('unavailable');
+    }
+    let rates: FxRate[];
+    try {
+      const data: unknown = await response.json();
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !('base' in data) ||
+        data.base !== 'USD' ||
+        !('rates' in data) ||
+        !data.rates ||
+        typeof data.rates !== 'object' ||
+        Array.isArray(data.rates) ||
+        Object.values(data.rates).some(
+          (rate) => typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0,
+        ) ||
+        (oxr &&
+          (!('timestamp' in data) || typeof data.timestamp !== 'number' || data.timestamp <= 0)) ||
+        (!oxr &&
+          (!('date' in data) ||
+            typeof data.date !== 'string' ||
+            parseDateWithFormat(data.date, 'YYYY-MM-DD') !== data.date))
+      )
+        return failed('invalid_response');
+      rates = oxr ? parseOpenExchangeRates(data, quotes) : parseFrankfurter(data, quotes);
+      if (
+        !rates.length ||
+        rates.some(
+          (r) =>
+            !Number.isFinite(r.rate) || r.rate <= 0 || !parseDateWithFormat(r.date, 'YYYY-MM-DD'),
+        )
+      )
+        return failed('invalid_response');
+    } catch {
+      return failed('invalid_response');
+    }
+    try {
+      const writes = bulkInsertSpecs(fxRatesTable, rates, 'upsert').map((spec) => ({
+        ...spec,
+        sql:
+          spec.sql +
+          ' WHERE excluded.as_of >= fx_rates.as_of AND (excluded.rate <> fx_rates.rate OR excluded.as_of <> fx_rates.as_of)',
+      }));
+      const saved = await runSpecs(env.DB, writes);
+      return {
+        status: 'ok' as const,
+        received: rates.length,
+        changed: saved.reduce((n, row) => n + row.meta.changes, 0),
+      };
+    } catch {
+      return failed('storage_error');
+    }
+  }
+  const [oxr, ecb] = await Promise.all([read(true), read(false)]);
+  return {
+    openExchangeRates: oxr.changed,
+    frankfurter: ecb.changed,
+    sources: { openExchangeRates: oxr, frankfurter: ecb },
+  };
 }

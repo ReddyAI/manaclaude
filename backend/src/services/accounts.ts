@@ -7,7 +7,7 @@ import {
 } from '@manaclaude/shared';
 import { fromRow, insertStatement } from '../db/table';
 import { accountsTable, balanceSnapshotsTable } from '../db/tables';
-import { conflict, notFound } from '../util/errors';
+import { badRequest, conflict, notFound } from '../util/errors';
 import { newId, nowIso, sha256Hex } from '../util/ids';
 
 const amount = z.number().int().refine(Number.isSafeInteger, 'Use whole, safe minor units.');
@@ -15,6 +15,20 @@ const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((v) => parseDateWithFormat(v, 'YYYY-MM-DD') !== null, 'Use a valid calendar date.');
+
+export const openingBalanceSchema = z.object({ amount, date }).strict().nullable();
+
+export function checkBalanceDates(
+  now: Date,
+  current?: { asOf: string } | null,
+  opening?: { date: string } | null,
+) {
+  if (
+    (current && Date.parse(current.asOf) > now.getTime()) ||
+    (opening && opening.date > nowIso(now).slice(0, 10))
+  )
+    throw badRequest('Balance readings cannot be in the future.', 'invalid_body');
+}
 
 export const currentBalanceSchema = z
   .object({ amount, asOf: z.iso.datetime().transform((v) => new Date(v).toISOString()) })
@@ -34,7 +48,7 @@ export const manualAccountSchema = z
     currency: z.string().regex(/^[A-Z]{3}$/),
     // AccountSubtype intentionally permits provider/custom labels. Do not infer a type from it.
     subtype: z.string().trim().min(1).max(100).nullable().default(null),
-    openingBalance: z.object({ amount, date }).strict().nullable().default(null),
+    openingBalance: openingBalanceSchema.default(null),
     // Required, including explicit null: omission must never mean a real zero balance.
     currentBalance: currentBalanceSchema,
     includeInNetWorth: z.boolean().optional(),
@@ -161,7 +175,9 @@ export async function createManualAccount(
   const existing = await replay(db, idempotencyKey, hash);
   if (existing) return existing;
 
-  const now = nowIso(clock());
+  const time = clock();
+  checkBalanceDates(time, input.currentBalance, input.openingBalance);
+  const now = nowIso(time);
   const account: AccountWithManualBalance = {
     id: newId('acc'),
     name: input.name,

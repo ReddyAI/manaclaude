@@ -1,3 +1,4 @@
+import { actionKey, reserveAction } from '../services/external-actions';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -177,16 +178,19 @@ function backToApp(
 // Sophtron
 // ---------------------------------------------------------------------------
 
-const answerSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('security_answer'),
-    answers: z.array(z.string().trim().min(1).max(256)).min(1).max(10),
-  }),
-  z.object({ type: z.literal('token_choice'), choice: z.string().min(1).max(200) }),
-  z.object({ type: z.literal('token_input'), code: z.string().trim().min(1).max(64) }),
-  z.object({ type: z.literal('verify_phone') }),
-  z.object({ type: z.literal('captcha'), text: z.string().trim().min(1).max(64) }),
-]);
+const answerSchema = z.intersection(
+  z.object({ idempotencyKey: actionKey }),
+  z.discriminatedUnion('type', [
+    z.object({
+      type: z.literal('security_answer'),
+      answers: z.array(z.string().trim().min(1).max(256)).min(1).max(10),
+    }),
+    z.object({ type: z.literal('token_choice'), choice: z.string().min(1).max(200) }),
+    z.object({ type: z.literal('token_input'), code: z.string().trim().min(1).max(64) }),
+    z.object({ type: z.literal('verify_phone') }),
+    z.object({ type: z.literal('captcha'), text: z.string().trim().min(1).max(64) }),
+  ]),
+);
 
 // ---------------------------------------------------------------------------
 // SnapTrade
@@ -230,6 +234,7 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const b = await parse(
       c,
       z.object({
+        idempotencyKey: actionKey,
         institutionId: z.string().min(1).max(100).optional(),
         institutionName: z.string().min(1).max(120).optional(),
         username: z.string().min(1).max(200).optional(),
@@ -240,6 +245,26 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
         ...optionalConnection,
       }),
     );
+    if (b.refresh ? !b.connectionId : !b.institutionId || !b.username || !b.password)
+      throw badRequest('Choose the bank and enter the required sign-in details.');
+    const claim = await reserveAction(
+      c.env.DB,
+      'sophtron_start',
+      b.idempotencyKey,
+      [b.institutionId, b.connectionId, !!b.refresh, !!b.reviewAccounts, b.institutionName],
+      nowOf(c),
+    );
+    if (claim?.replay !== undefined) {
+      const existing = await getSession(c.env, claim.replay, 'sophtron', nowOf(c));
+      if (!existing) throw notFound('This sign-in has expired. Start again.');
+      // A failed first poll must not hide an already saved link ID. Let
+      // the normal status endpoint resume polling the existing job.
+      if (existing.status === 'pending' || existing.status === 'finalizing')
+        return c.json({ linkId: existing.id, status: 'pending' } satisfies SophtronLinkStatus);
+      return c.json(
+        await sophtronStatus(c.env, existing, contextOf(c, 'sophtron'), () => nowOf(c)),
+      );
+    }
     const ctx = contextOf(c, 'sophtron');
     let secret: Record<string, string>;
     let status: 'pending' | 'finalizing' = 'pending';
@@ -275,6 +300,7 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const session = await createSession(c.env, {
       now: nowOf(c),
       connectorId: 'sophtron',
+      onSave: claim?.complete,
       status,
       connectionId: b.connectionId ?? null,
       institutionName,
@@ -295,12 +321,22 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
   app.post('/v1/link/sophtron/:linkId/answer', async (c) => {
     requireConfigured(c.env, 'sophtron');
     const session = await getSession(c.env, c.req.param('linkId'), 'sophtron', nowOf(c));
-    if (!session || session.status !== 'pending')
-      throw notFound('This sign-in has expired. Start again.');
+    if (!session) throw notFound('This sign-in has expired. Start again.');
     const answer = await parse(c, answerSchema);
+    const claim = await reserveAction(
+      c.env.DB,
+      'sophtron_answer',
+      answer.idempotencyKey,
+      [session.id, answer.type],
+      nowOf(c),
+    );
+    if (claim?.replay !== undefined)
+      return c.json({ linkId: session.id, status: 'pending' } satisfies SophtronLinkStatus);
+    if (session.status !== 'pending') throw notFound('This sign-in has ended. Check its status.');
     const secret = await sessionSecret(c.env, session.id);
     if (!secret.jobId) throw notFound('This sign-in has expired. Start again.');
     await answerSophtronJob(contextOf(c, 'sophtron'), secret.jobId, answer);
+    await claim?.complete(session.id).run();
     return c.json({ linkId: session.id, status: 'pending' } satisfies SophtronLinkStatus);
   });
 

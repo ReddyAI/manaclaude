@@ -158,6 +158,7 @@ describe('coinbase adapter', () => {
       }),
       [`GET ${H}/prices/BTC-USD/spot`]: { json: fixture('coinbase', 'spot_btc.json') },
       [`GET ${H}/prices/ETH-USD/spot`]: { json: fixture('coinbase', 'spot_eth.json') },
+      [`GET ${H}/accounts/wallet-usd/transactions`]: ledgerPage([]),
       [`GET ${H}/accounts/wallet-btc/buys`]: { json: fixture('coinbase', 'buys_btc.json') },
       [`GET ${H}/accounts/wallet-btc/sells`]: { json: fixture('coinbase', 'sells_btc.json') },
       [`GET ${H}/accounts/wallet-btc/transactions`]: {
@@ -350,6 +351,79 @@ describe('coinbase adapter', () => {
     },
   );
 
+  it('records signed conversion legs, quote-only fills and native values of other quotes exactly once', async () => {
+    const leg = (id: string, symbol: string, amount: string) => ({
+      id,
+      type: 'trade',
+      status: 'completed',
+      created_at: '2026-06-14T00:00:00Z',
+      amount: { amount, currency: symbol },
+      native_amount: { amount: '40', currency: 'USD' },
+      trade: { id: 'conversion', fee: { amount: '0.25', currency: 'USD' } },
+    });
+    const quote = {
+      ...ledgerFill('quote-only', '-15.5', 'q'),
+      amount: { amount: '-15.5', currency: 'USD' },
+    };
+    const other = ledgerFill('other', '25', 'eur', 'DOGE-EUR');
+    const pages = routes({
+      [`GET ${H}/accounts/wallet-btc/transactions`]: ledgerPage([leg('out', 'BTC', '-0.001')]),
+      [`GET ${H}/accounts/wallet-eth/transactions`]: ledgerPage([leg('in', 'ETH', '0.02')]),
+      [`GET ${H}/accounts/wallet-usd/transactions`]: ledgerPage([quote]),
+      [`GET ${H}/accounts/wallet-doge/transactions`]: ledgerPage([
+        {
+          ...other,
+          native_amount: { amount: '7.75', currency: 'USD' },
+          advanced_trade_fill: { ...other.advanced_trade_fill, order_side: 'BUY' },
+        },
+      ]),
+    });
+    const { store } = await expectRepeatSyncIsQuiet(coinbaseAdapter, () =>
+      makeCtx(S, fakeFetch(pages)),
+    );
+    const byId = new Map(store.activities.map((a) => [a.externalId, a]));
+    expect(byId.get('coinbase_conversion:conversion:out')).toMatchObject({
+      type: 'sell',
+      amount: 3975,
+      fees: 25,
+    });
+    expect(byId.get('coinbase_conversion:conversion:in')).toMatchObject({
+      type: 'buy',
+      amount: -4000,
+      fees: 0,
+    });
+    expect(byId.get('coinbase_quote:q:quote-only')).toMatchObject({
+      type: 'buy',
+      quantity: '100',
+      amount: -1560,
+    });
+    expect(byId.get('coinbase_fill:eur:other')).toMatchObject({
+      type: 'buy',
+      amount: -795,
+      fees: 20,
+    });
+  });
+  it('resumes the exact next ledger page without skipping older trades', async () => {
+    const path = '/v2/accounts/wallet-doge/transactions';
+    const seen: number[] = [];
+    const mocks = routes({
+      [`GET api.coinbase.com${path}`]: (call: FakeCall) => {
+        const n = Number(call.url.searchParams.get('page') ?? 0);
+        seen.push(n);
+        return ledgerPage(
+          [ledgerFill('row-' + n, '25')],
+          n < 16 ? path + '?page=' + (n + 1) : null,
+        );
+      },
+    });
+    const ctx = makeCtx(S, fakeFetch(mocks)),
+      c = makeConnection('coinbase');
+    const a = await coinbaseAdapter.sync(ctx, c);
+    expect(JSON.parse(a.nextCursor!).coinbase.path).toBe(path);
+    const b = await coinbaseAdapter.sync(ctx, { ...c, syncCursor: a.nextCursor });
+    expect(seen).toEqual(Array.from({ length: 17 }, (_, i) => i));
+    expect(b.activities.at(-1)?.externalId).toContain('row-16');
+  });
   it('derives lots from buys, sells and transfers, matching the held quantity, and stays quiet on repeat', async () => {
     const { store } = await expectRepeatSyncIsQuiet(coinbaseAdapter, () =>
       makeCtx(S, fakeFetch(routes())),

@@ -111,6 +111,7 @@ export function planInvestmentSync(input: InvestmentSyncInput): InvestmentSyncOu
   const today: LocalDate = input.now.slice(0, 10);
   const isCoinbase = input.connectorId === 'coinbase';
 
+  const cryptoHistory = isCoinbase || input.connectorId === 'wazirx';
   // -- securities ----------------------------------------------------------
   const securities = [...input.securities];
   const bySymbolExchange = new Map(securities.map((s) => [securityKey(s.symbol, s.exchange), s]));
@@ -155,18 +156,26 @@ export function planInvestmentSync(input: InvestmentSyncInput): InvestmentSyncOu
   }
   function ensureSecurityForActivity(a: ProviderActivity): Security | null {
     if (!a.symbol) return null;
-    const exchange = isCoinbase ? 'CRYPTO' : null;
+    const kite =
+      input.connectorId === 'zerodha_kite' ? /^kite:[^:]+:([^:]+):/.exec(a.externalId) : null;
+    const exchange = cryptoHistory ? 'CRYPTO' : (kite?.[1] ?? null);
     const found = findSecurity(a.symbol, exchange);
     if (found) return found;
     const created: Security = {
       id: newId('sec'),
       symbol: a.symbol,
       name: a.symbol,
-      type: isCoinbase ? 'crypto' : 'equity',
+      type: cryptoHistory ? 'crypto' : kite && /BEES$|ETF$/.test(a.symbol) ? 'etf' : 'equity',
       exchange,
       currency: a.currency,
       isin: null,
-      assetClass: isCoinbase ? 'crypto' : a.currency === 'USD' ? 'us_stocks' : 'intl_stocks',
+      assetClass: cryptoHistory
+        ? 'crypto'
+        : kite
+          ? 'india_stocks'
+          : a.currency === 'USD'
+            ? 'us_stocks'
+            : 'intl_stocks',
       isBenchmark: false,
     };
     addSecurity(created);
@@ -192,13 +201,48 @@ export function planInvestmentSync(input: InvestmentSyncInput): InvestmentSyncOu
   for (const pa of incoming) {
     const accountId = input.accounts.get(pa.accountExternalId);
     if (!accountId) continue;
-    const k = `${accountId}\u0000${pa.externalId}`;
+    let k = `${accountId}\u0000${pa.externalId}`;
+    if (
+      input.connectorId === 'zerodha_kite' &&
+      pa.externalId.startsWith('kite:') &&
+      !knownActivity.has(k)
+    ) {
+      const legacyKey = accountId + '\u0000' + pa.externalId.split(':').at(-1);
+      const old = knownActivity.get(legacyKey);
+      const security = old && securities.find((s) => s.id === old.securityId);
+      if (
+        old &&
+        old.date === pa.date &&
+        old.type === pa.type &&
+        security?.symbol === pa.symbol &&
+        (!security.exchange || security.exchange === pa.externalId.split(':')[2])
+      )
+        k = legacyKey;
+    }
+    // Old WazirX rows did not include the market. Reuse one only when
+    // its security and execution match. Never match another asset's trade.
+    if (input.connectorId === 'wazirx' && !knownActivity.has(k)) {
+      const legacyKey = accountId + '\u0000wx_' + pa.externalId.split('_').at(-1);
+      const old = knownActivity.get(legacyKey);
+      if (
+        old &&
+        old.type === pa.type &&
+        old.date === pa.date &&
+        old.quantity === pa.quantity &&
+        securities.find((s) => s.id === old.securityId)?.symbol === pa.symbol &&
+        !incomingActivityIds.has(legacyKey)
+      )
+        k = legacyKey;
+    }
     if (incomingActivityIds.has(k)) continue;
     incomingActivityIds.add(k);
     const security = ensureSecurityForActivity(pa);
     const found = knownActivity.get(k);
     if (found) {
       const changes: Partial<InvestmentActivity> = {};
+      // Upgrade an exact legacy match in place so later market sweeps cannot
+      // associate that row with another instrument's local trade number.
+      if (found.externalId !== pa.externalId) changes.externalId = pa.externalId;
       if (found.amount !== pa.amount) changes.amount = pa.amount;
       if (found.fees !== pa.fees) changes.fees = pa.fees;
       if (found.quantity !== pa.quantity) changes.quantity = pa.quantity;

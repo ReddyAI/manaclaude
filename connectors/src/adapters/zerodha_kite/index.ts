@@ -40,6 +40,11 @@ import { ProviderDataError } from '../../errors';
  * - Repair: HTTP 403 (TokenException) or 401.
  */
 
+// Exchange trade numbers can recur on a later date. Console and Kite must
+// produce the same identity and keep digit strings intact.
+export const kiteTradeKey = (date: string, exchange: string, tradeId: string) =>
+  'kite:' + date + ':' + exchange.toUpperCase() + ':' + tradeId;
+
 export const KITE_API = 'https://api.kite.trade';
 
 interface KiteEnvelope<T> {
@@ -184,7 +189,7 @@ export async function syncKite(
     const date = toLocalDate(t.fill_timestamp ?? t.exchange_timestamp) ?? today;
     const value = toMinor(t.quantity * t.average_price, 'INR');
     const act: ProviderActivity = {
-      externalId: t.trade_id,
+      externalId: kiteTradeKey(date, t.exchange, t.trade_id),
       accountExternalId: accountId,
       symbol: t.tradingsymbol,
       type: t.transaction_type === 'BUY' ? 'buy' : 'sell',

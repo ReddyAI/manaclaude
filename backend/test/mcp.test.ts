@@ -330,3 +330,35 @@ describe('MCP server at /mcp', () => {
     });
   });
 });
+
+it('returns just the existing client ID on a registration retry and refuses unsafe redirects', async () => {
+  const { api } = client();
+  const input = {
+    name: 'Assistant',
+    redirectUris: ['https://assistant.example/callback'],
+    idempotencyKey: 'assistant-1',
+  };
+  const path = '/v1/mcp/clients';
+  const first = await api<{ clientId: string; clientSecret: string }>('POST', path, input);
+  expect(first.status).toBe(201);
+  expect(first.headers.get('cache-control')).toContain('no-store');
+  expect(first.body.clientSecret).toBeTruthy();
+  expect(await api('POST', path, input)).toMatchObject({
+    status: 200,
+    body: { clientId: first.body.clientId, clientSecret: null, replayed: true },
+  });
+  expect((await api('POST', path, { ...input, name: 'different' })).status).toBe(409);
+  await api('DELETE', path + '/' + first.body.clientId);
+  expect(await api('POST', path, input)).toMatchObject({
+    status: 409,
+    body: { error: 'client_missing' },
+  });
+  for (const uri of [
+    'javascript:alert(1)',
+    'http://assistant.example',
+    'https://assistant.example/#token',
+    'https://user@example.org',
+  ]) {
+    expect((await api('POST', path, { ...input, redirectUris: [uri] })).status).toBe(400);
+  }
+});

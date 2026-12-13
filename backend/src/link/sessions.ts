@@ -60,6 +60,7 @@ export async function createSession(
     returnUrl?: string | null;
     minutes: number;
     secret?: Credentials;
+    onSave?: (id: string) => D1PreparedStatement;
     reviewAccounts?: boolean;
     now?: Date;
   },
@@ -97,6 +98,7 @@ export async function createSession(
       nowIso(now),
       Number(session.reviewAccounts),
     ),
+    ...(input.onSave ? [input.onSave(session.id)] : []),
   ]);
   return session;
 }

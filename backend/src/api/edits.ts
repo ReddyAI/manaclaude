@@ -1,3 +1,4 @@
+import { oauthOperation } from '../mcp/clients';
 import { removeImportFile } from '../imports/cleanup';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -385,19 +386,23 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const clients: ClientInfo[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < 10; page++) {
-      const r = await oauth.listClients({ limit: 100, cursor });
+      const r = await oauthOperation(() => oauth.listClients({ limit: 100, cursor }));
       clients.push(...r.items);
       cursor = r.cursor;
       if (!cursor) break;
     }
+    if (cursor)
+      throw new ApiError(503, 'oauth_list_incomplete', 'Unable to load all connected assistants.');
     const grants: GrantSummary[] = [];
     cursor = undefined;
     for (let page = 0; page < 10; page++) {
-      const r = await oauth.listUserGrants('owner', { limit: 100, cursor });
+      const r = await oauthOperation(() => oauth.listUserGrants('owner', { limit: 100, cursor }));
       grants.push(...r.items);
       cursor = r.cursor;
       if (!cursor) break;
     }
+    if (cursor)
+      throw new ApiError(503, 'oauth_list_incomplete', 'Unable to load all authorizations.');
     const iso = (s: number | undefined) => (s ? new Date(s * 1000).toISOString() : null);
     const host = (u: string) => {
       try {
@@ -428,8 +433,8 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const oauth = c.env.OAUTH_PROVIDER;
     if (!oauth) throw new ApiError(503, 'not_configured', 'OAuth is not available.');
     const id = c.req.param('id');
-    if (!(await oauth.lookupClient(id))) return c.json({ deleted: false });
-    await oauth.deleteClient(id);
+    if (!(await oauthOperation(() => oauth.lookupClient(id)))) return c.json({ deleted: false });
+    await oauthOperation(() => oauth.deleteClient(id));
     return c.json({ deleted: true });
   });
 

@@ -1264,3 +1264,80 @@ describe('On-chain wallets', () => {
     ]);
   });
 });
+
+it('recovers the same Sophtron start and never submits the same answer twice', async () => {
+  const fetch = fakeFetch(sophtronRoutes([{ json: { LastStatus: 'Started' } }]));
+  const a = api(fetch);
+  const payload = {
+    institutionId: 'inst-1',
+    username: SECRETS.bankUser,
+    password: SECRETS.bankPassword,
+    idempotencyKey: 'lost-start',
+  };
+  const start = () => a.call<SophtronLinkStatus>('POST', '/v1/link/sophtron/start', payload);
+  const id = (await start()).body.linkId;
+  expect(id).toBeTruthy();
+  expect((await start()).body.linkId).toBe(id);
+  const answer = () =>
+    a.call('POST', '/v1/link/sophtron/' + id + '/answer', {
+      type: 'security_answer',
+      answers: ['Otter'],
+      idempotencyKey: 'mfa-1',
+    });
+  expect((await answer()).status).toBe(200);
+  expect((await answer()).status).toBe(200);
+  for (const op of ['CreateUserInstitution', 'UpdateJobSecurityAnswer'])
+    expect(fetch.calls.filter((c) => c.url.pathname.endsWith(op))).toHaveLength(1);
+  const records = JSON.stringify(
+    (await testEnv.DB.prepare("SELECT * FROM idempotency_keys WHERE scope LIKE 'sophtron_%'").all())
+      .results,
+  );
+  for (const secret of [SECRETS.bankUser, SECRETS.bankPassword, 'Otter', 'lost-start'])
+    expect(records).not.toContain(secret);
+});
+
+it('does not retry a Sophtron write when the provider outcome is uncertain', async () => {
+  const fetch = fakeFetch({
+    [`POST ${SOPH}/api/UserInstitution/CreateUserInstitution`]: {
+      status: 503,
+      text: 'unavailable',
+    },
+  });
+  const body = {
+    institutionId: 'inst-1',
+    username: SECRETS.bankUser,
+    password: SECRETS.bankPassword,
+    idempotencyKey: 'network-timeout',
+  };
+  const send = (offset: number) =>
+    api(fetch, env, () => new Date(NOW.getTime() + offset)).call(
+      'POST',
+      '/v1/link/sophtron/start',
+      body,
+    );
+  expect((await send(0)).status).toBe(502);
+  expect(await send(1000)).toMatchObject({ status: 409, body: { error: 'action_in_progress' } });
+  expect(await send(120000)).toMatchObject({ status: 409, body: { error: 'action_unconfirmed' } });
+  expect(fetch.calls).toHaveLength(1);
+  await expectNoLeaks();
+});
+
+it('recovers the saved Sophtron job even if the first status poll fails', async () => {
+  const fetch = fakeFetch(sophtronRoutes([{ status: 500, text: 'unavailable' }]));
+  const a = api(fetch);
+  const start = () =>
+    a.call('POST', '/v1/link/sophtron/start', {
+      institutionId: 'inst-1',
+      username: SECRETS.bankUser,
+      password: SECRETS.bankPassword,
+      idempotencyKey: 'poll-failed',
+    });
+  expect((await start()).status).toBe(502);
+  expect(await start()).toMatchObject({
+    status: 200,
+    body: { linkId: expect.stringMatching(/^link_/), status: 'pending' },
+  });
+  expect(fetch.calls.filter((c) => c.url.pathname.endsWith('CreateUserInstitution'))).toHaveLength(
+    1,
+  );
+});

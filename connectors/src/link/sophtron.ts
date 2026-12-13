@@ -35,14 +35,14 @@ const str = (v: unknown): string | undefined =>
   v === undefined || v === null ? undefined : String(v);
 
 /** For linking, a 401 means the app's Sophtron keys are wrong, not a login to repair. */
-function client(ctx: ConnectorContext): HttpClient {
+function client(ctx: ConnectorContext, retries = 1): HttpClient {
   const userId = appSecret(ctx, 'SOPHTRON_USER_ID', 'Sophtron');
   const accessKey = appSecret(ctx, 'SOPHTRON_ACCESS_KEY', 'Sophtron');
   return new HttpClient(ctx, {
     provider: 'Sophtron',
     baseUrl: SOPHTRON_API,
     repairStatuses: [],
-    retries: 1,
+    retries,
     sign: async ({ method, path }) => ({
       Authorization: await sophtronAuthHeader(userId, accessKey, method, path),
     }),
@@ -80,7 +80,7 @@ export async function createSophtronLogin(
   ctx: ConnectorContext,
   input: { institutionId: string; username: string; password: string; pin?: string },
 ): Promise<{ jobId: string; userInstitutionId: string }> {
-  const resp = await client(ctx).post<Raw>('/UserInstitution/CreateUserInstitution', {
+  const resp = await client(ctx, 0).post<Raw>('/UserInstitution/CreateUserInstitution', {
     UserID: appSecret(ctx, 'SOPHTRON_USER_ID', 'Sophtron'),
     InstitutionID: input.institutionId,
     UserName: input.username,
@@ -188,7 +188,7 @@ export async function answerSophtronJob(
   jobId: string,
   answer: SophtronAnswer,
 ): Promise<void> {
-  const http = client(ctx);
+  const http = client(ctx, 0);
   switch (answer.type) {
     case 'security_answer':
       await http.post('/Job/UpdateJobSecurityAnswer', {
@@ -236,7 +236,7 @@ export async function startSophtronRefresh(
   ctx: ConnectorContext,
   userInstitutionId: string,
 ): Promise<{ jobId: string } | null> {
-  const http = client(ctx);
+  const http = client(ctx, 0);
   const resp = await http.post<unknown>('/UserInstitution/GetUserInstitutionAccounts', {
     UserInstitutionID: userInstitutionId,
   });

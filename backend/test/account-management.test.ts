@@ -121,7 +121,10 @@ describe('unconnected account editing', () => {
     { currentBalance: { amount: 200, asOf: '2026-11-13T12:00:00+01:00' } },
     { currentBalance: { amount: 200, asOf: '2024-11-13T12:00:00Z' } },
     { currentBalance: null, includeInNetWorth: true },
-    { openingBalance: null },
+    { openingBalance: { amount: 10, date: '2026-02-30' } },
+    { openingBalance: { amount: 10, date: '2027-01-01' } },
+    { currentBalance: { amount: 400, asOf: '2026-11-13T12:00:01Z' } },
+    { isDefaultCash: true },
     {},
   ])('rejects invalid patch %j', async (changes) => {
     const a = await manual();
@@ -661,4 +664,62 @@ describe('additional account dependency protections', () => {
     expect((await preview(b.id)).body.blockers).toContain('account_delete_too_large');
     expect((await remove(b.id)).status).toBe(409);
   });
+});
+
+it('moves or clears the opening snapshot without changing the current reading or the creation key', async () => {
+  const a = await manual();
+  const openingBalance = { date: '2025-03-01', amount: 550 };
+  expect(
+    await patch(a.id, { openingBalance, currentBalance: { asOf: now, amount: 780 } }),
+  ).toMatchObject({
+    status: 200,
+    body: {
+      account: { balance: 780, openedOn: openingBalance.date, manualBalance: { openingBalance } },
+    },
+  });
+  const readings = () =>
+    db
+      .prepare('SELECT date,balance FROM balance_snapshots WHERE account_id=? ORDER BY date')
+      .bind(a.id)
+      .all()
+      .then((r) => r.results);
+  expect(await readings()).toEqual([
+    { date: '2025-03-01', balance: 550 },
+    { date: now.slice(0, 10), balance: 780 },
+  ]);
+  expect((await manual()).id).toBe(a.id);
+  expect(
+    (await patch(a.id, { openingBalance: { date: now.slice(0, 10), amount: 900 } })).status,
+  ).toBe(200);
+  expect(
+    (await patch(a.id, { openingBalance: null })).body.account.manualBalance?.openingBalance,
+  ).toBeNull();
+  expect(await readings()).toEqual([{ date: now.slice(0, 10), balance: 780 }]);
+  expect(await allTxns()).toHaveLength(0);
+});
+
+it('switches the quick-add default only for the chosen currency and rejects stale versions', async () => {
+  const a = await cash();
+  const b = await cash();
+  const other = await api<{ account: Account }>('POST', '/v1/accounts/cash', {
+    name: 'INR',
+    currency: 'INR',
+    isDefault: true,
+  });
+  const stale = (await detail(b.id)).body.version;
+  expect((await patch(a.id, { isDefaultCash: true })).status).toBe(200);
+  expect((await detail(b.id)).body.account.isDefaultCash).toBe(false);
+  expect((await detail(other.body.account.id)).body.account.isDefaultCash).toBe(true);
+  expect(
+    (await api('PATCH', '/v1/accounts/' + b.id, { expectedVersion: stale, isDefaultCash: true }))
+      .status,
+  ).toBe(409);
+  expect(
+    await api('POST', '/v1/cash', {
+      amount: -50,
+      currency: 'USD',
+      date: now.slice(0, 10),
+      name: 'Coffee',
+    }),
+  ).toMatchObject({ body: { transaction: { accountId: a.id } } });
 });
