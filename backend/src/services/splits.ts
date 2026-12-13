@@ -43,8 +43,12 @@ async function currentSplit(db: D1Database, parentId: Id): Promise<SplitResult |
  */
 export async function splitTransaction(db: D1Database, req: SplitRequest): Promise<SplitResult> {
   if (!req.idempotencyKey) throw badRequest('An idempotency key is required.');
+  // A client may supply any text. Escape the Worker's namespace so a split
+  // cannot claim a job or upload key, leaving ordinary split keys unchanged.
+  if (req.idempotencyKey.startsWith('worker:'))
+    req = { ...req, idempotencyKey: 'worker:split:' + req.idempotencyKey };
   const seen = await db
-    .prepare('SELECT subject_id FROM idempotency_keys WHERE key = ?')
+    .prepare("SELECT subject_id FROM idempotency_keys WHERE key = ? AND scope = 'split'")
     .bind(req.idempotencyKey)
     .first<{ subject_id: string }>();
   if (seen) {

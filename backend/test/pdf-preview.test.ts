@@ -63,7 +63,7 @@ it('rechecks explicit currency, disabled AI and the current fallback without reu
   await expect(previewImport(testEnv, { ...pdf, accountId: a.id }, ai.deps)).rejects.toMatchObject({
     code: 'import_currency_mismatch',
   });
-  expect(await listImports(db)).toHaveLength(1);
+  expect((await listImports(db)).imports).toHaveLength(1);
   const other = file('%PDF-1.4 no currency', 'units.pdf');
   const missing = fakeAi({ statement: { transactions: [{ ...first, date: '04/05/2026' }] } });
   await previewImport(testEnv, { ...other, currency: 'USD' }, missing.deps);
@@ -108,6 +108,6 @@ it('uses the winning reading for overlapping first uploads and removes any aband
   };
   const later = await previewImport(testEnv, pdf, slow.deps);
   expect(later.rows.map((r) => r.rawName)).toEqual(['Books', 'Tea']);
-  expect(await listImports(db)).toHaveLength(2);
+  expect((await listImports(db)).imports).toHaveLength(2);
   expect((await testEnv.FILES.list()).objects).toHaveLength(before + 2);
 });

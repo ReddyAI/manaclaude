@@ -2,6 +2,7 @@ import type { AiJobResponse } from '@manaclaude/shared';
 import type { Env } from '../../env';
 import type { AiDeps } from '../provider';
 import { getSettings } from '../../services/settings';
+import { withJobLease } from './lease';
 import { runAlerts } from './alerts';
 import { runCategorization } from './categorize';
 import { runMerchantCleanup } from './merchants';
@@ -21,8 +22,20 @@ export type JobName = (typeof JOBS)[number];
 export async function runJob(
   env: Env,
   job: JobName,
-  deps: AiDeps = {},
-  today = new Date().toISOString().slice(0, 10),
+  deps: AiDeps & { now?: () => Date } = {},
+  today?: string,
+): Promise<AiJobResponse> {
+  const now = deps.now?.() ?? new Date();
+  return withJobLease(env.DB, job, now, () =>
+    executeJob(env, job, deps, today ?? now.toISOString().slice(0, 10)),
+  );
+}
+
+async function executeJob(
+  env: Env,
+  job: JobName,
+  deps: AiDeps,
+  today: string,
 ): Promise<AiJobResponse> {
   switch (job) {
     case 'categorize':
