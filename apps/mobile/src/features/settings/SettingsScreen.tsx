@@ -11,6 +11,7 @@ import { BudgetsSection } from './sections/BudgetsSection';
 import { DisplaySection } from './sections/DisplaySection';
 import { ExchangeRatesSection } from './sections/ExchangeRatesSection';
 import { HistorySection } from './sections/HistorySection';
+import { InstallSection } from './sections/InstallSection';
 import { MoneyPoliciesSection } from './sections/MoneyPoliciesSection';
 import { OrganizeSection } from './sections/OrganizeSection';
 import { StatusSection } from './sections/StatusSection';
@@ -34,6 +35,7 @@ export function SettingsScreen() {
       <AssistantsSection />
       <BackendSection />
       <StatusSection />
+      <InstallSection />
       <Card>
         <VStack gap="xs">
           <Text variant="bodyStrong">{`Billionaire ${Constants.expoConfig?.version ?? ''}`}</Text>

@@ -25,7 +25,11 @@
     "web": {
       "output": "single",
       "bundler": "metro",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "themeColor": "#000814",
+      "description": "Personal finance: accounts, spending, budgets and net worth.",
+      "name": "Billionaire",
+      "shortName": "Billionaire"
     },
     "plugins": [
       "expo-router",
