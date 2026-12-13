@@ -89,3 +89,5 @@ export const ADAPTERS: Readonly<Record<string, ConnectorAdapter>> = Object.fromE
 export function getAdapter(connectorId: string): ConnectorAdapter | undefined {
   return ADAPTERS[connectorId];
 }
+
+export { kiteTradeKey } from './zerodha_kite';

@@ -158,3 +158,59 @@ describe('FX rates', () => {
     expect(urls.some((u) => u.includes('frankfurter.dev/v1/latest'))).toBe(true);
   });
 });
+
+it('distinguishes missing keys, unchanged rates and partial failure without exposing provider errors', async () => {
+  const request = '/v1/fx/refresh';
+  const caller = client({ fetch: fakeFetch().f }, { ...testEnv, OXR_APP_ID: undefined });
+  const first = await caller.api('POST', request);
+  expect(first).toMatchObject({
+    status: 200,
+    body: {
+      sources: {
+        openExchangeRates: { status: 'not_configured' },
+        frankfurter: { status: 'ok', changed: 4 },
+      },
+    },
+  });
+  expect(await caller.api('POST', request)).toMatchObject({
+    status: 200,
+    body: { frankfurter: 0, sources: { frankfurter: { status: 'ok', received: 4, changed: 0 } } },
+  });
+  const partial = client(
+    {
+      fetch: (async (url) =>
+        String(url).includes('openexchangerates')
+          ? new Response('private', { status: 429 })
+          : Response.json(frankLatest)) as typeof fetch,
+    },
+    { ...testEnv, OXR_APP_ID: 'invented' },
+  );
+  expect(await partial.api('POST', request)).toMatchObject({
+    status: 200,
+    body: {
+      sources: {
+        openExchangeRates: { status: 'unavailable', httpStatus: 429 },
+        frankfurter: { status: 'ok' },
+      },
+    },
+  });
+  const both = await client(
+    {
+      fetch: (async () =>
+        Response.json({ base: 'USD', rates: {}, date: '2026-02-30' })) as typeof fetch,
+    },
+    { ...testEnv, OXR_APP_ID: 'invented' },
+  ).api('POST', request);
+  expect(both).toMatchObject({
+    status: 503,
+    body: {
+      error: 'fx_refresh_failed',
+      sources: {
+        frankfurter: { status: 'invalid_response' },
+        openExchangeRates: { status: 'invalid_response' },
+      },
+    },
+  });
+  expect(JSON.stringify(both)).not.toContain('invented');
+  expect((await loadRates(testEnv.DB)).length).toBeGreaterThan(0);
+});

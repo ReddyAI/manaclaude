@@ -380,8 +380,8 @@ describe('daily sync of all connections', () => {
     expect(await tick(closePoll)).toEqual([{ connectionId: kiteId, outcome: 'ok' }]);
     const savedTrades = await selectAll(db, activitiesTable);
     expect(savedTrades.map((activity) => activity.externalId).sort()).toEqual([
-      kiteTrades.data[0]!.trade_id,
-      lateFill.trade_id,
+      `kite:2026-11-05:NSE:${kiteTrades.data[0]!.trade_id}`,
+      `kite:2026-11-05:NSE:${lateFill.trade_id}`,
     ]);
     expect(await tick(new Date('2026-11-05T11:05:00Z'))).toEqual([]);
     expect(fetch.calls.filter(({ url }) => url.pathname === '/trades')).toHaveLength(2);

@@ -1,3 +1,16 @@
+import { zerodhaTradebook } from '../imports/zerodha';
+import {
+  categoryCreate,
+  categoryEdit,
+  groupCreate,
+  groupEdit,
+  orderSchema,
+  reorder,
+  saveGroup,
+  saveCategory,
+  removeCategoryOrGroup,
+} from '../services/categories';
+import { registerAssistant, registrationSchema } from '../mcp/clients';
 import { removeImportFile } from '../imports/cleanup';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
@@ -37,22 +50,17 @@ import { answerQuestion, askSchema } from '../ai/jobs/ask';
 import { JOBS, runJob, type JobName } from '../ai/jobs';
 import { listRecaps } from '../ai/jobs/recap';
 import { newestPage } from '../db/pages';
-import { fromRow, insertStatement, selectAll, selectOne, updateStatement } from '../db/table';
+import { fromRow, selectAll, selectOne } from '../db/table';
 import {
   categoriesTable,
+  categoryGroupsTable,
   connectionsTable,
   receiptsTable,
   recurringTable,
   rulesTable,
 } from '../db/tables';
 import { fxBackfillProgress } from '../fx/progress';
-import {
-  backfillFrankfurter,
-  fetchFrankfurterLatest,
-  fetchOpenExchangeRates,
-  latestRate,
-  loadRates,
-} from '../fx/service';
+import { backfillFrankfurter, refreshRates, latestRate, loadRates } from '../fx/service';
 import {
   commitImport,
   getImport,
@@ -103,7 +111,7 @@ import {
 import { registerEditRoutes } from './edits';
 import { isPublicLinkCallback, registerLinkRoutes } from './link';
 import { ApiError, badRequest, notFound } from '../util/errors';
-import { newId, nowIso, safeEqual } from '../util/ids';
+import { nowIso, safeEqual } from '../util/ids';
 
 export interface AppDeps extends AiDeps {
   /** Outbound fetch for FX providers (tests pass a fake). */
@@ -447,6 +455,27 @@ export function createApp(deps: AppDeps = {}) {
   app.delete('/v1/transactions/:id', async (c) =>
     c.json(await deleteCashTransaction(c.env.DB, c.req.param('id'), c.get('deps').now)),
   );
+  app.post('/v1/accounts/:id/zerodha-tradebook/preview', async (c) => {
+    const { file } = await fileFrom(c);
+    return c.json(
+      await zerodhaTradebook(c.env.DB, c.req.param('id'), file, nowIso(c.get('deps').now?.())),
+    );
+  });
+  app.post('/v1/accounts/:id/zerodha-tradebook/commit', async (c) => {
+    const { file, form } = await fileFrom(c);
+    const token = form.get('previewToken');
+    if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token))
+      throw badRequest('Preview the tradebook before saving it.');
+    return c.json(
+      await zerodhaTradebook(
+        c.env.DB,
+        c.req.param('id'),
+        file,
+        nowIso(c.get('deps').now?.()),
+        token,
+      ),
+    );
+  });
   app.post('/v1/accounts/manual', async (c) => {
     const input = await body(c, manualAccountSchema);
     const result = await createManualAccount(c.env.DB, input, c.get('deps').now);
@@ -554,46 +583,42 @@ export function createApp(deps: AppDeps = {}) {
     if (!c.env.MAINTENANCE_READ) await ensureDefaultCategories(c.env.DB);
     return c.json({ categories: await selectAll(c.env.DB, categoriesTable, '', [], '"order"') });
   });
+  app.get('/v1/category-groups', async (c) => {
+    if (!c.env.MAINTENANCE_READ) await ensureDefaultCategories(c.env.DB);
+    return c.json({ groups: await selectAll(c.env.DB, categoryGroupsTable, '', [], '"order",id') });
+  });
+  app.post('/v1/category-groups', async (c) => {
+    const input = await body(c, groupCreate);
+    await ensureDefaultCategories(c.env.DB);
+    return c.json({ group: await saveGroup(c.env.DB, input) }, 201);
+  });
+  app.post('/v1/category-groups/reorder', async (c) =>
+    c.json(await reorder(c.env.DB, 'category_groups', (await body(c, orderSchema)).ids)),
+  );
+  app.post('/v1/category-groups/:id/reorder', async (c) =>
+    c.json(
+      await reorder(c.env.DB, 'categories', (await body(c, orderSchema)).ids, c.req.param('id')),
+    ),
+  );
+  app.patch('/v1/category-groups/:id', async (c) =>
+    c.json({ group: await saveGroup(c.env.DB, await body(c, groupEdit), c.req.param('id')) }),
+  );
+  app.delete('/v1/category-groups/:id', async (c) =>
+    c.json(await removeCategoryOrGroup(c.env.DB, 'category_groups', c.req.param('id'))),
+  );
   app.post('/v1/categories', async (c) => {
-    const b = await body(
-      c,
-      z.object({
-        name: z.string().min(1).max(60),
-        groupId: z.string(),
-        kind: z.enum(['expense', 'income', 'transfer']),
-        icon: z.string().default('circle'),
-        color: z
-          .string()
-          .regex(/^c([1-9]|1[0-2])$/)
-          .default('c1'),
-        excludeFromBudget: z.boolean().default(false),
-        order: z.number().int().optional(),
-      }),
-    );
-    const category = { id: newId('cat'), archived: false, order: b.order ?? 999, ...b } as never;
-    await insertStatement(c.env.DB, categoriesTable, category).run();
-    return c.json({ category }, 201);
+    const input = await body(c, categoryCreate);
+    await ensureDefaultCategories(c.env.DB);
+    return c.json({ category: await saveCategory(c.env.DB, input) }, 201);
   });
-  app.patch('/v1/categories/:id', async (c) => {
-    const b = await body(
-      c,
-      z
-        .object({
-          name: z.string().min(1).max(60),
-          archived: z.boolean(),
-          excludeFromBudget: z.boolean(),
-          order: z.number().int(),
-        })
-        .partial()
-        .strict(),
-    );
-    const id = c.req.param('id');
-    if (!(await selectOne(c.env.DB, categoriesTable, 'id = ?', [id])))
-      throw notFound('Category not found.');
-    if (Object.keys(b).length > 0)
-      await updateStatement(c.env.DB, categoriesTable, { id }, b).run();
-    return c.json({ category: await selectOne(c.env.DB, categoriesTable, 'id = ?', [id]) });
-  });
+  app.patch('/v1/categories/:id', async (c) =>
+    c.json({
+      category: await saveCategory(c.env.DB, await body(c, categoryEdit), c.req.param('id')),
+    }),
+  );
+  app.delete('/v1/categories/:id', async (c) =>
+    c.json(await removeCategoryOrGroup(c.env.DB, 'categories', c.req.param('id'))),
+  );
 
   app.get('/v1/rules', async (c) =>
     c.json({ rules: await selectAll(c.env.DB, rulesTable, '', [], 'priority') }),
@@ -838,10 +863,17 @@ export function createApp(deps: AppDeps = {}) {
     return c.json(progress, 200, { 'cache-control': 'private, no-store' });
   });
   app.post('/v1/fx/refresh', async (c) => {
-    const f = c.get('deps').fetch;
-    const oxr = await fetchOpenExchangeRates(c.env, f).catch(() => 0);
-    const ecb = await fetchFrankfurterLatest(c.env, f).catch(() => 0);
-    return c.json({ openExchangeRates: oxr, frankfurter: ecb });
+    const result = await refreshRates(c.env, c.get('deps').fetch);
+    if (Object.values(result.sources).every((source) => source.status !== 'ok'))
+      return c.json(
+        {
+          ...result,
+          error: 'fx_refresh_failed',
+          message: 'No exchange-rate source could refresh rates. Saved rates are still available.',
+        },
+        503,
+      );
+    return c.json(result);
   });
   app.post('/v1/fx/backfill', async (c) => {
     const b = await body(c, z.object({ from: isoDate, to: isoDate }));
@@ -966,24 +998,13 @@ export function createApp(deps: AppDeps = {}) {
 
   // ---- MCP OAuth clients (fallback when an assistant can't self-register) ----
   app.post('/v1/mcp/clients', async (c) => {
-    const b = await body(
-      c,
-      z.object({
-        name: z.string().min(1).max(100),
-        redirectUris: z.array(z.string().url()).min(1).max(5),
-      }),
+    const result = await registerAssistant(
+      c.env,
+      await body(c, registrationSchema),
+      c.get('deps').now?.() ?? new Date(),
     );
-    const oauth = c.env.OAUTH_PROVIDER;
-    if (!oauth) throw new ApiError(503, 'not_configured', 'OAuth is not available.');
-    const created = await oauth.createClient({
-      clientName: b.name,
-      redirectUris: b.redirectUris,
-      tokenEndpointAuthMethod: 'client_secret_post',
-      grantTypes: ['authorization_code', 'refresh_token'],
-      responseTypes: ['code'],
-    });
-    // The secret is shown once; it is stored only as a hash.
-    return c.json({ clientId: created.clientId, clientSecret: created.clientSecret ?? null }, 201);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(result, result.replayed ? 200 : 201);
   });
 
   // ---- Local development ----------------------------------------------------------

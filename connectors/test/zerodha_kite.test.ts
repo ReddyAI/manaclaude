@@ -62,12 +62,16 @@ describe('zerodha kite adapter', () => {
     const { activities } = await zerodhaKiteAdapter.sync(ctxFor(), makeConnection('zerodha_kite'));
     expect(activities).toHaveLength(2);
     expect(activities[0]).toMatchObject({
-      externalId: '10000001',
+      externalId: 'kite:2026-11-05:NSE:10000001',
       type: 'buy',
       amount: -499_000,
       date: '2026-11-05',
     });
-    expect(activities[1]).toMatchObject({ externalId: '10000002', type: 'sell', amount: 72_100 });
+    expect(activities[1]).toMatchObject({
+      externalId: 'kite:2026-11-05:NSE:10000002',
+      type: 'sell',
+      amount: 72_100,
+    });
   });
 
   it("records the position as an opening lot at Zerodha's cost and stays quiet on repeat syncs", async () => {

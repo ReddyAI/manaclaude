@@ -2274,3 +2274,128 @@ injected AI responses. Mobile and shared types still need updates after merge.
   Dismissed alerts use dismissal time, all other lists use creation time,
   newest first with descending ID for ties. Invalid cursors or limits
   return 400 `invalid_cursor` or `invalid_limit`.
+
+## 2026-12-12 — Connector history and retries, FX, categories, accounts and assistants (9–13 and 18–20)
+
+Started from main at `1183d94` after PR #73. No new migration. This batch
+changes the Worker and connectors. Mobile adoption, a release and live
+provider verification remain separate. Tests use invented data only.
+
+### API contract for Claude
+
+**9–10. Trade history**
+
+Continue syncing when the existing sync response has `more: true`, even
+when the local `remaining` count is zero. The next call resumes the provider
+page after the local writes are saved. Current holdings and trade history
+can have different coverage.
+
+- WazirX scans listed INR, USDT, BTC and WRX pairs, including assets no longer
+  held. It follows descending trade timestamps with an overlap, scoped trade
+  IDs and a per-call page limit. For crypto pairs, each side uses the trade
+  day's INR candle close, a daily valuation estimate. Missing historical
+  prices and stalled pages report failures. Delisted markets absent from the
+  ticker list cannot be discovered. See the [WazirX spot collection](https://github.com/WazirX/wazirx-api-postman/blob/master/collections/wazirx_spot_api_v1.postman_collection.json)
+  and [candle format](https://github.com/ccxt/ccxt/blob/4.3.65/ts/src/wazirx.ts#L306-L357).
+- Coinbase resumes wallet orders and ledger pages. Completed conversions
+  require a trade identifier, signed wallet units and a usable native value.
+  For Advanced Trade, an existing representation wins. New overlaps prefer
+  retail orders, then base fills, then quote fills. A non-native quote needs
+  an explicit side and native valuation. Rows without sufficient evidence
+  are skipped. See [conversion and fill semantics](https://github.com/rotki/rotki/blob/253e5657d6c5cfb8de9c2c57ffd992e1195160dc/rotkehlchen/exchanges/coinbase.py#L823-L889).
+
+**11. Historical Zerodha equity trades**
+
+Kite serves today's fills. Offer a Zerodha Console equity CSV for missed days
+on a linked INR brokerage account. Send multipart `file` to authenticated
+`POST /v1/accounts/:id/zerodha-tradebook/preview`. Use up to 2 MB and 5,000
+rows. Required columns are `symbol`, `trade_date`, `exchange`, `trade_type`,
+`quantity`, `price` and `trade_id`. Use NSE or BSE, whole quantities and
+ISO or day-first dates. Values are gross INR without brokerage charges.
+Derivatives and other unsupported rows fail the whole file.
+
+The preview returns `{ rows, duplicates, added, warnings, previewToken, examples }`.
+Show the proposed additions and up to ten examples. After confirmation send
+the same file and `previewToken` to `POST /v1/accounts/:id/zerodha-tradebook/commit`.
+The result contains the counts and warnings. Reload the dataset. On a lost
+reply or 409 `tradebook_changed`, preview again. Conflicting fills return 409
+`trade_conflict`. Invalid or oversized input returns 400. The file is not
+retained. This rebuilds affected derived lots and archives replaced basis.
+Current holdings, account balances and the live sync cursor are unchanged.
+
+**12 and 20. Retry keys for external actions**
+
+Use an optional `idempotencyKey` of 1–200 ASCII letters, digits, hyphens or
+underscores. Generate a random key per action. Reuse it only on an exact
+retry. A changed target returns 409 `idempotency_conflict`. An overlapping
+or unacknowledged attempt returns 409 `action_in_progress`, then
+`action_unconfirmed` after two minutes. Check the current state before
+starting a new action. The Worker never automatically resends an uncertain
+write. The retry records contain no password, MFA answer or client secret.
+
+- `POST /v1/link/sophtron/start` accepts a key for a new login or repair.
+  A retry recovers the same link ID or saved terminal response. Resume normal
+  status polling on `pending`. Expired sessions return 404. Give each new
+  answer to `POST /v1/link/sophtron/:linkId/answer` its own key. A confirmed
+  retry returns the same pending acknowledgement. A changed username,
+  password or answer needs a fresh key because secret fields are never
+  compared against stored values.
+- `POST /v1/mcp/clients` trims names and accepts one to five distinct HTTPS
+  redirects or local HTTP callbacks without embedded credentials or fragments.
+  The first 201 shows the secret once. Keyed responses add `replayed`. A
+  repeat returns 200 with the same client ID, `clientSecret: null` and
+  `replayed: true`. If the original secret was lost, remove the unused
+  registration and deliberately register again with a new key. A missing
+  client on replay returns 409 `client_missing`. Registration, listing and
+  deletion can return 503 `oauth_unavailable`. An incomplete client or grant
+  list returns 503 `oauth_list_incomplete` to avoid showing a partial list.
+
+**13. Rate refresh**
+
+`POST /v1/fx/refresh` keeps `openExchangeRates` and `frankfurter` as counts
+of changed rows. Each key under `sources` gives `status`, `received`,
+`changed` and optional `httpStatus`. Status is `ok`, `not_configured`,
+`unavailable`, `invalid_response` or `storage_error`. A successful refresh
+can change zero rows. Show partial successes independently. When neither
+source succeeds the response is 503 `fx_refresh_failed` with both results.
+
+**18. Categories and groups**
+
+- `GET /v1/category-groups` returns `{ groups }`. POST accepts `name`, `kind`
+  and optional `order`. PATCH on `/v1/category-groups/:id` accepts a name
+  or order. Both writes return `{ group }`. DELETE removes an empty group.
+- `POST /v1/categories` and `PATCH /v1/categories/:id` validate trimmed names,
+  shared icons, color slots and matching category and group kinds. PATCH can
+  change the icon, color, group and kind in addition to existing fields.
+  Names must be distinct within a group, group names within a kind.
+  Move to a compatible group when changing kind. Only unused categories
+  can change kind or be removed with DELETE. Keep at least one category.
+  Use archive or merge for referenced categories. DELETE returns `{ deleted: true }`.
+- POST `{ ids }` to `/v1/category-groups/reorder` for all groups or
+  `/v1/category-groups/:id/reorder` for every category in that group,
+  including archived entries. Send 1–2,000 distinct IDs in the desired
+  order. The update is atomic and returns `{ ids }`. Reload on 409.
+
+**19. Account corrections**
+
+`PATCH /v1/accounts/:id` still requires `expectedVersion`. Set
+`isDefaultCash: true` on a visible manual cash wallet to select it for its
+currency. Reload accounts to see the previous default cleared.
+`openingBalance` accepts `{ amount, date }` in minor units or null to clear.
+Opening changes leave the current balance intact. A current reading wins
+on a shared date. Future readings are invalid on creation and update.
+Use the returned account and version, and reload after a 409.
+
+## 2026-12-12 — Manual account dates before noon UTC (PR #74)
+
+The browser check failed at both widths because the new balance validation
+treated today's date from the account form as a future reading before noon.
+The Worker regression test reproduces the 400 at 04:15 UTC and covers both
+creation and editing. The browser test and app forms are unchanged.
+
+### API contract for Claude
+
+`POST /v1/accounts/manual` and `PATCH /v1/accounts/:id` continue to accept
+the forms' noon UTC timestamp for today's calendar date even before noon.
+The Worker uses the UTC day, preserves the submitted reading and still rejects
+later dates and other future timestamps. The opening date rule is unchanged.

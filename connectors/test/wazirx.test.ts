@@ -19,7 +19,9 @@ function routes(over: Record<string, unknown> = {}) {
       json:
         call.url.searchParams.get('symbol') === 'btcinr'
           ? fixture('wazirx', 'mytrades_btcinr.json')
-          : fixture('wazirx', 'mytrades_usdtinr.json'),
+          : call.url.searchParams.get('symbol') === 'usdtinr'
+            ? fixture('wazirx', 'mytrades_usdtinr.json')
+            : [],
     }),
     ...over,
   };
@@ -59,14 +61,18 @@ describe('wazirx adapter', () => {
   it('signs trades: buys are cash out, sells cash in', async () => {
     const { activities } = await wazirxAdapter.sync(ctxFor(), makeConnection('wazirx'));
     const byId = new Map(activities.map((a) => [a.externalId, a]));
-    expect(byId.get('wx_9001')).toMatchObject({
+    expect(byId.get('wx_btcinr_9001')).toMatchObject({
       type: 'buy',
       amount: -4_800_000,
       quantity: '0.01',
       symbol: 'BTC',
     });
-    expect(byId.get('wx_9003')).toMatchObject({ type: 'sell', amount: 1_680_000 });
-    expect(byId.get('wx_9100')).toMatchObject({ type: 'buy', amount: -860_000, symbol: 'USDT' });
+    expect(byId.get('wx_btcinr_9003')).toMatchObject({ type: 'sell', amount: 1_680_000 });
+    expect(byId.get('wx_usdtinr_9100')).toMatchObject({
+      type: 'buy',
+      amount: -860_000,
+      symbol: 'USDT',
+    });
   });
 
   it('derives lots from the trade history', async () => {
@@ -89,4 +95,96 @@ describe('wazirx adapter', () => {
       ),
     );
   });
+});
+
+const trade = {
+  symbol: 'shibinr',
+  time: 1740000000000,
+  id: 1,
+  qty: '5',
+  price: '2',
+  quoteQty: '10',
+  isBuyer: true,
+};
+it('pages sold positions with overlapping timestamps, distinct market IDs and historical USDT valuation', async () => {
+  const full = Array.from({ length: 1000 }, (_, id) => ({ ...trade, id, time: trade.time + id }));
+  const fetch = fakeFetch(
+    routes({
+      [`GET ${H}/tickers/24hr`]: {
+        json: [
+          { symbol: 'shibinr', lastPrice: '1' },
+          { symbol: 'shibusdt', lastPrice: '1' },
+          { symbol: 'usdtinr', lastPrice: '99' },
+        ],
+      },
+      [`GET ${H}/myTrades`]: (c: FakeCall) => {
+        const s = c.url.searchParams;
+        if (s.get('symbol') === 'shibinr')
+          return { json: s.has('endTime') ? [full[0], { ...trade, id: 1000 }] : full };
+        return { json: s.get('symbol') === 'shibusdt' ? [{ ...trade, symbol: 'shibusdt' }] : [] };
+      },
+      [`GET ${H}/klines`]: {
+        json: [[Math.floor(trade.time / 86400000) * 86400, 0, 0, 0, '82.3', 0]],
+      },
+    }),
+  );
+  const r = await wazirxAdapter.sync(makeCtx(SECRETS, fetch), makeConnection('wazirx'));
+  expect(r.activities).toHaveLength(1003);
+  expect(r.activities.at(-1)).toMatchObject({
+    symbol: 'USDT',
+    quantity: '10',
+    amount: 82300,
+    type: 'sell',
+  });
+  expect(r.activities.at(-2)).toMatchObject({ amount: -82300, price: '164.6', symbol: 'SHIB' });
+  expect(fetch.calls.some((c) => c.url.searchParams.get('endTime') === String(trade.time))).toBe(
+    true,
+  );
+});
+it('resumes a bounded market sweep and rejects a stuck page', async () => {
+  const calls: string[] = [];
+  const over = {
+    [`GET ${H}/tickers/24hr`]: {
+      json: Array.from({ length: 15 }, (_, i) => ({ symbol: 'x' + i + 'inr', lastPrice: '1' })),
+    },
+  };
+  const ctx = ctxFor(
+    routes({
+      ...over,
+      [`GET ${H}/myTrades`]: (c: FakeCall) => {
+        calls.push(c.url.searchParams.get('symbol')!);
+        return { json: [] };
+      },
+    }),
+  );
+  const conn = makeConnection('wazirx');
+  const first = await wazirxAdapter.sync(ctx, conn);
+  expect(calls.length).toBeLessThan(15);
+  await wazirxAdapter.sync(ctx, { ...conn, syncCursor: first.nextCursor });
+  expect(new Set(calls).size).toBe(15);
+  await expect(
+    wazirxAdapter.sync(
+      ctxFor(
+        routes({
+          [`GET ${H}/myTrades`]: { json: Array(1000).fill({ ...trade, symbol: 'btcinr' }) },
+        }),
+      ),
+      conn,
+    ),
+  ).rejects.toThrow();
+});
+
+it('does not substitute a live ticker when historical INR pricing is missing', async () => {
+  const ctx = ctxFor(
+    routes({
+      [`GET ${H}/myTrades`]: (c: FakeCall) => ({
+        json:
+          c.url.searchParams.get('symbol') === 'btcusdt' ? [{ ...trade, symbol: 'btcusdt' }] : [],
+      }),
+      [`GET ${H}/klines`]: { json: [] },
+    }),
+  );
+  await expect(wazirxAdapter.sync(ctx, makeConnection('wazirx'))).rejects.toThrow(
+    /historical INR price/,
+  );
 });

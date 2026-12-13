@@ -9,7 +9,7 @@ import type {
 import { HttpClient } from '../../http';
 import { randomHex, signJwt } from '../../util/crypto';
 import { absDecimal, negate, toDecimalString, toMinor } from '../../util/decimal';
-import { sinceCursor } from '../../util/cursor';
+import { sinceCursor, encodeCursor, parseCursor } from '../../util/cursor';
 import { todayUtc, toLocalDate } from '../../util/dates';
 import {
   holdingsSnapshot,
@@ -19,7 +19,7 @@ import {
   providerAccount,
 } from '../../kit';
 import { ProviderDataError, ProviderHttpError } from '../../errors';
-import { mapCoinbaseAdvancedFill, type CoinbaseAdvancedLedgerRow } from './advanced';
+import { conversionLeg, mapCoinbaseAdvancedFill, type CoinbaseAdvancedLedgerRow } from './advanced';
 
 /**
  * Coinbase (v2 API, Coinbase Developer Platform keys).
@@ -121,6 +121,24 @@ function client(ctx: ConnectorContext): HttpClient {
   });
 }
 
+interface CoinbaseHistory {
+  path: string;
+  next: string;
+}
+function nextPage(path: string, uri: string) {
+  const url = URL.parse(uri, COINBASE_API);
+  if (
+    !url ||
+    url.origin !== COINBASE_API ||
+    url.pathname !== path ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    !url.search
+  )
+    throw new ProviderDataError('Coinbase', 'pagination');
+  return url.pathname + url.search;
+}
 async function listAll<T>(
   http: HttpClient,
   path: string,
@@ -145,7 +163,7 @@ async function listAll<T>(
         (page.pagination.next_uri !== null && typeof page.pagination.next_uri !== 'string'))
     )
       inventory.complete = false;
-    next = page.pagination?.next_uri ?? null;
+    next = page.pagination?.next_uri ? nextPage(path, page.pagination.next_uri) : null;
   }
   if (inventory && next) inventory.complete = false;
   return out;
@@ -246,9 +264,8 @@ export function mapCoinbaseTransaction(
 
 export async function syncCoinbase(
   ctx: ConnectorContext,
-  _connection: Connection,
+  connection: Connection,
 ): Promise<SyncResult> {
-  void _connection;
   const http = client(ctx);
   const result = emptyResult();
   const today = todayUtc(ctx.now());
@@ -309,24 +326,70 @@ export async function syncCoinbase(
   result.holdings = holdings;
   holdingsSnapshot(result, accountId, inventory.complete ? 'complete' : 'partial');
 
-  // History for lots: retail orders, plus Advanced Trade fills, rewards and transfers from the ledger.
-  for (const w of wallets.filter((x) => !isFiat(x))) {
+  // Page the wallet histories independently of the current holdings. Keep
+  // the provider's actual next URI, never synthesize a trade offset.
+  const resume = parseCursor<{ coinbase?: CoinbaseHistory }>(connection.syncCursor)?.coinbase;
+  const paths = wallets.flatMap((w) =>
+    (isFiat(w) ? ['transactions'] : ['buys', 'sells', 'transactions']).map((kind) => ({
+      path: '/v2/accounts/' + encodeURIComponent(w.id) + '/' + kind,
+      w,
+      kind,
+    })),
+  );
+  const start = resume
+    ? Math.max(
+        0,
+        paths.findIndex((p) => p.path === resume.path),
+      )
+    : 0;
+  let budget = 20;
+  for (const { path, w, kind } of paths.slice(start)) {
     const symbol = codeOf(w);
-    for (const kind of ['buy', 'sell'] as const) {
-      const orders = await listAll<CbOrder>(http, `/v2/accounts/${w.id}/${kind}s`);
-      for (const o of orders) {
-        const act = mapCoinbaseOrder(o, kind, accountId, symbol);
-        if (act) result.activities.push(act);
+    let next: string | null =
+      path === resume?.path ? nextPage(path, resume.next) : path + '?limit=100';
+    const visited = new Set<string>();
+    while (next) {
+      if (visited.has(next)) throw new ProviderDataError('Coinbase', 'repeating history page');
+      if (!budget--) {
+        result.nextCursor = encodeCursor({ coinbase: { path, next } });
+        return result;
       }
-    }
-    const txs = await listAll<CbTransaction>(http, `/v2/accounts/${w.id}/transactions`);
-    for (const t of txs) {
-      if (t.type.toLowerCase() === 'advanced_trade_fill') {
-        const fill = mapCoinbaseAdvancedFill(t, accountId, symbol, native);
-        if (fill) result.activities.push(fill);
-      } else {
-        result.activities.push(...mapCoinbaseTransaction(t, accountId, symbol));
+      visited.add(next);
+      const page: CbPage<CbOrder | CbTransaction> = await http.get(next);
+      if (
+        !Array.isArray(page?.data) ||
+        !page.pagination ||
+        !(page.pagination.next_uri === null || typeof page.pagination.next_uri === 'string')
+      )
+        throw new ProviderDataError('Coinbase', 'incomplete history page');
+      for (const row of page.data) {
+        if (kind === 'buys' || kind === 'sells') {
+          const act = mapCoinbaseOrder(
+            row as CbOrder,
+            kind === 'buys' ? 'buy' : 'sell',
+            accountId,
+            symbol,
+          );
+          if (act) result.activities.push(act);
+          continue;
+        }
+        const t = row as CbTransaction;
+        if (t.type.toLowerCase() === 'advanced_trade_fill') {
+          const fill = mapCoinbaseAdvancedFill(t, accountId, symbol, native);
+          if (fill) {
+            result.activities.push(fill);
+            if (fill.symbol !== symbol && !isFiat(w)) {
+              const other = conversionLeg(t, accountId, symbol, native, true);
+              if (other) result.activities.push(other);
+            }
+          }
+        } else if (!isFiat(w) && t.type.toLowerCase() === 'trade') {
+          const leg = conversionLeg(t, accountId, symbol, native);
+          if (leg) result.activities.push(leg);
+        } else if (!isFiat(w))
+          result.activities.push(...mapCoinbaseTransaction(t, accountId, symbol));
       }
+      next = page.pagination.next_uri ? nextPage(path, page.pagination.next_uri) : null;
     }
   }
   result.nextCursor = sinceCursor(today);

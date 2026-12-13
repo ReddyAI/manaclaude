@@ -15,7 +15,6 @@ import {
 } from '@manaclaude/shared';
 import { fromRow, selectAll, updateStatement } from '../db/table';
 import {
-  chunkRows,
   bulkByIdsSpecs,
   bulkInsertSpecs,
   bulkUpdateSpecs,
@@ -44,7 +43,12 @@ import { filterBankResult, reviewBankPlan } from '../history/sync';
 import { newId, nowIso } from '../util/ids';
 import { recordAtmWithdrawals } from '../services/cash';
 import { runTransferMatcher } from '../services/matcher';
-import { investmentRevision, investmentGuards, advanceInvestmentRevision } from './investments';
+import {
+  archiveInvestmentChanges,
+  investmentRevision,
+  investmentGuards,
+  advanceInvestmentRevision,
+} from './investments';
 import { clearRetrySpec, retryStatement } from './retries';
 
 export interface SyncSummary {
@@ -423,55 +427,7 @@ export async function applySyncResult(
       newId: idFactory,
     });
     warnings.push(...inv.warnings);
-    // Preserve every old basis row before replacing/removing it. Activities are
-    // independent historical records and are never removed by snapshot absence.
-    const changedLots = new Set([...inv.lotRemovals, ...inv.lotUpdates.map((u) => u.id)]);
-    const archivedHoldings = new Set([
-      ...inv.holdingRemovals,
-      ...inv.holdingUpdates
-        .filter((u) => 'costBasis' in u.changes || 'quantity' in u.changes)
-        .map((u) => u.id),
-      ...taxLots.filter((l) => changedLots.has(l.id)).map((l) => l.holdingId),
-    ]);
-    const records = [
-      ...holdings
-        .filter((h) => archivedHoldings.has(h.id))
-        .map((h) => ({
-          accountId: h.accountId,
-          holdingId: h.id,
-          type: 'holding',
-          record: h,
-        })),
-      ...taxLots
-        .filter((l) => changedLots.has(l.id))
-        .map((l) => ({
-          accountId: holdings.find((h) => h.id === l.holdingId)!.accountId,
-          holdingId: l.holdingId,
-          type: 'lot',
-          record: l,
-        })),
-    ];
-    // One row per archived record avoids a potentially unbounded per-holding JSON value.
-    for (const chunk of chunkRows(
-      records.map((r) => [
-        newId('archive'),
-        connection.id,
-        r.accountId,
-        r.holdingId,
-        now,
-        r.type,
-        JSON.stringify(r.record),
-      ]),
-    ))
-      archive.push({
-        sql: `INSERT INTO investment_archive SELECT
-        json_extract(value, '$[0]'), json_extract(value, '$[1]'),
-        json_extract(value, '$[2]'), json_extract(value, '$[3]'),
-        json_extract(value, '$[4]'), json_extract(value, '$[5]'),
-        json_extract(value, '$[6]') FROM json_each(?)`,
-        params: [chunk.json],
-        rows: chunk.rows,
-      });
+    archive.push(...archiveInvestmentChanges(inv, holdings, taxLots, connection.id, now));
   }
   const allActivityInserts = [...(inv?.activityInserts ?? [])].sort(newestFirst);
 
@@ -593,7 +549,13 @@ export async function applySyncResult(
     (allActivityInserts.length - actCount) +
     reviewPlan.queued.length -
     reviewCount;
-  const more = remaining > 0;
+  // Commit the provider's continuation only after the whole local batch
+  // fits. Retain the old cursor for a partial D1 write.
+  const continuation =
+    (connection.connectorId === 'wazirx' || connection.connectorId === 'coinbase') &&
+    result.nextCursor?.startsWith('{') === true &&
+    Boolean((JSON.parse(result.nextCursor) as Record<string, unknown>)[connection.connectorId]);
+  const more = remaining > 0 || continuation;
 
   // -- write: accounts, then the data and the connection row ---------------------------
   const after = afterSyncSuccess(connection, now, result.nextCursor, connectionAccountIds);
@@ -602,6 +564,7 @@ export async function applySyncResult(
       key: { id: connection.id },
       changes: more
         ? {
+            ...(remaining === 0 ? { syncCursor: after.syncCursor } : {}),
             // Part of a long first sync: keep the old cursor so the next call reads the same window.
             accountIds: after.accountIds,
             lastSyncAt: now,
