@@ -59,6 +59,25 @@ async function entry(account: Account, amount = -500) {
 }
 
 describe('unconnected account editing', () => {
+  it('accepts the app’s noon UTC date for today when creating and editing before noon', async () => {
+    const morning = client({ now: () => new Date('2026-11-13T04:15:00Z') });
+    const created = await morning.api<{ account: Account }>('POST', '/v1/accounts/manual', {
+      ...manualRequest,
+      currentBalance: { amount: 500, asOf: now },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.account.balanceAsOf).toBe(now);
+
+    const url = '/v1/accounts/' + created.body.account.id;
+    const { version } = (await morning.api<Detail>('GET', url)).body;
+    const edited = await morning.api<Detail>('PATCH', url, {
+      expectedVersion: version,
+      currentBalance: { amount: 600, asOf: now },
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body.account).toMatchObject({ balance: 600, balanceAsOf: now });
+  });
+
   it('sets unknown to known zero, renames and changes kind; list and dataset include provenance', async () => {
     const a = await manual();
     const saved = await patch(a.id, {
@@ -124,6 +143,7 @@ describe('unconnected account editing', () => {
     { openingBalance: { amount: 10, date: '2026-02-30' } },
     { openingBalance: { amount: 10, date: '2027-01-01' } },
     { currentBalance: { amount: 400, asOf: '2026-11-13T12:00:01Z' } },
+    { currentBalance: { amount: 400, asOf: '2026-11-14T12:00:00Z' } },
     { isDefaultCash: true },
     {},
   ])('rejects invalid patch %j', async (changes) => {

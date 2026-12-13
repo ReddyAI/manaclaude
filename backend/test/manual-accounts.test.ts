@@ -248,6 +248,8 @@ describe('manual account validation and cash compatibility', () => {
     ['string amount', { currentBalance: { amount: '100', asOf: now } }],
     ['impossible timestamp', { currentBalance: { amount: 100, asOf: '2026-02-30T12:00:00Z' } }],
     ['timestamp without zone', { currentBalance: { amount: 100, asOf: '2026-11-12T12:00:00' } }],
+    ['future balance date', { currentBalance: { amount: 100, asOf: '2026-11-13T12:00:00Z' } }],
+    ['future timestamp', { currentBalance: { amount: 100, asOf: '2026-11-12T12:00:01Z' } }],
     ['impossible opening date', { openingBalance: { amount: 100, date: '2025-02-29' } }],
     ['fractional opening amount', { openingBalance: { amount: 1.1, date: '2025-01-01' } }],
     ['opening after current', { openingBalance: { amount: 100, date: '2026-11-13' } }],

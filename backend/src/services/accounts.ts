@@ -23,9 +23,13 @@ export function checkBalanceDates(
   current?: { asOf: string } | null,
   opening?: { date: string } | null,
 ) {
+  const today = nowIso(now).slice(0, 10);
+  // Both account forms encode a calendar date as noon UTC. Today's marker
+  // is valid even in the morning. Other timestamps represent exact readings.
+  const isTodayMarker = current?.asOf === `${today}T12:00:00.000Z`;
   if (
-    (current && Date.parse(current.asOf) > now.getTime()) ||
-    (opening && opening.date > nowIso(now).slice(0, 10))
+    (current && !isTodayMarker && Date.parse(current.asOf) > now.getTime()) ||
+    (opening && opening.date > today)
   )
     throw badRequest('Balance readings cannot be in the future.', 'invalid_body');
 }

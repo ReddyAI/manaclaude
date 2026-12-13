@@ -2385,3 +2385,17 @@ currency. Reload accounts to see the previous default cleared.
 Opening changes leave the current balance intact. A current reading wins
 on a shared date. Future readings are invalid on creation and update.
 Use the returned account and version, and reload after a 409.
+
+## 2026-12-12 — Manual account dates before noon UTC (PR #74)
+
+The browser check failed at both widths because the new balance validation
+treated today's date from the account form as a future reading before noon.
+The Worker regression test reproduces the 400 at 04:15 UTC and covers both
+creation and editing. The browser test and app forms are unchanged.
+
+### API contract for Claude
+
+`POST /v1/accounts/manual` and `PATCH /v1/accounts/:id` continue to accept
+the forms' noon UTC timestamp for today's calendar date even before noon.
+The Worker uses the UTC day, preserves the submitted reading and still rejects
+later dates and other future timestamps. The opening date rule is unchanged.
