@@ -28,7 +28,7 @@ import {
   type ImportRecord,
 } from '@manaclaude/shared';
 import type { Env } from '../env';
-import { getAi, type AiDeps } from '../ai/provider';
+import { AiDisabledError, getAi, type AiDeps } from '../ai/provider';
 import { bulkInsertSpecs, type StatementSpec } from '../db/bulk';
 import { selectAll } from '../db/table';
 import {
@@ -50,7 +50,7 @@ import { filterMonefyRows, filterStatementRows } from '../history/imports';
 import { historyGuards, historySnapshot, readPolicy, writeHistory } from '../history/store';
 import { commitLeaseCutoff } from './cleanup';
 import { categoryMatcher, monefyCategories } from './categories';
-import { extractStatement } from './pdf';
+import { readStatement } from './pdf';
 import {
   changedDuplicate,
   describeMetadataMerge,
@@ -230,7 +230,9 @@ async function parseFile(
   text: string,
   account: Account | null,
   aiDeps: AiDeps,
+  sha256: string,
 ): Promise<{
+  pdfReading?: string | null;
   parsed: ParseResult & { monefy?: MonefyDetails };
   mapping: CsvMapping | null;
   needsMapping: ImportPreview['csv'];
@@ -341,9 +343,17 @@ async function parseFile(
       };
     case 'pdf': {
       const settings = await getSettings(env.DB);
-      const ai = getAi(env, settings, aiDeps);
-      const statement = await extractStatement(ai, input.bytes, input.fileName, currency);
+      if (!settings.aiEnabled) throw new AiDisabledError();
+      const { statement, pdfReading } = await readStatement(
+        env.DB,
+        sha256,
+        () => getAi(env, settings, aiDeps),
+        input.bytes,
+        input.fileName,
+        currency,
+      );
       return {
+        pdfReading,
         parsed: statement,
         mapping: null,
         needsMapping: null,
@@ -369,6 +379,15 @@ export async function previewImport(
   env: Env,
   input: ImportFileInput,
   aiDeps: AiDeps = {},
+): Promise<SafeImportPreview> {
+  return previewOnce(env, input, aiDeps, true);
+}
+
+async function previewOnce(
+  env: Env,
+  input: ImportFileInput,
+  aiDeps: AiDeps,
+  retry: boolean,
 ): Promise<SafeImportPreview> {
   const db = env.DB;
   validateDateRange(input.fromDate, input.toDate);
@@ -414,6 +433,7 @@ export async function previewImport(
       format === 'pdf' ? '' : new TextDecoder().decode(input.bytes),
       chosen,
       aiDeps,
+      sha256,
     );
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Could not read this file.';
@@ -660,9 +680,15 @@ export async function previewImport(
   // Only keep an upload when it has a corresponding preview/failed record.
   // Rejected account/currency selections must not leave an unlisted vault file.
   await saveOriginal();
-  await db
+  // A concurrent upload can finish first while AI is running. Only publish
+  // a preview if its reading agrees with the first retained one for this hash.
+  const saved = await db
     .prepare(
-      "INSERT INTO imports (id, format, status, account_id, file_name, content_type, size, sha256, r2_key, rows_total, preview, period_start, period_end, created_at, updated_at, preview_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', ?, '+30 days'))",
+      `INSERT INTO imports (id, format, status, account_id, file_name, content_type, size, sha256,
+        r2_key, rows_total, preview, period_start, period_end, created_at, updated_at, preview_expires_at, pdf_reading)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', ?, '+30 days'), ?
+      WHERE ?2 != 'pdf' OR NOT EXISTS (SELECT 1 FROM imports WHERE sha256 = ?8 AND format = 'pdf'
+        AND pdf_reading IS NOT NULL AND pdf_reading IS NOT ?17)`,
     )
     .bind(
       id,
@@ -681,9 +707,18 @@ export async function previewImport(
       now,
       now,
       now,
+      parsedResult.pdfReading ?? null,
     )
     .run()
     .catch(removeUnlistedOriginal);
+  if (!saved.meta.changes) {
+    await env.FILES.delete(r2Key);
+    if (retry) return previewOnce(env, input, aiDeps, false);
+    throw conflict(
+      'The statement reading changed. Preview the file again.',
+      'import_preview_changed',
+    );
+  }
   return preview;
 }
 
@@ -1069,8 +1104,10 @@ async function commitLocked(
       'user',
       now,
     );
-    out.transferLinkId = link.id;
-    into.transferLinkId = link.id;
+    for (const side of [out, into]) {
+      side.transferLinkId = link.id;
+      side.kind = kind === 'atm_withdrawal' ? 'transfer' : kind;
+    }
     transferLinks.push(link);
   }
 

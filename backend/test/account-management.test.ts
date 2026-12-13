@@ -274,11 +274,12 @@ describe('cash entry removal', () => {
     const a = await cash();
     const t = await entry(a);
     expect((await api('PATCH', `/v1/transactions/${t.id}`, { amount: -900 })).status).toBe(200);
+    expect((await detail(a.id)).body.account.balance).toBe(9100);
     const result = await api('DELETE', `/v1/transactions/${t.id}`);
     expect(result.status).toBe(200);
     expect(result.body).toMatchObject({
       deletedTransactionId: t.id,
-      reversedBalanceAmount: -500,
+      reversedBalanceAmount: -900,
       account: { balance: 10000 },
     });
     expect((await api('DELETE', `/v1/transactions/${t.id}`)).status).toBe(404);
@@ -288,6 +289,7 @@ describe('cash entry removal', () => {
     const a = await cash();
     const t = await entry(a);
     expect((await patch(a.id, { currentBalance: { amount: 8000, asOf: now } })).status).toBe(200);
+    expect((await api('PATCH', `/v1/transactions/${t.id}`, { amount: 100 })).status).toBe(200);
     expect((await api('DELETE', `/v1/transactions/${t.id}`)).body).toMatchObject({
       reversedBalanceAmount: 0,
       account: { balance: 8000 },
@@ -307,6 +309,7 @@ describe('cash entry removal', () => {
       includeInNetWorth: false,
       manualBalance: { currentKnown: false },
     });
+    expect((await api('PATCH', `/v1/transactions/${t.id}`, { amount: 100 })).status).toBe(200);
     expect((await api('DELETE', `/v1/transactions/${t.id}`)).body).toMatchObject({
       reversedBalanceAmount: 0,
       account: { balance: 0, manualBalance: { currentKnown: false } },

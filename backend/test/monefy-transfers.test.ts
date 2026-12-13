@@ -63,7 +63,7 @@ it('saves verified rows and a confirmed transfer link together, excludes the leg
   expect(await selectAll(db, transferLinksTable)).toMatchObject([{ status: 'rejected' }]);
 });
 
-it('requires reciprocal markers and keeps incomplete, ambiguous, cross-currency and opening rows out of spending', async () => {
+it('requires reciprocal markers and keeps incomplete, ambiguous and opening rows out of spending', async () => {
   const rows = [
     out,
     out.replace('Travel', 'Other trip'),
@@ -74,8 +74,11 @@ it('requires reciprocal markers and keeps incomplete, ambiguous, cross-currency 
     '2024-04-12,Wallet,From Grandma,5,USD,5,USD,Gift',
   ];
   const parsed = await parseMonefyCsv([header, ...rows].join('\n'));
-  expect(parsed.monefy.transfers).toEqual([{ outLine: 2, inLine: 4 }]);
-  expect(parsed.errors.map((e) => e.line).sort()).toEqual([3, 5, 6, 7]);
+  expect(parsed.monefy.transfers).toEqual([
+    { outLine: 2, inLine: 4 },
+    { outLine: 5, inLine: 6 },
+  ]);
+  expect(parsed.errors.map((e) => e.line).sort()).toEqual([3, 7]);
   expect(parsed.rows.at(-1)).toMatchObject({
     amount: 500,
     transferHint: false,
@@ -178,4 +181,98 @@ it('rejects a destination collision and rolls back when a previously moved sourc
   expect(await allTxns()).toHaveLength(2);
   expect(await selectAll(db, transferLinksTable)).toHaveLength(1);
   expect(await undoImport(db, p.importId)).toEqual({ removed: 2 });
+});
+
+const fxOut = "2024-04-12,Wallet,To 'Foreign',-10,USD,-10,USD,Remittance";
+const fxIn = "2024-04-12,Foreign,From 'Wallet',850,INR,10,USD,Remittance";
+
+it('preserves both original currencies, computes the implied rate, and treats an FX pair as one transfer through repeat and undo', async () => {
+  const us = await addAccount({ type: 'checking' });
+  const india = await addAccount({ type: 'savings', currency: 'INR' });
+  const input = {
+    ...historyFile([fxIn, fxOut]),
+    accountMappings: { Wallet: us.id, Foreign: india.id },
+  };
+  const preview = await previewImport(testEnv, input);
+  expect(preview.errors).toEqual([]);
+  expect(preview.monefyTransfers).toEqual([{ outLine: 3, inLine: 2 }]);
+  await expect(commitImport(testEnv, preview.importId, { skipLines: [3] })).rejects.toMatchObject({
+    code: 'import_transfer_requires_pair',
+  });
+  expect(await allTxns()).toEqual([]);
+  expect(await commitImport(testEnv, preview.importId)).toMatchObject({ added: 2, linked: 1 });
+  const [link] = await selectAll(db, transferLinksTable);
+  expect(link).toMatchObject({
+    status: 'confirmed',
+    kind: 'transfer',
+    outAmount: 1000,
+    outCurrency: 'USD',
+    inAmount: 85000,
+    inCurrency: 'INR',
+    impliedRate: 85,
+  });
+  expect(await allTxns()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        accountId: us.id,
+        amount: -1000,
+        currency: 'USD',
+        transferLinkId: link!.id,
+      }),
+      expect.objectContaining({
+        accountId: india.id,
+        amount: 85000,
+        currency: 'INR',
+        transferLinkId: link!.id,
+      }),
+    ]),
+  );
+  expect(await spending('2024-04-01', '2024-04-30')).toMatchObject({ income: 0, spending: 0 });
+  const again = await previewImport(testEnv, input);
+  expect(await commitImport(testEnv, again.importId)).toMatchObject({
+    added: 0,
+    matched: 2,
+    linked: 0,
+  });
+  expect(await undoImport(db, preview.importId)).toEqual({ removed: 2 });
+  expect(await allTxns()).toEqual([]);
+});
+
+it('uses exact converted minor units in a third currency, retaining separate identical payments', async () => {
+  const debit = fxOut.replace('-10,USD,-10,USD', '-10,USD,-1500,JPY');
+  const credit = fxIn.replace('850,INR,10,USD', '850,INR,1500,JPY');
+  const parsed = await parseMonefyCsv([header, debit, credit, credit, debit].join('\n'));
+  expect(parsed.monefy.transfers).toEqual([
+    { outLine: 2, inLine: 3 },
+    { outLine: 5, inLine: 4 },
+  ]);
+  expect(parsed.rows[0]?.notes).toContain('-1500 JPY');
+  expect(new Set(parsed.rows.map((r) => r.externalId)).size).toBe(4);
+  const ambiguous = await parseMonefyCsv(
+    [
+      header,
+      debit,
+      credit,
+      debit.replace('-10,USD', '-11,USD'),
+      credit.replace('850,INR', '851,INR'),
+    ].join('\n'),
+  );
+  expect(ambiguous.rows).toEqual([]);
+  expect(ambiguous.errors).toHaveLength(4);
+});
+
+it('leaves inconsistent currency, amount, direction and date in review without creating a transfer', async () => {
+  for (const invalid of [
+    fxIn.replace('10,USD', '9.99,USD'),
+    fxIn.replace('10,USD', '10,EUR'),
+    fxIn.replace('10,USD', '-10,USD'),
+    fxIn.replace('850,INR', '850,USD'),
+    fxIn.replace('04-12', '04-13'),
+    fxIn.replace("'Wallet'", "'Elsewhere'"),
+  ]) {
+    const parsed = await parseMonefyCsv([header, fxOut, invalid].join('\n'));
+    expect(parsed.monefy.transfers).toEqual([]);
+    expect(parsed.rows).toEqual([]);
+    expect(parsed.errors).toHaveLength(2);
+  }
 });

@@ -257,11 +257,13 @@ beforeAll(async () => {
     .run();
   const wallet = await createCashAccount(env.DB, {
     name: 'Invented wallet',
+    idempotencyKey: 'wallet-create',
     currency: 'INR',
     balance: 10000,
   });
   await addCashTransaction(env.DB, {
     accountId: wallet.id,
+    idempotencyKey: 'wallet-entry',
     amount: -300,
     currency: 'INR',
     date: '2026-11-01',
@@ -425,12 +427,12 @@ describe('private D1 and original-file recovery', () => {
       '--manifest-sha256',
       digest,
     ]);
-    expect(JSON.parse(stdout)).toEqual({ tables: 59, files: 4 });
+    expect(JSON.parse(stdout)).toEqual({ tables: 60, files: 4 });
   });
   it('restores all records, balances, notes, categories, splits, transfers and originals to new local D1/R2', async () => {
     const restored = join(root, 'restored');
     const result = await restoreLocal(bundle, digest, restored);
-    expect(result).toEqual({ tables: 59, files: 4 });
+    expect(result).toEqual({ tables: 60, files: 4 });
     const target = await getPlatformProxy<Env>({
       configPath: join(restored, 'wrangler.json'),
       remoteBindings: false,
@@ -700,7 +702,7 @@ describe('private D1 and original-file recovery', () => {
 
   it('requires exact migration triggers and never executes exported trigger bodies', () => {
     const image = inspectDatabase(sql);
-    expect(image.triggers).toHaveLength(26);
+    expect(image.triggers).toHaveLength(27);
     const trigger = image.triggers[0]!;
     expect(() => inspectDatabase(sql + '\nDELETE FROM history_revision;')).toThrow(/revision/);
     expect(() => inspectDatabase(sql + '\nDELETE FROM investment_revision;')).toThrow(/revision/);

@@ -1,7 +1,8 @@
-import { snake } from '../db/table';
+import { fromRow, snake } from '../db/table';
 import { accountsTable, transactionsTable } from '../db/tables';
-import { conflict } from '../util/errors';
+import { conflict, notFound } from '../util/errors';
 import { newId, sha256Hex } from '../util/ids';
+import { accountFromRow, accountQuery } from './accounts';
 
 /** Stable SQL serialization, also evaluated inside the committing batch. */
 export const accountStateSql = `SELECT json_array(
@@ -17,6 +18,32 @@ export const transactionStateSql = `SELECT json_array(
     .map((k) => `t.${snake(k)}`)
     .join(', ')}, e.amount, e.generation
 ) AS state FROM transactions t LEFT JOIN cash_entry_effects e ON e.transaction_id = t.id WHERE t.id = ?1`;
+
+export async function accountForWrite(db: D1Database, id: string) {
+  const row = await db
+    .prepare(
+      `${accountQuery.replace('SELECT a.*', `SELECT (${accountStateSql}) AS state, a.*`)} WHERE a.id = ?1`,
+    )
+    .bind(id)
+    .first();
+  if (!row) return null;
+  return {
+    account: accountFromRow(row),
+    check: { sql: accountStateSql, id, state: String(row.state) },
+  };
+}
+
+export async function transactionForWrite(db: D1Database, id: string) {
+  const row = await db
+    .prepare(`SELECT t.*, (${transactionStateSql}) AS state FROM transactions t WHERE t.id = ?1`)
+    .bind(id)
+    .first();
+  if (!row) throw notFound('Transaction not found.');
+  return {
+    txn: fromRow(transactionsTable, row),
+    check: { sql: transactionStateSql, id, state: String(row.state) },
+  };
+}
 
 export const versionOf = (state: string) => sha256Hex(new TextEncoder().encode(state));
 

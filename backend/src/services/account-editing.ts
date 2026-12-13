@@ -4,8 +4,8 @@ import { insertStatement, updateStatement } from '../db/table';
 import { accountsTable, balanceSnapshotsTable } from '../db/tables';
 import { badRequest, conflict, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
-import { accountFromRow, accountQuery, currentBalanceSchema } from './accounts';
-import { accountStateSql, guardedWrite, versionOf } from './account-writes';
+import { currentBalanceSchema } from './accounts';
+import { accountForWrite, accountStateSql, guardedWrite, versionOf } from './account-writes';
 
 export const accountPatchSchema = z
   .object({
@@ -19,17 +19,9 @@ export const accountPatchSchema = z
   .refine((v) => Object.keys(v).length > 1, 'Supply at least one change.');
 
 export async function accountDetail(db: D1Database, id: string) {
-  const row = await db
-    .prepare(
-      `${accountQuery.replace(
-        'SELECT a.*',
-        `SELECT (${accountStateSql}) AS state, a.*`,
-      )} WHERE a.id = ?1`,
-    )
-    .bind(id)
-    .first<Record<string, unknown>>();
-  if (!row) throw notFound('Account not found.');
-  return { account: accountFromRow(row), version: await versionOf(String(row.state)) };
+  const snapshot = await accountForWrite(db, id);
+  if (!snapshot) throw notFound('Account not found.');
+  return { account: snapshot.account, version: await versionOf(snapshot.check.state) };
 }
 
 export async function patchAccount(

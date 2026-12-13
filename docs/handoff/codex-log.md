@@ -2136,3 +2136,95 @@ responses so an empty result cannot permanently block another attempt.
   An empty, oversized or unsupported stored image returns 400.
 - `GET /v1/receipts/:id/image` now sends `Cache-Control: private, no-store`.
   The retry button still needs to be added on mobile after merge.
+
+## 2026-12-12 — Cash corrections, retry protection, validation and confirmed transfers
+
+Started from main at `f64f509` after PR #71. Migration 0018 records cash
+request identities. Migration 0019 updates both sides of existing confirmed
+links and preserves their earlier classification if sync or import undo
+removes the other side. Apply both migrations before using this Worker.
+
+### API contract for Claude
+
+- `POST /v1/accounts/cash` and `POST /v1/cash` accept an optional
+  `idempotencyKey` of 1–200 ASCII letters, digits, underscores or hyphens.
+  Make one key per new action and keep the original body and key across
+  retries, including a lost reply. Account and entry keys are independent.
+  The MCP tool `add_cash_transaction` accepts the same entry key.
+- With a key, the existing response gains `replayed: false` on creation
+  (201) or `replayed: true` on a retry (200). The latter returns the
+  current account or transaction, even after an edit or a default wallet
+  change. Reload on replay to avoid applying the balance movement twice.
+  Changed details return 409 `idempotency_conflict`. A deleted subject
+  returns 409 `cash_record_missing`. Without a key the old 201 response
+  remains and each request can create a separate record.
+- `PATCH /v1/transactions/:id` keeps the transaction response. Refresh
+  accounts after editing a hand-entered cash amount and update the text
+  in `EditTransactionSheet`. The wallet now replaces the recorded effect
+  with the new signed amount. Deleting reverses the latest effect. Entries
+  from before a manual balance reset leave that balance alone. An unknown
+  balance stays unknown. For 409 `cash_balance_unknown` on a legacy entry,
+  ask the user to set the current wallet balance first. A 409
+  `cash_balance_overflow` leaves the edit unsaved. Reload after 409
+  `account_changed` before retrying.
+- Transaction edits and cash entry dates must be real `YYYY-MM-DD` dates
+  from 1900 through today in UTC. Amounts must be nonzero safe integers in minor
+  units. Missing tags on an edit or `POST /v1/transactions/:id/split` return 400. Only name, notes and review state can change on the whole, including
+  via the category and review routes. Edit categories on the parts. Undo
+  the split before changing amounts or linking either the whole or a part.
+- `POST /v1/transactions/:id/link` and `POST /v1/transfer-links/:id/confirm`
+  persist the matching kind, review state and link on both sides. ATM
+  withdrawal legs use `transfer`. Linked amount and kind edits return 400.
+  `POST /v1/transactions/:id/unlink` and `POST /v1/transfer-links/:id/reject`
+  release active sides as regular, unreviewed transactions and clear
+  transfer categories. Declining a suggestion leaves both transactions
+  alone. Reload the dataset after changes to pick up removed suggestions.
+  Mobile and shared API type changes remain with Claude after merge.
+
+## 2026-12-12 — Rule previews, edited learned rules, FX transfers and repeat PDFs
+
+Continued PR #72 from `976ebfe` at the user's request. Apply migration 0020
+after 0018 and 0019 before deploying. It adds a private PDF reading to each
+retained import. Older imports have no reading until the PDF is uploaded
+again. No mobile or shared files changed.
+
+### API contract for Claude
+
+- Use authenticated `POST /v1/rules/preview` for a new rule or
+  `POST /v1/rules/:id/preview` for an edit or toggle. Send the same complete
+  rule body as a save. The 200 response contains `previewToken`, `changed`,
+  `changedByRule` and `samples`. Preview writes nothing. A missing edit
+  target returns 404. The simulation replaces the old rule and uses actual
+  priority and field protection, excluding split parents.
+- `changed` counts distinct transactions that would change under all enabled
+  rules. `changedByRule` counts those where the draft contributes a change.
+  Each of up to ten samples contains `transactionId`, `before` and `after`
+  with just the changed fields, and a boolean `changedByRule`. Draft examples
+  come first. Disabling a rule leaves previously applied values intact.
+- Pass the returned `previewToken` as an additional JSON field with the same
+  draft on `POST /v1/rules` or `PUT /v1/rules/:id`. A different draft,
+  changed rules or changed history can return 409 `rule_preview_changed`.
+  Preview again before saving. The token is optional for older clients.
+  Both routes accept `?apply=false` to save for future transactions only.
+  Otherwise the saved rule and all resulting changes commit together.
+  The existing `{ rule, applied }` response and `POST /v1/rules/run` remain.
+- An edited or disabled learned rule becomes `source: 'user'` with its
+  original ID. Remove the warning that the next correction can replace
+  it. Corrections still add examples and update untouched learned rules.
+  Older learned rules with separate creation and edit times are protected.
+- Monefy uses the existing preview pairs and commit routes. After matching
+  equal original amounts in one currency, reciprocal To/From rows in
+  different currencies can pair on the same day with equal, opposite,
+  nonzero converted amounts in the same currency. Repeated amounts need
+  matching descriptions or identical copies. Conflicting or ambiguous
+  values remain line errors. Each leg keeps its original currency and
+  amount. The implied rate uses both original major-unit amounts.
+- Identical PDF bytes reuse the first retained, usable extraction on
+  `POST /v1/imports`. Each upload still gets a separate import ID and
+  original. Keep the previous preview until the replacement succeeds.
+  Line numbers survive changes to the destination and date filters.
+  Currency fallback, history policy and duplicate checks run again.
+  Failed and empty readings can be retried. Removing the last stored
+  reading permits fresh extraction. Overlapping first uploads may both
+  call AI, but a conflicting preview retries using the winning reading.
+  AI must still be enabled. No extra client fields are required.

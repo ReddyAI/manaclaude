@@ -31,6 +31,7 @@ import { loadRates } from '../fx/service';
 import { searchReceipts } from '../receipts/service';
 import { listAccounts } from '../services/accounts';
 import { addCashTransaction } from '../services/cash';
+import { cashRequestKey } from '../services/cash-requests';
 import { editTransaction } from '../services/edits';
 import { linkManually } from '../services/links';
 import { getSettings } from '../services/settings';
@@ -455,6 +456,9 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
       description:
         'Record cash spending (negative amount in minor units, e.g. -1250 for 12.50) in the default cash account for that currency.',
       inputSchema: {
+        idempotencyKey: cashRequestKey
+          .optional()
+          .describe('Choose a unique key per purchase and reuse it on retries.'),
         amount: z.number().int().describe('Minor units; negative for spending'),
         currency: z.string().length(3),
         name: z.string().max(200).optional(),
@@ -468,7 +472,6 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
       const t = await addCashTransaction(db, {
         ...args,
         currency: args.currency.toUpperCase(),
-        date: args.date ?? todayLocal(),
       });
       return result({
         transactionId: t.id,
