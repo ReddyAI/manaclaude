@@ -1,3 +1,4 @@
+import { AuthorizationError } from '@cloudflare/workers-oauth-provider';
 import type { Env } from '../env';
 import { safeEqual } from '../util/ids';
 
@@ -61,6 +62,27 @@ const SUPPORTED_SCOPES = ['read', 'write'];
  * counted per IP in KV and blocked after 10 an hour.
  */
 export async function handleAuthorize(request: Request, env: Env): Promise<Response> {
+  try {
+    return await consentResponse(request, env);
+  } catch (error) {
+    // A rejected client or callback must never receive an error redirect.
+    if (
+      error instanceof AuthorizationError &&
+      error.code !== 'server_error' &&
+      error.code !== 'temporarily_unavailable'
+    )
+      return new Response('Invalid authorization request. Check the registered app and callback.', {
+        status: 400,
+        headers: { 'cache-control': 'no-store' },
+      });
+    return new Response('Cannot confirm authorization right now. Try again later.', {
+      status: 503,
+      headers: { 'cache-control': 'no-store' },
+    });
+  }
+}
+
+async function consentResponse(request: Request, env: Env): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER;
   if (!oauth || !env.OAUTH_KV) return new Response('OAuth is not configured.', { status: 500 });
   if (!env.MCP_OWNER_PASSWORD)
@@ -68,6 +90,8 @@ export async function handleAuthorize(request: Request, env: Env): Promise<Respo
   const authReq = await oauth.parseAuthRequest(request);
   const consent = await oauth.describeConsent(authReq);
   const scopes = authReq.scope.filter((s) => SUPPORTED_SCOPES.includes(s));
+  if (authReq.scope.length && !scopes.length)
+    throw new AuthorizationError('invalid_scope', { description: 'Unsupported scope' });
   const granted = scopes.length > 0 ? scopes : SUPPORTED_SCOPES;
   if (request.method === 'GET') {
     const { handle, headers } = await oauth.beginConsent(authReq);

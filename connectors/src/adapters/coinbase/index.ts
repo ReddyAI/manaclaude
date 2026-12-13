@@ -1,3 +1,4 @@
+import { addDec, cmpDec, valueInMinor } from '@manaclaude/shared';
 import type {
   Connection,
   ConnectorContext,
@@ -31,7 +32,7 @@ import { conversionLeg, mapCoinbaseAdvancedFill, type CoinbaseAdvancedLedgerRow 
  * - Secrets: COINBASE_API_KEY (the key name) and COINBASE_API_SECRET (PEM EC
  *   key, or the base64 Ed25519 secret), both per login; read-only scopes are enough.
  * - One crypto account per connection (named Coinbase, in the user's native
- *   currency), with one holding per coin wallet that has a balance. Sure keeps one
+ *   currency), with one holding per coin across all wallets. Sure keeps one
  *   account per wallet; one account is easier to read next to a bank list.
  * - Signs: buys are cash out (total including the fee), sells are cash in
  *   (net of the fee); staking rewards and interest are income.
@@ -280,22 +281,47 @@ export async function syncCoinbase(
     inventory.complete = false;
   let cash = 0;
   const holdings: ProviderHolding[] = [];
+  const balances = new Map<string, { wallet: CbWallet; quantity: string }>();
   for (const w of wallets) {
     const qty = toDecimalString(w.balance?.amount);
-    if (!qty || !w.currency || !codeOf(w)) {
+    if (
+      !qty ||
+      !w.currency ||
+      !codeOf(w) ||
+      (w.balance.currency && w.balance.currency.toUpperCase() !== codeOf(w))
+    ) {
       inventory.complete = false;
       continue;
     }
     if (qty === '0') continue;
-    if (isFiat(w)) {
-      if (codeOf(w) === native) cash += toMinor(qty, native);
+    const symbol = codeOf(w);
+    const previous = balances.get(symbol);
+    balances.set(symbol, { wallet: w, quantity: previous ? addDec(previous.quantity, qty) : qty });
+  }
+  for (const [symbol, { wallet: w, quantity: qty }] of balances) {
+    if (qty === '0') continue;
+    if (symbol === native) {
+      cash += toMinor(qty, native);
       continue;
     }
-    const symbol = codeOf(w);
-    const spot = await http.get<{ data: { amount: string } }>(
+    const spot = await http.get<{ data: { amount: string; base?: string; currency?: string } }>(
       `/v2/prices/${symbol}-${native}/spot`,
     );
-    const price = toDecimalString(spot?.data?.amount) ?? '0';
+    const quote = spot?.data;
+    const price = toDecimalString(quote?.amount);
+    if (
+      !price ||
+      cmpDec(price, '0') <= 0 ||
+      (quote?.base !== undefined && quote.base.toUpperCase() !== symbol) ||
+      (quote?.currency !== undefined && quote.currency.toUpperCase() !== native)
+    ) {
+      inventory.complete = false;
+      continue;
+    }
+    if (isFiat(w)) {
+      cash += valueInMinor(qty, price, native);
+      continue;
+    }
     holdings.push({
       accountExternalId: accountId,
       symbol,
@@ -309,10 +335,7 @@ export async function syncCoinbase(
       lots: null,
     });
   }
-  const value = holdings.reduce(
-    (n, h) => n + toMinor(Number(h.quantity) * Number(h.price), native),
-    0,
-  );
+  const value = holdings.reduce((n, h) => n + valueInMinor(h.quantity, h.price, native), 0);
   result.accounts.push(
     providerAccount({
       externalId: accountId,

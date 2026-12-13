@@ -1,9 +1,7 @@
 import {
   DEFAULT_FX_QUOTES,
-  parseDateWithFormat,
   findRate,
   parseFrankfurter,
-  parseOpenExchangeRates,
   type CurrencyCode,
   type FxRate,
   type LocalDate,
@@ -14,6 +12,8 @@ import { selectAll } from '../db/table';
 import { fxRatesTable } from '../db/tables';
 
 import { FRANKFURTER_URL } from './backfill';
+import { latestQuotes, rateBody, validDay, validRateTable } from './responses';
+import { ApiError, badRequest } from '../util/errors';
 
 export const OXR_LATEST_URL = 'https://openexchangerates.org/api/latest.json';
 export { backfillMissingHistory, FRANKFURTER_URL } from './backfill';
@@ -43,7 +43,7 @@ export async function fetchOpenExchangeRates(env: Env, doFetch: FetchFn = fetch)
     headers: { accept: 'application/json' },
   });
   if (!res.ok) throw new Error(`Open Exchange Rates returned HTTP ${res.status}`);
-  const rates = parseOpenExchangeRates(await res.json(), await quoteCurrencies(env.DB));
+  const rates = await latestQuotes(res, true, await quoteCurrencies(env.DB), new Date());
   return storeRates(env.DB, rates);
 }
 
@@ -52,7 +52,7 @@ export async function fetchFrankfurterLatest(env: Env, doFetch: FetchFn = fetch)
   const quotes = await quoteCurrencies(env.DB);
   const res = await doFetch(`${FRANKFURTER_URL}/latest?base=USD&symbols=${quotes.join(',')}`);
   if (!res.ok) throw new Error(`Frankfurter returned HTTP ${res.status}`);
-  return storeRates(env.DB, parseFrankfurter(await res.json(), quotes));
+  return storeRates(env.DB, await latestQuotes(res, false, quotes, new Date()));
 }
 
 /** Backfills daily ECB history for a range (used for old imports and reports). */
@@ -61,13 +61,45 @@ export async function backfillFrankfurter(
   from: LocalDate,
   to: LocalDate,
   doFetch: FetchFn = fetch,
+  now = new Date(),
 ): Promise<number> {
+  if (!validDay(from) || !validDay(to) || from > to || to > now.toISOString().slice(0, 10))
+    throw badRequest('Choose a valid date range ending no later than today.', 'invalid_body');
   const quotes = await quoteCurrencies(env.DB);
-  const res = await doFetch(
-    `${FRANKFURTER_URL}/${from}..${to}?base=USD&symbols=${quotes.join(',')}`,
-  );
-  if (!res.ok) throw new Error(`Frankfurter returned HTTP ${res.status}`);
-  return storeRates(env.DB, parseFrankfurter(await res.json(), quotes));
+  let rates: FxRate[];
+  try {
+    const res = await doFetch(
+      `${FRANKFURTER_URL}/${from}..${to}?base=USD&symbols=${quotes.join(',')}`,
+      {
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
+      },
+    );
+    const data = await rateBody(res, 1_000_000);
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('base' in data) ||
+      data.base !== 'USD' ||
+      ('amount' in data && data.amount !== 1) ||
+      !('rates' in data) ||
+      !data.rates ||
+      typeof data.rates !== 'object' ||
+      Array.isArray(data.rates) ||
+      !Object.entries(data.rates).every(
+        ([date, table]) => validDay(date) && date >= from && date <= to && validRateTable(table),
+      )
+    )
+      throw new Error('Invalid historical FX response');
+    rates = parseFrankfurter(data, quotes);
+  } catch {
+    throw new ApiError(
+      502,
+      'fx_history_unavailable',
+      'Could not verify historical rates. Try a shorter date range or retry later.',
+    );
+  }
+  return storeRates(env.DB, rates);
 }
 
 export function loadRates(db: D1Database): Promise<FxRate[]> {
@@ -88,7 +120,7 @@ export async function latestRate(db: D1Database, base: CurrencyCode, quote: Curr
 }
 
 /** Preserve the count fields for installed clients. Only count changed D1 rows. */
-export async function refreshRates(env: Env, doFetch: FetchFn = fetch) {
+export async function refreshRates(env: Env, doFetch: FetchFn = fetch, now = new Date()) {
   const quotes = await quoteCurrencies(env.DB);
   async function read(oxr: boolean) {
     const failed = (
@@ -112,36 +144,8 @@ export async function refreshRates(env: Env, doFetch: FetchFn = fetch) {
     }
     let rates: FxRate[];
     try {
-      const data: unknown = await response.json();
-      if (
-        !data ||
-        typeof data !== 'object' ||
-        !('base' in data) ||
-        data.base !== 'USD' ||
-        !('rates' in data) ||
-        !data.rates ||
-        typeof data.rates !== 'object' ||
-        Array.isArray(data.rates) ||
-        Object.values(data.rates).some(
-          (rate) => typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0,
-        ) ||
-        (oxr &&
-          (!('timestamp' in data) || typeof data.timestamp !== 'number' || data.timestamp <= 0)) ||
-        (!oxr &&
-          (!('date' in data) ||
-            typeof data.date !== 'string' ||
-            parseDateWithFormat(data.date, 'YYYY-MM-DD') !== data.date))
-      )
-        return failed('invalid_response');
-      rates = oxr ? parseOpenExchangeRates(data, quotes) : parseFrankfurter(data, quotes);
-      if (
-        !rates.length ||
-        rates.some(
-          (r) =>
-            !Number.isFinite(r.rate) || r.rate <= 0 || !parseDateWithFormat(r.date, 'YYYY-MM-DD'),
-        )
-      )
-        return failed('invalid_response');
+      rates = await latestQuotes(response, oxr, quotes, now);
+      if (!rates.length) return failed('invalid_response');
     } catch {
       return failed('invalid_response');
     }

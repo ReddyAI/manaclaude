@@ -58,7 +58,7 @@ export async function answerQuestion(
   const months: string[] = [];
   const thisMonth = monthOf(today);
   const from = firstDayOfMonth(addMonthsToMonth(thisMonth, -5));
-  const txns = await selectAll(db, transactionsTable, 'date >= ?', [from]);
+  const txns = await selectAll(db, transactionsTable, 'date BETWEEN ? AND ?', [from, today]);
   for (let i = 5; i >= 0; i -= 1) {
     const m = addMonthsToMonth(thisMonth, -i);
     const s = summarizeSpending(txns, ctx, {
@@ -71,8 +71,11 @@ export async function answerQuestion(
       .sort((a, b) => b[1] - a[1])
       .map(([id, v]) => `${names.get(id) ?? 'Uncategorized'} ${formatMoney(v, currency)}`)
       .join('; ');
+    const warning = s.missingRate
+      ? ` Partial totals. ${s.missingRate} transaction${s.missingRate === 1 ? '' : 's'} omitted for missing exchange rates.`
+      : '';
     months.push(
-      `${m}: spending ${formatMoney(s.spending, currency)}, income ${formatMoney(s.income, currency)}. By category: ${cats || 'none'}`,
+      `${m}: spending ${formatMoney(s.spending, currency)}, income ${formatMoney(s.income, currency)}. By category: ${cats || 'none'}${warning}`,
     );
   }
   const accountLines = accounts.map(

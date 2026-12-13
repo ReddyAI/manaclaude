@@ -178,6 +178,56 @@ describe('coinbase adapter', () => {
     };
   }
 
+  it.each([
+    { amount: '0', base: 'BTC', currency: 'USD' },
+    { amount: '5000', base: 'ETH', currency: 'USD' },
+    { amount: '5000', base: 'BTC', currency: 'EUR' },
+  ])('marks unusable spot prices as incomplete (%j)', async (data) => {
+    const fetch = fakeFetch(routes({ [`GET ${H}/prices/BTC-USD/spot`]: { json: { data } } }));
+    const r = await coinbaseAdapter.sync(makeCtx(S, fetch), makeConnection('coinbase'));
+    expect(r.holdingsSnapshots?.[0]?.status).toBe('partial');
+  });
+
+  it('combines separate wallets for one coin and rounds the total once', async () => {
+    const fetch = fakeFetch(
+      routes({
+        [`GET ${H}/accounts`]: ledgerPage([
+          { id: 'wallet-btc', currency: 'BTC', balance: { amount: '0.01', currency: 'BTC' } },
+          { id: 'vault', currency: 'BTC', balance: { amount: '0.01', currency: 'BTC' } },
+        ]),
+        [`GET ${H}/accounts/vault/buys`]: ledgerPage([]),
+        [`GET ${H}/accounts/vault/sells`]: ledgerPage([]),
+        [`GET ${H}/accounts/vault/transactions`]: ledgerPage([]),
+      }),
+    );
+    const r = await coinbaseAdapter.sync(makeCtx(S, fetch), makeConnection('coinbase'));
+    expect(r.holdings).toMatchObject([{ symbol: 'BTC', quantity: '0.02' }]);
+    expect(r.accounts[0]?.balance).toBe(136001);
+    expect(fetch.calls.filter((c) => c.url.pathname.endsWith('/spot'))).toHaveLength(1);
+  });
+
+  it('includes converted foreign cash in the native balance', async () => {
+    const fetch = fakeFetch(
+      routes({
+        [`GET ${H}/accounts`]: ledgerPage([
+          {
+            id: 'wallet-eur',
+            type: 'fiat',
+            currency: 'EUR',
+            balance: { amount: '25', currency: 'EUR' },
+          },
+        ]),
+        [`GET ${H}/prices/EUR-USD/spot`]: {
+          json: { data: { amount: '1.08', base: 'EUR', currency: 'USD' } },
+        },
+        [`GET ${H}/accounts/wallet-eur/transactions`]: ledgerPage([]),
+      }),
+    );
+    const r = await coinbaseAdapter.sync(makeCtx(S, fetch), makeConnection('coinbase'));
+    expect(r.accounts[0]?.balance).toBe(2700);
+    expect(r.holdings).toEqual([]);
+  });
+
   it('sends a bearer JWT whose uri names the method and path', async () => {
     const fetch = fakeFetch(routes());
     await coinbaseAdapter.sync(makeCtx(S, fetch), makeConnection('coinbase'));

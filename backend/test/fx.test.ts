@@ -18,6 +18,7 @@ import {
 import { createWorker } from '../src/worker';
 import { addAccount, freshDb, testEnv } from './helpers';
 import { client } from './worker';
+import { fetchScheduledLatest } from '../src/fx/latest';
 
 /** A fetch that serves the saved provider responses and records the URLs. */
 function fakeFetch() {
@@ -36,6 +37,51 @@ function fakeFetch() {
 }
 
 beforeEach(freshDb);
+
+it('rejects future and oversized latest quotes without changing saved rates', async () => {
+  const env = { ...testEnv, OXR_APP_ID: 'invented' };
+  const now = () => new Date('2026-11-05T16:00:00Z');
+  for (const bad of [
+    { date: '2026-11-06', timestamp: Math.floor(now().getTime() / 1000) + 1 },
+    { date: '2026-11-05', timestamp: 1793887200, padding: 'x'.repeat(40000) },
+    { date: '2026-11-05', timestamp: 1793887200, amount: 5 },
+  ]) {
+    const f = (async () =>
+      Response.json({ base: 'USD', rates: { INR: 80 }, ...bad })) as typeof fetch;
+    const res = await client({ fetch: f, now }, env).api('POST', '/v1/fx/refresh');
+    expect(res).toMatchObject({
+      status: 503,
+      body: {
+        sources: {
+          openExchangeRates: { status: 'invalid_response' },
+          frankfurter: { status: 'invalid_response' },
+        },
+      },
+    });
+    for (const source of ['openexchangerates', 'frankfurter_ecb'] as const)
+      await expect(fetchScheduledLatest(env, source, f, now())).rejects.toThrow();
+    expect(await loadRates(env.DB)).toEqual([]);
+  }
+});
+
+it('does not fetch invalid history ranges or save out-of-range quotes', async () => {
+  let calls = 0;
+  const fetcher = (async () => {
+    calls++;
+    return Response.json({
+      ...frankSeries,
+      rates: { ...frankSeries.rates, '2026-12-12': { INR: 300 } },
+    });
+  }) as typeof fetch;
+  const { api } = client({ fetch: fetcher, now: () => new Date('2026-11-05T16:00:00Z') });
+  const request = (from: string, to: string) => api('POST', '/v1/fx/backfill', { from, to });
+  expect((await request('2026-02-30', '2026-03-03')).status).toBe(400);
+  expect((await request('2026-10-20', '2026-10-10')).status).toBe(400);
+  expect((await request('2026-01-01', '2026-11-06')).status).toBe(400);
+  expect(calls).toBe(0);
+  expect((await request('2026-10-13', '2026-10-17')).status).toBe(502);
+  expect(await loadRates(testEnv.DB)).toEqual([]);
+});
 
 describe('FX rates', () => {
   it('stores the hourly Open Exchange Rates fetch with its timestamp, only for the currencies we use', async () => {

@@ -2399,3 +2399,53 @@ creation and editing. The browser test and app forms are unchanged.
 the forms' noon UTC timestamp for today's calendar date even before noon.
 The Worker uses the UTC day, preserves the submitted reading and still rejects
 later dates and other future timestamps. The opening date rule is unchanged.
+
+## 2026-12-13 — Historical review of account, import and investment integrity
+
+I traced 35 merged Codex PRs through #74 on main at `4836ba4`. Their combined
+diffs touched 199 distinct paths. The workspace TypeScript projects include
+170 of the 171 TypeScript paths. The deployment and recovery tests load the
+remaining Vitest configuration directly. This inventory guided the review
+and tests. It does not establish complete branch coverage.
+
+- For #10–13, #16, #24, #28, #31, #34–36, #41, #55–58, #63 and #72 I
+  checked bank matching, ownership of imported rows, account editing and
+  undo. Equal amounts and dates can describe different purchases. Automatic
+  matches now require a shared description or merchant, or an explicit
+  provider identity. An explicit pending reference must point to a hold.
+  Cash deposits, links, wallet creation and balance effects commit together.
+- For #38, #59, #61, #64–65 and #74 I checked investment snapshots, history
+  and retries. Coinbase now combines wallets per asset before rounding and
+  includes foreign cash at its spot rate. WazirX can use a positive USDT
+  cross rate when the direct INR price is zero. A partial valuation from
+  either connector leaves the prior account, holdings and cursor in place.
+- For #20, #22, #60, #62, #68–69, #71 and #73 I checked scheduled and
+  on-demand rates, assistant totals, consent, receipts and retry behavior.
+  Ask now flags missing rates and ignores future transactions. FX readers
+  check the decoded byte count, dates, base and rates before storing them.
+- For #18 and #39–40 I checked the recovery and deployment code and its local
+  tests. A fresh SQLite database applied all 20 migrations with clean foreign
+  keys after every migration and passed the integrity check. The Worker
+  bundled in a dry run. Provider tests use fixtures. No live accounts,
+  production restore, deployment or retrospective balance repair were run.
+
+### API contract for Claude
+
+- `POST /v1/cash` skips hidden wallets and rejects an explicitly selected
+  hidden wallet with 409 `account_changed`. ATM matching skips excluded rows.
+- `DELETE /v1/imports/:id/transactions` keeps bank-adopted rows and removes
+  matching generated ATM deposits with their imported withdrawals. The
+  `removed` count excludes generated deposits. Undo respects later manual
+  balance readings. Legacy deposits without a saved effect are treated as
+  generation zero. Both import undo and `DELETE /v1/transactions/:id/split`
+  return photos from deleted lines to `needs_review`.
+- `POST /v1/fx/backfill` returns 400 `invalid_body` for invalid, reversed or
+  future ranges, and 502 `fx_history_unavailable` for an unverifiable provider
+  response, including over 1,000,000 decoded bytes. `POST /v1/fx/refresh`
+  reports bad latest data as `invalid_response` per source with a 32 KiB limit.
+- `/authorize` rejects invalid callbacks and wholly unsupported scopes locally
+  with 400. A temporary failure returns 503. The MCP tool `budget_status`
+  returns each budget in its own currency with `monthTransactionsWithoutRate`
+  for the month in that currency. `net_worth_history` excludes unknown manual
+  balances, reports `accountsWithoutRate` IDs at the top level and per point,
+  and uses null when all participating balances lack rates.

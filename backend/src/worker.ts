@@ -153,15 +153,21 @@ export function createWorker(deps: AppDeps = {}) {
               through: addDays(today, -1),
             }).catch((e) => console.error('FX backfill failed', String(e)));
           if (controller.cron === '0 * * * *') {
-            await fetchScheduledLatest(env, 'openexchangerates', f).catch((e) =>
-              console.error('OXR fetch failed', String(e)),
-            );
+            await fetchScheduledLatest(
+              env,
+              'openexchangerates',
+              f,
+              deps.now?.() ?? new Date(controller.scheduledTime),
+            ).catch((e) => console.error('OXR fetch failed', String(e)));
             await backfill();
             return;
           }
-          await fetchScheduledLatest(env, 'frankfurter_ecb', f).catch((e) =>
-            console.error('Frankfurter fetch failed', String(e)),
-          );
+          await fetchScheduledLatest(
+            env,
+            'frankfurter_ecb',
+            f,
+            deps.now?.() ?? new Date(controller.scheduledTime),
+          ).catch((e) => console.error('Frankfurter fetch failed', String(e)));
           await backfill();
         });
       } catch {

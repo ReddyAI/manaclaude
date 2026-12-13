@@ -12,7 +12,7 @@ import { ApiError, badRequest, notFound } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
 import { guardedWrite, transactionForWrite } from './account-writes';
 import { tagChecks } from './transaction-validation';
-import { getTransaction } from './transactions';
+import { getTransaction, releaseTransactionReferences } from './transactions';
 
 export interface SplitResult {
   parent: Transaction;
@@ -128,6 +128,7 @@ export async function undoSplit(db: D1Database, parentId: Id): Promise<Transacti
   if ((linked?.n ?? 0) > 0) throw badRequest('Unlink the split lines from their transfers first.');
   const now = nowIso();
   await db.batch([
+    ...releaseTransactionReferences(db, 'split_parent_id', parentId, now),
     db.prepare('DELETE FROM transactions WHERE split_parent_id = ?').bind(parentId),
     db
       .prepare('UPDATE transactions SET is_split_parent = 0, updated_at = ? WHERE id = ?')

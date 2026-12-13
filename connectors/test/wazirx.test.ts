@@ -29,6 +29,38 @@ function routes(over: Record<string, unknown> = {}) {
 const ctxFor = (r = routes()) => makeCtx(SECRETS, fakeFetch(r));
 
 describe('wazirx adapter', () => {
+  it('rejects duplicated fund rows instead of adding the cash twice', async () => {
+    const fund = { asset: 'inr', free: '1', locked: '0' };
+    const ctx = ctxFor(routes({ [`GET ${H}/funds`]: { json: [fund, fund] } }));
+    await expect(wazirxAdapter.sync(ctx, makeConnection('wazirx'))).rejects.toThrow(/funds/);
+  });
+
+  it('marks the valuation as partial when a nonzero asset has no price', async () => {
+    const ctx = ctxFor(
+      routes({
+        [`GET ${H}/funds`]: { json: [{ asset: 'other', free: '1', locked: '0' }] },
+      }),
+    );
+    const result = await wazirxAdapter.sync(ctx, makeConnection('wazirx'));
+    expect(result.holdingsSnapshots?.[0]?.status).toBe('partial');
+  });
+
+  it('uses a positive cross rate when the direct INR quote is zero', async () => {
+    const ctx = ctxFor(
+      routes({
+        [`GET ${H}/tickers/24hr`]: {
+          json: [
+            { symbol: 'btcinr', lastPrice: '0' },
+            { symbol: 'btcusdt', lastPrice: '100' },
+            { symbol: 'usdtinr', lastPrice: '88' },
+          ],
+        },
+      }),
+    );
+    const result = await wazirxAdapter.sync(ctx, makeConnection('wazirx'));
+    expect(result.holdings[0]?.price).toBe('8800');
+  });
+
   it('signs signed calls with HMAC-SHA256 over the query string', async () => {
     const fetch = fakeFetch(routes());
     await wazirxAdapter.sync(makeCtx(SECRETS, fetch), makeConnection('wazirx'));

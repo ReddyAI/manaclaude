@@ -112,6 +112,69 @@ function json(res: unknown): Record<string, unknown> {
 }
 
 describe('MCP server at /mcp', () => {
+  it('returns a local 400 for an unregistered redirect or unsupported scope', async () => {
+    const { raw, api } = client();
+    const { body } = await api<{ clientId: string }>('POST', '/v1/mcp/clients', {
+      name: 'Example',
+      redirectUris: ['https://assistant.example/callback'],
+    });
+    for (const [path, scope] of [
+      ['other', 'read'],
+      ['callback', 'unrecognized'],
+    ] as const) {
+      const params = new URLSearchParams({
+        client_id: body.clientId,
+        response_type: 'code',
+        redirect_uri: 'https://assistant.example/' + path,
+        scope,
+        code_challenge: 'a'.repeat(43),
+        code_challenge_method: 'S256',
+      });
+      const res = await raw('/authorize?' + params);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('location')).toBeNull();
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(await res.text()).not.toContain(body.clientId);
+    }
+  });
+
+  it('keeps mixed currency budgets separate and reports missing rates in net worth', async () => {
+    const cash = await addAccount({ type: 'cash', currency: 'INR', balance: 7000 });
+    await addAccount({ type: 'checking', currency: 'USD', balance: 1900 });
+    await addTxn(cash, { amount: -1500, categoryId: 'cat_gifts', date: '2026-10-11' });
+    await db
+      .prepare(
+        "INSERT INTO budgets(id,category_id,month,amount,currency) VALUES ('one','cat_dining','2026-10',2000,'USD'),('two','cat_gifts','2026-10',4000,'INR')",
+      )
+      .run();
+    await db
+      .prepare(
+        "INSERT INTO balance_snapshots(account_id,date,balance,currency) VALUES (?,'2026-10-11',7000,'INR')",
+      )
+      .bind(cash.id)
+      .run();
+    const { raw } = client();
+    const mcp = await connect(raw, await getAccessToken(raw));
+    const budgets = json(
+      await mcp.callTool({ name: 'budget_status', arguments: { month: '2026-10' } }),
+    );
+    expect(budgets.budgets).toContainEqual(
+      expect.objectContaining({
+        categoryId: 'cat_gifts',
+        spent: expect.objectContaining({ currency: 'INR', minor: 1500 }),
+        left: expect.objectContaining({ currency: 'INR', minor: 2500 }),
+      }),
+    );
+    const worth = json(
+      await mcp.callTool({ name: 'net_worth_history', arguments: { currency: 'USD' } }),
+    );
+    expect(worth).toMatchObject({
+      current: { minor: 1900 },
+      accountsWithoutRate: [cash.id],
+      history: [{ date: '2026-10-11', netWorth: null, accountsWithoutRate: [cash.id] }],
+    });
+    await mcp.close();
+  });
   it('rejects requests without a token and advertises where to get one', async () => {
     const { raw } = client();
     const res = await raw('/mcp', {

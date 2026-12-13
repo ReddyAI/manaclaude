@@ -1,8 +1,8 @@
 import type { Account, CurrencyCode, Id, LocalDate, Transaction } from '@manaclaude/shared';
-import { bulkInsertSpecs, runSpecs } from '../db/bulk';
+import { bulkInsertSpecs, toStatement } from '../db/bulk';
 import { insertStatement, selectAll } from '../db/table';
-import { accountsTable, transactionsTable } from '../db/tables';
-import { existingLinkSpecs, linkFromCandidate, linkIdsSpec } from './matcher';
+import { accountsTable, transactionsTable, transferLinksTable } from '../db/tables';
+import { linkFromCandidate, linkIdsSpec } from './matcher';
 import { badRequest, conflict } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
 import { getTransaction, makeTransaction } from './transactions';
@@ -18,8 +18,11 @@ interface CashWallet {
   idempotencyKey?: string;
 }
 
-const defaultWalletSql = `SELECT id FROM accounts WHERE type = 'cash' AND currency = ?1
+const walletQuery = (
+  currency: string,
+) => `SELECT id FROM accounts WHERE type = 'cash' AND hidden = 0 AND currency = ${currency}
   AND connection_id IS NULL AND external_id IS NULL ORDER BY is_default_cash DESC, created_at, id LIMIT 1`;
+const defaultWalletSql = walletQuery('?1');
 
 function newWallet(input: CashWallet, now: string): Account {
   if (!/^[A-Z]{3}$/.test(input.currency)) throw badRequest('Currency must be a 3-letter code.');
@@ -139,7 +142,7 @@ export async function saveCashEntry(db: D1Database, entry: CashEntry, clock = ()
         const current = snapshot.account;
         if (current.currency !== currency)
           throw badRequest('The cash account uses another currency.');
-        if (current.connectionId || current.externalId)
+        if (current.hidden || current.connectionId || current.externalId)
           throw conflict('Cash account changed. Reload and try again.', 'account_changed');
         known = current.manualBalance?.currentKnown !== false;
         account = current;
@@ -201,11 +204,8 @@ const ATM = /\b(atm|cash withdrawal|cash wdl|atw|nwd)\b/i;
  * outside a cash account, add the matching deposit to the default cash account
  * in that currency (once; keyed by the withdrawal id) and link the pair.
  *
- * About nine D1 queries however many withdrawals there are (two years of
- * history can hold dozens), so it fits the Free plan's per-invocation limit:
- * the candidates, the accounts, one check for cash entries typed in by hand,
- * then multi-row writes for the deposits, the balances, the links and the
- * transactions' link ids.
+ * Write the withdrawal's cash effect, matching deposit and link in the same
+ * batch, including the first wallet if needed.
  */
 export async function recordAtmWithdrawals(
   db: D1Database,
@@ -230,6 +230,7 @@ export async function recordAtmWithdrawals(
       t.amount < 0 &&
       !t.transferLinkId &&
       !t.pending &&
+      !t.excluded &&
       !t.isSplitParent &&
       !t.splitParentId &&
       ATM.test(t.rawName),
@@ -243,11 +244,17 @@ export async function recordAtmWithdrawals(
   if (eligible.length === 0) return 0;
 
   // One default cash account per currency (created on first use).
+  const now = nowIso();
   const cashByCurrency = new Map<CurrencyCode, Account>();
   for (const currency of new Set(eligible.map((t) => t.currency))) {
     const all = [...accounts.values()]
       .filter(
-        (a) => a.type === 'cash' && a.currency === currency && !a.connectionId && !a.externalId,
+        (a) =>
+          a.type === 'cash' &&
+          !a.hidden &&
+          a.currency === currency &&
+          !a.connectionId &&
+          !a.externalId,
       )
       .sort(
         (a, b) =>
@@ -265,7 +272,7 @@ export async function recordAtmWithdrawals(
     const cash =
       all.find((a) => a.isDefaultCash) ??
       all[0] ??
-      (await createCashAccount(db, { currency, name: `Cash (${currency})`, isDefault: true }));
+      newWallet({ currency, name: `Cash (${currency})`, isDefault: true }, now);
     cashByCurrency.set(currency, cash);
   }
 
@@ -274,22 +281,25 @@ export async function recordAtmWithdrawals(
   const handEntries = await selectAll(
     db,
     transactionsTable,
-    'account_id IN (SELECT value FROM json_each(?)) AND transfer_link_id IS NULL AND amount > 0',
-    [JSON.stringify(cashIds)],
+    `(account_id IN (SELECT value FROM json_each(?)) AND transfer_link_id IS NULL AND amount > 0
+      AND excluded = 0 AND pending = 0 AND is_split_parent = 0 AND split_parent_id IS NULL)
+      OR (source = 'manual' AND external_id IN (SELECT 'atm:' || value FROM json_each(?)))`,
+    [JSON.stringify(cashIds), JSON.stringify(eligible.map((t) => t.id))],
   );
   const used = new Set<Id>();
   const days = (a: string, b: string) =>
     Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
-  const now = nowIso();
+  const alreadyMade = new Set(handEntries.map((t) => t.externalId));
   const pairs: { out: Transaction; deposit: Transaction; cash: Account }[] = [];
   for (const out of eligible) {
     const cash = cashByCurrency.get(out.currency)!;
+    if (alreadyMade.has('atm:' + out.id)) continue;
     const manual = handEntries.find(
       (h) =>
         !used.has(h.id) &&
         h.accountId === cash.id &&
         h.amount === -out.amount &&
-        h.externalId !== `atm:${out.id}` &&
+        !h.externalId?.startsWith('atm:') &&
         days(h.date, out.date) <= 5,
     );
     if (manual) {
@@ -313,31 +323,7 @@ export async function recordAtmWithdrawals(
   }
   if (pairs.length === 0) return 0;
 
-  // Insert the deposits; the unique (account, source, external id) index skips ones made before.
-  await runSpecs(
-    db,
-    bulkInsertSpecs(
-      transactionsTable,
-      pairs.map((p) => p.deposit),
-      'ignore',
-    ).map((s) => ({
-      ...s,
-      sql: s.sql.replace(
-        'WHERE true',
-        `WHERE EXISTS (SELECT 1 FROM accounts WHERE id = json_extract(value, '$[${Object.keys(transactionsTable.columns).indexOf('accountId')}]'))`,
-      ),
-    })),
-  );
-  const inserted = await db
-    .prepare('SELECT id FROM transactions WHERE id IN (SELECT value FROM json_each(?))')
-    .bind(JSON.stringify(pairs.map((p) => p.deposit.id)))
-    .all<{ id: string }>();
-  const fresh = new Set(inserted.results.map((r) => r.id));
-  const made = pairs.filter((p) => fresh.has(p.deposit.id));
-  if (made.length === 0) return 0;
-
-  // The deposit exists because of this withdrawal, so link the pair right away.
-  const links = made.map((p) =>
+  const links = pairs.map((p) =>
     linkFromCandidate(
       { out: p.out, in: p.deposit, kind: 'atm_withdrawal', score: 1, impliedRate: 1 },
       'auto',
@@ -345,17 +331,61 @@ export async function recordAtmWithdrawals(
       now,
     ),
   );
-  const byCash = new Map<Id, number>();
-  for (const p of made) byCash.set(p.cash.id, (byCash.get(p.cash.id) ?? 0) - p.out.amount);
-  await runSpecs(db, [
-    ...[...byCash.entries()].map(([id, delta]) => ({
-      sql: `UPDATE accounts SET balance = CASE WHEN EXISTS (SELECT 1 FROM manual_balance_overrides
-        WHERE account_id = accounts.id AND current_balance_known = 0) THEN 0 ELSE balance + ? END, updated_at = ? WHERE id = ?`,
-      params: [delta, now, id],
-      rows: 1,
-    })),
-    ...existingLinkSpecs(links),
+  // Recheck each debit and the chosen wallet in the writing batch, including
+  // a concurrent request creating a first wallet or changing the default.
+  const check = {
+    sql: `SELECT count(*) || '' FROM json_each(?1) j JOIN transactions t
+      ON t.id = json_extract(j.value,'$[0]')
+      WHERE t.amount = json_extract(j.value,'$[1]') AND t.currency = json_extract(j.value,'$[2]')
+        AND t.date = json_extract(j.value,'$[3]') AND t.updated_at = json_extract(j.value,'$[4]')
+        AND t.transfer_link_id IS NULL AND t.pending = 0 AND t.excluded = 0
+        AND t.split_parent_id IS NULL AND t.is_split_parent = 0
+        AND (${walletQuery('t.currency')}) IS json_extract(j.value,'$[5]')`,
+    id: JSON.stringify(
+      pairs.map(({ out, cash }) => [
+        out.id,
+        out.amount,
+        out.currency,
+        out.date,
+        out.updatedAt,
+        accounts.has(cash.id) ? cash.id : null,
+      ]),
+    ),
+    state: String(pairs.length),
+  };
+  const newWallets = [...cashByCurrency.values()].filter((a) => !accounts.has(a.id));
+  const ids = JSON.stringify(pairs.map((p) => p.deposit.id));
+  const writes = [
+    ...bulkInsertSpecs(accountsTable, newWallets),
+    ...bulkInsertSpecs(
+      transactionsTable,
+      pairs.map((p) => p.deposit),
+    ),
+    ...bulkInsertSpecs(transferLinksTable, links),
     linkIdsSpec(links, now),
-  ]);
+  ].map((s) => toStatement(db, s));
+  // A later explicit balance retires these effects, just as for quick-add.
+  writes.push(
+    db
+      .prepare(
+        `INSERT INTO cash_entry_effects(transaction_id,account_id,amount,generation)
+      SELECT t.id,t.account_id,CASE WHEN b.current_balance_known=0 THEN 0 ELSE t.amount END,
+        COALESCE(b.cash_generation,0) FROM transactions t
+      LEFT JOIN manual_balance_overrides b ON b.account_id=t.account_id
+      WHERE t.id IN (SELECT value FROM json_each(?))`,
+      )
+      .bind(ids),
+    db
+      .prepare(
+        `UPDATE accounts SET balance=CASE WHEN balance + d.delta BETWEEN -9007199254740991 AND 9007199254740991
+        THEN balance + d.delta ELSE NULL END,
+        updated_at=?1, balance_as_of=CASE WHEN d.delta=0 THEN balance_as_of ELSE ?1 END
+      FROM (SELECT account_id,sum(amount) AS delta FROM cash_entry_effects
+        WHERE transaction_id IN (SELECT value FROM json_each(?2)) GROUP BY account_id) d
+      WHERE accounts.id=d.account_id`,
+      )
+      .bind(now, ids),
+  );
+  await guardedWrite(db, [check], writes);
   return links.length;
 }

@@ -1,7 +1,8 @@
 import type { Account, FinanceDataset, Transaction, TransferLink } from '@manaclaude/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { attachReceipt } from '../src/receipts/service';
 import { getAccount, listAccounts } from '../src/services/accounts';
-import { saveCashAccount, saveCashEntry } from '../src/services/cash';
+import { recordAtmWithdrawals, saveCashAccount, saveCashEntry } from '../src/services/cash';
 import { editTransaction } from '../src/services/edits';
 import { linkManually, listLinks } from '../src/services/links';
 import { runTransferMatcher } from '../src/services/matcher';
@@ -26,6 +27,53 @@ const entry = { currency: 'USD', amount: -200, idempotencyKey: 'key_1' };
 const patch = (id: string, changes: object) =>
   api<{ transaction: Transaction }>('PATCH', path(id), changes);
 const dataset = async () => (await api<FinanceDataset>('GET', '/v1/dataset')).body;
+
+describe('cash routing and ATM deposits', () => {
+  it('does not send quick-add or ATM money to a hidden default wallet', async () => {
+    const checking = await addAccount({ type: 'checking' });
+    const hidden = await addAccount({ type: 'cash', hidden: true, isDefaultCash: true });
+    const visible = await addAccount({ type: 'cash' });
+    const saved = await saveCashEntry(db, entry, now);
+    expect(saved.value.accountId).toBe(visible.id);
+    await addTxn(checking, { amount: -5000, date, rawName: 'ATM withdrawal' });
+    await addTxn(checking, { amount: -9000, date, rawName: 'ATM withdrawal', excluded: true });
+    expect(await recordAtmWithdrawals(db)).toBe(1);
+    expect((await getAccount(db, hidden.id)).balance).toBe(0);
+    expect((await getAccount(db, visible.id)).balance).toBe(4800);
+  });
+
+  it('rolls back the deposit and first wallet if linking fails, then retries once', async () => {
+    const checking = await addAccount({ type: 'checking' });
+    await addTxn(checking, { amount: -5000, date, rawName: 'ATM withdrawal' });
+    await db
+      .prepare(
+        "CREATE TRIGGER fail_atm BEFORE INSERT ON transfer_links BEGIN SELECT RAISE(ABORT,'injected'); END",
+      )
+      .run();
+    try {
+      await expect(recordAtmWithdrawals(db)).rejects.toThrow(/injected/);
+    } finally {
+      await db.prepare('DROP TRIGGER fail_atm').run();
+    }
+    expect(await allTxns()).toHaveLength(1);
+    expect(await listAccounts(db)).toHaveLength(1);
+    expect(await recordAtmWithdrawals(db)).toBe(1);
+    expect(await recordAtmWithdrawals(db)).toBe(0);
+    expect((await listAccounts(db)).find((a) => a.type === 'cash')?.balance).toBe(5000);
+  });
+
+  it('does not manufacture cash if the withdrawal disappears during matching', async () => {
+    const checking = await addAccount({ type: 'checking' });
+    const cash = await addAccount({ type: 'cash' });
+    const out = await addTxn(checking, { amount: -5000, date, rawName: 'ATM withdrawal' });
+    const raced = beforeBatch(() =>
+      db.prepare('DELETE FROM transactions WHERE id=?').bind(out.id).run(),
+    );
+    await expect(recordAtmWithdrawals(raced)).rejects.toMatchObject({ status: 409 });
+    expect((await getAccount(db, cash.id)).balance).toBe(0);
+    expect(await allTxns()).toHaveLength(0);
+  });
+});
 
 describe('cash creation retries', () => {
   it('scopes keys by operation, replays the saved subject and detects changed inputs', async () => {
@@ -212,6 +260,38 @@ describe('transaction validation', () => {
       editTransaction(raced, t.id, { tagIds: ['tag_tax'], notes: 'Bad' }),
     ).rejects.toMatchObject({ code: 'account_changed' });
     expect(await getTransaction(db, t.id)).toEqual(t);
+  });
+
+  it('releases a photo when undoing a split and allows a fresh split with the same key', async () => {
+    const { value: t } = await saveCashEntry(db, entry, now);
+    const endpoint = path(t.id) + '/split';
+    const split = () =>
+      api<{ children: Transaction[] }>('POST', endpoint, {
+        idempotencyKey: 'undo-split',
+        lines: [
+          { amount: -100, categoryId: null },
+          { amount: -100, categoryId: null },
+        ],
+      });
+    const first = (await split()).body.children[0]!;
+    await db
+      .prepare(
+        "INSERT INTO receipts (id,r2_key,status,created_at,updated_at) VALUES ('photo','sample','needs_review',?,?)",
+      )
+      .bind(first.createdAt, first.updatedAt)
+      .run();
+    await attachReceipt(db, 'photo', first.id);
+    expect((await api('DELETE', endpoint)).status).toBe(200);
+    expect(
+      await db
+        .prepare("SELECT status, matched_transaction_id FROM receipts WHERE id='photo'")
+        .first(),
+    ).toEqual({ status: 'needs_review', matched_transaction_id: null });
+    const next = await split();
+    expect(next.status).toBe(201);
+    const second = next.body.children[0]!;
+    expect(second.id).not.toBe(first.id);
+    expect((await attachReceipt(db, 'photo', second.id)).matchedTransactionId).toBe(second.id);
   });
 
   it('validates split tags, locks the whole, and lets the parts carry their own details', async () => {

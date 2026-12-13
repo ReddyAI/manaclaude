@@ -104,6 +104,17 @@ describe('one active run per job', () => {
 describe('Ask AI context', () => {
   const ask = '/v1/ai/ask';
   const question = 'And last month?';
+  it('flags incomplete totals and excludes transactions after the question date', async () => {
+    const a = await addAccount({ type: 'checking', currency: 'INR' });
+    await addTxn(a, { date: '2026-11-01', amount: -550 });
+    const b = await addAccount({ type: 'checking', currency: 'USD' });
+    await addTxn(b, { date: '2026-11-03', amount: -8765 });
+    const ai = fakeAi({ text: 'One rate missing.' });
+    const caller = client({ ...ai.deps, now });
+    expect((await caller.api('POST', ask, { question })).status).toBe(200);
+    expect(ai.calls[0]!.prompt).toContain('1 transaction omitted for missing exchange rates');
+    expect(ai.calls[0]!.prompt).not.toContain('$87.65');
+  });
   const turn = {
     question: 'What did I spend at restaurants?',
     answer: 'A previous answer from the app',

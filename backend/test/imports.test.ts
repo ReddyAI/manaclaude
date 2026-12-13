@@ -19,8 +19,65 @@ import {
 import { fakeAi } from './fakes';
 import { addAccount, addTxn, allTxns, db, file, freshDb, spending, testEnv } from './helpers';
 import { client, upload } from './worker';
+import { accountDetail, patchAccount } from '../src/services/account-editing';
+import { getAccount } from '../src/services/accounts';
 
 beforeEach(freshDb);
+
+describe('undo after other financial activity', () => {
+  it.each([false, true])(
+    'reverses only the generated ATM effect, with a later reset %s',
+    async (reset) => {
+      const checking = await addAccount({ type: 'checking' });
+      const cash = await addAccount({ type: 'cash', balance: 500 });
+      const p = await previewImport(testEnv, {
+        ...file('Date,Description,Amount\n2026-10-01,ATM withdrawal,-20.00\n', 'atm.csv'),
+        accountId: checking.id,
+      });
+      await commitImport(testEnv, p.importId);
+      expect((await getAccount(db, cash.id)).balance).toBe(2500);
+      if (reset)
+        await patchAccount(db, cash.id, {
+          expectedVersion: (await accountDetail(db, cash.id)).version,
+          currentBalance: { amount: 1100, asOf: '2026-11-01T12:00:00Z' },
+        });
+      expect(await undoImport(db, p.importId)).toEqual({ removed: 1 });
+      expect((await getAccount(db, cash.id)).balance).toBe(reset ? 1100 : 500);
+      expect(await allTxns()).toHaveLength(0);
+      expect(await undoImport(db, p.importId)).toEqual({ removed: 0 });
+      expect(await db.prepare('SELECT * FROM cash_entry_effects').first()).toBeNull();
+    },
+  );
+
+  it('keeps a bank-confirmed row and releases the receipt for a deleted import row', async () => {
+    const checking = await addAccount({ type: 'checking' });
+    const p = await previewImport(testEnv, {
+      ...file('Date,Description,Amount\n2026-10-01,Tea,-2.00\n2026-10-02,Bus,-5.00\n', 'a.csv'),
+      accountId: checking.id,
+    });
+    await commitImport(testEnv, p.importId);
+    await db
+      .prepare(
+        "UPDATE transactions SET source='connector',connection_id='bank',external_id='confirmed' WHERE amount=-200",
+      )
+      .run();
+    const bus = (await allTxns()).find((t) => t.amount === -500)!;
+    await db
+      .prepare(
+        "INSERT INTO receipts (id,r2_key,matched_transaction_id,status,created_at,updated_at) VALUES ('photo','sample',?,'matched',?,?)",
+      )
+      .bind(bus.id, bus.createdAt, bus.updatedAt)
+      .run();
+    await db.prepare("UPDATE transactions SET receipt_id='photo' WHERE id=?").bind(bus.id).run();
+    expect(await undoImport(db, p.importId)).toEqual({ removed: 1 });
+    expect(await allTxns()).toMatchObject([{ externalId: 'confirmed', importId: null }]);
+    expect(
+      await db
+        .prepare("SELECT status, matched_transaction_id FROM receipts WHERE id='photo'")
+        .first(),
+    ).toEqual({ status: 'needs_review', matched_transaction_id: null });
+  });
+});
 
 describe('format detection', () => {
   it('recognises each format from its name or first bytes', () => {

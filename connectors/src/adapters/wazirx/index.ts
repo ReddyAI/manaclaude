@@ -1,11 +1,17 @@
-import { addDec, mulDec } from '@manaclaude/shared';
+import { addDec, cmpDec, mulDec, valueInMinor } from '@manaclaude/shared';
 import type { Connection, ConnectorContext, SyncResult } from '@manaclaude/shared';
 import { HttpClient } from '../../http';
 import { hmac, toHex } from '../../util/crypto';
 import { sinceCursor, encodeCursor, parseCursor } from '../../util/cursor';
 import { todayUtc, toLocalDate } from '../../util/dates';
 import { negate, toDecimalString, toMinor } from '../../util/decimal';
-import { connectionSecret, defineAdapter, emptyResult, providerAccount } from '../../kit';
+import {
+  connectionSecret,
+  defineAdapter,
+  emptyResult,
+  holdingsSnapshot,
+  providerAccount,
+} from '../../kit';
 import { ProviderDataError } from '../../errors';
 
 /**
@@ -232,7 +238,11 @@ export async function syncWazirX(
   const last = new Map(
     (Array.isArray(tickers) ? tickers : []).map((t) => [t.symbol.toLowerCase(), t.lastPrice]),
   );
-  const usdtInr = toDecimalString(last.get('usdtinr'));
+  const positiveQuote = (market: string) => {
+    const price = toDecimalString(last.get(market));
+    return price && cmpDec(price, '0') > 0 ? price : null;
+  };
+  const usdtInr = positiveQuote('usdtinr');
 
   let cash = 0;
   let value = 0;
@@ -243,8 +253,12 @@ export async function syncWazirX(
       (s) => /^[a-z0-9]+$/.test(s) && quoteCodes.some((q) => s.length > q.length && s.endsWith(q)),
     )
     .sort();
+  const seen = new Set<string>();
+  let partial = false;
   for (const f of funds) {
     const asset = f.asset.toLowerCase();
+    if (!asset || seen.has(asset)) throw new ProviderDataError('WazirX', 'funds');
+    seen.add(asset);
     const free = toDecimalString(f.free),
       locked = toDecimalString(f.locked);
     if (!free || !locked) throw new ProviderDataError('WazirX', 'balance');
@@ -254,10 +268,13 @@ export async function syncWazirX(
       cash += toMinor(qty, 'INR');
       continue;
     }
-    let price = toDecimalString(last.get(asset + 'inr'));
-    const other = toDecimalString(last.get(asset + 'usdt'));
+    let price = positiveQuote(asset + 'inr');
+    const other = positiveQuote(asset + 'usdt');
     if (!price && usdtInr && other) price = mulDec(other, usdtInr);
-    if (!price) continue;
+    if (!price || price === '0') {
+      partial = true;
+      continue;
+    }
 
     result.holdings.push({
       accountExternalId: accountId,
@@ -271,8 +288,9 @@ export async function syncWazirX(
       costBasis: null,
       lots: null,
     });
-    value += toMinor(mulDec(qty, price), 'INR');
+    value += valueInMinor(qty, price, 'INR');
   }
+  if (partial) holdingsSnapshot(result, accountId, 'partial');
   result.accounts.push(
     providerAccount({
       externalId: accountId,

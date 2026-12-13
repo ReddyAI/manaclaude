@@ -329,6 +329,20 @@ describe('transaction sync: pending to posted', () => {
     const out = plan([other, same], [incoming({ externalId: 'px', date: '2026-11-05' })]);
     expect(out.updates[0]?.id).toBe('h_same');
   });
+
+  it('never converts a different merchant’s hold or a previously posted purchase', () => {
+    const other = { ...pending, rawName: 'City Taxi', name: 'City Taxi' };
+    const posted = incoming({ externalId: 'final', date: '2026-11-04' });
+    expect(plan([other], [posted]).inserts).toHaveLength(1);
+    expect(
+      plan([{ ...pending, pending: false }], [{ ...posted, pendingExternalId: 'pend_1' }]).inserts,
+    ).toHaveLength(1);
+    // A provider-supplied identity can legitimately bridge a name and amount change.
+    expect(
+      plan([other], [{ ...posted, pendingExternalId: 'pend_1', amount: -475 }]).stats
+        .postedFromPending,
+    ).toBe(1);
+  });
 });
 
 describe('transaction sync: removals', () => {
@@ -391,6 +405,24 @@ describe('transaction sync: claiming rows that came from a file or by hand', () 
       connectionId: 'conn_1',
     });
     expect(out.updates[0]?.changes).not.toHaveProperty('name');
+  });
+
+  it('requires a matching description and never takes an individual split line', () => {
+    const sale = incoming({ externalId: 'p_new' });
+    for (const change of [
+      { name: 'Bookstore', rawName: 'Bookstore' },
+      { splitParentId: 'parent' },
+      { excluded: true },
+      { transferLinkId: 'confirmed' },
+    ]) {
+      const result = plan([{ ...imported, ...change }], [sale]);
+      expect(result.inserts).toHaveLength(1);
+      expect(result.updates).toEqual([]);
+    }
+    const local = { ...imported, rawName: 'चाय घर' };
+    expect(plan([local], [{ ...sale, rawName: 'दूध घर' }]).inserts).toHaveLength(1);
+    expect(plan([local], [{ ...sale, rawName: 'चाय-घर' }]).stats.claimedUnlinked).toBe(1);
+    expect(plan([{ ...local, rawName: '' }], [{ ...sale, rawName: '' }]).inserts).toHaveLength(1);
   });
 
   it('claims each file row at most once, so two identical coffees stay two', () => {

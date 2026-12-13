@@ -46,7 +46,11 @@ import { newId, nowIso, sha256Hex } from '../util/ids';
 import { recordAtmWithdrawals } from '../services/cash';
 import { linkFromCandidate, linkKind, runTransferMatcher } from '../services/matcher';
 import { getSettings } from '../services/settings';
-import { getTransaction, makeTransaction } from '../services/transactions';
+import {
+  getTransaction,
+  makeTransaction,
+  releaseTransactionReferences,
+} from '../services/transactions';
 import { filterMonefyRows, filterStatementRows } from '../history/imports';
 import { historyGuards, historySnapshot, readPolicy, writeHistory } from '../history/store';
 import { commitLeaseCutoff } from './cleanup';
@@ -1339,6 +1343,43 @@ interface ImportUndoResult {
   metadataKept?: number;
 }
 
+function undoAtmStatements(db: D1Database, importId: string, now: string) {
+  return [
+    // Include only still-linked, generated counterparts in this undo. An
+    // independently entered or deliberately unlinked deposit belongs to the user.
+    db
+      .prepare(
+        `UPDATE transactions AS deposit SET import_id=?1
+      FROM transactions AS debit
+      WHERE debit.import_id=?1 AND debit.source='import'
+        AND deposit.transfer_link_id=debit.transfer_link_id
+        AND deposit.external_id='atm:' || debit.id AND deposit.source='manual'
+        AND deposit.import_id IS NULL AND deposit.amount=-debit.amount AND deposit.currency=debit.currency`,
+      )
+      .bind(importId),
+    // Explicit wallet readings start a new generation. Older generated
+    // deposits predate effect tracking and can only affect the original baseline.
+    db
+      .prepare(
+        `UPDATE accounts SET balance=CASE WHEN balance-d.delta BETWEEN -9007199254740991 AND 9007199254740991
+        THEN balance-d.delta ELSE NULL END, balance_as_of=?1, updated_at=?1
+      FROM (SELECT t.account_id, sum(COALESCE(e.amount,t.amount)) AS delta FROM transactions t
+        LEFT JOIN cash_entry_effects e ON e.transaction_id=t.id
+        LEFT JOIN manual_balance_overrides b ON b.account_id=t.account_id
+        WHERE t.import_id=?2 AND t.source='manual' AND t.external_id LIKE 'atm:%'
+          AND COALESCE(e.generation,0)=COALESCE(b.cash_generation,0)
+          AND COALESCE(b.current_balance_known,1)=1 GROUP BY t.account_id) d
+      WHERE accounts.id=d.account_id AND accounts.type='cash' AND d.delta<>0`,
+      )
+      .bind(now, importId),
+    db
+      .prepare(
+        'DELETE FROM cash_entry_effects WHERE transaction_id IN (SELECT id FROM transactions WHERE import_id=?)',
+      )
+      .bind(importId),
+  ];
+}
+
 /** Undo the import and restore duplicate metadata when the kept transaction still matches the saved edit. */
 export async function undoImport(db: D1Database, importId: Id): Promise<ImportUndoResult> {
   const record = await loadRecord(db, importId);
@@ -1357,6 +1398,23 @@ export async function undoImport(db: D1Database, importId: Id): Promise<ImportUn
         )
         .bind(now, importId),
       ...metadata,
+      // A bank sync can adopt a matching CSV row. It now has an independent
+      // provider identity, so keep it and its split, links and receipt intact.
+      db
+        .prepare("UPDATE transactions SET import_id=NULL WHERE import_id=? AND source='connector'")
+        .bind(importId),
+      ...undoAtmStatements(db, importId, now),
+      ...releaseTransactionReferences(db, 'import_id', importId, now),
+      db
+        .prepare(
+          "DELETE FROM idempotency_keys WHERE scope='split' AND subject_id IN (SELECT id FROM transactions WHERE import_id=?)",
+        )
+        .bind(importId),
+      db
+        .prepare(
+          'DELETE FROM split_locks WHERE parent_id IN (SELECT id FROM transactions WHERE import_id=?)',
+        )
+        .bind(importId),
       db
         .prepare(
           "UPDATE transfer_links SET status = 'rejected', updated_at = ? WHERE out_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?) OR in_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?)",
@@ -1367,6 +1425,12 @@ export async function undoImport(db: D1Database, importId: Id): Promise<ImportUn
           "UPDATE transactions SET transfer_link_id = NULL WHERE transfer_link_id IN (SELECT id FROM transfer_links WHERE status = 'rejected' AND (out_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?) OR in_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?)))",
         )
         .bind(importId, importId),
+      // Generated deposits are not statement rows and do not count toward removed.
+      db
+        .prepare(
+          "DELETE FROM transactions WHERE import_id=? AND source='manual' AND external_id LIKE 'atm:%'",
+        )
+        .bind(importId),
       db.prepare('DELETE FROM transactions WHERE import_id = ?').bind(importId),
       // D1 meta.changes includes trigger writes. SQLite changes() counts only the
       // immediately preceding DELETE, within this same atomic batch.
