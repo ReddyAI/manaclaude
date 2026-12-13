@@ -26,7 +26,7 @@ import type {
 } from '../model/transaction';
 import type { Account } from '../model/account';
 import type { Goal } from '../model/budget';
-import type { Category, Tag } from '../model/category';
+import type { Category, CategoryGroup, CategoryIcon, CategoryKind, Tag } from '../model/category';
 import type { CsvMapping } from '../import/csv';
 import type { StatementCheck } from '../import/statement';
 import type {
@@ -145,12 +145,62 @@ export interface CategoryResponse {
   category: Category;
 }
 
-/** PATCH /v1/categories/:id. Only these keys are accepted; any other key is refused. */
+/**
+ * PATCH /v1/categories/:id. Only these keys are accepted; any other key is
+ * refused. Codex's #74 added icon, color, groupId and kind: the kind must
+ * match the group's, and only an unused category can change kind.
+ */
 export interface CategoryPatchRequest {
   name?: string;
   archived?: boolean;
   excludeFromBudget?: boolean;
   order?: number;
+  icon?: CategoryIcon;
+  color?: ColorSlot;
+  groupId?: Id;
+  kind?: CategoryKind;
+}
+
+/** DELETE /v1/categories/:id: only a category nothing uses. */
+export interface CategoryDeleteResponse {
+  deleted: true;
+}
+
+/** GET /v1/category-groups (Codex's #74) */
+export interface CategoryGroupsResponse {
+  groups: CategoryGroup[];
+}
+
+/** POST /v1/category-groups (201) and PATCH /v1/category-groups/:id */
+export interface CategoryGroupResponse {
+  group: CategoryGroup;
+}
+
+/** POST /v1/category-groups. Group names are distinct within a kind. */
+export interface CategoryGroupCreateRequest {
+  name: string;
+  kind: CategoryKind;
+  order?: number;
+}
+
+/** PATCH /v1/category-groups/:id. DELETE takes only an empty group. */
+export interface CategoryGroupPatchRequest {
+  name?: string;
+  order?: number;
+}
+
+/**
+ * POST /v1/category-groups/reorder (every group) or
+ * /v1/category-groups/:id/reorder (every category of the group, archived
+ * ones included): 1 to 2000 distinct ids in the new order. 409 means the
+ * list changed: load it again.
+ */
+export interface ReorderRequest {
+  ids: Id[];
+}
+
+export interface ReorderResponse {
+  ids: Id[];
 }
 
 /** POST /v1/rules, PUT /v1/rules/:id */

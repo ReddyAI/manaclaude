@@ -1,19 +1,16 @@
-import { COLOR_SLOTS, type Category, type CategoryIcon, type ColorSlot } from '@manaclaude/shared';
+import type { Category, CategoryIcon, ColorSlot } from '@manaclaude/shared';
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Chip, Switch, TextField } from '../../design/components/Controls';
-import { Icon } from '../../design/components/Icon';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { addCategory } from './actions';
+import { LookPicker } from './LookPicker';
 import {
-  CATEGORY_ICONS,
   CATEGORY_NAME_MAX,
   KIND_LABEL,
   freeColor,
@@ -24,8 +21,8 @@ import {
 
 /**
  * A new category in one of the groups the Worker already has (POST
- * /v1/categories). Its kind is the group's kind. Icon and colour can only be
- * chosen here: the Worker has no way to change them later.
+ * /v1/categories). Its kind is the group's kind. Icon and colour can be
+ * changed later on the category's sheet.
  */
 export function AddCategorySheet({
   visible,
@@ -136,46 +133,13 @@ export function AddCategorySheet({
               </Text>
             ) : null}
           </VStack>
-          <VStack gap="sm">
-            <Text variant="label" tone="muted">
-              Colour
-            </Text>
-            <HStack gap="xs" wrap>
-              {COLOR_SLOTS.map((slot, i) => (
-                <Pressable
-                  key={slot}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`Colour ${i + 1}`}
-                  accessibilityState={{ checked: slot === chosenColor }}
-                  onPress={() => setColor(slot)}
-                  testID={`category-add-color-${slot}`}
-                >
-                  <View style={styles.swatch(slot, slot === chosenColor)} />
-                </Pressable>
-              ))}
-            </HStack>
-          </VStack>
-          <VStack gap="sm">
-            <Text variant="label" tone="muted">
-              Icon
-            </Text>
-            <HStack gap="xs" wrap>
-              {CATEGORY_ICONS.map((key) => (
-                <Pressable
-                  key={key}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`Icon ${key}`}
-                  accessibilityState={{ checked: key === icon }}
-                  onPress={() => setIcon(key)}
-                  testID={`category-add-icon-${key}`}
-                >
-                  <View style={styles.iconCell(key === icon)}>
-                    <Icon name={key} size="sm" tone={key === icon ? 'accent' : 'muted'} />
-                  </View>
-                </Pressable>
-              ))}
-            </HStack>
-          </VStack>
+          <LookPicker
+            color={chosenColor}
+            icon={icon}
+            onColor={setColor}
+            onIcon={setIcon}
+            testPrefix="category-add"
+          />
           <HStack gap="md" align="center" justify="space-between">
             <Text variant="bodyStrong">Leave out of budgets</Text>
             <Switch
@@ -202,23 +166,3 @@ export function AddCategorySheet({
     </BottomSheet>
   );
 }
-
-const styles = StyleSheet.create((theme) => ({
-  swatch: (slot: ColorSlot, selected: boolean) => ({
-    width: theme.size.touchTarget,
-    height: theme.size.touchTarget,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.category[slot],
-    borderWidth: selected ? theme.size.focusRing : theme.size.hairline,
-    borderColor: selected ? theme.colors.text : theme.colors.border,
-  }),
-  iconCell: (selected: boolean) => ({
-    width: theme.size.touchTarget,
-    height: theme.size.touchTarget,
-    borderRadius: theme.radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: selected ? theme.size.focusRing : theme.size.hairline,
-    borderColor: selected ? theme.colors.accent : theme.colors.border,
-  }),
-}));

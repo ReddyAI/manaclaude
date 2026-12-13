@@ -1,5 +1,13 @@
 import type { Category, CategoryGroup } from '@manaclaude/shared';
-import { freeColor, moveOrders, nameProblem, orderAtEnd, sectionCategories } from '../categories';
+import {
+  categoryReorder,
+  freeColor,
+  groupNameProblem,
+  moveId,
+  nameProblem,
+  orderAtEnd,
+  sectionCategories,
+} from '../categories';
 
 /** Invented categories in the shape GET /v1/categories sends. */
 const cat = (id: string, patch: Partial<Category> = {}): Category => ({
@@ -45,45 +53,53 @@ describe('sectionCategories', () => {
   });
 });
 
-describe('moveOrders', () => {
+describe('categoryReorder', () => {
   const list = [
     cat('cat_a', { order: 10 }),
+    cat('cat_old', { order: 15, archived: true }),
     cat('cat_b', { order: 20 }),
     cat('cat_c', { order: 30 }),
+    cat('cat_pay', { groupId: 'grp_income', kind: 'income' }),
   ];
 
-  it('swaps the two values when a category moves one place', () => {
-    expect(moveOrders(list, 'cat_b', -1)).toEqual([
-      { id: 'cat_b', order: 10 },
-      { id: 'cat_a', order: 20 },
+  it('names every category of the group, archived ones last', () => {
+    expect(categoryReorder(list, 'grp_food', 'cat_b', -1)).toEqual([
+      'cat_b',
+      'cat_a',
+      'cat_c',
+      'cat_old',
     ]);
-    expect(moveOrders(list, 'cat_b', 1)).toEqual([
-      { id: 'cat_c', order: 20 },
-      { id: 'cat_b', order: 30 },
+    expect(categoryReorder(list, 'grp_food', 'cat_b', 1)).toEqual([
+      'cat_a',
+      'cat_c',
+      'cat_b',
+      'cat_old',
     ]);
   });
 
-  it('does nothing at either end or for an unknown id', () => {
-    expect(moveOrders(list, 'cat_a', -1)).toEqual([]);
-    expect(moveOrders(list, 'cat_c', 1)).toEqual([]);
-    expect(moveOrders(list, 'cat_x', 1)).toEqual([]);
+  it('keeps the order at either end or for an unknown id', () => {
+    const same = ['cat_a', 'cat_b', 'cat_c', 'cat_old'];
+    expect(categoryReorder(list, 'grp_food', 'cat_a', -1)).toEqual(same);
+    expect(categoryReorder(list, 'grp_food', 'cat_c', 1)).toEqual(same);
+    expect(categoryReorder(list, 'grp_food', 'cat_x', 1)).toEqual(same);
   });
+});
 
-  it('still moves categories that share one value (new ones get 999)', () => {
-    const tied = [
-      cat('cat_a', { order: 5 }),
-      cat('cat_n1', { order: 999 }),
-      cat('cat_n2', { order: 999 }),
-    ];
-    const changes = moveOrders(tied, 'cat_n2', -1);
-    expect(changes).toEqual([{ id: 'cat_n1', order: 1000 }]);
-    // Applied, the moved category comes first.
-    const after = tied.map((c) => ({
-      ...c,
-      order: changes.find((x) => x.id === c.id)?.order ?? c.order,
-    }));
-    const sorted = [...after].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-    expect(sorted.map((c) => c.id)).toEqual(['cat_a', 'cat_n2', 'cat_n1']);
+describe('groupNameProblem', () => {
+  it('needs a name not used by another group of the same kind', () => {
+    expect(groupNameProblem('  ', GROUPS, 'expense')).toBe('Type a name.');
+    expect(groupNameProblem('food', GROUPS, 'expense')).toBe(
+      'There is already a group called "Food".',
+    );
+    expect(groupNameProblem('Food', GROUPS, 'income')).toBeNull();
+    expect(groupNameProblem('Food', GROUPS, 'expense', 'grp_food')).toBeNull();
+    expect(groupNameProblem('x'.repeat(61), GROUPS, 'expense')).toMatch(/at most 60/);
+  });
+});
+
+describe('moveId', () => {
+  it('swaps with the neighbour', () => {
+    expect(moveId(['a', 'b', 'c'], 'c', -1)).toEqual(['a', 'c', 'b']);
   });
 });
 

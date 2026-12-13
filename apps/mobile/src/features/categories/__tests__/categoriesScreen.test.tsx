@@ -63,6 +63,11 @@ function worker(extra: Parameters<typeof fakeBackend>[0] = {}) {
         category: { id: 'cat_new', archived: false, order: 999, ...(call.body as object) },
       }),
     ...Object.fromEntries(LIST.map((c) => [`PATCH /v1/categories/${c.id}`, patch(c.id)])),
+    'POST /v1/category-groups/grp_food/reorder': (call) => {
+      const ids = (call.body as { ids: string[] }).ids;
+      ids.forEach((id, i) => store.set(id, { ...store.get(id)!, order: i }));
+      return json(200, { ids });
+    },
     ...extra,
   });
   return backend;
@@ -156,34 +161,91 @@ describe('categories screen', () => {
     expect(backend.sent('PATCH /v1/categories/cat_coffee')[2]!.body).toEqual({ archived: false });
   });
 
-  it('moves a category with one PATCH of its order per category that changes', async () => {
+  it('moves a category with one reorder call naming the whole group', async () => {
     worker();
     await open();
     await press('category-down-cat_groceries');
-    await waitFor(() => expect(backend.sent('PATCH /v1/categories/cat_dining')).toHaveLength(1));
-    expect(backend.sent('PATCH /v1/categories/cat_groceries')[0]!.body).toEqual({ order: 20 });
-    expect(backend.sent('PATCH /v1/categories/cat_dining')[0]!.body).toEqual({ order: 10 });
-    expect(backend.sent('PATCH /v1/categories/cat_coffee')).toHaveLength(0);
     await waitFor(() =>
       expect(screen.getByTestId('category-up-cat_dining').props.accessibilityState.disabled).toBe(
         true,
       ),
     );
+    const sent = backend.sent('POST /v1/category-groups/grp_food/reorder');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toEqual({
+      ids: ['cat_dining', 'cat_groceries', 'cat_coffee', 'cat_old'],
+    });
+    expect(backend.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });
 
-  it('shows the Worker refusing a change and loads the list again', async () => {
+  it('says the list changed when a reorder meets a 409, and loads it again', async () => {
     worker({
-      'PATCH /v1/categories/cat_dining': () =>
-        json(400, { error: 'invalid_body', message: 'order: Expected integer' }),
+      'POST /v1/category-groups/grp_food/reorder': () =>
+        json(409, { error: 'reorder_changed', message: 'The list changed.' }),
     });
     await open();
     await press('category-down-cat_groceries');
     await waitFor(() => expect(screen.getByTestId('categories-problem')).toBeTruthy());
-    expect(screen.getByText('order: Expected integer')).toBeTruthy();
-    // The first PATCH was refused, so the second is never sent.
-    expect(backend.sent('PATCH /v1/categories/cat_dining')).toHaveLength(1);
-    expect(backend.sent('PATCH /v1/categories/cat_groceries')).toHaveLength(0);
+    expect(
+      screen.getByText(/The list changed on your Worker meanwhile, so nothing moved/),
+    ).toBeTruthy();
     await waitFor(() => expect(backend.sent(GET)).toHaveLength(2));
+  });
+
+  it('changes the colour and icon with one PATCH', async () => {
+    worker();
+    await open();
+    await press('category-row-cat_dining');
+    expect(screen.getByTestId('category-save-look').props.accessibilityState.disabled).toBe(true);
+    await press('category-edit-icon-coffee');
+    await press('category-edit-color-c5');
+    await press('category-save-look');
+    await waitFor(() => expect(screen.getByTestId('category-notice')).toBeTruthy());
+    expect(backend.sent('PATCH /v1/categories/cat_dining')[0]!.body).toEqual({
+      color: 'c5',
+      icon: 'coffee',
+    });
+  });
+
+  it('moves a category to another group, with the kind when the group is of another kind', async () => {
+    worker();
+    await open();
+    await press('category-row-cat_coffee');
+    await press('category-move-group-grp_lifestyle');
+    expect(screen.queryByTestId('category-move-kind')).toBeNull();
+    await press('category-move');
+    await waitFor(() => expect(screen.getByTestId('category-notice')).toBeTruthy());
+    expect(backend.sent('PATCH /v1/categories/cat_coffee')[0]!.body).toEqual({
+      groupId: 'grp_lifestyle',
+    });
+    await press('category-move-group-grp_income');
+    expect(screen.getByTestId('category-move-kind')).toBeTruthy();
+    await press('category-move');
+    await waitFor(() => expect(backend.sent('PATCH /v1/categories/cat_coffee')).toHaveLength(2));
+    expect(backend.sent('PATCH /v1/categories/cat_coffee')[1]!.body).toEqual({
+      groupId: 'grp_income',
+      kind: 'income',
+    });
+  });
+
+  it('deletes an unused category after a second tap, and shows a refusal', async () => {
+    worker({
+      'DELETE /v1/categories/cat_coffee': () => json(200, { deleted: true }),
+      'DELETE /v1/categories/cat_dining': () =>
+        json(409, { error: 'category_in_use', message: 'This category is still used.' }),
+    });
+    await open();
+    await press('category-row-cat_dining');
+    await press('category-delete');
+    expect(backend.sent('DELETE /v1/categories/cat_dining')).toHaveLength(0);
+    await press('category-delete');
+    await waitFor(() => expect(screen.getByTestId('category-sheet-problem')).toBeTruthy());
+    expect(screen.getByText('This category is still used.')).toBeTruthy();
+    await press('category-row-cat_coffee');
+    await press('category-delete');
+    await press('category-delete');
+    await waitFor(() => expect(screen.queryByTestId('category-row-cat_coffee')).toBeNull());
+    expect(getFinance().categories.some((c) => c.id === 'cat_coffee')).toBe(false);
   });
 
   it('adds a category to an existing group with exactly what POST takes', async () => {
@@ -388,5 +450,66 @@ describe('tags', () => {
       color: 'c9',
     });
     expect(getFinance().tags.find((t) => t.id === 'tag_tax')?.name).toBe('Taxes 2026');
+  });
+});
+
+describe('category groups', () => {
+  it('adds a group with its kind and a name no other group of that kind has', async () => {
+    worker({
+      'POST /v1/category-groups': (call) =>
+        json(201, { group: { id: 'grp_new', order: 9, ...(call.body as object) } }),
+    });
+    await open();
+    await press('group-add');
+    await fireEvent.changeText(screen.getByTestId('group-name'), 'food');
+    await press('group-save');
+    expect(screen.getByText('There is already a group called "Food".')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('group-name'), ' Pets ');
+    await press('group-save');
+    await waitFor(() => expect(backend.sent('POST /v1/category-groups')).toHaveLength(1));
+    expect(backend.sent('POST /v1/category-groups')[0]!.body).toEqual({
+      name: 'Pets',
+      kind: 'expense',
+    });
+  });
+
+  it('renames a group, moves it, and deletes only an empty one', async () => {
+    worker({
+      'PATCH /v1/category-groups/grp_transport': (call) =>
+        json(200, {
+          group: { id: 'grp_transport', kind: 'expense', order: 3, ...(call.body as object) },
+        }),
+      'POST /v1/category-groups/reorder': (call) => json(200, call.body),
+      'DELETE /v1/category-groups/grp_transport': () => json(200, { deleted: true }),
+    });
+    await open();
+    // Food has categories; Transport has none in this list.
+    expect(screen.queryByTestId('group-delete-grp_food')).toBeNull();
+    await press('group-rename-grp_transport');
+    await fireEvent.changeText(screen.getByTestId('group-name'), 'Getting around');
+    await press('group-save');
+    await waitFor(() =>
+      expect(backend.sent('PATCH /v1/category-groups/grp_transport')[0]?.body).toEqual({
+        name: 'Getting around',
+      }),
+    );
+    await press('group-up-grp_transport');
+    await waitFor(() => expect(backend.sent('POST /v1/category-groups/reorder')).toHaveLength(1));
+    expect(backend.sent('POST /v1/category-groups/reorder')[0]!.body).toEqual({
+      ids: [
+        'grp_income',
+        'grp_housing',
+        'grp_transport',
+        'grp_food',
+        'grp_lifestyle',
+        'grp_health',
+        'grp_financial',
+        'grp_transfers',
+      ],
+    });
+    await press('group-delete-grp_transport');
+    await waitFor(() =>
+      expect(backend.sent('DELETE /v1/category-groups/grp_transport')).toHaveLength(1),
+    );
   });
 });
