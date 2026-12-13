@@ -114,10 +114,17 @@ export interface CashRequest {
   date?: LocalDate;
   notes?: string | null;
   accountId?: Id;
+  /**
+   * Optional retry key: 1 to 200 ASCII letters, digits, underscores or
+   * hyphens, made once per action and sent again only with the same body.
+   */
+  idempotencyKey?: string;
 }
 
 export interface CashResponse {
   transaction: Transaction;
+  /** Only with a key: true when this answers an earlier send of the same entry. */
+  replayed?: boolean;
 }
 
 /** POST /v1/accounts/cash */
@@ -126,10 +133,17 @@ export interface CreateCashAccountRequest {
   currency: CurrencyCode;
   balance?: MinorUnits;
   isDefault?: boolean;
+  /**
+   * Optional retry key: 1 to 200 ASCII letters, digits, underscores or
+   * hyphens, made once per action and sent again only with the same body.
+   */
+  idempotencyKey?: string;
 }
 
 export interface AccountResponse {
   account: Account;
+  /** Only on POST /v1/accounts/cash with a key: true when this answers an earlier send. */
+  replayed?: boolean;
 }
 
 /** POST /v1/categories */
@@ -212,6 +226,34 @@ export interface RuleResponse {
   rule: Rule;
   /** Transactions changed when the rule was applied to existing rows. */
   applied: number;
+}
+
+/**
+ * POST /v1/rules (or PUT /v1/rules/:id) after a preview: the same rule with
+ * the preview's token. 409 `rule_preview_changed` when the draft, the rules
+ * or the history changed since; preview again. `?apply=false` saves the rule
+ * for future transactions only.
+ */
+export type RuleSaveRequest = RuleInput & { previewToken?: string };
+
+/** One transaction a rule preview would change: only the changed fields. */
+export interface RulePreviewSample {
+  transactionId: Id;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  /** True when this draft makes the change, false when other rules do. */
+  changedByRule: boolean;
+}
+
+/** POST /v1/rules/preview or /v1/rules/:id/preview, with the full rule. Writes nothing. */
+export interface RulePreviewResponse {
+  previewToken: string;
+  /** Transactions that would change under all enabled rules. */
+  changed: number;
+  /** Of those, the ones where this draft makes a change. */
+  changedByRule: number;
+  /** Up to ten, this draft's own first. */
+  samples: RulePreviewSample[];
 }
 
 /** GET /v1/rules, by priority. */
@@ -763,6 +805,8 @@ export interface ReceiptResponse {
   match: ReceiptMatch | null;
   /** Other close candidates the user can pick. */
   candidates: ReceiptMatch[];
+  /** Only when the upload carried a key: true when this answers an earlier send of it. */
+  replayed?: boolean;
 }
 
 export interface ReceiptMatch {
@@ -807,9 +851,27 @@ export interface FxLatestResponse {
  * source has no key, could not be reached or answered with an error; the
  * Worker does not say which.
  */
+export type FxSourceStatus =
+  'ok' | 'not_configured' | 'unavailable' | 'invalid_response' | 'storage_error';
+
+/** How one rate source did on a refresh. */
+export interface FxSourceResult {
+  status: FxSourceStatus;
+  /** Rates received from the source. */
+  received: number;
+  /** Rows that changed. */
+  changed: number;
+  httpStatus?: number;
+}
+
+/**
+ * The two counts are rows changed per source; a working refresh can change
+ * none. 503 `fx_refresh_failed` (with the same body) when neither source worked.
+ */
 export interface FxRefreshResponse {
   openExchangeRates: number;
   frankfurter: number;
+  sources?: Partial<Record<'openExchangeRates' | 'frankfurter', FxSourceResult>>;
 }
 
 /** GET /v1/fx/rates?from&to */
@@ -928,6 +990,11 @@ export interface MatchRunResponse {
 export interface McpClientRequest {
   name: string;
   redirectUris: string[];
+  /**
+   * Optional retry key: 1 to 200 ASCII letters, digits, underscores or
+   * hyphens, made once per action and sent again only with the same body.
+   */
+  idempotencyKey?: string;
 }
 
 /**
@@ -936,7 +1003,9 @@ export interface McpClientRequest {
  */
 export interface McpClientResponse {
   clientId: string;
+  /** Null on a replay (`replayed: true`): the secret is only ever shown once. */
   clientSecret: string | null;
+  replayed?: boolean;
 }
 
 // ---- History sources: which of Monefy or the bank owns each account and date ----

@@ -1,4 +1,4 @@
-import type { Rule } from '@manaclaude/shared';
+import type { Rule, RulePreviewResponse } from '@manaclaude/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../design/components/Button';
@@ -8,7 +8,7 @@ import { Banner, EmptyState, SectionHeader } from '../../design/components/Decor
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
-import { errorText, isSuperseded } from '../../data/backend/client';
+import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
@@ -16,6 +16,8 @@ import { BackAction } from '../planning/BackAction';
 import { ActionEditor } from './ActionEditor';
 import { ConditionEditor } from './ConditionEditor';
 import { removeRule, rulesStore, saveRule } from './actions';
+import { RulePreviewCard } from './RulePreviewCard';
+import { previewRule } from './rulesApi';
 import {
   MAX_ACTIONS,
   MAX_CONDITIONS,
@@ -55,7 +57,10 @@ export function RuleEditScreen() {
 
   const [draft, setDraft] = useState<RuleDraft | null>(isNew ? emptyDraft() : null);
   const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'apply' | 'future' | 'delete' | null>(null);
+  // The Worker's preview, for the exact rule it was made for.
+  const [preview, setPreview] = useState<{ input: string; res: RulePreviewResponse } | null>(null);
+  const [previewNote, setPreviewNote] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // Set at once on a tap, so a fast second tap cannot save or delete twice.
@@ -124,6 +129,18 @@ export function RuleEditScreen() {
   const check = checkDraft(draft);
   const change = (patch: Partial<RuleDraft>) => setDraft({ ...draft, ...patch });
 
+  const inputKey = check.input ? JSON.stringify(check.input) : null;
+  // A preview counts only for the rule exactly as it is on screen now.
+  const shown = preview && preview.input === inputKey ? preview.res : null;
+
+  const askPreview = async (note: string | null) => {
+    if (!check.input || !inputKey) return;
+    const res = await previewRule(isNew ? null : rule!.id, check.input);
+    setPreview({ input: inputKey, res });
+    setPreviewNote(note);
+  };
+
+  /** First tap: the Worker says what saving would change. Nothing is saved yet. */
   const save = async () => {
     setTried(true);
     setProblem(null);
@@ -131,10 +148,40 @@ export function RuleEditScreen() {
     sending.current = true;
     setBusy('save');
     try {
-      await saveRule(isNew ? null : rule!.id, check.input);
-      leave();
+      await askPreview(null);
     } catch (e) {
       if (!isSuperseded(e)) setProblem(errorText(e));
+    } finally {
+      sending.current = false;
+      setBusy(null);
+    }
+  };
+
+  /** Saves the previewed rule, applied to stored transactions or for new ones only. */
+  const commit = async (apply: boolean) => {
+    if (!check.input || !shown || !live || sending.current) return;
+    sending.current = true;
+    setBusy(apply ? 'apply' : 'future');
+    setProblem(null);
+    try {
+      await saveRule(isNew ? null : rule!.id, check.input, {
+        previewToken: shown.previewToken,
+        apply,
+      });
+      leave();
+    } catch (e) {
+      if (isSuperseded(e)) return;
+      if (e instanceof BackendError && e.status === 409 && e.code === 'rule_preview_changed') {
+        // The rules or the history changed since the preview: show a new one, save nothing.
+        try {
+          await askPreview(
+            'Your rules or transactions changed since the last preview, so nothing was saved. This is the new preview.',
+          );
+        } catch (again) {
+          setPreview(null);
+          if (!isSuperseded(again)) setProblem(errorText(again));
+        }
+      } else setProblem(errorText(e));
     } finally {
       sending.current = false;
       setBusy(null);
@@ -169,10 +216,9 @@ export function RuleEditScreen() {
         </Banner>
       ) : null}
       {rule?.source === 'learned' ? (
-        <Text variant="caption" tone="muted">
-          The Worker made this rule from a category you corrected by hand. The next time you correct
-          the category of a transaction from the same merchant, the Worker writes this rule again
-          and your changes here are replaced.
+        <Text variant="caption" tone="muted" testID="rule-learned-note">
+          The Worker made this rule from a category you corrected by hand. Once you save a change
+          here, the rule is yours and later corrections no longer rewrite it.
         </Text>
       ) : null}
       <Card>
@@ -297,13 +343,27 @@ export function RuleEditScreen() {
         Saving also applies every rule that is on to the transactions already stored. The rules list
         then says how many changed.
       </Text>
-      <Button
-        label={isNew ? 'Save the rule' : 'Save changes'}
-        disabled={!live || busy !== null}
-        loading={busy === 'save'}
-        onPress={() => void save()}
-        testID="rule-save"
-      />
+      {previewNote && shown ? (
+        <Text variant="caption" tone="pending" testID="rule-preview-note">
+          {previewNote}
+        </Text>
+      ) : null}
+      {shown ? (
+        <RulePreviewCard
+          preview={shown}
+          busy={busy === 'apply' || busy === 'future' ? busy : null}
+          onApply={() => void commit(true)}
+          onFutureOnly={() => void commit(false)}
+        />
+      ) : (
+        <Button
+          label="Preview changes"
+          disabled={!live || busy !== null}
+          loading={busy === 'save'}
+          onPress={() => void save()}
+          testID="rule-save"
+        />
+      )}
       {rule ? (
         confirming ? (
           <Card tone="sunken">

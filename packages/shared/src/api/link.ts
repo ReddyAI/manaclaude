@@ -61,6 +61,12 @@ export interface SophtronStartRequest {
   refresh?: boolean;
   /** Pause syncing until the provider's accounts are matched to existing ones (Codex's #56). */
   reviewAccounts?: boolean;
+  /**
+   * Optional retry key (1 to 200 ASCII letters, digits, underscores or
+   * hyphens). A retry with the same key recovers the same link instead of
+   * starting a second login. Changed login details need a new key.
+   */
+  idempotencyKey?: string;
 }
 
 export interface LinkChallenge {
@@ -81,13 +87,14 @@ export interface SophtronLinkStatus {
   repaired?: boolean;
 }
 
-/** POST /v1/link/sophtron/:linkId/answer */
-export type SophtronAnswerRequest =
+/** POST /v1/link/sophtron/:linkId/answer. Each answer may carry its own `idempotencyKey`. */
+export type SophtronAnswerRequest = (
   | { type: 'security_answer'; answers: string[] }
   | { type: 'token_choice'; choice: string }
   | { type: 'token_input'; code: string }
   | { type: 'verify_phone' }
-  | { type: 'captcha'; text: string };
+  | { type: 'captcha'; text: string }
+) & { idempotencyKey?: string };
 
 /** POST /v1/link/simplefin */
 export interface SimplefinLinkRequest {

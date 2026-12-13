@@ -18,18 +18,29 @@ import type {
   SyncHistoryPolicySummary,
 } from '@manaclaude/shared';
 import { api } from '../../data/backend/client';
+import { newRetryKey, sendKeyed } from '../../data/backend/retryKey';
 
 /** The app's side of /v1/link (session E2). Credentials are sent once and never come back. */
 export const linkApi = {
   options: () => api<LinkOptionsResponse>('GET', '/v1/link/options'),
   sophtronSearch: (query: string) =>
     api<SophtronInstitutionsResponse>('POST', '/v1/link/sophtron/institutions', { query }),
-  sophtronStart: (body: SophtronStartRequest) =>
-    api<SophtronLinkStatus>('POST', '/v1/link/sophtron/start', body, { timeoutMs: 60_000 }),
+  /** Keyed, so a lost answer is asked again and recovers the same link instead of a second login. */
+  sophtronStart: (body: SophtronStartRequest) => {
+    const keyed = { ...body, idempotencyKey: body.idempotencyKey ?? newRetryKey() };
+    return sendKeyed(() =>
+      api<SophtronLinkStatus>('POST', '/v1/link/sophtron/start', keyed, { timeoutMs: 60_000 }),
+    );
+  },
   sophtronStatus: (linkId: string) =>
     api<SophtronLinkStatus>('GET', `/v1/link/sophtron/${linkId}`, undefined, { timeoutMs: 60_000 }),
-  sophtronAnswer: (linkId: string, answer: SophtronAnswerRequest) =>
-    api<SophtronLinkStatus>('POST', `/v1/link/sophtron/${linkId}/answer`, answer),
+  /** Each answer gets its own key; a lost reply is asked again with it. */
+  sophtronAnswer: (linkId: string, answer: SophtronAnswerRequest) => {
+    const keyed = { ...answer, idempotencyKey: newRetryKey() };
+    return sendKeyed(() =>
+      api<SophtronLinkStatus>('POST', `/v1/link/sophtron/${linkId}/answer`, keyed),
+    );
+  },
   simplefin: (setupToken: string, connectionId?: string, reviewAccounts?: boolean) =>
     api<LinkDoneResponse>('POST', '/v1/link/simplefin', {
       setupToken,

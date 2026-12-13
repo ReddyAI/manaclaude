@@ -57,9 +57,28 @@ const RULES = [
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 let backend: ReturnType<typeof fakeBackend>;
 
+const PREVIEW_TOKEN = 'e'.repeat(64);
+const PREVIEW = {
+  previewToken: PREVIEW_TOKEN,
+  changed: 4,
+  changedByRule: 3,
+  samples: [
+    {
+      transactionId: 'txn_missing',
+      before: { categoryId: null },
+      after: { categoryId: 'cat_paycheck' },
+      changedByRule: true,
+    },
+  ],
+};
+
 function worker(extra: Parameters<typeof fakeBackend>[0] = {}, rules = RULES) {
   backend = fakeBackend({
     'GET /v1/rules': () => json(200, { rules }),
+    'POST /v1/rules/preview': () => json(200, PREVIEW),
+    ...Object.fromEntries(
+      rules.map((r) => [`POST /v1/rules/${r.id}/preview`, () => json(200, PREVIEW)]),
+    ),
     'POST /v1/rules': (call) =>
       json(201, {
         rule: { ...rule('rule_new'), ...(call.body as object), source: 'user' },
@@ -198,10 +217,16 @@ describe('rule form', () => {
     await press('rule-add-action');
     await press('act-1-type-mark_reviewed');
     await press('rule-save');
+    await waitFor(() => expect(screen.getByTestId('rule-preview')).toBeTruthy());
+    expect(backend.sent('POST /v1/rules')).toHaveLength(0);
+    expect(screen.getByTestId('rule-preview-counts').props.children).toMatch(/changes 4 stored/);
+    expect(backend.sent('POST /v1/rules/preview')[0]!.body).toMatchObject({ name: 'Coffee shops' });
+    await press('rule-save-apply');
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     const sent = backend.sent('POST /v1/rules');
     expect(sent).toHaveLength(1);
     expect(sent[0]!.body).toEqual({
+      previewToken: PREVIEW_TOKEN,
       name: 'Coffee shops',
       enabled: true,
       priority: 100,
@@ -226,6 +251,12 @@ describe('rule form', () => {
     await act(async () => {
       fireEvent.press(screen.getByTestId('rule-save'));
       fireEvent.press(screen.getByTestId('rule-save'));
+    });
+    await waitFor(() => expect(screen.getByTestId('rule-preview')).toBeTruthy());
+    expect(backend.sent('POST /v1/rules/preview')).toHaveLength(1);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('rule-save-apply'));
+      fireEvent.press(screen.getByTestId('rule-save-apply'));
     });
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     expect(backend.sent('POST /v1/rules')).toHaveLength(1);
@@ -268,8 +299,12 @@ describe('rule form', () => {
     expect(screen.getByTestId('rule-name').props.value).toBe('Cafe');
     await fireEvent.changeText(screen.getByTestId('rule-priority'), '5');
     await press('rule-save');
+    await waitFor(() => expect(screen.getByTestId('rule-preview')).toBeTruthy());
+    expect(backend.sent('POST /v1/rules/rule_cafe/preview')).toHaveLength(1);
+    await press('rule-save-apply');
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     expect(backend.sent('PUT /v1/rules/rule_cafe')[0]!.body).toEqual({
+      previewToken: PREVIEW_TOKEN,
       name: 'Cafe',
       enabled: true,
       priority: 5,
@@ -286,7 +321,7 @@ describe('rule form', () => {
 
   it('shows the Worker refusing a save and stays on the form', async () => {
     worker({
-      'POST /v1/rules': () =>
+      'POST /v1/rules/preview': () =>
         json(400, { error: 'invalid_body', message: 'conditions.0.value: Too long' }),
     });
     mockParams = { id: 'new' };
@@ -298,6 +333,56 @@ describe('rule form', () => {
     await waitFor(() => expect(screen.getByTestId('rule-problem')).toBeTruthy());
     expect(screen.getByText('conditions.0.value: Too long')).toBeTruthy();
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('saves for new transactions only with apply=false', async () => {
+    worker();
+    mockParams = { id: 'rule_cafe' };
+    await render(<RuleEditScreen />);
+    await waitFor(() => expect(screen.getByTestId('rule-name')).toBeTruthy());
+    await press('rule-save');
+    await waitFor(() => expect(screen.getByTestId('rule-preview')).toBeTruthy());
+    await press('rule-save-future');
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    const sent = backend.sent('PUT /v1/rules/rule_cafe');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.search).toBe('?apply=false');
+    expect(getRulesNoticeForTests()).toMatch(/for new transactions only/);
+  });
+
+  it('previews again when the Worker says the preview is out of date', async () => {
+    let tries = 0;
+    worker({
+      'PUT /v1/rules/rule_cafe': () => {
+        tries += 1;
+        return tries === 1
+          ? json(409, { error: 'rule_preview_changed', message: 'Preview again.' })
+          : json(200, { rule: RULES[0], applied: 1 });
+      },
+    });
+    mockParams = { id: 'rule_cafe' };
+    await render(<RuleEditScreen />);
+    await waitFor(() => expect(screen.getByTestId('rule-name')).toBeTruthy());
+    await press('rule-save');
+    await waitFor(() => expect(screen.getByTestId('rule-preview')).toBeTruthy());
+    await press('rule-save-apply');
+    await waitFor(() => expect(screen.getByTestId('rule-preview-note')).toBeTruthy());
+    expect(backend.sent('POST /v1/rules/rule_cafe/preview')).toHaveLength(2);
+    expect(router.back).not.toHaveBeenCalled();
+    await press('rule-save-apply');
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+  });
+
+  it('asks for a new preview once the rule on screen changes', async () => {
+    worker();
+    mockParams = { id: 'rule_cafe' };
+    await render(<RuleEditScreen />);
+    await waitFor(() => expect(screen.getByTestId('rule-name')).toBeTruthy());
+    await press('rule-save');
+    await waitFor(() => expect(screen.getByTestId('rule-preview')).toBeTruthy());
+    await fireEvent.changeText(screen.getByTestId('rule-name'), 'Cafe 2');
+    expect(screen.queryByTestId('rule-preview')).toBeNull();
+    expect(screen.getByTestId('rule-save')).toBeTruthy();
   });
 
   it('deletes only after a second tap, and once for a fast double tap', async () => {

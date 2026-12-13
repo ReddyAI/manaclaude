@@ -17,6 +17,7 @@ import {
   checkDraft,
   createFailure,
   createMcpClient,
+  REPLAYED_TEXT,
   EMPTY_DRAFT,
   mcpServerUrl,
   NAME_MAX,
@@ -136,7 +137,12 @@ export function ConnectAssistantScreen() {
     const name = check.body.name;
     try {
       const res = await createMcpClient(check.body);
-      setMade({ name, clientId: res.clientId, clientSecret: res.clientSecret });
+      setMade({
+        name,
+        clientId: res.clientId,
+        clientSecret: res.clientSecret,
+        replayed: res.replayed === true,
+      });
       setDraft(EMPTY_DRAFT);
       setTried(false);
       haptic('confirm');
@@ -191,6 +197,10 @@ export function ConnectAssistantScreen() {
                   </Text>
                 </Banner>
               </>
+            ) : made.replayed ? (
+              <Text variant="caption" tone="pending" testID="mcp-replayed">
+                {REPLAYED_TEXT}
+              </Text>
             ) : (
               <Text variant="caption" tone="muted" testID="mcp-no-secret">
                 Your Worker made this client without a secret. Paste only the client ID.

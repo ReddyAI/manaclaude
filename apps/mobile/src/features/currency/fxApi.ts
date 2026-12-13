@@ -5,6 +5,8 @@ import type {
   FxLatestResponse,
   FxRefreshResponse,
   FxRateSource,
+  FxSourceResult,
+  FxSourceStatus,
 } from '@manaclaude/shared';
 import { dateWithYear } from './rateRanges';
 import { api } from '../../data/backend/client';
@@ -97,7 +99,39 @@ export function utcText(iso: string): string {
 const plural = (n: number) => `${n} ${n === 1 ? 'rate' : 'rates'}`;
 
 /** What a refresh did, in plain words. The Worker does not say why a source gave nothing. */
+const SOURCE_NAME = {
+  openExchangeRates: 'Open Exchange Rates',
+  frankfurter: 'The European Central Bank',
+} as const;
+
+const STATUS_TEXT: Record<FxSourceStatus, string> = {
+  ok: '',
+  not_configured: 'its key is not set on the Worker',
+  unavailable: 'it could not be reached',
+  invalid_response: 'it sent something the Worker could not read',
+  storage_error: 'the Worker could not store its rates',
+};
+
+/** One source's result from a Worker that reports each source (`sources`). */
+function sourceLine(name: keyof typeof SOURCE_NAME, r: FxSourceResult | undefined): string {
+  const who = SOURCE_NAME[name];
+  if (!r) return `${who} did not report.`;
+  if (r.status === 'ok')
+    return r.changed > 0
+      ? `${who} sent ${r.received} and ${plural(r.changed)} changed.`
+      : `${who} sent ${r.received}; none had changed.`;
+  return `${who} gave nothing: ${STATUS_TEXT[r.status]}${r.httpStatus ? ` (HTTP ${r.httpStatus})` : ''}.`;
+}
+
+/** True when no source worked. A working refresh can still change no rows. */
+export function refreshFailed(r: FxRefreshResponse): boolean {
+  if (r.sources) return !Object.values(r.sources).some((s) => s?.status === 'ok');
+  return r.openExchangeRates + r.frankfurter === 0;
+}
+
 export function refreshText(r: FxRefreshResponse): string {
+  if (r.sources)
+    return `${sourceLine('openExchangeRates', r.sources.openExchangeRates)} ${sourceLine('frankfurter', r.sources.frankfurter)}`;
   const why =
     'either its key is not set on the Worker or it could not be reached; the Worker does not say which';
   if (r.openExchangeRates > 0 && r.frankfurter > 0)

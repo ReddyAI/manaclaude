@@ -51,14 +51,24 @@ export function useRulesNotice(): string | null {
  * applies every enabled rule to every stored transaction; the answer says how
  * many changed.
  */
-export async function saveRule(id: string | null, input: RuleInput): Promise<RuleResponse> {
+export async function saveRule(
+  id: string | null,
+  input: RuleInput,
+  opts: { previewToken?: string; apply?: boolean } = {},
+): Promise<RuleResponse> {
+  const apply = opts.apply ?? true;
+  const body = opts.previewToken ? { ...input, previewToken: opts.previewToken } : input;
   const res = await rulesStore.mutate(
-    () => (id ? updateRule(id, input) : createRule(input)),
+    () => (id ? updateRule(id, body, apply) : createRule(body, apply)),
     (list, r) => put(list, r.rule),
   );
   intoDataset((rules) => put(rules, res.rule));
   afterApplied(res.applied);
-  setRulesNotice(`Saved "${res.rule.name}". ${changedText(res.applied)}`);
+  setRulesNotice(
+    apply
+      ? `Saved "${res.rule.name}". ${changedText(res.applied)}`
+      : `Saved "${res.rule.name}" for new transactions only. Nothing already stored was changed.`,
+  );
   return res;
 }
 

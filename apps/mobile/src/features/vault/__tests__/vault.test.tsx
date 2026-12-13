@@ -7,7 +7,7 @@ import { setFinance } from '../../../data/store';
 import { VaultFileScreen } from '../VaultFileScreen';
 import { VaultScreen } from '../VaultScreen';
 import { getVaultState, loadVault, resetVaultForTests } from '../vaultStore';
-import { LISTED, stored } from './fixtures';
+import { LISTED } from './fixtures';
 
 /** What the stand-in for the phone's file system saw. */
 const mockFs = {

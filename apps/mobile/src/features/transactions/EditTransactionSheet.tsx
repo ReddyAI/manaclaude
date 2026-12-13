@@ -12,6 +12,7 @@ import { useToday } from '../../data/selectors';
 import { useFinanceSelector } from '../../data/store';
 import { NewTagField } from '../tags/NewTagField';
 import { editTransaction } from './actions';
+import { isHandEnteredCash } from './cashDelete';
 import {
   checkEdit,
   draftFrom,
@@ -36,6 +37,7 @@ export function EditTransactionSheet({
   onClose: () => void;
 }) {
   const tags = useFinanceSelector((d) => d.tags);
+  const cashEntry = useFinanceSelector((d) => isHandEnteredCash(txn, d));
   const today = useToday();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<EditDraft>(() => draftFrom(txn));
@@ -84,7 +86,7 @@ export function EditTransactionSheet({
         {locks.splitWhole ? (
           <Text variant="caption" tone="muted" testID="edit-split-whole">
             {
-              'This transaction is split, so only its name and notes are changed here. Date, amount, kind, tags and "left out" belong to its parts.'
+              'This transaction is split, so only its name, notes and review state change here. Date, amount, category, kind, tags and "left out" belong to its parts.'
             }
           </Text>
         ) : (
@@ -218,8 +220,11 @@ export function EditTransactionSheet({
           testID="edit-notes"
         />
         <Text variant="caption" tone="muted">
-          Each field you change stays yours: syncs, imports, rules and the AI will not change it
-          again. Editing an amount does not change the account balance.
+          {`Each field you change stays yours: syncs, imports, rules and the AI will not change it again. ${
+            cashEntry
+              ? "This is a cash entry typed in by hand, so a new amount moves the wallet's balance by the difference."
+              : 'Editing an amount does not change the account balance.'
+          }`}
         </Text>
         <HStack gap="sm">
           <Button

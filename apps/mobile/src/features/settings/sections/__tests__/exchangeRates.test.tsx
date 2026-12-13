@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { setBackendConfigForTests } from '../../../../data/backend/config';
 import { fakeBackend, json } from '../../../../data/backend/__tests__/helpers';
 import { scheduleRefresh } from '../../../../data/backend/sync';
-import { refreshText, usdInrStore } from '../../../currency/fxApi';
+import { refreshFailed, refreshText, usdInrStore } from '../../../currency/fxApi';
 import { ExchangeRatesSection } from '../ExchangeRatesSection';
 
 jest.mock('expo-secure-store', () => ({
@@ -104,5 +104,26 @@ describe('exchange rates in Settings', () => {
     expect(refreshText({ openExchangeRates: 1, frankfurter: 0 })).toBe(
       'Open Exchange Rates gave 1 rate. The European Central Bank gave none: it could not be reached.',
     );
+  });
+
+  it('words each source when the Worker reports them, and counts a no-change refresh as working', () => {
+    const r = {
+      openExchangeRates: 0,
+      frankfurter: 0,
+      sources: {
+        openExchangeRates: { status: 'not_configured' as const, received: 0, changed: 0 },
+        frankfurter: { status: 'ok' as const, received: 30, changed: 0 },
+      },
+    };
+    expect(refreshText(r)).toBe(
+      'Open Exchange Rates gave nothing: its key is not set on the Worker. The European Central Bank sent 30; none had changed.',
+    );
+    expect(refreshFailed(r)).toBe(false);
+    expect(
+      refreshFailed({
+        ...r,
+        sources: { ...r.sources, frankfurter: { status: 'unavailable', received: 0, changed: 0 } },
+      }),
+    ).toBe(true);
   });
 });

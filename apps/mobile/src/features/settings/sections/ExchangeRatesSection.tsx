@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../../design/components/Button';
 import { Text } from '../../../design/components/Text';
 import { VStack } from '../../../design/components/Layout';
-import { errorText, isSuperseded } from '../../../data/backend/client';
+import { BackendError, errorText, isSuperseded } from '../../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { useBackendStatus } from '../../../data/backend/status';
 import { scheduleRefresh } from '../../../data/backend/sync';
@@ -15,6 +15,7 @@ import {
   backfillText,
   loadBackfillProgress,
   refreshRates,
+  refreshFailed,
   refreshText,
   SOURCE_LABEL,
   usdInrStore,
@@ -77,11 +78,18 @@ export function ExchangeRatesSection() {
     setResult(null);
     try {
       const r = await refreshRates();
-      setResult({ text: refreshText(r), failed: r.openExchangeRates + r.frankfurter === 0 });
+      setResult({ text: refreshText(r), failed: refreshFailed(r) });
       if (r.openExchangeRates + r.frankfurter > 0) scheduleRefresh();
       void usdInrStore.load();
     } catch (e) {
-      if (!isSuperseded(e)) setResult({ text: errorText(e), failed: true });
+      if (!isSuperseded(e))
+        setResult({
+          text:
+            e instanceof BackendError && e.code === 'fx_refresh_failed'
+              ? `Neither rate source worked, so the rates you have are unchanged. ${e.message}`
+              : errorText(e),
+          failed: true,
+        });
     } finally {
       sending.current = false;
       setBusy(false);
