@@ -56,6 +56,48 @@ async function open(handlers: Parameters<typeof goLive>[1]) {
 }
 
 describe('editing an account', () => {
+  it('records an opening balance without touching the balance now', async () => {
+    await open({
+      'GET /v1/accounts/acc_nre': () => json(200, { account: onWorker, version: V1 }),
+      'PATCH /v1/accounts/acc_nre': () => json(200, { account: onWorker, version: V2 }),
+    });
+    expect(screen.queryByTestId('account-edit-opening-amount')).toBeNull();
+    expect(screen.queryByTestId('account-edit-default-cash')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Record one'));
+    });
+    await type('account-edit-opening-amount', '2500');
+    await type('account-edit-opening-date', '2025-04-01');
+    await press('account-edit-save');
+    await waitFor(() => expect(screen.getByTestId('account-edit-saved')).toBeTruthy());
+    expect(backend!.sent('PATCH /v1/accounts/acc_nre').map((c) => c.body)).toEqual([
+      { expectedVersion: V1, openingBalance: { amount: 2500_00, date: '2025-04-01' } },
+    ]);
+  });
+
+  it('makes a cash wallet the default for its currency', async () => {
+    const cash = data.accounts.find((a) => a.id === 'acc_cash_inr')!;
+    const spare: Account = { ...cash, isDefaultCash: false, name: 'Spare cash' };
+    backend = await goLive(data, {
+      'GET /v1/accounts/acc_cash_inr': () => json(200, { account: spare, version: V1 }),
+      'PATCH /v1/accounts/acc_cash_inr': () =>
+        json(200, { account: { ...spare, isDefaultCash: true }, version: V2 }),
+    });
+    await render(<AccountEditSheet accountId="acc_cash_inr" visible onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId('account-edit-default-cash')).toBeTruthy());
+    await act(async () => {
+      fireEvent(screen.getByTestId('account-edit-default-cash'), 'valueChange', true);
+    });
+    await press('account-edit-save');
+    await waitFor(() => expect(screen.getByTestId('account-edit-saved')).toBeTruthy());
+    expect(backend.sent('PATCH /v1/accounts/acc_cash_inr').map((c) => c.body)).toEqual([
+      { expectedVersion: V1, isDefaultCash: true },
+    ]);
+    expect(screen.getByTestId('account-edit-default-note').props.children).toMatch(
+      /another INR wallet/,
+    );
+  });
+
   it('fills the form from the Worker and sends only the change with its version', async () => {
     await open({
       'GET /v1/accounts/acc_nre': () => json(200, { account: onWorker, version: V1 }),

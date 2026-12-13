@@ -26,6 +26,8 @@ import { AccountEditSheet } from './AccountEditSheet';
 import { isProviderAccount, readOnlyReason } from './accountEdit';
 import { connectionHealth, lastSyncText } from './health';
 import { RemoveAccountSheet } from './RemoveAccountSheet';
+import { TradebookSheet } from './TradebookSheet';
+import { isTradebookAccount } from './tradebook';
 
 /** /accounts/<id>: one account's balance, connection health and its transactions. */
 export function AccountDetailScreen() {
@@ -36,6 +38,7 @@ export function AccountDetailScreen() {
   const [open, setOpen] = useState<Transaction | null>(null);
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [removedNote, setRemovedNote] = useState<string | null>(null);
   const ready = isBackendReady(useBackendConfig());
   useBackendStatus();
@@ -147,7 +150,18 @@ export function AccountDetailScreen() {
                   <Text variant="caption" tone="muted" align="center" testID="account-read-only">
                     {readOnlyReason(account, data.connections)}
                   </Text>
-                ) : live ? (
+                ) : null}
+                {live && isTradebookAccount(account, data.connections) ? (
+                  <Button
+                    label="Import past trades"
+                    icon="file-up"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => setImporting(true)}
+                    testID="account-tradebook"
+                  />
+                ) : null}
+                {isProviderAccount(account) ? null : live ? (
                   <HStack gap="sm" justify="center">
                     <Button
                       label="Edit"
@@ -223,6 +237,13 @@ export function AccountDetailScreen() {
             }}
           />
         </>
+      ) : null}
+      {live && isTradebookAccount(account, data.connections) ? (
+        <TradebookSheet
+          accountId={account.id}
+          visible={importing}
+          onClose={() => setImporting(false)}
+        />
       ) : null}
     </Screen>
   );

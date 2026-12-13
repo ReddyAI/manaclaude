@@ -7,6 +7,7 @@ import type { AiProvider, Settings, MoneyPolicies } from '../model/settings';
 import type {
   ColorSlot,
   CurrencyCode,
+  DecimalString,
   Id,
   IsoDateTime,
   LocalDate,
@@ -25,6 +26,7 @@ import type {
   TransferLink,
 } from '../model/transaction';
 import type { Account } from '../model/account';
+import type { InvestmentActivityType } from '../model/investment';
 import type { Goal } from '../model/budget';
 import type { Category, CategoryGroup, CategoryIcon, CategoryKind, Tag } from '../model/category';
 import type { CsvMapping } from '../import/csv';
@@ -661,6 +663,18 @@ export interface AccountPatchRequest {
    */
   currentBalance?: ManualCurrentBalance | null;
   includeInNetWorth?: boolean;
+  /**
+   * Only true is accepted, on a visible cash wallet with no connection: it
+   * becomes the wallet for quick cash entries in its currency, and the
+   * Worker clears the mark on the old one (read the accounts again to see it).
+   */
+  isDefaultCash?: true;
+  /**
+   * A balance that was true on a past day, in minor units, or null to clear
+   * it. The current balance stays as it is; on a shared date the current
+   * reading wins. Dates after today are refused.
+   */
+  openingBalance?: ManualOpeningBalance | null;
 }
 
 /** Why GET /v1/accounts/:id/deletion-preview says an account cannot be removed. */
@@ -1287,3 +1301,36 @@ export interface WorkerStatusResponse {
 }
 
 export * from './link';
+
+// ---------------------------------------------------------------------------
+// Zerodha Console tradebook (POST /v1/accounts/:id/zerodha-tradebook/...)
+// ---------------------------------------------------------------------------
+
+/** One fill the tradebook would add, as the preview shows it. */
+export interface ZerodhaTradebookExample {
+  date: LocalDate;
+  symbol: string;
+  type: InvestmentActivityType;
+  quantity: DecimalString | null;
+  price: DecimalString | null;
+  /** Gross INR in minor units, without brokerage charges. */
+  amount: MinorUnits;
+}
+
+/** What a commit returns: the counts and any warnings. */
+export interface ZerodhaTradebookResult {
+  /** Rows read from the file. */
+  rows: number;
+  /** Fills your Worker already had. */
+  duplicates: number;
+  /** Fills that are (or would be) added. */
+  added: number;
+  warnings: string[];
+}
+
+/** What a preview returns; send `previewToken` with the same file to commit. */
+export interface ZerodhaTradebookPreview extends ZerodhaTradebookResult {
+  previewToken: string;
+  /** Up to ten of the fills that would be added. */
+  examples: ZerodhaTradebookExample[];
+}
