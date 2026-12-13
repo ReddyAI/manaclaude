@@ -182,7 +182,7 @@ async function loadRecord(
   };
 }
 
-export async function listImports(db: D1Database, query: PageQuery) {
+export async function listImports(db: D1Database, query: PageQuery = {}) {
   const { rows, nextCursor } = await newestPage(db, 'imports', query);
   return { imports: rows.map(importRecord), nextCursor };
 }
