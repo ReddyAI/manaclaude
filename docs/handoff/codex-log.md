@@ -2136,3 +2136,49 @@ responses so an empty result cannot permanently block another attempt.
   An empty, oversized or unsupported stored image returns 400.
 - `GET /v1/receipts/:id/image` now sends `Cache-Control: private, no-store`.
   The retry button still needs to be added on mobile after merge.
+
+## 2026-12-12 — Receipt uploads, AI jobs, follow-ups and list pagination (14–17)
+
+Started from main at `f64f509`. These changes reuse the existing D1 tables
+and require no new migration. The backend tests use invented data and
+injected AI responses. Mobile and shared types still need updates after merge.
+
+### API contract for Claude
+
+- `POST /v1/receipts` accepts an optional multipart text field
+  `idempotencyKey` of 1–200 letters (ASCII), digits, underscores or hyphens.
+  Generate one random key per upload action. Keep it across retries, along
+  with the same bytes, MIME type and optional `transactionId`. An intentional
+  new upload needs its own key. With a key, a 201 adds `replayed: false`
+  to `ReceiptResponse`. A repeat returns 200 with `replayed: true`, the current
+  receipt, `match: null` and up to four current candidates. Use the receipt's
+  `matchedTransactionId` for the attachment. Replays leave later edits intact.
+  Without a key, the existing 201 response shape remains unchanged.
+- An overlapping upload returns 409 `receipt_upload_in_progress`. Retry with
+  the same key. A stalled reservation can be reclaimed after five minutes.
+  A changed image, MIME type or purchase returns 409 `idempotency_conflict`.
+  A deleted receipt returns 409 `receipt_missing`. Refresh instead of silently
+  issuing a new key. Empty images and malformed keys return 400. To scan a
+  saved but unread receipt, keep using `POST /v1/receipts/:id/retry`.
+- `POST /v1/ai/jobs/:job` returns 409 `ai_job_in_progress` while the same
+  job or its nightly step holds a lease. Show that the job is running and
+  refresh later. Different jobs can run together. Manual leases expire after
+  15 minutes. A nightly step waits for a later scheduled tick if busy.
+- `POST /v1/ai/ask` still returns `{ answer }`. Send `question` (3–500 trimmed
+  characters) and optionally `history`, an array of up to five earlier
+  `{ question, answer }` pairs, oldest first. Each prior question has the same
+  limits. Each answer is 1–4,000 trimmed characters. History can contain
+  at most 8,000 characters total across those fields. Drop older pairs first.
+  Invalid input returns 400. Clear history for a new conversation. The Worker
+  sends the supplied text to the selected AI provider with freshly computed
+  summaries and does not save the conversation.
+- `GET /v1/vault`, `GET /v1/imports` and `GET /v1/alerts` retain their
+  `files`, `imports` and `alerts` arrays respectively. Each adds
+  `nextCursor: string | null`. Pass a non-null value as `cursor` to fetch
+  older rows. A null value ends the list. Optional integer `limit` starts
+  at 1. The default and maximum are 200 for files and imports, 100 for
+  alerts. Files and imports share cursors. Keep `dismissed=1` on each page
+  of dismissed alerts. Reset the cursor on filter changes or refresh.
+  Dismissed alerts use dismissal time, all other lists use creation time,
+  newest first with descending ID for ties. Invalid cursors or limits
+  return 400 `invalid_cursor` or `invalid_limit`.

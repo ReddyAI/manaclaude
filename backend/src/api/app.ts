@@ -35,9 +35,10 @@ import {
   providerStatus,
   type AiDeps,
 } from '../ai/provider';
-import { answerQuestion } from '../ai/jobs/ask';
+import { answerQuestion, askSchema } from '../ai/jobs/ask';
 import { JOBS, runJob, type JobName } from '../ai/jobs';
 import { listRecaps } from '../ai/jobs/recap';
+import { newestPage } from '../db/pages';
 import { fromRow, insertStatement, selectAll, selectOne, updateStatement } from '../db/table';
 import {
   categoriesTable,
@@ -671,7 +672,7 @@ export function createApp(deps: AppDeps = {}) {
     const res: ImportResponse = { preview, result };
     return c.json(res, 201);
   });
-  app.get('/v1/imports', async (c) => c.json({ imports: await listImports(c.env.DB) }));
+  app.get('/v1/imports', async (c) => c.json(await listImports(c.env.DB, c.req.query())));
   app.get('/v1/imports/:id', async (c) => c.json(await getImport(c.env.DB, c.req.param('id'))));
   app.post('/v1/imports/:id/duplicate-metadata/preview', async (c) => {
     const b = await body(c, metadataTargetSchema);
@@ -712,7 +713,10 @@ export function createApp(deps: AppDeps = {}) {
       })),
     });
   });
-  app.get('/v1/vault', async (c) => c.json({ files: await listImports(c.env.DB) }));
+  app.get('/v1/vault', async (c) => {
+    const { imports: files, nextCursor } = await listImports(c.env.DB, c.req.query());
+    return c.json({ files, nextCursor });
+  });
   app.get('/v1/vault/:id/file', async (c) => {
     const rec = await getImport(c.env.DB, c.req.param('id'));
     const obj = await c.env.FILES.get(rec.r2Key);
@@ -729,16 +733,25 @@ export function createApp(deps: AppDeps = {}) {
   // ---- Receipts ---------------------------------------------------------------
   app.post('/v1/receipts', async (c) => {
     const { form, file } = await fileFrom(c);
+    const key = form.get('idempotencyKey');
+    const target = form.get('transactionId');
+    if (
+      (key !== null && typeof key !== 'string') ||
+      (target !== null && typeof target !== 'string')
+    )
+      throw badRequest('Use text for the receipt key and transaction ID.', 'invalid_body');
     const res = await uploadReceipt(
       c.env,
       {
         bytes: new Uint8Array(await file.arrayBuffer()),
         contentType: file.type,
-        transactionId: (form.get('transactionId') as string | null) || undefined,
+        transactionId: target || undefined,
+        idempotencyKey: key ?? undefined,
       },
       c.get('deps'),
+      c.get('deps').now,
     );
-    return c.json(res, 201);
+    return c.json(res, res.replayed ? 200 : 201);
   });
   app.get('/v1/receipts', async (c) =>
     c.json({
@@ -847,19 +860,29 @@ export function createApp(deps: AppDeps = {}) {
     return c.json(await runJob(c.env, job, c.get('deps')));
   });
   app.post('/v1/ai/ask', async (c) => {
-    const b = await body(c, z.object({ question: z.string().min(3).max(500) }));
-    return c.json({ answer: await answerQuestion(c.env, b.question, c.get('deps')) });
+    const b = await body(c, askSchema);
+    const deps = c.get('deps');
+    return c.json({
+      answer: await answerQuestion(
+        c.env,
+        b.question,
+        deps,
+        nowIso(deps.now?.()).slice(0, 10),
+        b.history,
+      ),
+    });
   });
   app.get('/v1/alerts', async (c) => {
     // ?dismissed=1 lists the dismissed ones instead, newest dismissal first.
     const dismissed = c.req.query('dismissed') === '1';
-    const res = await c.env.DB.prepare(
-      dismissed
-        ? 'SELECT * FROM alerts WHERE dismissed_at IS NOT NULL ORDER BY dismissed_at DESC LIMIT 100'
-        : 'SELECT * FROM alerts WHERE dismissed_at IS NULL ORDER BY created_at DESC LIMIT 100',
-    ).all<Record<string, string | number | null>>();
+    const { rows, nextCursor } = await newestPage(
+      c.env.DB,
+      dismissed ? 'dismissed' : 'alerts',
+      c.req.query(),
+    );
     return c.json({
-      alerts: res.results.map((r) => ({
+      nextCursor,
+      alerts: rows.map((r) => ({
         id: r.id,
         type: r.type,
         transactionId: r.transaction_id,

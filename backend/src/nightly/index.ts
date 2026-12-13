@@ -15,6 +15,7 @@ import { getSettings } from '../services/settings';
 import { cleanPage, categorizePage, recurringNameKey, type CategorizeCursor } from './transactions';
 import { alertStep, indexPage, recurringStep, type AlertCursor } from './analysis';
 import { recapStep, startRecap, type RecapCursor } from './recap';
+import { jobCutoff, noManualJob } from '../ai/jobs/lease';
 import { lastCompletePeriod } from '../ai/jobs/recap';
 import { scheduledAi } from './ai';
 import { guard, LEASE_MS, nameWrites, page, SCAN_PAGE } from './store';
@@ -73,9 +74,9 @@ export async function runNightlyStep(
     .prepare(
       `INSERT INTO nightly_state (id, state, lease_token, lease_until) VALUES (1, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET lease_token = excluded.lease_token, lease_until = excluded.lease_until
-    WHERE nightly_state.lease_until <= ? RETURNING state`,
+    WHERE nightly_state.lease_until <= ? AND ${noManualJob} RETURNING state`,
     )
-    .bind(JSON.stringify(initial), token, time + LEASE_MS, time)
+    .bind(JSON.stringify(initial), token, time + LEASE_MS, time, jobCutoff(time))
     .first<{ state: string }>();
   if (!lease) return;
   let state = JSON.parse(lease.state) as NightlyState;

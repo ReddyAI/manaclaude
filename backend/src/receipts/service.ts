@@ -25,6 +25,7 @@ import { categoriesTable, receiptsTable, transactionsTable } from '../db/tables'
 import { ApiError, badRequest, conflict, notFound } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
 import { getSettings } from '../services/settings';
+import { reserveUpload, releaseUpload, type ReceiptUpload } from './uploads';
 import { splitTransaction } from '../services/splits';
 
 const RECEIPT_SCHEMA: JsonSchema & z.core.JSONSchema.JSONSchema = {
@@ -219,16 +220,29 @@ async function readReceipt(
  */
 export async function uploadReceipt(
   env: Env,
-  input: { bytes: Uint8Array<ArrayBuffer>; contentType: string; transactionId?: Id },
+  input: ReceiptUpload,
   aiDeps: AiDeps = {},
-): Promise<ReceiptResponse> {
+  clock: () => Date = () => new Date(),
+): Promise<ReceiptResponse & { replayed?: boolean }> {
   if (!MEDIA_TYPES.includes(input.contentType))
     throw badRequest('Send a JPEG, PNG, WebP or GIF image.');
-  if (input.bytes.byteLength > MAX_IMAGE_BYTES) throw badRequest('Receipt images up to 10 MB.');
-  const now = nowIso();
-  const id = newId('rcpt');
-  const r2Key = `receipts/${now.slice(0, 7)}/${id}`;
-  await env.FILES.put(r2Key, input.bytes, { httpMetadata: { contentType: input.contentType } });
+  if (!input.bytes.byteLength || input.bytes.byteLength > MAX_IMAGE_BYTES)
+    throw badRequest('Send a nonempty receipt image up to 10 MB.');
+  const time = clock();
+  const now = nowIso(time);
+  const db = env.DB;
+  const claim = await reserveUpload(db, input, time);
+  if (claim?.receipt) {
+    const receipt = claim.receipt;
+    return {
+      receipt,
+      replayed: true,
+      match: null,
+      candidates: (await receiptCandidates(db, receipt)).slice(0, 4),
+    };
+  }
+  const id = claim?.id ?? newId('rcpt');
+  const r2Key = `receipts/${claim ? 'uploads' : now.slice(0, 7)}/${id}`;
   let receipt: Receipt = {
     id,
     r2Key,
@@ -246,28 +260,49 @@ export async function uploadReceipt(
     createdAt: now,
     updatedAt: now,
   };
-  const settings = await getSettings(env.DB);
-  if (settings.aiEnabled) {
-    try {
-      receipt = {
-        ...receipt,
-        ...(await readReceipt(env, input.bytes, input.contentType, aiDeps)),
-        status: 'parsed',
-      };
-    } catch {
-      receipt.status = 'failed';
+  const target = input.transactionId;
+  try {
+    if (target && !(await selectOne(db, transactionsTable, 'id = ?', [target])))
+      throw notFound('Transaction not found.');
+    await env.FILES.put(r2Key, input.bytes, { httpMetadata: { contentType: input.contentType } });
+    const settings = await getSettings(env.DB);
+    if (settings.aiEnabled) {
+      try {
+        receipt = {
+          ...receipt,
+          ...(await readReceipt(env, input.bytes, input.contentType, aiDeps)),
+          status: 'parsed',
+        };
+      } catch {
+        receipt.status = 'failed';
+      }
     }
+    const checks = claim ? [claim.check] : [];
+    const writes = [insertStatement(db, receiptsTable, receipt)];
+    if (target) {
+      checks.push({
+        sql: "SELECT 'present' FROM transactions WHERE id = ?1",
+        id: target,
+        state: 'present',
+      });
+      writes.push(...attachmentWrites(db, id, target, now));
+    }
+    if (claim) writes.push(claim.finish);
+    if (checks.length) await guardedWrite(db, checks, writes);
+    else await writes[0]!.run();
+  } catch (error) {
+    if (claim) await releaseUpload(env, claim.check, r2Key, clock());
+    else if (!(await selectOne(db, receiptsTable, 'id = ?', [id]))) await env.FILES.delete(r2Key);
+    throw error;
   }
-  await insertStatement(env.DB, receiptsTable, receipt).run();
-  if (input.transactionId) {
-    const attached = await attachReceipt(env.DB, id, input.transactionId);
-    return {
-      receipt: attached,
-      match: { transactionId: input.transactionId, score: 1, reason: 'attached by you' },
-      candidates: [],
-    };
-  }
-  return matchReceipt(env.DB, receipt);
+  const response: ReceiptResponse = target
+    ? {
+        receipt: { ...receipt, matchedTransactionId: target, status: 'matched' },
+        match: { transactionId: target, score: 1, reason: 'attached by you' },
+        candidates: [],
+      }
+    : await matchReceipt(db, receipt);
+  return claim ? { ...response, replayed: false } : response;
 }
 
 const SCAN_LEASE_MS = 5 * 60_000;
@@ -405,6 +440,29 @@ export async function matchReceipt(db: D1Database, receipt: Receipt): Promise<Re
   };
 }
 
+function attachmentWrites(db: D1Database, receiptId: Id, transactionId: Id, now: string) {
+  return [
+    db
+      .prepare(
+        `UPDATE receipts SET matched_transaction_id = NULL, status = 'needs_review', updated_at = ?
+         WHERE matched_transaction_id = ? AND id <> ?`,
+      )
+      .bind(now, transactionId, receiptId),
+    db
+      .prepare('UPDATE transactions SET receipt_id = NULL, updated_at = ? WHERE receipt_id = ?')
+      .bind(now, receiptId),
+    db
+      .prepare('UPDATE transactions SET receipt_id = ?, updated_at = ? WHERE id = ?')
+      .bind(receiptId, now, transactionId),
+    updateStatement(
+      db,
+      receiptsTable,
+      { id: receiptId },
+      { matchedTransactionId: transactionId, status: 'matched', updatedAt: now },
+    ),
+  ];
+}
+
 export async function attachReceipt(
   db: D1Database,
   receiptId: Id,
@@ -436,26 +494,7 @@ export async function attachReceipt(
         state: 'present',
       },
     ],
-    [
-      db
-        .prepare(
-          `UPDATE receipts SET matched_transaction_id = NULL, status = 'needs_review', updated_at = ?
-         WHERE matched_transaction_id = ? AND id <> ?`,
-        )
-        .bind(now, transactionId, receiptId),
-      db
-        .prepare('UPDATE transactions SET receipt_id = NULL, updated_at = ? WHERE receipt_id = ?')
-        .bind(now, receiptId),
-      db
-        .prepare('UPDATE transactions SET receipt_id = ?, updated_at = ? WHERE id = ?')
-        .bind(receiptId, now, transactionId),
-      updateStatement(
-        db,
-        receiptsTable,
-        { id: receiptId },
-        { matchedTransactionId: transactionId, status: 'matched', updatedAt: now },
-      ),
-    ],
+    attachmentWrites(db, receiptId, transactionId, now),
   );
   return { ...receipt, matchedTransactionId: transactionId, status: 'matched', updatedAt: now };
 }

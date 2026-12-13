@@ -31,6 +31,7 @@ import type { Env } from '../env';
 import { getAi, type AiDeps } from '../ai/provider';
 import { bulkInsertSpecs, type StatementSpec } from '../db/bulk';
 import { selectAll } from '../db/table';
+import { newestPage, type PageQuery } from '../db/pages';
 import {
   accountsTable,
   categoriesTable,
@@ -181,16 +182,9 @@ async function loadRecord(
   };
 }
 
-export async function listImports(db: D1Database): Promise<ImportRecord[]> {
-  // Read the vault list in one snapshot, even if cleanup removes a preview concurrently.
-  const rows = await db
-    .prepare(
-      `SELECT id, format, status, account_id, file_name, content_type, size,
-    sha256, r2_key, rows_total, rows_added, rows_matched, rows_skipped, error, period_start,
-    period_end, created_at, updated_at, committed_at FROM imports ORDER BY created_at DESC LIMIT 200`,
-    )
-    .all<Record<string, unknown>>();
-  return rows.results.map(importRecord);
+export async function listImports(db: D1Database, query: PageQuery) {
+  const { rows, nextCursor } = await newestPage(db, 'imports', query);
+  return { imports: rows.map(importRecord), nextCursor };
 }
 
 export async function getImport(db: D1Database, id: Id) {
