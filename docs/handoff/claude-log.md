@@ -1647,3 +1647,13 @@ Started from main at `04c74a6` on `claude/app-side-codex-68-75`. App and shared 
 
 - New and updated tests in ask, aiJobs, receiptRetry, vault, alerts, import, categories, categoriesScreen, accountEdit, accountEditSheet, tradebook, rulesScreen and exchangeRates. All data is invented.
 - `npm run check`: see the pull request. Nothing was run against a real Worker or provider.
+
+## 2026-12-13: Billionaire on the iPhone and iPad home screen
+
+The plan's iOS item offers two routes: a web app on the home screen at no cost, or a native build that needs an Apple Developer account. This adds the first one. The second waits on Sankar deciding whether to pay for the developer account.
+
+- `apps/mobile/public/index.html` replaces Expo's default page template for the single-page web build. It adds the Apple home-screen tags (full screen, title, translucent status bar, touch icon), a link to the web manifest and `viewport-fit=cover`. Unistyles reports zero safe-area insets on the web, so `#root` pads itself with `env(safe-area-inset-*)`; those are zero in a normal browser tab.
+- `public/manifest.webmanifest` and three icons (180, 192 and 512 pixels) are resized copies of `assets/images/icon.png`. `app.json` gains the web name, description and theme colour.
+- Settings gains an "iPhone and iPad" section on the web build only (`InstallSection`, helpers in `features/settings/install.ts`). In Safari on an iPhone or iPad it lists the Add to Home Screen steps, and in another iOS browser it says to open Safari. From the home screen it says it's running there. It points out that the home-screen app keeps its own storage, so the backend address and token go in again once.
+- Defaults: the status bar text is white (Apple reads that tag once at launch, so it can't follow the light looks). iPads in desktop mode are spotted by a Mac platform with a touch screen.
+- No backend change. Cloudflare Pages already serves the web build, so the next Deploy to Cloudflare publishes this.
