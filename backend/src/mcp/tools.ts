@@ -15,7 +15,6 @@ import {
 import type { Env } from '../env';
 import { selectAll, selectOne } from '../db/table';
 import {
-  accountsTable,
   balanceSnapshotsTable,
   budgetsTable,
   categoriesTable,
@@ -188,7 +187,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     },
   );
 
-  async function spendingFor(from: string, to: string, currency: string) {
+  async function spendingFor(from: string, to: string) {
     const [txns, categories, links, rates] = await Promise.all([
       selectAll(db, transactionsTable, 'date >= ? AND date <= ?', [from, to]),
       selectAll(db, categoriesTable),
@@ -196,7 +195,10 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
       loadRates(db),
     ]);
     const ctx = buildTreatmentContext(settings.moneyPolicies, categories, links);
-    return { summary: summarizeSpending(txns, ctx, { from, to, currency, rates }), categories };
+    return {
+      summarize: (currency: string) => summarizeSpending(txns, ctx, { from, to, currency, rates }),
+      categories,
+    };
   }
 
   server.registerTool(
@@ -210,7 +212,8 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     },
     async ({ from, to, currency }) => {
       const cur = (currency ?? settings.primaryCurrency).toUpperCase();
-      const { summary, categories } = await spendingFor(from, to, cur);
+      const { summarize, categories } = await spendingFor(from, to);
+      const summary = summarize(cur);
       const names = new Map(categories.map((c) => [c.id, c.name]));
       return result({
         from,
@@ -243,12 +246,16 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     async (args) => {
       const m = args.month ?? monthOf(todayLocal());
       const budgets = await selectAll(db, budgetsTable, 'month = ?', [m]);
-      const cur = budgets[0]?.currency ?? settings.primaryCurrency;
-      const { summary, categories } = await spendingFor(firstDayOfMonth(m), lastDayOfMonth(m), cur);
+      const { summarize, categories } = await spendingFor(firstDayOfMonth(m), lastDayOfMonth(m));
+      const summaries = new Map(
+        [...new Set(budgets.map((b) => b.currency))].map((cur) => [cur, summarize(cur)]),
+      );
       const names = new Map(categories.map((c) => [c.id, c.name]));
       return result({
         month: m,
         budgets: budgets.map((b) => {
+          const cur = b.currency;
+          const summary = summaries.get(cur)!;
           const spent = summary.byCategory[b.categoryId] ?? 0;
           return {
             categoryId: b.categoryId,
@@ -256,6 +263,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
             budgeted: amount(b.amount, b.currency),
             spent: amount(spent, cur),
             left: amount(b.amount - spent, cur),
+            monthTransactionsWithoutRate: summary.missingRate,
             rollover: b.rollover,
           };
         }),
@@ -328,33 +336,49 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     },
     async (args) => {
       const cur = (args.currency ?? settings.primaryCurrency).toUpperCase();
-      const [accounts, snaps, rates] = await Promise.all([
-        selectAll(db, accountsTable, 'include_in_net_worth = 1'),
+      const [allAccounts, snaps, rates] = await Promise.all([
+        listAccounts(db),
         selectAll(db, balanceSnapshotsTable, '', [], 'date'),
         loadRates(db),
       ]);
+      const accounts = allAccounts.filter(
+        (a) => a.includeInNetWorth && a.manualBalance?.currentKnown !== false,
+      );
       const byId = new Map(accounts.map((a) => [a.id, a]));
-      const totals = new Map<string, number>();
+      const totals = new Map<string, { total: number | null; accountsWithoutRate: string[] }>();
       for (const s of snaps) {
         const acc = byId.get(s.accountId);
         if (!acc) continue;
         if ((args.from && s.date < args.from) || (args.to && s.date > args.to)) continue;
         const v = convertAmount(s.balance, s.currency, cur, rates, { mode: 'on', date: s.date });
-        if (v === null) continue;
-        const signed = classifyAccountType(acc.type) === 'liability' ? -v : v;
-        totals.set(s.date, (totals.get(s.date) ?? 0) + signed);
+        const point = totals.get(s.date) ?? { total: null, accountsWithoutRate: [] as string[] };
+        if (v === null) point.accountsWithoutRate.push(acc.id);
+        else
+          point.total =
+            (point.total ?? 0) + (classifyAccountType(acc.type) === 'liability' ? -v : v);
+        totals.set(s.date, point);
       }
       let current = 0;
+      const accountsWithoutRate: string[] = [];
       for (const a of accounts) {
         const v = convertAmount(a.balance, a.currency, cur, rates, { mode: 'latest' });
         if (v !== null) current += classifyAccountType(a.type) === 'liability' ? -v : v;
+        else accountsWithoutRate.push(a.id);
       }
       return result({
         currency: cur,
-        current: amount(current, cur),
+        current:
+          accountsWithoutRate.length && accountsWithoutRate.length === accounts.length
+            ? null
+            : amount(current, cur),
+        accountsWithoutRate,
         history: [...totals.entries()]
           .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([date, v]) => ({ date, netWorth: amount(v, cur) })),
+          .map(([date, { total, accountsWithoutRate }]) => ({
+            date,
+            netWorth: total === null ? null : amount(total, cur),
+            accountsWithoutRate,
+          })),
       });
     },
   );

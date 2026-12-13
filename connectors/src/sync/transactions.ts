@@ -19,20 +19,20 @@ import { defaultIdFactory, type IdFactory, type Update } from './types';
  * Ported from the behaviour of Sure's Account::ProviderImportAdapter
  * (app/models/account/provider_import_adapter.rb): find by (account, source,
  * external id); reconcile pending to posted by the provider's pending id first
- * and by exact amount inside a date window second; claim an unlinked manual or
+ * and by description and exact amount inside a date window second; claim an unlinked manual or
  * imported duplicate once; leave user-edited entries alone.
  */
 
 export interface TransactionSyncOptions {
   /**
    * Claim existing rows without a provider id (manual entries, file imports)
-   * when a new provider row has the same account, amount and date. Each
+   * when a provider row matches the account, amount, description and date. Each
    * existing row is claimed at most once, so two identical coffees stay two.
    */
   claimUnlinked?: boolean;
   /** Days around the posted date to look for an unlinked row to claim. Default 0 (same day). */
   claimDateWindowDays?: number;
-  /** Match a posted row to a pending one by amount when the provider gives no pending id. Default true. */
+  /** Match by description and amount when the provider gives no pending id. Default true. */
   heuristicPendingMatch?: boolean;
   /** How many days before the posted date a pending row may sit. Default 8 (Sure's window). */
   pendingWindowDays?: number;
@@ -91,9 +91,21 @@ function key(accountId: Id, externalId: string): string {
 
 function normalizeName(text: string): string {
   return text
+    .normalize('NFKC')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
     .trim();
+}
+
+// Equal prices on the same day are common. Require positive evidence from
+// either the original description or the displayed merchant, in any script.
+function sameDescription(row: Transaction, provider: ProviderTransaction): boolean {
+  const raw = normalizeName(row.rawName);
+  const name = normalizeName(row.name);
+  return [provider.rawName, provider.merchantName].some((value) => {
+    const text = normalizeName(value ?? '');
+    return text !== '' && (text === raw || text === name);
+  });
 }
 
 function daysBetween(from: LocalDate, to: LocalDate): number {
@@ -206,7 +218,14 @@ export function planTransactionSync(input: TransactionSyncInput): TransactionSyn
   }
   const pendingRows = rows.filter((t) => t.source === 'connector' && t.pending);
   const unlinkedRows = rows.filter(
-    (t) => t.externalId === null && t.source !== 'connector' && !t.isSplitParent && !t.pending,
+    (t) =>
+      t.externalId === null &&
+      t.source !== 'connector' &&
+      !t.isSplitParent &&
+      !t.splitParentId &&
+      !t.transferLinkId &&
+      !t.pending &&
+      !t.excluded,
   );
 
   const out: TransactionSyncOutput = {
@@ -266,7 +285,7 @@ export function planTransactionSync(input: TransactionSyncInput): TransactionSyn
       !p.pending && p.pendingExternalId
         ? byExternal.get(key(accountId, p.pendingExternalId))
         : undefined;
-    if (linked && !claimedRowIds.has(linked.id)) {
+    if (linked?.pending && !claimedRowIds.has(linked.id)) {
       claimRow(linked, p, 'posted_from_pending');
       out.stats.postedFromPending++;
     } else {
@@ -276,7 +295,7 @@ export function planTransactionSync(input: TransactionSyncInput): TransactionSyn
 
   // Pass 3: heuristics for rows that still have no home. Posted rows only.
   for (const { p, accountId } of afterPendingId) {
-    if (!p.pending && opts.heuristicPendingMatch) {
+    if (!p.pending && !p.pendingExternalId && opts.heuristicPendingMatch) {
       const candidate = pickPending(p, accountId);
       if (candidate) {
         claimRow(candidate, p, 'posted_from_pending');
@@ -370,15 +389,11 @@ export function planTransactionSync(input: TransactionSyncInput): TransactionSyn
         t.amount === p.amount &&
         t.currency === p.currency &&
         t.date <= p.date &&
-        daysBetween(t.date, p.date) <= opts.pendingWindowDays,
+        daysBetween(t.date, p.date) <= opts.pendingWindowDays &&
+        sameDescription(t, p),
     );
     if (candidates.length === 0) return undefined;
-    const wanted = normalizeName(p.merchantName ?? p.rawName);
-    candidates.sort((a, b) => {
-      const an = normalizeName(a.rawName) === wanted || normalizeName(a.name) === wanted ? 0 : 1;
-      const bn = normalizeName(b.rawName) === wanted || normalizeName(b.name) === wanted ? 0 : 1;
-      return an - bn || b.date.localeCompare(a.date) || a.id.localeCompare(b.id);
-    });
+    candidates.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
     return candidates[0];
   }
 
@@ -389,7 +404,8 @@ export function planTransactionSync(input: TransactionSyncInput): TransactionSyn
         !claimedRowIds.has(t.id) &&
         t.amount === p.amount &&
         t.currency === p.currency &&
-        Math.abs(daysBetween(t.date, p.date)) <= opts.claimDateWindowDays,
+        Math.abs(daysBetween(t.date, p.date)) <= opts.claimDateWindowDays &&
+        sameDescription(t, p),
     );
     candidates.sort(
       (a, b) =>

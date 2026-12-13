@@ -48,6 +48,25 @@ export function getTransaction(db: D1Database, id: Id): Promise<Transaction | nu
   return selectOne(db, transactionsTable, 'id = ?', [id]);
 }
 
+/** Run in the same batch as the DELETE. Keep photos available for reassignment. */
+export function releaseTransactionReferences(
+  db: D1Database,
+  field: 'import_id' | 'split_parent_id',
+  id: string,
+  now: string,
+) {
+  const ids = `SELECT id FROM transactions WHERE ${field}=?`;
+  return [
+    db
+      .prepare(
+        `UPDATE receipts SET matched_transaction_id=NULL, status='needs_review', updated_at=?
+      WHERE matched_transaction_id IN (${ids})`,
+      )
+      .bind(now, id),
+    db.prepare(`DELETE FROM alerts WHERE transaction_id IN (${ids})`).bind(id),
+  ];
+}
+
 export interface TransactionQuery {
   from?: string;
   to?: string;

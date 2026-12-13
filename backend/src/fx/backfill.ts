@@ -2,6 +2,7 @@ import { addDays, DEFAULT_FX_QUOTES, parseFrankfurter, type FxRate } from '@mana
 import { bulkInsertSpecs, runSpecs, type StatementSpec } from '../db/bulk';
 import { fxRatesTable } from '../db/tables';
 import type { Env } from '../env';
+import { rateBody } from './responses';
 
 export const FRANKFURTER_URL = 'https://api.frankfurter.dev/v1';
 export const FX_BACKFILL_DAYS = 28;
@@ -23,39 +24,18 @@ function validDate(value: unknown): value is string {
   );
 }
 
-/** Limit decoded response bytes before parsing, including when Content-Length is absent. */
-async function readDay(response: Response): Promise<unknown> {
-  if (!response.ok) throw new Error(`Frankfurter returned HTTP ${response.status}`);
-  if (!response.body) throw new Error('Frankfurter response is empty');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let bytes = 0;
-  let text = '';
-  try {
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      bytes += part.value.byteLength;
-      if (bytes > FX_BACKFILL_RESPONSE_BYTES) throw new Error('Frankfurter response is too large');
-      text += decoder.decode(part.value, { stream: true });
-    }
-    return JSON.parse(text + decoder.decode()) as unknown;
-  } finally {
-    await reader.cancel();
-  }
-}
-
 /**
  * A dated endpoint resolves non-publication days to the preceding published date.
  * Validate each requested day: a sparse range response alone cannot prove that an
  * interior date/quote was not omitted. Keep the provider date, never invent rows.
  */
 async function fetchDay(quote: string, date: string, fetcher: FetchFn, signal: AbortSignal) {
-  const json = (await readDay(
+  const json = (await rateBody(
     await fetcher(`${FRANKFURTER_URL}/${date}?base=USD&symbols=${quote}`, {
       signal,
       redirect: 'error',
     }),
+    FX_BACKFILL_RESPONSE_BYTES,
   )) as { base?: unknown; amount?: unknown; date?: unknown; rates?: Record<string, unknown> };
   if (
     !json ||

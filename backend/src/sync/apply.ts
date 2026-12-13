@@ -3,6 +3,7 @@ import {
   planAccountSync,
   planInvestmentSync,
   planTransactionSync,
+  ProviderDataError,
   supportsBankHistory,
   type IdFactory,
 } from '@manaclaude/connectors';
@@ -144,6 +145,14 @@ export async function applySyncResult(
   now = nowIso(),
   opts: ApplyOptions = {},
 ): Promise<SyncSummary> {
+  // These connectors compute the account balance from the positions themselves.
+  // An incomplete valuation must leave the previous total and sync cursor intact.
+  if (
+    (connection.connectorId === 'coinbase' || connection.connectorId === 'wazirx') &&
+    result.holdingsSnapshots?.some((s) => s.status === 'partial')
+  ) {
+    throw new ProviderDataError(connection.connectorId, 'incomplete valuation');
+  }
   const hasInvestments =
     result.holdings.length > 0 ||
     result.activities.length > 0 ||

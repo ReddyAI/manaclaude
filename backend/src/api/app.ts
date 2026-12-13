@@ -863,7 +863,7 @@ export function createApp(deps: AppDeps = {}) {
     return c.json(progress, 200, { 'cache-control': 'private, no-store' });
   });
   app.post('/v1/fx/refresh', async (c) => {
-    const result = await refreshRates(c.env, c.get('deps').fetch);
+    const result = await refreshRates(c.env, c.get('deps').fetch, c.get('deps').now?.());
     if (Object.values(result.sources).every((source) => source.status !== 'ok'))
       return c.json(
         {
@@ -877,7 +877,15 @@ export function createApp(deps: AppDeps = {}) {
   });
   app.post('/v1/fx/backfill', async (c) => {
     const b = await body(c, z.object({ from: isoDate, to: isoDate }));
-    return c.json({ stored: await backfillFrankfurter(c.env, b.from, b.to, c.get('deps').fetch) });
+    return c.json({
+      stored: await backfillFrankfurter(
+        c.env,
+        b.from,
+        b.to,
+        c.get('deps').fetch,
+        c.get('deps').now?.(),
+      ),
+    });
   });
 
   // ---- Settings and AI --------------------------------------------------------

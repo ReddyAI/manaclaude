@@ -77,6 +77,24 @@ const act = (
 });
 
 describe('authoritative holdings snapshots', () => {
+  it.each(['coinbase', 'wazirx'] as const)(
+    'keeps the last good %s valuation on partial inventory',
+    async (connectorId) => {
+      const { c, a } = await setup();
+      const r = result([a], []);
+      r.accounts[0]!.balance = 0;
+      r.holdingsSnapshots = [{ accountExternalId: 'orchard', status: 'partial' }];
+      const before = await selectAll(db, accountsTable);
+      const holdings = await selectAll(db, holdingsTable);
+      await expect(applySyncResult(db, { ...c, connectorId }, r, NOW)).rejects.toThrow(
+        /incomplete valuation/,
+      );
+      expect(await selectAll(db, accountsTable)).toEqual(before);
+      expect(await selectAll(db, holdingsTable)).toEqual(holdings);
+      expect(await archive()).toEqual([]);
+    },
+  );
+
   it('removes the last holding without activities and archives its exact basis; replay adds no archive', async () => {
     const { c, a } = await setup();
     const holdings = await selectAll(db, holdingsTable),

@@ -1,18 +1,20 @@
-import { DEFAULT_FX_QUOTES, parseFrankfurter, parseOpenExchangeRates } from '@manaclaude/shared';
+import { DEFAULT_FX_QUOTES } from '@manaclaude/shared';
 import type { Env } from '../env';
 import { bulkInsertSpecs, runSpecs } from '../db/bulk';
 import { fxRatesTable } from '../db/tables';
 import { FRANKFURTER_URL, nextQuote } from './backfill';
 import { OXR_LATEST_URL } from './service';
 
+import { latestQuotes } from './responses';
+
 type Source = 'frankfurter_ecb' | 'openexchangerates';
-const RESPONSE_BYTES = 32_768;
 
 /** Defaults plus one cyclic discovered currency; no DISTINCT account inventory. */
 export async function fetchScheduledLatest(
   env: Env,
   source: Source,
   doFetch: typeof fetch = fetch,
+  now = new Date(),
 ) {
   if (source === 'openexchangerates' && !env.OXR_APP_ID) return 0;
   const after =
@@ -42,49 +44,7 @@ export async function fetchScheduledLatest(
       redirect: 'error',
       headers: { accept: 'application/json' },
     });
-    if (!response.ok || !response.body)
-      throw new Error(`Latest FX returned HTTP ${response.status}`);
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let bytes = 0;
-    let body = '';
-    try {
-      while (true) {
-        signal.throwIfAborted();
-        const part = await reader.read();
-        if (part.done) break;
-        bytes += part.value.byteLength;
-        if (bytes > RESPONSE_BYTES) throw new Error('Latest FX response too large');
-        body += decoder.decode(part.value, { stream: true });
-      }
-    } finally {
-      await reader.cancel();
-    }
-    const json: unknown = JSON.parse(body + decoder.decode());
-    if (!json || typeof json !== 'object' || !('base' in json) || json.base !== 'USD')
-      throw new Error('Invalid latest FX base');
-    if (
-      source === 'frankfurter_ecb' &&
-      (!('date' in json) || typeof json.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(json.date))
-    )
-      throw new Error('Invalid latest FX date');
-    const rates =
-      source === 'openexchangerates'
-        ? parseOpenExchangeRates(json, quotes)
-        : parseFrankfurter(json, quotes);
-    if (
-      rates.some(
-        (r) =>
-          !Number.isFinite(r.rate) ||
-          r.rate <= 0 ||
-          !Number.isFinite(Date.parse(r.asOf)) ||
-          new Date(r.asOf).toISOString().slice(0, 10) !== r.date,
-      )
-    )
-      throw new Error('Invalid latest FX rate');
-    // Reject a time-series-shaped reply: latest must have at most one row/quote.
-    if (rates.length > quotes.length || new Set(rates.map((r) => r.quote)).size !== rates.length)
-      throw new Error('Invalid latest FX response');
+    const rates = await latestQuotes(response, source === 'openexchangerates', quotes, now);
     const specs = bulkInsertSpecs(fxRatesTable, rates, 'upsert').map((s) => ({
       ...s,
       sql: `${s.sql} WHERE excluded.as_of >= fx_rates.as_of`,
