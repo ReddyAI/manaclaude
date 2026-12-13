@@ -14,8 +14,8 @@ import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useLookups, useToday } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
 import { BackAction } from '../planning/BackAction';
-import { ALERTS_LISTED } from './alertsApi';
-import { dismiss, loadAlerts, useAlerts } from './alertsStore';
+import { ShowOlder } from '../../data/backend/ShowOlder';
+import { dismiss, loadAlerts, loadMoreAlerts, useAlerts } from './alertsStore';
 import { DismissedAlerts } from './DismissedAlerts';
 
 const KIND: Record<string, { label: string; tone: BadgeTone; amount: string }> = {
@@ -38,7 +38,7 @@ export function alertKind(type: string) {
 export function AlertsScreen() {
   const config = useBackendConfig();
   const ready = isBackendReady(config);
-  const { alerts, loading, error, dismissing } = useAlerts();
+  const { alerts, loading, error, dismissing, nextCursor, loadingMore } = useAlerts();
   const lookups = useLookups();
   const today = useToday();
   const { theme } = useUnistyles();
@@ -185,14 +185,17 @@ export function AlertsScreen() {
               {`${alerts.length} ${alerts.length === 1 ? 'alert' : 'alerts'}`}
             </Text>
             <Text variant="caption" tone="muted">
-              {`Each one is a hint to check, not a finding. A dismissed alert can be brought back from the list at the bottom.${
-                alerts.length >= ALERTS_LISTED
-                  ? ` These are the newest ${ALERTS_LISTED}; older ones show as you dismiss these.`
-                  : ''
-              }`}
+              Each one is a hint to check, not a finding. A dismissed alert can be brought back from
+              the list at the bottom.
             </Text>
           </VStack>
           <Card padding="none">{alerts.map(row)}</Card>
+          <ShowOlder
+            more={nextCursor !== null}
+            loading={loadingMore}
+            onPress={() => void loadMoreAlerts()}
+            testID="alerts-older"
+          />
         </>
       )}
       {alerts !== null ? <DismissedAlerts /> : null}

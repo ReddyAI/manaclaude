@@ -8,6 +8,8 @@ import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendConfig } from '../../data/backend/config';
+import { appendPage } from '../../data/backend/paging';
+import { ShowOlder } from '../../data/backend/ShowOlder';
 import { listDismissedAlerts, restoreAlert } from './alertsApi';
 import { restored } from './alertsStore';
 
@@ -18,19 +20,30 @@ import { restored } from './alertsStore';
  */
 export function DismissedAlerts() {
   const { scope } = useBackendConfig();
-  const [shown, setShown] = useState<{ scope: string; alerts: Alert[] } | null>(null);
+  const [shown, setShown] = useState<{
+    scope: string;
+    alerts: Alert[];
+    nextCursor: string | null;
+  } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const sending = useRef(false);
   const list = shown?.scope === scope ? shown.alerts : null;
 
-  const load = async () => {
+  /** The first page, or with `older` the page after the one shown. */
+  const load = async (older = false) => {
     if (sending.current) return;
     sending.current = true;
-    setBusy('list');
+    setBusy(older ? 'older' : 'list');
     setProblem(null);
     try {
-      setShown({ scope, alerts: await listDismissedAlerts() });
+      const cursor = older && shown?.scope === scope ? shown.nextCursor : null;
+      const page = await listDismissedAlerts(cursor);
+      setShown((s) => ({
+        scope,
+        alerts: cursor && s?.scope === scope ? appendPage(s.alerts, page.items) : page.items,
+        nextCursor: page.nextCursor,
+      }));
     } catch (e) {
       if (!isSuperseded(e)) setProblem(errorText(e));
     } finally {
@@ -96,6 +109,12 @@ export function DismissedAlerts() {
               </View>
             ))}
           </Card>
+          <ShowOlder
+            more={!!shown?.nextCursor}
+            loading={busy === 'older'}
+            onPress={() => void load(true)}
+            testID="alerts-dismissed-older"
+          />
         </VStack>
       )}
       {problem ? (

@@ -127,6 +127,20 @@ describe('Run AI jobs now', () => {
     );
   });
 
+  it('shows a job the Worker is already running as running, not as an error', async () => {
+    backend = await goLive(createSampleData(), {
+      'POST /v1/ai/jobs/recurring': () =>
+        json(409, { error: 'ai_job_in_progress', message: 'This job is already running.' }),
+    });
+    await render(<AiJobsSheet visible onClose={() => {}} />);
+    await press('ai-job-run-recurring');
+    await waitFor(() =>
+      expect(textOf('ai-job-result-recurring')).toBe(
+        'This job is already running on your Worker. Its changes show in the app once it finishes.',
+      ),
+    );
+  });
+
   it('one job at a time, and one run for a fast double tap', async () => {
     const slow = held();
     backend = await goLive(createSampleData(), {

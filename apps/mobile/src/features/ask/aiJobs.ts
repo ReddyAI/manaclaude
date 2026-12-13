@@ -1,5 +1,5 @@
 import type { AiJobResponse } from '@manaclaude/shared';
-import { api } from '../../data/backend/client';
+import { api, BackendError } from '../../data/backend/client';
 
 /** The jobs POST /v1/ai/jobs/:job runs, in the order the nightly run does them. */
 export const AI_JOBS = [
@@ -26,3 +26,14 @@ export function aiJobText(r: AiJobResponse): string {
   const how = r.usedAi ? 'It used AI.' : 'It used rules and plain numbers only, no AI.';
   return [what, how, r.note?.trim() || null].filter(Boolean).join(' ');
 }
+
+/**
+ * 409 `ai_job_in_progress` (Codex's #73): the same job is already running on
+ * the Worker, started by the nightly run or another device.
+ */
+export function isJobRunning(e: unknown): boolean {
+  return e instanceof BackendError && e.status === 409 && e.code === 'ai_job_in_progress';
+}
+
+export const JOB_RUNNING_TEXT =
+  'This job is already running on your Worker. Its changes show in the app once it finishes.';

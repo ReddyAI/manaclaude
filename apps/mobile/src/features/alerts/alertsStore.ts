@@ -6,6 +6,7 @@ import {
   isBackendReady,
   subscribeBackendConfig,
 } from '../../data/backend/config';
+import { appendPage } from '../../data/backend/paging';
 import { dismissAlert, listAlerts } from './alertsApi';
 
 /**
@@ -22,9 +23,19 @@ export interface AlertsState {
   error: string | null;
   /** Alerts whose dismissal is on its way. */
   dismissing: readonly string[];
+  /** Set while the Worker has older alerts than those shown. */
+  nextCursor: string | null;
+  loadingMore: boolean;
 }
 
-const EMPTY: AlertsState = { alerts: null, loading: false, error: null, dismissing: [] };
+const EMPTY: AlertsState = {
+  alerts: null,
+  loading: false,
+  error: null,
+  dismissing: [],
+  nextCursor: null,
+  loadingMore: false,
+};
 
 type Listener = () => void;
 let state: AlertsState = EMPTY;
@@ -68,9 +79,13 @@ export function loadAlerts(): Promise<void> {
   set({ loading: true, error: null });
   const run: Promise<void> = listAlerts()
     .then(
-      (alerts) => {
+      (page) => {
         if (asked !== scope) return;
-        set({ alerts: alerts.filter((a) => !dismissed.has(a.id)), loading: false });
+        set({
+          alerts: page.items.filter((a) => !dismissed.has(a.id)),
+          nextCursor: page.nextCursor,
+          loading: false,
+        });
       },
       (e: unknown) => {
         // The backend changed under the request: its state was already reset.
@@ -118,6 +133,30 @@ export async function dismiss(id: string): Promise<boolean> {
 export function restored(id: string): Promise<void> {
   dismissed.delete(id);
   return loadAlerts();
+}
+
+/** Adds the next older page of alerts. Does nothing on the last page. */
+export async function loadMoreAlerts(): Promise<void> {
+  follow();
+  const cursor = state.nextCursor;
+  if (!cursor || state.loadingMore || inFlight) return;
+  const asked = scope;
+  set({ loadingMore: true, error: null });
+  try {
+    const page = await listAlerts(cursor);
+    if (asked !== scope) return;
+    set({
+      alerts: appendPage(
+        state.alerts ?? [],
+        page.items.filter((a) => !dismissed.has(a.id)),
+      ),
+      nextCursor: page.nextCursor,
+      loadingMore: false,
+    });
+  } catch (e) {
+    if (asked !== scope || isSuperseded(e)) return;
+    set({ loadingMore: false, error: errorText(e) });
+  }
 }
 
 export function getAlertsState(): AlertsState {

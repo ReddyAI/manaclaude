@@ -431,13 +431,26 @@ export interface ImportRecord {
   committedAt: IsoDateTime | null;
 }
 
+/**
+ * GET /v1/vault?cursor&limit. Codex's #73: `nextCursor` is set when there is
+ * an older page; pass it back as `cursor`. limit 1 to 200 (default 200).
+ * 400 `invalid_cursor` or `invalid_limit`.
+ */
 export interface VaultListResponse {
   files: ImportRecord[];
+  nextCursor?: string | null;
 }
 
-/** GET /v1/imports: the newest 200 import records, newest first. */
+/** GET /v1/imports?cursor&limit: import records, newest first, 200 a page at most. */
 export interface ImportListResponse {
   imports: ImportRecord[];
+  nextCursor?: string | null;
+}
+
+/** One page of a list the Worker pages with `nextCursor` (Codex's #73). */
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
 }
 
 /** GET /v1/imports/:id: the record with its stored preview. */
@@ -771,6 +784,7 @@ export interface AiStatusResponse {
   provider: AiProvider;
   /** Which providers have their key or binding set up on the Worker. */
   configured: Record<AiProvider, boolean>;
+  /** Calls finished today plus calls still running (Codex's #69). */
   workersAiCallsToday: number;
   workersAiDailyLimit: number;
 }
@@ -785,9 +799,21 @@ export interface AiJobResponse {
   note: string | null;
 }
 
-/** POST /v1/ai/ask */
+/** One earlier turn of an Ask AI conversation (Codex's #73). */
+export interface AskHistoryTurn {
+  /** 3 to 500 characters. */
+  question: string;
+  /** 1 to 4000 characters. */
+  answer: string;
+}
+
+/**
+ * POST /v1/ai/ask. `history` holds up to 5 earlier turns, oldest first, with
+ * at most 8000 characters in all, so the AI can answer a follow-up.
+ */
 export interface AskRequest {
   question: string;
+  history?: AskHistoryTurn[];
 }
 
 export interface AskResponse {
@@ -808,9 +834,10 @@ export interface Alert {
   dismissedAt: IsoDateTime | null;
 }
 
-/** GET /v1/alerts */
+/** GET /v1/alerts?dismissed&cursor&limit: 100 a page at most, `nextCursor` for the next. */
 export interface AlertsResponse {
   alerts: Alert[];
+  nextCursor?: string | null;
 }
 
 /** GET /v1/recaps?kind=weekly|monthly (newest first). Session C's recap screens read these. */

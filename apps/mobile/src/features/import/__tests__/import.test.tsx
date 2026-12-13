@@ -12,6 +12,7 @@ import {
   discardImport,
   getImport,
   listImports,
+  listImportsPage,
   manualAccountsSupported,
   previewImport,
   undoImport,
@@ -43,6 +44,13 @@ jest.mock('../importApi', () => ({
   discardImport: jest.fn(async () => ({})),
   getImport: jest.fn(),
   listImports: jest.fn(async () => []),
+  // The history reads pages; by default one page with what listImports gives.
+  listImportsPage: jest.fn(async () => ({
+    items: await (
+      jest.requireMock('../importApi') as { listImports: () => Promise<unknown[]> }
+    ).listImports(),
+    nextCursor: null,
+  })),
   undoImport: jest.fn(),
   undoImportResult: jest.fn(),
   previewDuplicateMetadata: jest.fn(),
@@ -905,6 +913,26 @@ describe('saves that do not go to plan', () => {
 });
 
 describe('history', () => {
+  it('shows older imports a page at a time', async () => {
+    const page = listImportsPage as jest.Mock;
+    const usual = page.getMockImplementation();
+    page.mockImplementation(async (cursor?: string | null) =>
+      cursor === 'older-1'
+        ? { items: [record({ id: 'imp_1', fileName: 'august.csv' })], nextCursor: null }
+        : { items: [record({ id: 'imp_3', fileName: 'october.csv' })], nextCursor: 'older-1' },
+    );
+    await render(<ImportScreen />);
+    await fireEvent.press(screen.getByText('History'));
+    await waitFor(() => expect(screen.getByText('october.csv')).toBeTruthy());
+    expect(screen.queryByText('august.csv')).toBeNull();
+    await press('import-history-older');
+    await waitFor(() => expect(screen.getByText('august.csv')).toBeTruthy());
+    expect(page).toHaveBeenLastCalledWith('older-1');
+    expect(screen.getByText('october.csv')).toBeTruthy();
+    expect(screen.queryByTestId('import-history-older')).toBeNull();
+    page.mockImplementation(usual);
+  });
+
   it('lists saved and undone imports, hides unsaved previews, and undoes after a second press', async () => {
     (listImports as jest.Mock).mockResolvedValue([
       record({

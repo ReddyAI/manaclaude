@@ -14,9 +14,9 @@ import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { BackAction } from '../planning/BackAction';
 import { STATE_TONE } from './labels';
 import { clearOpenedFiles } from './openStoredFile';
-import { VAULT_LISTED } from './vaultApi';
 import { fileState, formatLabel, sizeLabel, STATE_LABEL, storedFiles } from './vaultFiles';
-import { loadVault, useVault } from './vaultStore';
+import { ShowOlder } from '../../data/backend/ShowOlder';
+import { loadMoreVault, loadVault, useVault } from './vaultStore';
 
 /**
  * Stored statements: every file the Worker keeps in its vault (GET
@@ -26,7 +26,7 @@ import { loadVault, useVault } from './vaultStore';
 export function VaultScreen() {
   const config = useBackendConfig();
   const ready = isBackendReady(config);
-  const { records, loading, error } = useVault();
+  const { records, loading, error, nextCursor, loadingMore } = useVault();
   const { theme } = useUnistyles();
   const [pulling, setPulling] = useState(false);
 
@@ -113,11 +113,6 @@ export function VaultScreen() {
           <Text variant="bodyStrong" testID="vault-count">
             {`${files.length} ${files.length === 1 ? 'file' : 'files'}`}
           </Text>
-          {records && records.length >= VAULT_LISTED ? (
-            <Text variant="caption" tone="pending" testID="vault-limit">
-              {`Your Worker lists its newest ${VAULT_LISTED} stored copies, and every preview stores one. Older files are still kept but are not listed here.`}
-            </Text>
-          ) : null}
           <Card padding="none">
             {files.map((f) => {
               const state = fileState(f.record);
@@ -141,6 +136,12 @@ export function VaultScreen() {
               );
             })}
           </Card>
+          <ShowOlder
+            more={nextCursor !== null}
+            loading={loadingMore}
+            onPress={() => void loadMoreVault()}
+            testID="vault-older"
+          />
         </>
       )}
     </Screen>

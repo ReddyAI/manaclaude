@@ -10,7 +10,14 @@ import { refreshDataset } from '../../data/backend/sync';
 import { useSettings } from '../../data/settingsStore';
 import { loadAlerts } from '../alerts/alertsStore';
 import { aiStatusStore } from './aiStatus';
-import { AI_JOBS, aiJobText, runAiJob, type AiJobName } from './aiJobs';
+import {
+  AI_JOBS,
+  aiJobText,
+  isJobRunning,
+  JOB_RUNNING_TEXT,
+  runAiJob,
+  type AiJobName,
+} from './aiJobs';
 
 /**
  * The Worker's AI jobs, run now instead of waiting for the nightly run
@@ -48,6 +55,10 @@ export function AiJobsSheet({ visible, onClose }: { visible: boolean; onClose: (
       void aiStatusStore.load();
     } catch (e) {
       if (isSuperseded(e)) return;
+      if (isJobRunning(e)) {
+        setResults((prev) => ({ ...prev, [job]: { text: JOB_RUNNING_TEXT, failed: false } }));
+        return;
+      }
       haptic('reject');
       setResults((prev) => ({ ...prev, [job]: { text: errorText(e), failed: true } }));
     } finally {

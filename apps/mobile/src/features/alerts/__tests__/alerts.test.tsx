@@ -183,11 +183,37 @@ describe('alerts screen', () => {
     expect(screen.queryByText('No alerts')).toBeNull();
   });
 
-  it('says when the list is at the limit of what the Worker sends at once', async () => {
-    worker(Array.from({ length: 100 }, (_, i) => alert(`alr_${i}`)));
+  it('shows older alerts a page at a time', async () => {
+    worker(THREE.slice(0, 1), {
+      [LIST]: (call) =>
+        call.search === '?cursor=c2'
+          ? json(200, { alerts: THREE.slice(1), nextCursor: null })
+          : json(200, { alerts: THREE.slice(0, 1), nextCursor: 'c2' }),
+    });
     await render(<AlertsScreen />);
-    await waitFor(() => expect(screen.getByTestId('alerts-count')).toBeTruthy());
-    expect(screen.getByText(/These are the newest 100/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('alerts-older')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('alerts-older'));
+    await waitFor(() => expect(screen.queryByTestId('alerts-older')).toBeNull());
+    expect(shown()).toHaveLength(3);
+  });
+
+  it('keeps the dismissed filter on every page of dismissed alerts', async () => {
+    worker(THREE, {
+      [LIST]: (call) =>
+        call.search === '?dismissed=1'
+          ? json(200, { alerts: [{ ...THREE[0]!, id: 'alr_d1' }], nextCursor: 'd2' })
+          : call.search === '?dismissed=1&cursor=d2'
+            ? json(200, { alerts: [{ ...THREE[0]!, id: 'alr_d2' }], nextCursor: null })
+            : json(200, { alerts: THREE }),
+    });
+    await render(<AlertsScreen />);
+    await waitFor(() => expect(screen.getByTestId('alerts-show-dismissed')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('alerts-show-dismissed'));
+    await waitFor(() => expect(screen.getByTestId('alert-dismissed-alr_d1')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('alerts-dismissed-older'));
+    await waitFor(() => expect(screen.getByTestId('alert-dismissed-alr_d2')).toBeTruthy());
+    expect(screen.getByTestId('alert-dismissed-alr_d1')).toBeTruthy();
+    expect(screen.queryByTestId('alerts-dismissed-older')).toBeNull();
   });
 
   it('asks for the backend when it is not set, and sends nothing', async () => {

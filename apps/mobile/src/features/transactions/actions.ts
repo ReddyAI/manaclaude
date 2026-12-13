@@ -234,7 +234,11 @@ function uploadReceipt(localId: string, localUri: string, transactionId?: string
         rememberReceiptUri(receipt.id, localUri);
         updateFinance((d) => ({
           ...d,
-          receipts: d.receipts.map((r) => (r.id === localId ? { ...receipt, localUri } : r)),
+          receipts: releaseReplaced(
+            d.receipts.map((r) => (r.id === localId ? { ...receipt, localUri } : r)),
+            receipt,
+            nowIso(),
+          ),
           transactions: d.transactions.map((t) =>
             t.receiptId === localId ? { ...t, receiptId: receipt.id } : t,
           ),
@@ -455,13 +459,32 @@ export type AttachOutcome =
   | { kind: 'refused'; text: string }
   | { kind: 'unsure'; text: string };
 
+/**
+ * Codex's #68: attaching a receipt to a purchase that already had one replaces
+ * it, and the Worker sends the old one back to "needs review" with no
+ * transaction. The app does the same until the data is loaded again.
+ */
+export function releaseReplaced(
+  receipts: readonly Receipt[],
+  kept: Receipt,
+  now: string,
+): Receipt[] {
+  return receipts.map((r) =>
+    r.id !== kept.id &&
+    kept.matchedTransactionId !== null &&
+    r.matchedTransactionId === kept.matchedTransactionId
+      ? { ...r, matchedTransactionId: null, status: 'needs_review', updatedAt: now }
+      : r,
+  );
+}
+
 /** The Worker's receipt replaces the app's copy; the transaction points at it. */
 function putAttached(receipt: Receipt): void {
   if (!canSaveToBackend()) return;
   const now = nowIso();
   updateFinance((d) => ({
     ...d,
-    receipts: d.receipts.map((r) =>
+    receipts: releaseReplaced(d.receipts, receipt, now).map((r) =>
       r.id === receipt.id ? { ...receipt, localUri: r.localUri ?? receipt.localUri } : r,
     ),
     transactions: d.transactions.map((t) =>
@@ -555,7 +578,10 @@ function putUploaded(receipt: Receipt, localUri: string): void {
   const now = nowIso();
   updateFinance((d) => ({
     ...d,
-    receipts: [...d.receipts.filter((r) => r.id !== receipt.id), { ...receipt, localUri }],
+    receipts: [
+      ...releaseReplaced(d.receipts, receipt, now).filter((r) => r.id !== receipt.id),
+      { ...receipt, localUri },
+    ],
     transactions: d.transactions.map((t) =>
       t.id === receipt.matchedTransactionId
         ? { ...t, receiptId: receipt.id, updatedAt: now }
