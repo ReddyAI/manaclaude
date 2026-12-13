@@ -5,10 +5,13 @@ import {
   type SplitRequest,
   type Transaction,
 } from '@manaclaude/shared';
-import { insertStatement, selectAll } from '../db/table';
+import { bulkInsertSpecs, toStatement } from '../db/bulk';
+import { selectAll } from '../db/table';
 import { transactionsTable } from '../db/tables';
 import { ApiError, badRequest, notFound } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
+import { guardedWrite, transactionForWrite } from './account-writes';
+import { tagChecks } from './transaction-validation';
 import { getTransaction } from './transactions';
 
 export interface SplitResult {
@@ -49,11 +52,12 @@ export async function splitTransaction(db: D1Database, req: SplitRequest): Promi
     .bind(req.idempotencyKey)
     .first<{ subject_id: string }>();
   if (seen) {
+    if (seen.subject_id !== req.parentTransactionId)
+      throw new ApiError(409, 'split_conflict', 'This key belongs to a different transaction.');
     const existing = await currentSplit(db, seen.subject_id);
     if (existing) return existing;
   }
-  const parent = await getTransaction(db, req.parentTransactionId);
-  if (!parent) throw notFound('Transaction not found.');
+  const { txn: parent, check: state } = await transactionForWrite(db, req.parentTransactionId);
   const check = validateSplit(parent, req.lines);
   if (!check.ok) throw badRequest(check.error, 'invalid_split');
   const now = nowIso();
@@ -63,27 +67,40 @@ export async function splitTransaction(db: D1Database, req: SplitRequest): Promi
     () => newId('txn'),
     now,
   );
+  const tags = await tagChecks(
+    db,
+    children.flatMap((c) => c.tagIds),
+  );
   try {
-    await db.batch([
-      db
-        .prepare(
-          'INSERT INTO idempotency_keys (key, scope, subject_id, created_at) VALUES (?, ?, ?, ?)',
-        )
-        .bind(req.idempotencyKey, 'split', parent.id, now),
-      db
-        .prepare(
-          `INSERT INTO split_locks (parent_id, created_at) VALUES (?1,
+    await guardedWrite(
+      db,
+      [state, ...tags],
+      [
+        db
+          .prepare(
+            'INSERT INTO idempotency_keys (key, scope, subject_id, created_at) VALUES (?, ?, ?, ?)',
+          )
+          .bind(req.idempotencyKey, 'split', parent.id, now),
+        db
+          .prepare(
+            `INSERT INTO split_locks (parent_id, created_at) VALUES (?1,
             CASE WHEN EXISTS (SELECT 1 FROM transactions WHERE id = ?1 AND is_split_parent = 0)
             THEN ?2 ELSE NULL END)`,
-        )
-        .bind(parent.id, now),
-      db
-        .prepare(
-          'UPDATE transactions SET is_split_parent = 1, updated_at = ? WHERE id = ? AND is_split_parent = 0',
-        )
-        .bind(now, parent.id),
-      ...children.map((c) => insertStatement(db, transactionsTable, c)),
-    ]);
+          )
+          .bind(parent.id, now),
+        db
+          .prepare(
+            'UPDATE transactions SET is_split_parent = 1, updated_at = ? WHERE id = ? AND is_split_parent = 0',
+          )
+          .bind(now, parent.id),
+        db
+          .prepare(
+            "DELETE FROM transfer_links WHERE status = 'suggested' AND (out_transaction_id = ?1 OR in_transaction_id = ?1)",
+          )
+          .bind(parent.id),
+        ...bulkInsertSpecs(transactionsTable, children).map((spec) => toStatement(db, spec)),
+      ],
+    );
   } catch {
     // Another request with this key (or another split of this parent) won the race.
     const existing = await currentSplit(db, parent.id);

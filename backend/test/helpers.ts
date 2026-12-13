@@ -39,6 +39,7 @@ const TABLES = [
   'deleted_manual_accounts',
   'account_write_guard',
   'cash_entry_effects',
+  'cash_requests',
   'nightly_state',
   'nightly_guard',
   'nightly_names',

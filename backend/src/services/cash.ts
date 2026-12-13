@@ -1,35 +1,31 @@
 import type { Account, CurrencyCode, Id, LocalDate, Transaction } from '@manaclaude/shared';
 import { bulkInsertSpecs, runSpecs } from '../db/bulk';
-import { insertStatement, selectAll, selectOne } from '../db/table';
+import { insertStatement, selectAll } from '../db/table';
 import { accountsTable, transactionsTable } from '../db/tables';
 import { existingLinkSpecs, linkFromCandidate, linkIdsSpec } from './matcher';
 import { badRequest, conflict } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
-import { makeTransaction } from './transactions';
-import { accountStateSql, guardedWrite } from './account-writes';
-import { getAccount } from './accounts';
+import { getTransaction, makeTransaction } from './transactions';
+import { accountForWrite, guardedWrite } from './account-writes';
+import { cashRequest } from './cash-requests';
+import { validateTransactionDate } from './transaction-validation';
 
-/** The quick-add target for a currency, created on first use ("Cash (INR)"). */
-export async function defaultCashAccount(db: D1Database, currency: CurrencyCode): Promise<Account> {
-  const existing = await selectOne(
-    db,
-    accountsTable,
-    "type = 'cash' AND currency = ? AND connection_id IS NULL AND external_id IS NULL ORDER BY is_default_cash DESC, created_at, id",
-    [currency],
-  );
-  if (existing) return existing;
-  return createCashAccount(db, { currency, name: `Cash (${currency})`, isDefault: true });
+interface CashWallet {
+  currency: CurrencyCode;
+  name: string;
+  balance?: number;
+  isDefault?: boolean;
+  idempotencyKey?: string;
 }
 
-export async function createCashAccount(
-  db: D1Database,
-  input: { currency: CurrencyCode; name: string; balance?: number; isDefault?: boolean },
-): Promise<Account> {
+const defaultWalletSql = `SELECT id FROM accounts WHERE type = 'cash' AND currency = ?1
+  AND connection_id IS NULL AND external_id IS NULL ORDER BY is_default_cash DESC, created_at, id LIMIT 1`;
+
+function newWallet(input: CashWallet, now: string): Account {
   if (!/^[A-Z]{3}$/.test(input.currency)) throw badRequest('Currency must be a 3-letter code.');
-  const now = nowIso();
-  const account: Account = {
+  return {
     id: newId('acc'),
-    name: input.name,
+    name: input.name.trim(),
     institutionName: null,
     type: 'cash',
     subtype: null,
@@ -49,8 +45,36 @@ export async function createCashAccount(
     createdAt: now,
     updatedAt: now,
   };
-  await insertStatement(db, accountsTable, account).run();
-  return account;
+}
+
+export async function saveCashAccount(db: D1Database, input: CashWallet, clock = () => new Date()) {
+  const account = newWallet(input, nowIso(clock()));
+  const { name, currency, balance, isDefaultCash } = account;
+  return cashRequest(
+    db,
+    'account',
+    input.idempotencyKey,
+    { name, currency, balance, isDefaultCash },
+    async (id) => (await accountForWrite(db, id))?.account ?? null,
+    async (record) => {
+      const writes = record(account.id);
+      if (isDefaultCash)
+        writes.push(
+          db
+            .prepare(
+              `UPDATE accounts SET is_default_cash = 0, updated_at = ?
+          WHERE type = 'cash' AND currency = ? AND is_default_cash = 1`,
+            )
+            .bind(account.createdAt, currency),
+        );
+      await db.batch([...writes, insertStatement(db, accountsTable, account)]);
+      return account;
+    },
+  );
+}
+
+export async function createCashAccount(db: D1Database, input: CashWallet): Promise<Account> {
+  return (await saveCashAccount(db, input)).value;
 }
 
 export interface CashEntry {
@@ -59,74 +83,115 @@ export interface CashEntry {
   currency: CurrencyCode;
   categoryId?: Id | null;
   name?: string;
-  date: LocalDate;
+  date?: LocalDate;
+  idempotencyKey?: string;
   notes?: string | null;
   accountId?: Id;
 }
 
-/** Fast cash entry. The account balance moves with it. */
 export async function addCashTransaction(db: D1Database, entry: CashEntry): Promise<Transaction> {
-  if (!Number.isSafeInteger(entry.amount) || entry.amount === 0) {
+  return (await saveCashEntry(db, entry)).value;
+}
+
+/** Quick-add, its effect and any first wallet are one atomic write. */
+export async function saveCashEntry(db: D1Database, entry: CashEntry, clock = () => new Date()) {
+  if (!Number.isSafeInteger(entry.amount) || entry.amount === 0)
     throw badRequest('Amount must be a non-zero whole number of minor units.');
-  }
-  const account = entry.accountId
-    ? await selectOne(db, accountsTable, "id = ? AND type = 'cash'", [entry.accountId])
-    : await defaultCashAccount(db, entry.currency);
-  if (!account) throw badRequest('That is not a cash account.');
-  if (account.currency !== entry.currency)
-    throw badRequest('The cash account uses another currency.');
-  const state = await db.prepare(accountStateSql).bind(account.id).first<string>('state');
-  const current = await getAccount(db, account.id);
-  if (
-    !state ||
-    current.connectionId ||
-    current.externalId ||
-    current.type !== 'cash' ||
-    JSON.stringify(
-      Object.fromEntries(Object.keys(account).map((k) => [k, current[k as keyof Account]])),
-    ) !== JSON.stringify(account)
-  )
-    throw conflict('Cash account changed. Reload and try again.', 'account_changed');
-  const known = current.manualBalance?.currentKnown !== false;
-  if (known && !Number.isSafeInteger(account.balance + entry.amount))
-    throw badRequest('This entry would exceed the safe balance range.');
-  const now = nowIso(new Date(Math.max(Date.now(), Date.parse(account.updatedAt) + 1)));
-  const txn = makeTransaction(
-    {
-      accountId: account.id,
-      date: entry.date,
-      amount: entry.amount,
-      currency: entry.currency,
-      rawName: entry.name?.trim() || 'Cash',
-      categoryId: entry.categoryId ?? null,
-      categorySource: entry.categoryId ? 'user' : null,
-      notes: entry.notes ?? null,
-      source: 'manual',
-      reviewed: true,
-      reviewedAt: now,
-      userEditedFields: entry.categoryId ? ['categoryId'] : [],
-    },
-    now,
-  );
-  await guardedWrite(
+  const timestamp = clock();
+  const today = nowIso(timestamp).slice(0, 10);
+  const date = entry.date ?? today;
+  validateTransactionDate(date, today);
+  // Hash the requested destination and date, not a default that can change on retry.
+  const details = {
+    accountId: entry.accountId ?? null,
+    currency: entry.currency,
+    amount: entry.amount,
+    date: entry.date ?? null,
+    name: entry.name?.trim() || 'Cash',
+    categoryId: entry.categoryId ?? null,
+    notes: entry.notes ?? null,
+  };
+  return cashRequest(
     db,
-    [{ sql: accountStateSql, id: account.id, state }],
-    [
-      insertStatement(db, transactionsTable, txn),
-      db
-        .prepare(
-          `INSERT INTO cash_entry_effects (transaction_id, account_id, amount, generation)
+    'entry',
+    entry.idempotencyKey,
+    details,
+    (id) => getTransaction(db, id),
+    async (record) => {
+      const checks = [];
+      let account: Account;
+      let known = true;
+      const writes: D1PreparedStatement[] = [];
+      const currency = entry.currency;
+      const target =
+        entry.accountId ?? (await db.prepare(defaultWalletSql).bind(currency).first<string>('id'));
+      if (!entry.accountId) {
+        checks.push({
+          sql: `SELECT COALESCE((${defaultWalletSql}), '')`,
+          id: currency,
+          state: target ?? '',
+        });
+      }
+      if (target !== null) {
+        const snapshot = await accountForWrite(db, target);
+        if (!snapshot || snapshot.account.type !== 'cash')
+          throw badRequest('That is not a cash account.');
+        const current = snapshot.account;
+        if (current.currency !== currency)
+          throw badRequest('The cash account uses another currency.');
+        if (current.connectionId || current.externalId)
+          throw conflict('Cash account changed. Reload and try again.', 'account_changed');
+        known = current.manualBalance?.currentKnown !== false;
+        account = current;
+        checks.push(snapshot.check);
+      } else {
+        account = newWallet(
+          { currency, name: `Cash (${currency})`, isDefault: true },
+          nowIso(timestamp),
+        );
+        writes.push(insertStatement(db, accountsTable, account));
+      }
+      if (known && !Number.isSafeInteger(account.balance + entry.amount))
+        throw badRequest('This entry would exceed the safe balance range.');
+      const now = nowIso(
+        new Date(Math.max(timestamp.getTime(), Date.parse(account.updatedAt) + 1)),
+      );
+      const txn = makeTransaction(
+        {
+          accountId: account.id,
+          date,
+          amount: entry.amount,
+          currency,
+          rawName: details.name,
+          categoryId: details.categoryId,
+          categorySource: entry.categoryId ? 'user' : null,
+          notes: entry.notes ?? null,
+          source: 'manual',
+          reviewed: true,
+          reviewedAt: now,
+          userEditedFields: entry.categoryId ? ['categoryId'] : [],
+        },
+        now,
+      );
+      await guardedWrite(db, checks, [
+        ...record(txn.id),
+        ...writes,
+        insertStatement(db, transactionsTable, txn),
+        db
+          .prepare(
+            `INSERT INTO cash_entry_effects (transaction_id, account_id, amount, generation)
           VALUES (?1, ?2, ?3, COALESCE((SELECT cash_generation FROM manual_balance_overrides WHERE account_id = ?2), 0))`,
-        )
-        .bind(txn.id, account.id, known ? entry.amount : 0),
-      db
-        .prepare(
-          'UPDATE accounts SET balance = balance + ?, balance_as_of = ?, updated_at = ? WHERE id = ?',
-        )
-        .bind(known ? entry.amount : 0, known ? now : account.balanceAsOf, now, account.id),
-    ],
+          )
+          .bind(txn.id, account.id, known ? entry.amount : 0),
+        db
+          .prepare(
+            'UPDATE accounts SET balance = balance + ?, balance_as_of = ?, updated_at = ? WHERE id = ?',
+          )
+          .bind(known ? entry.amount : 0, known ? now : account.balanceAsOf, now, account.id),
+      ]);
+      return txn;
+    },
   );
-  return txn;
 }
 
 const ATM = /\b(atm|cash withdrawal|cash wdl|atw|nwd)\b/i;
@@ -162,7 +227,12 @@ export async function recordAtmWithdrawals(
   }
   const candidates = pool.filter(
     (t) =>
-      t.amount < 0 && !t.transferLinkId && !t.pending && !t.isSplitParent && ATM.test(t.rawName),
+      t.amount < 0 &&
+      !t.transferLinkId &&
+      !t.pending &&
+      !t.isSplitParent &&
+      !t.splitParentId &&
+      ATM.test(t.rawName),
   );
   if (candidates.length === 0) return 0;
   const accounts = new Map((await selectAll(db, accountsTable)).map((a) => [a.id, a]));

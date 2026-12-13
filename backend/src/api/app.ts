@@ -7,10 +7,8 @@ import {
   DISPLAY_CURRENCY_MODES,
   IMPORT_FORMATS,
   LOOKS,
-  todayLocal,
   type CsvMapping,
   type ImportFormat,
-  type Rule,
   type AiStatusResponse,
   type FxLatestResponse,
   type ImportResponse,
@@ -72,7 +70,8 @@ import {
   uploadReceipt,
 } from '../receipts/service';
 import { workerStatus } from '../services/status';
-import { addCashTransaction, createCashAccount } from '../services/cash';
+import { saveCashEntry, saveCashAccount } from '../services/cash';
+import { cashRequestKey } from '../services/cash-requests';
 import { createManualAccount, listAccounts, manualAccountSchema } from '../services/accounts';
 import { accountDetail, accountPatchSchema, patchAccount } from '../services/account-editing';
 import { accountDeleteSchema, deletionPreview, deleteAccount } from '../services/account-deletion';
@@ -81,7 +80,7 @@ import { loadDataset } from '../services/dataset';
 import { editTransaction } from '../services/edits';
 import { confirmLink, linkManually, listLinks, rejectLink } from '../services/links';
 import { runTransferMatcher } from '../services/matcher';
-import { runRules } from '../services/rules';
+import { previewRule, runRules, saveRule } from '../services/rules';
 import { ensureDefaultCategories, loadDatasetIntoDb } from '../services/seed';
 import { getSettings, updateSettings } from '../services/settings';
 import { splitTransaction, undoSplit } from '../services/splits';
@@ -164,13 +163,14 @@ const splitSchema = z.object({
 });
 
 const cashSchema = z.object({
+  idempotencyKey: cashRequestKey.optional(),
   amount: money,
   currency,
   categoryId: z.string().nullable().optional(),
   name: z.string().max(200).optional(),
   date: isoDate.optional(),
   notes: z.string().max(2000).nullable().optional(),
-  accountId: z.string().optional(),
+  accountId: z.string().min(1).optional(),
 });
 
 const conditionSchema = z.union([
@@ -216,6 +216,13 @@ const ruleSchema = z.object({
   match: z.enum(['all', 'any']).default('all'),
   conditions: z.array(conditionSchema).min(1).max(20),
   actions: z.array(actionSchema).min(1).max(10),
+});
+
+const ruleSaveSchema = ruleSchema.extend({
+  previewToken: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
 });
 
 const policyValues = z
@@ -449,13 +456,15 @@ export function createApp(deps: AppDeps = {}) {
     const b = await body(
       c,
       z.object({
-        name: z.string().min(1).max(100),
+        idempotencyKey: cashRequestKey.optional(),
+        name: z.string().trim().min(1).max(100),
         currency,
         balance: money.optional(),
         isDefault: z.boolean().optional(),
       }),
     );
-    return c.json({ account: await createCashAccount(c.env.DB, b) }, 201);
+    const { value: account, replayed } = await saveCashAccount(c.env.DB, b, c.get('deps').now);
+    return c.json(b.idempotencyKey ? { account, replayed } : { account }, replayed ? 200 : 201);
   });
 
   app.get('/v1/transactions', async (c) => {
@@ -478,7 +487,11 @@ export function createApp(deps: AppDeps = {}) {
   });
   app.patch('/v1/transactions/:id', async (c) => {
     const patch = await body(c, patchSchema);
-    return c.json({ transaction: await editTransaction(c.env.DB, c.req.param('id'), patch) });
+    return c.json({
+      transaction: await editTransaction(c.env.DB, c.req.param('id'), patch, {
+        now: c.get('deps').now,
+      }),
+    });
   });
   app.post('/v1/transactions/:id/review', async (c) => {
     const b = await body(c, z.object({ reviewed: z.boolean() }));
@@ -529,8 +542,11 @@ export function createApp(deps: AppDeps = {}) {
 
   app.post('/v1/cash', async (c) => {
     const b = await body(c, cashSchema);
-    const transaction = await addCashTransaction(c.env.DB, { ...b, date: b.date ?? todayLocal() });
-    return c.json({ transaction }, 201);
+    const { value: transaction, replayed } = await saveCashEntry(c.env.DB, b, c.get('deps').now);
+    return c.json(
+      b.idempotencyKey ? { transaction, replayed } : { transaction },
+      replayed ? 200 : 201,
+    );
   });
 
   // ---- Categories and rules ------------------------------------------------
@@ -582,28 +598,28 @@ export function createApp(deps: AppDeps = {}) {
   app.get('/v1/rules', async (c) =>
     c.json({ rules: await selectAll(c.env.DB, rulesTable, '', [], 'priority') }),
   );
+  app.post('/v1/rules/preview', async (c) =>
+    c.json(await previewRule(c.env.DB, await body(c, ruleSchema))),
+  );
+  app.post('/v1/rules/:id/preview', async (c) =>
+    c.json(await previewRule(c.env.DB, await body(c, ruleSchema), c.req.param('id'))),
+  );
   app.post('/v1/rules', async (c) => {
-    const b = await body(c, ruleSchema);
-    const now = nowIso();
-    const rule: Rule = {
-      id: newId('rule'),
-      source: 'user',
-      createdAt: now,
-      updatedAt: now,
-      ...b,
-    } as Rule;
-    await insertStatement(c.env.DB, rulesTable, rule).run();
-    const applied = c.req.query('apply') === 'false' ? 0 : await runRules(c.env.DB);
-    return c.json({ rule, applied }, 201);
+    const { previewToken, ...input } = await body(c, ruleSaveSchema);
+    return c.json(
+      await saveRule(c.env.DB, input, { apply: c.req.query('apply') !== 'false', previewToken }),
+      201,
+    );
   });
   app.put('/v1/rules/:id', async (c) => {
-    const b = await body(c, ruleSchema);
-    const id = c.req.param('id');
-    const current = await selectOne(c.env.DB, rulesTable, 'id = ?', [id]);
-    if (!current) throw notFound('Rule not found.');
-    const rule = { ...current, ...b, updatedAt: nowIso() } as Rule;
-    await insertStatement(c.env.DB, rulesTable, rule, 'upsert').run();
-    return c.json({ rule, applied: await runRules(c.env.DB) });
+    const { previewToken, ...input } = await body(c, ruleSaveSchema);
+    return c.json(
+      await saveRule(c.env.DB, input, {
+        id: c.req.param('id'),
+        apply: c.req.query('apply') !== 'false',
+        previewToken,
+      }),
+    );
   });
   app.delete('/v1/rules/:id', async (c) => {
     await c.env.DB.prepare('DELETE FROM rules WHERE id = ?').bind(c.req.param('id')).run();
