@@ -357,6 +357,7 @@ export function BudgetsScreen() {
       )}
 
       <HStack gap="sm" wrap>
+        <Chip label="Cash flow" onPress={() => goTo('/reports')} />
         <Chip label="Weekly recap" onPress={() => goTo('/recaps/weekly')} />
         <Chip label="Month in review" onPress={() => goTo('/recaps/month')} />
         <Chip label="Retirement plan" onPress={() => goTo('/planning')} />
