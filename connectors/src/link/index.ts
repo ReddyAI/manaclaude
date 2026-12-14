@@ -10,3 +10,5 @@ export * from './snaptrade';
 export * from './plaid';
 export * from './zerodha';
 export { exchangeKiteRequestToken } from '../adapters/zerodha_kite';
+export * from './enable_banking';
+export * from './trade_republic';

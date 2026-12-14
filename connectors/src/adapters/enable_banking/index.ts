@@ -78,7 +78,15 @@ interface EbTransaction {
   note?: string | null;
 }
 
-async function client(ctx: ConnectorContext): Promise<HttpClient> {
+/**
+ * The API client, signed with the application's key. `linking` is for the
+ * link screens: there a 401 or 403 means the app's own keys are wrong, never a
+ * person's consent, so it is a plain provider error, not a repair.
+ */
+export async function enableBankingClient(
+  ctx: ConnectorContext,
+  opts: { linking?: boolean } = {},
+): Promise<HttpClient> {
   const applicationId = appSecret(ctx, 'ENABLEBANKING_APPLICATION_ID', 'Enable Banking');
   const pem = appSecret(ctx, 'ENABLEBANKING_PRIVATE_KEY', 'Enable Banking');
   const iat = Math.floor(ctx.now().getTime() / 1000);
@@ -92,8 +100,9 @@ async function client(ctx: ConnectorContext): Promise<HttpClient> {
     baseUrl: ENABLE_BANKING_API,
     headers: { Authorization: `Bearer ${jwt}` },
     // 401 means our application JWT is wrong (a Worker setup problem), not that the person's consent ended.
-    repairStatuses: [403],
+    repairStatuses: opts.linking ? [] : [403],
     needsRepair: (_s, body) =>
+      !opts.linking &&
       /EXPIRED_SESSION|SESSION_DOES_NOT_EXIST|CLOSED_SESSION|REVOKED/i.test(JSON.stringify(body))
         ? 'the bank consent ended'
         : null,
@@ -116,7 +125,7 @@ export async function syncEnableBanking(
   ctx: ConnectorContext,
   connection: Connection,
 ): Promise<SyncResult> {
-  const http = await client(ctx);
+  const http = await enableBankingClient(ctx);
   const sessionId = connectionSecret(ctx, 'ENABLEBANKING_SESSION_ID', 'Enable Banking');
   const today = todayUtc(ctx.now());
   const start = windowStart(today, readSince(connection), {
@@ -216,7 +225,7 @@ export const enableBankingAdapter = defineAdapter({
   id: 'enable_banking',
   sync: syncEnableBanking,
   probe: async (ctx) => {
-    const http = await client(ctx);
+    const http = await enableBankingClient(ctx);
     const session = await http.get<EbSession>(
       `/sessions/${encodeURIComponent(connectionSecret(ctx, 'ENABLEBANKING_SESSION_ID', 'Enable Banking'))}`,
     );

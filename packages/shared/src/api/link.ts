@@ -22,8 +22,11 @@ export interface LinkConnectorOption {
 
 /** GET /v1/link/options */
 export interface LinkOptionsResponse {
-  /** Connector ids in the order to try them, per kind. */
-  order: Record<LinkKind, string[]>;
+  /**
+   * Connector ids in the order to try them, per kind. `property` (RentCast,
+   * Realie) is left out by Workers from before it was added.
+   */
+  order: Record<LinkKind, string[]> & { property?: string[] };
   connectors: LinkConnectorOption[];
   /** Plaid stays off until the owner turns it on (PLAID_LINK_ENABLED). */
   plaidEnabled: boolean;
@@ -198,6 +201,81 @@ export interface OnchainLinkRequest {
   /** Shown as the connection's name; "<Chain> wallet" when left out. */
   name?: string;
   connectionId?: Id;
+}
+
+/** Property value providers (POST /v1/link/property). */
+export type PropertyValueProvider = 'rentcast' | 'realie';
+
+/**
+ * POST /v1/link/property: a US property's address, valued by RentCast or
+ * Realie on each sync (at most monthly; each call counts against the
+ * provider's free plan). Answers `LinkDoneResponse` (201).
+ *
+ * - `provider` left out: RentCast when its key is set, else Realie.
+ * - `accountId`: an existing property account kept by hand (no connection,
+ *   USD) whose value the provider takes over; left out, the first sync adds
+ *   a new property account.
+ * - 409 `not_configured` when the provider's Worker key is not set;
+ *   409 `already_linked` for an address already linked.
+ */
+export interface PropertyLinkRequest {
+  provider?: PropertyValueProvider;
+  /** Street line, like "5500 Grand Lake Dr". */
+  street: string;
+  city?: string;
+  /** Two letters, like "TX". */
+  state: string;
+  zip?: string;
+  accountId?: Id;
+  connectionId?: Id;
+}
+
+/** GET /v1/link/enable_banking/banks?country=DE */
+export interface EnableBankingBanksResponse {
+  banks: { name: string; country: string; maxConsentDays: number | null }[];
+}
+
+/**
+ * POST /v1/link/enable_banking/start: answers `BrowserLinkResponse`; open its
+ * url. The bank sends the browser to the Worker's callback, which saves the
+ * login and goes back to `returnUrl` (or shows a page on the web).
+ */
+export interface EnableBankingStartRequest extends BrowserLinkRequest {
+  /** ISO country code, like "DE" or "GB". */
+  country: string;
+  /** The bank's name exactly as the banks list gave it. */
+  bank: string;
+}
+
+/** GET /v1/link/enable_banking/:linkId. `done` carries the saved connection. */
+export interface EnableBankingLinkStatus {
+  linkId: Id;
+  status: 'pending' | 'returned' | 'done' | 'failed';
+  completion: LinkDoneResponse | null;
+}
+
+/**
+ * POST /v1/link/trade_republic/start: the phone number (with its country code)
+ * and the 4-digit PIN. The PIN goes to Trade Republic once and is never
+ * stored. Trade Republic then sends a 4-digit code to its app or by text.
+ */
+export interface TradeRepublicStartRequest {
+  phoneNumber: string;
+  pin: string;
+  connectionId?: Id;
+  idempotencyKey?: string;
+}
+export interface TradeRepublicStartResponse {
+  linkId: Id;
+  /** Where the code went, when Trade Republic says. */
+  channel: 'app' | 'sms' | null;
+  /** Seconds until the code expires, when Trade Republic says. */
+  countdownSeconds: number | null;
+}
+
+/** POST /v1/link/trade_republic/:linkId/code. Answers `LinkDoneResponse`. A wrong code can be typed again. */
+export interface TradeRepublicCodeRequest {
+  code: string;
 }
 
 /** POST /v1/connections/:id/sync */

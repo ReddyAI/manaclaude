@@ -8,18 +8,30 @@ import {
   createSophtronLogin,
   exchangeKiteRequestToken,
   exchangePlaidPublicToken,
+  finishEnableBankingAuth,
+  finishTradeRepublicLogin,
+  getConnector,
   kiteLoginUrl,
+  LinkInputError,
+  listEnableBankingBanks,
+  realieExternalId,
   registerSnaptradeUser,
+  rentcastExternalId,
   searchSophtronInstitutions,
   snaptradePortalUrl,
+  startEnableBankingAuth,
   startSophtronRefresh,
+  startTradeRepublicLogin,
   type SnaptradeUser,
 } from '@manaclaude/connectors';
 import type {
   BrowserLinkResponse,
+  EnableBankingBanksResponse,
+  EnableBankingLinkStatus,
   LinkDoneResponse,
   PlaidLinkTokenResponse,
   SophtronLinkStatus,
+  TradeRepublicStartResponse,
 } from '@manaclaude/shared';
 import type { Env } from '../env';
 import type { AppDeps } from './app';
@@ -29,15 +41,19 @@ import {
   assertCanLink,
   checkKeys,
   finishLink,
+  isConfigured,
   linkContext,
   linkOptions,
   loadConnectionFor,
   markRepaired,
+  missingSecretsText,
   plaidEnabled,
+  PROPERTY_ORDER,
   requireConfigured,
   requireCredentialsSecret,
 } from '../link/service';
 import {
+  completeSession,
   createSession,
   endSession,
   getSession,
@@ -48,10 +64,10 @@ import {
 import { KEY_CONNECTORS, KEY_LINKS, keyCredentials } from '../link/keys';
 import { safeReturnUrl, signState, verifyState, withParams } from '../link/state';
 import { loadCredentials, saveCredentials } from '../sync/credentials';
-import { selectAll } from '../db/table';
-import { connectionsTable } from '../db/tables';
+import { selectAll, selectOne } from '../db/table';
+import { accountsTable, connectionsTable } from '../db/tables';
 import { ApiError, badRequest, conflict, notFound } from '../util/errors';
-import { newId } from '../util/ids';
+import { newId, nowIso } from '../util/ids';
 import { sophtronStatus } from '../link/sophtron';
 import {
   completeSnaptradeLogin,
@@ -65,8 +81,9 @@ import {
  * browser back to them with no token, so each one proves the request with a
  * signed, expiring, single-use `state` (link/state.ts) and nothing else.
  *
- *   Zerodha Kite:  https://manaclaude-api.<subdomain>.workers.dev/v1/link/zerodha_kite/callback
- *   SnapTrade:     https://manaclaude-api.<subdomain>.workers.dev/v1/link/snaptrade/callback
+ *   Zerodha Kite:   https://manaclaude-api.<subdomain>.workers.dev/v1/link/zerodha_kite/callback
+ *   SnapTrade:      https://manaclaude-api.<subdomain>.workers.dev/v1/link/snaptrade/callback
+ *   Enable Banking: https://manaclaude-api.<subdomain>.workers.dev/v1/link/enable_banking/callback
  *
  * Rules every route follows: credentials go in once and are saved encrypted
  * with saveCredentials; no response and no log line ever contains one; a
@@ -75,6 +92,7 @@ import {
 export const RESERVED_LINK_CALLBACKS = [
   '/v1/link/zerodha_kite/callback',
   '/v1/link/snaptrade/callback',
+  '/v1/link/enable_banking/callback',
 ] as const;
 
 /** Matches the shape of a callback path (kept for other code); only the reserved ones are public. */
@@ -90,6 +108,8 @@ type C = Context<AppEnv>;
 /** The SnapTrade user this app registers once, kept with the other saved logins. */
 const SNAPTRADE_USER_KEY = 'app_snaptrade_user';
 const KITE_MINUTES = 10;
+/** Trade Republic's code lasts a few minutes; the attempt a little longer. */
+const TRADE_REPUBLIC_MINUTES = 10;
 const SESSION_MINUTES = 30;
 
 const id = z
@@ -693,5 +713,335 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
       { connectionIds: [done.connectionId], repaired: done.repaired } satisfies LinkDoneResponse,
       201,
     );
+  });
+
+  // ---- Property values (RentCast, Realie): an address, valued on each sync ----
+  // Each call counts against the provider's free plan, so sync refreshes a
+  // property at most monthly (VALUATION_CONNECTORS in sync/secrets.ts).
+  app.post('/v1/link/property', async (c) => {
+    requireCredentialsSecret(c.env);
+    const b = await parse(
+      c,
+      z.object({
+        provider: z.enum(PROPERTY_ORDER).optional(),
+        street: z.string().trim().min(3).max(200),
+        city: z.string().trim().max(100).optional(),
+        state: z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z]{2}$/, 'Use the two-letter state code.'),
+        zip: z
+          .string()
+          .trim()
+          .regex(/^\d{5}(-\d{4})?$/, 'Use a 5-digit ZIP code.')
+          .optional(),
+        accountId: z
+          .string()
+          .regex(/^[A-Za-z0-9_-]+$/)
+          .max(80)
+          .optional(),
+        ...optionalConnection,
+      }),
+    );
+    let provider: (typeof PROPERTY_ORDER)[number] | undefined = b.provider;
+    if (b.connectionId) {
+      const conn = await selectOne(c.env.DB, connectionsTable, 'id = ?', [b.connectionId]);
+      const kind = PROPERTY_ORDER.find((p) => p === conn?.connectorId);
+      if (!conn || !kind || (provider && provider !== kind))
+        throw notFound('Connection not found.');
+      provider = kind;
+    }
+    if (provider && !isConfigured(c.env, provider))
+      throw conflict(
+        `${getConnector(provider)?.name ?? provider} is not set up yet: ${missingSecretsText(provider)}.`,
+        'not_configured',
+      );
+    provider = provider ?? PROPERTY_ORDER.find((p) => isConfigured(c.env, p));
+    if (!provider)
+      throw conflict(
+        'Property values are not set up yet: add RENTCAST_API_KEY or REALIE_API_KEY as a Worker secret (in backend/, run npx wrangler secret put RENTCAST_API_KEY).',
+        'not_configured',
+      );
+    const state = b.state.toUpperCase();
+    const city = b.city || undefined;
+    const zip = b.zip || undefined;
+    let credentials: Record<string, string>;
+    let externalId: string;
+    if (provider === 'rentcast') {
+      if (!city) throw badRequest('RentCast needs the city as well.', 'link_input');
+      const address = [b.street, city, [state, zip].filter(Boolean).join(' ')].join(', ');
+      credentials = { RENTCAST_ADDRESS: address };
+      externalId = rentcastExternalId(address);
+    } else {
+      credentials = {
+        REALIE_ADDRESS: b.street,
+        REALIE_STATE: state,
+        ...(city ? { REALIE_CITY: city } : {}),
+        ...(zip ? { REALIE_ZIP: zip } : {}),
+      };
+      externalId = realieExternalId(b.street, state);
+    }
+    // The same address twice would count the property twice.
+    const valuations = await selectAll(
+      c.env.DB,
+      connectionsTable,
+      "connector_id IN ('rentcast', 'realie')",
+    );
+    for (const conn of valuations) {
+      if (conn.id === b.connectionId) continue;
+      const saved = await loadCredentials(c.env, conn.id);
+      const same =
+        conn.connectorId === 'rentcast'
+          ? saved.RENTCAST_ADDRESS?.toLowerCase() === credentials.RENTCAST_ADDRESS?.toLowerCase()
+          : saved.REALIE_ADDRESS?.toLowerCase() === b.street.toLowerCase() &&
+            saved.REALIE_STATE === state;
+      if (same) throw conflict('This address is already linked.', 'already_linked');
+    }
+    // A property kept by hand can take the provider's value instead of a second account.
+    if (b.accountId) {
+      if (b.connectionId) throw badRequest('Choose an account only for a new link.');
+      const account = await selectOne(c.env.DB, accountsTable, 'id = ?', [b.accountId]);
+      if (!account) throw notFound('Account not found.');
+      if (account.type !== 'property' || account.connectionId !== null)
+        throw conflict(
+          'Only a property account you keep by hand can take a provider value.',
+          'account_not_manual',
+        );
+      if (account.currency !== 'USD')
+        throw conflict('Property values are in US dollars; this account is not.', 'currency');
+    } else if (!b.connectionId) {
+      await assertCanLink(c.env.DB, provider);
+    }
+    const done = await finishLink(c.env, {
+      now: nowOf(c),
+      connectorId: provider,
+      institutionName: `${b.street}, ${state}`,
+      credentials,
+      connectionId: b.connectionId,
+    });
+    if (b.accountId) {
+      const now = nowIso(nowOf(c));
+      const bound = await c.env.DB.prepare(
+        'UPDATE accounts SET connection_id = ?, external_id = ?, updated_at = ? WHERE id = ? AND connection_id IS NULL',
+      )
+        .bind(done.connectionId, externalId, now, b.accountId)
+        .run();
+      if ((bound.meta.changes ?? 0) === 1) {
+        await c.env.DB.prepare('UPDATE connections SET account_ids = ? WHERE id = ?')
+          .bind(JSON.stringify([b.accountId]), done.connectionId)
+          .run();
+      }
+    }
+    return c.json(
+      { connectionIds: [done.connectionId], repaired: done.repaired } satisfies LinkDoneResponse,
+      201,
+    );
+  });
+
+  // ---- Enable Banking (EU and UK): pick the bank, approve at the bank, come back ----
+  app.get('/v1/link/enable_banking/banks', async (c) => {
+    requireConfigured(c.env, 'enable_banking');
+    const country = (c.req.query('country') ?? '').trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(country)) throw badRequest('Choose a country.', 'invalid_body');
+    const banks = await listEnableBankingBanks(contextOf(c, 'enable_banking'), country);
+    return c.json({ banks } satisfies EnableBankingBanksResponse);
+  });
+
+  app.post('/v1/link/enable_banking/start', async (c) => {
+    requireConfigured(c.env, 'enable_banking');
+    const b = await parse(
+      c,
+      z.object({
+        country: z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z]{2}$/),
+        bank: z.string().trim().min(1).max(200),
+        returnUrl: z.string().max(500).optional(),
+        ...optionalConnection,
+      }),
+    );
+    if (b.connectionId) await loadConnectionFor(c.env.DB, b.connectionId, 'enable_banking');
+    else await assertCanLink(c.env.DB, 'enable_banking');
+    const session = await createSession(c.env, {
+      now: nowOf(c),
+      connectorId: 'enable_banking',
+      connectionId: b.connectionId ?? null,
+      institutionName: b.bank,
+      returnUrl: safeReturnUrl(c.env, b.returnUrl),
+      minutes: SESSION_MINUTES,
+    });
+    const state = await signState(c.env, session.id, new Date(session.expiresAt));
+    try {
+      const auth = await startEnableBankingAuth(contextOf(c, 'enable_banking'), {
+        bank: b.bank,
+        country: b.country.toUpperCase(),
+        redirectUrl: `${publicUrl(c.env)}/v1/link/enable_banking/callback`,
+        state,
+      });
+      return c.json({ linkId: session.id, url: auth.url } satisfies BrowserLinkResponse);
+    } catch (e) {
+      await endSession(c.env, session.id, 'failed', nowOf(c));
+      throw e;
+    }
+  });
+
+  app.get('/v1/link/enable_banking/callback', async (c) => {
+    const now = nowOf(c);
+    const linkId = await verifyState(c.env, c.req.query('state'), now);
+    const session = linkId ? await getSession(c.env, linkId, 'enable_banking', now) : null;
+    if (!session) {
+      return page(c, 400, 'This bank link has expired', 'Go back to Billionaire and start again.');
+    }
+    const code = c.req.query('code');
+    if (c.req.query('error') || !code || code.length > 500) {
+      await endSession(c.env, session.id, 'failed', now);
+      return backToApp(
+        c,
+        session,
+        'enable_banking',
+        false,
+        'The bank did not give access',
+        'Nothing changed. Try again from Billionaire.',
+      );
+    }
+    // Single use: a replayed callback finds the session already taken.
+    if (!(await moveSession(c.env, session.id, ['pending'], 'returned', now))) {
+      return page(c, 400, 'This bank link was already used', 'Go back to Billionaire.');
+    }
+    try {
+      requireConfigured(c.env, 'enable_banking');
+      const auth = await finishEnableBankingAuth(contextOf(c, 'enable_banking'), code);
+      const done = await finishLink(c.env, {
+        now,
+        connectorId: 'enable_banking',
+        institutionName: auth.bankName ?? session.institutionName ?? 'Bank',
+        credentials: { ENABLEBANKING_SESSION_ID: auth.sessionId },
+        connectionId: session.connectionId,
+      });
+      await completeSession(
+        c.env,
+        session.id,
+        { connectionIds: [done.connectionId], repaired: done.repaired },
+        now,
+      );
+      return backToApp(
+        c,
+        session,
+        'enable_banking',
+        true,
+        'Your bank is connected',
+        'Go back to Billionaire. It syncs in a moment.',
+      );
+    } catch (e) {
+      await endSession(c.env, session.id, 'failed', now);
+      const message =
+        e instanceof ApiError || e instanceof LinkInputError
+          ? e.message
+          : 'The bank link did not finish. Try again from Billionaire.';
+      console.error('Enable Banking link failed', e instanceof Error ? e.name : 'error');
+      return backToApp(c, session, 'enable_banking', false, 'The bank link failed', message);
+    }
+  });
+
+  app.get('/v1/link/enable_banking/:linkId', async (c) => {
+    const session = await getSession(c.env, c.req.param('linkId'), 'enable_banking', nowOf(c));
+    if (!session) throw notFound('This bank link has expired. Start again.');
+    return c.json({
+      linkId: session.id,
+      status: session.status === 'finalizing' ? 'returned' : session.status,
+      completion: session.completion,
+    } satisfies EnableBankingLinkStatus);
+  });
+
+  // ---- Trade Republic: phone number and PIN, then the code from the app -------
+  // The PIN goes to Trade Republic once, in the start call, and is never
+  // stored or logged. Only the process id waits, encrypted, for the code.
+  app.post('/v1/link/trade_republic/start', async (c) => {
+    requireCredentialsSecret(c.env);
+    const b = await parse(
+      c,
+      z.object({
+        idempotencyKey: actionKey,
+        phoneNumber: z.string().trim().min(6).max(30),
+        pin: z.string().trim().min(1).max(20),
+        ...optionalConnection,
+      }),
+    );
+    const phoneNumber = b.phoneNumber.replace(/[\s()-]/g, '').replace(/^00/, '+');
+    if (b.connectionId) await loadConnectionFor(c.env.DB, b.connectionId, 'trade_republic');
+    else await assertCanLink(c.env.DB, 'trade_republic');
+    const claim = await reserveAction(
+      c.env.DB,
+      'trade_republic_start',
+      b.idempotencyKey,
+      [b.connectionId ?? null],
+      nowOf(c),
+    );
+    if (claim?.replay !== undefined) {
+      const existing = await getSession(c.env, claim.replay, 'trade_republic', nowOf(c));
+      if (!existing) throw notFound('This sign-in has expired. Start again.');
+      return c.json({
+        linkId: existing.id,
+        channel: null,
+        countdownSeconds: null,
+      } satisfies TradeRepublicStartResponse);
+    }
+    const login = await startTradeRepublicLogin(contextOf(c, 'trade_republic'), {
+      phoneNumber,
+      pin: b.pin,
+    });
+    const session = await createSession(c.env, {
+      now: nowOf(c),
+      connectorId: 'trade_republic',
+      connectionId: b.connectionId ?? null,
+      institutionName: 'Trade Republic',
+      minutes: TRADE_REPUBLIC_MINUTES,
+      secret: { processId: login.processId },
+      onSave: claim?.complete,
+    });
+    return c.json({
+      linkId: session.id,
+      channel: login.channel,
+      countdownSeconds: login.countdownSeconds,
+    } satisfies TradeRepublicStartResponse);
+  });
+
+  app.post('/v1/link/trade_republic/:linkId/code', async (c) => {
+    const now = nowOf(c);
+    const session = await getSession(c.env, c.req.param('linkId'), 'trade_republic', now);
+    if (!session || session.status === 'failed')
+      throw notFound('This sign-in has expired. Start again.');
+    // A repeat after a lost answer gets the saved result.
+    if (session.status === 'done' && session.completion) return c.json(session.completion);
+    requireCredentialsSecret(c.env);
+    const b = await parse(c, z.object({ code: z.string().trim().min(1).max(20) }));
+    if (!(await moveSession(c.env, session.id, ['pending'], 'finalizing', now)))
+      throw conflict('This code is already being checked. Wait a moment.', 'action_in_progress');
+    const secret = await sessionSecret(c.env, session.id);
+    try {
+      if (!secret.processId) throw notFound('This sign-in has expired. Start again.');
+      const login = await finishTradeRepublicLogin(
+        contextOf(c, 'trade_republic'),
+        secret.processId,
+        b.code,
+      );
+      const done = await finishLink(c.env, {
+        now,
+        connectorId: 'trade_republic',
+        institutionName: 'Trade Republic',
+        credentials: { TRADEREPUBLIC_SESSION: login.session },
+        connectionId: session.connectionId,
+      });
+      const result = { connectionIds: [done.connectionId], repaired: done.repaired };
+      await completeSession(c.env, session.id, result, now);
+      return c.json(result satisfies LinkDoneResponse, done.repaired ? 200 : 201);
+    } catch (e) {
+      // A mistyped code can be typed again; anything else ends the attempt.
+      if (e instanceof LinkInputError)
+        await moveSession(c.env, session.id, ['finalizing'], 'pending', now);
+      else await endSession(c.env, session.id, 'failed', now);
+      throw e;
+    }
   });
 }

@@ -15,7 +15,7 @@ const digest = (value: string) => sha256Hex(new TextEncoder().encode(value));
  */
 export async function reserveAction(
   db: D1Database,
-  action: 'sophtron_start' | 'sophtron_answer' | 'mcp_register',
+  action: 'sophtron_start' | 'sophtron_answer' | 'mcp_register' | 'trade_republic_start',
   key: string | undefined,
   target: readonly unknown[],
   now: Date,

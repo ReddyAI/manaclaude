@@ -23,6 +23,11 @@ import { ProviderDataError } from '../../errors';
 
 export const REALIE_API = 'https://app.realie.ai';
 
+/** The id of the property account a Realie address fills (the link screen pre-binds it). */
+export function realieExternalId(address: string, state: string): string {
+  return `realie_${address}_${state.toUpperCase()}`;
+}
+
 interface RealieRecord {
   modelValue?: number | string | null;
   totalMarketValue?: number | string | null;
@@ -80,7 +85,7 @@ export async function syncRealie(
   const result = emptyResult();
   result.accounts.push(
     providerAccount({
-      externalId: `realie_${address}_${state}`,
+      externalId: realieExternalId(address, state),
       name: record.formattedAddress ?? record.addressFull ?? address,
       institutionName: 'Realie estimate',
       type: 'property',

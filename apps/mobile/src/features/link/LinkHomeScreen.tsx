@@ -44,6 +44,10 @@ const NOTES: Record<string, string> = {
   redbark: 'Australian banks, with a Redbark API key',
   monobank: 'Ukraine; a personal token',
   fio: 'Czech Republic; a read-only token',
+  enable_banking: "UK and EU banks; you approve access on your bank's page",
+  trade_republic: 'EU; phone, PIN and a code from the app (experimental)',
+  rentcast: 'Value of a US home from its address; refreshed monthly',
+  realie: 'Value from US county records; refreshed monthly',
 };
 
 /** Regions shown in the main sections; a connector for none of them goes under Other countries. */
@@ -97,7 +101,12 @@ export function LinkHomeScreen() {
     };
   }, [ready]);
 
-  const row = (o: LinkConnectorOption, first: boolean, icon: string, kind: LinkKind) => {
+  const row = (
+    o: LinkConnectorOption,
+    first: boolean,
+    icon: string,
+    kind: LinkKind | 'property',
+  ) => {
     // Plaid stays tappable while it is switched off, so its confirmation can be seen; the backend refuses the call.
     const blocked = o.blockedReason !== null && !(o.id === 'plaid' && o.slots.left !== 0);
     return (
@@ -173,6 +182,17 @@ export function LinkHomeScreen() {
                 .filter((c) => isAbroad(c.id))
                 .map((c) => row(c, false, s.icon, s.kind)),
             )}
+          </Card>
+        </View>
+      ) : null}
+      {options && (options.order.property ?? []).length > 0 ? (
+        <View>
+          <SectionHeader title="Property values" />
+          <Card padding="none">
+            {(options.order.property ?? [])
+              .map((id) => options.connectors.find((c) => c.id === id))
+              .filter((c): c is LinkConnectorOption => !!c)
+              .map((c) => row(c, false, 'home', 'property'))}
           </Card>
         </View>
       ) : null}
