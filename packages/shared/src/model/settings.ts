@@ -85,6 +85,13 @@ export const DEFAULT_PLANNING: PlanningAssumptions = {
   withdrawalRate: 0.04,
 };
 
+/**
+ * An answer to the first-run survey, "What do you want Billionaire to help
+ * with?". The answers order the dashboard's cards.
+ */
+export type DashboardGoal =
+  'track_spending' | 'budget' | 'bills' | 'net_worth' | 'save_goals' | 'pay_debt';
+
 export interface Settings {
   displayCurrencyMode: DisplayCurrencyMode;
   /** The large currency in BOTH mode. */
@@ -109,6 +116,10 @@ export interface Settings {
   defaultRollover?: boolean;
   /** Retirement / FIRE assumptions. Missing means DEFAULT_PLANNING. */
   planning?: PlanningAssumptions;
+  /** The first-run survey was answered or skipped on this device. Missing means not yet. */
+  welcomeSurveyDone?: boolean;
+  /** The survey's answers in the order picked. Missing or empty keeps the usual card order. */
+  dashboardGoals?: DashboardGoal[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {

@@ -1,0 +1,63 @@
+import {
+  GOAL_CARDS,
+  orderCards,
+  SAFE_TO_SPEND_CARDS,
+  splitColumns,
+  WIDGET_CARDS,
+} from '../cardOrder';
+
+describe('orderCards', () => {
+  it('keeps the usual order with no answers', () => {
+    expect(orderCards(WIDGET_CARDS, undefined)).toEqual(WIDGET_CARDS);
+    expect(orderCards(WIDGET_CARDS, [])).toEqual(WIDGET_CARDS);
+    expect(orderCards(SAFE_TO_SPEND_CARDS, [])).toEqual(SAFE_TO_SPEND_CARDS);
+  });
+
+  it('puts the cards of the answers first, in the order picked, then the rest as usual', () => {
+    expect(orderCards(WIDGET_CARDS, ['bills', 'net_worth'])).toEqual([
+      'upcoming',
+      'alerts',
+      'netWorth',
+      'cashFlow',
+      'spending',
+      'budget',
+      'review',
+      'ask',
+      'recent',
+    ]);
+  });
+
+  it('names each card once when answers share cards', () => {
+    const order = orderCards(WIDGET_CARDS, ['net_worth', 'save_goals', 'pay_debt']);
+    expect(order.slice(0, 3)).toEqual(['netWorth', 'cashFlow', 'upcoming']);
+    expect(new Set(order).size).toBe(WIDGET_CARDS.length);
+    expect([...order].sort()).toEqual([...WIDGET_CARDS].sort());
+  });
+
+  it('skips cards a layout does not have', () => {
+    expect(orderCards(SAFE_TO_SPEND_CARDS, ['budget'])).toEqual([
+      'billsAndReview',
+      'spending',
+      'alerts',
+      'ask',
+      'cashFlow',
+    ]);
+    expect(orderCards(WIDGET_CARDS, ['budget'])[0]).toBe('budget');
+  });
+
+  it('gives every answer at least one card in each layout', () => {
+    for (const goal of Object.keys(GOAL_CARDS) as (keyof typeof GOAL_CARDS)[]) {
+      expect(GOAL_CARDS[goal].some((c) => WIDGET_CARDS.includes(c))).toBe(true);
+      expect(GOAL_CARDS[goal].some((c) => SAFE_TO_SPEND_CARDS.includes(c))).toBe(true);
+    }
+  });
+});
+
+describe('splitColumns', () => {
+  it('keeps net worth and spending on the left in the usual order', () => {
+    expect(splitColumns(WIDGET_CARDS)).toEqual([
+      ['netWorth', 'spending'],
+      ['budget', 'review', 'alerts', 'ask', 'cashFlow', 'upcoming', 'recent'],
+    ]);
+  });
+});
