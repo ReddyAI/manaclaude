@@ -5,17 +5,23 @@ import type {
   BrowserLinkResponse,
   ConnectionsListResponse,
   ConnectionSyncResponse,
+  EnableBankingBanksResponse,
+  EnableBankingLinkStatus,
+  EnableBankingStartRequest,
   KeyLinkRequest,
   OnchainLinkRequest,
   LinkDoneResponse,
   LinkOptionsResponse,
   PlaidLinkTokenResponse,
+  PropertyLinkRequest,
   SophtronAnswerRequest,
   SophtronInstitutionsResponse,
   SophtronLinkStatus,
   SophtronStartRequest,
   SnaptradeLinkStatus,
   SyncHistoryPolicySummary,
+  TradeRepublicStartRequest,
+  TradeRepublicStartResponse,
 } from '@manaclaude/shared';
 import { api } from '../../data/backend/client';
 import { newRetryKey, sendKeyed } from '../../data/backend/retryKey';
@@ -73,6 +79,28 @@ export const linkApi = {
   }) => api<LinkDoneResponse>('POST', '/v1/link/plaid/exchange', body),
   keys: (body: KeyLinkRequest) => api<LinkDoneResponse>('POST', '/v1/link/keys', body),
   onchain: (body: OnchainLinkRequest) => api<LinkDoneResponse>('POST', '/v1/link/onchain', body),
+  property: (body: PropertyLinkRequest) => api<LinkDoneResponse>('POST', '/v1/link/property', body),
+  enableBankingBanks: (country: string) =>
+    api<EnableBankingBanksResponse>(
+      'GET',
+      `/v1/link/enable_banking/banks?country=${encodeURIComponent(country)}`,
+    ),
+  enableBankingStart: (body: EnableBankingStartRequest) =>
+    api<BrowserLinkResponse>('POST', '/v1/link/enable_banking/start', body),
+  enableBankingStatus: (linkId: string) =>
+    api<EnableBankingLinkStatus>('GET', `/v1/link/enable_banking/${linkId}`),
+  /** Keyed, so a lost answer recovers the same sign-in instead of asking Trade Republic for a second code. */
+  tradeRepublicStart: (body: TradeRepublicStartRequest) => {
+    const keyed = { ...body, idempotencyKey: body.idempotencyKey ?? newRetryKey() };
+    return sendKeyed(() =>
+      api<TradeRepublicStartResponse>('POST', '/v1/link/trade_republic/start', keyed, {
+        timeoutMs: 60_000,
+      }),
+    );
+  },
+  /** The Worker answers a repeat with the saved result, so a lost answer may be asked again. */
+  tradeRepublicCode: (linkId: string, code: string) =>
+    api<LinkDoneResponse>('POST', `/v1/link/trade_republic/${linkId}/code`, { code }),
 };
 
 export interface SyncProgress {

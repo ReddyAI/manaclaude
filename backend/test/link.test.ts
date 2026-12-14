@@ -192,6 +192,7 @@ describe('link options', () => {
         'simplefin',
         'plaid',
         'wise',
+        'enable_banking',
         'akahu',
         'up',
         'redbark',
@@ -207,8 +208,10 @@ describe('link options', () => {
         'trading212',
         'questrade',
         'indexa',
+        'trade_republic',
       ],
       crypto: ['coinbase', 'wazirx', 'kraken', 'binance', 'coinspot', 'onchain', 'coinstats'],
+      property: ['rentcast', 'realie'],
     });
     expect(res.body.connectors.map((c) => c.id)).not.toContain('teller');
     const plaid = res.body.connectors.find((c) => c.id === 'plaid');

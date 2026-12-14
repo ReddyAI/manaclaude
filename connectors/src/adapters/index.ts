@@ -32,7 +32,8 @@ import type { MarketDataProvider } from '../market/types';
 import { wazirxAdapter } from './wazirx';
 import { zerodhaKiteAdapter } from './zerodha_kite';
 
-export { shouldRefreshValuation } from './rentcast';
+export { rentcastExternalId, shouldRefreshValuation } from './rentcast';
+export { realieExternalId } from './realie';
 
 /**
  * Adapter lookup by connector id. Session D adds one file per adapter under

@@ -224,6 +224,23 @@ These are under Other countries on the Add account screen. Each takes a key or t
 
 Billionaire checks each key with the provider before saving it, except Questrade, Monobank and Fio: a check would spend Questrade's one-use token, and Monobank and Fio answer only once every minute or 30 seconds. Their first sync is the check, and a refused token shows Repair.
 
+### Enable Banking (UK and EU banks)
+
+Enable Banking needs two Worker secrets that the deploy does not copy from GitHub yet, so set them once on the Worker itself:
+
+1. Sign up at enablebanking.com, open the Control Panel, and register an application for restricted production (your own accounts, free). Upload or generate its key pair and keep the private key file (PEM).
+2. In the application's settings, add this allowed redirect URL: https://manaclaude-api.<my-subdomain>.workers.dev/v1/link/enable_banking/callback
+3. In backend/, run `npx wrangler secret put ENABLEBANKING_APPLICATION_ID` and paste the application ID, then `npx wrangler secret put ENABLEBANKING_PRIVATE_KEY` and paste the whole PEM, including its BEGIN and END lines. (Both commands also take `--name manaclaude-api`.)
+4. In the app: +, Enable Banking (under Other countries), pick the country and the bank, and approve read access on the bank's page. Most banks give 90 days; then Repair asks the bank again.
+
+### Trade Republic (experimental)
+
+No key. In the app: +, Trade Republic (under Other countries), enter the phone number with its country code and your 4-digit PIN, then the code Trade Republic sends to its app. The PIN is sent to Trade Republic once and never saved. Trade Republic has no public API, so this follows its web app and may need fixing when it changes; it also ends the session every few weeks, which shows Repair.
+
+### Property values (RentCast, Realie)
+
+Each needs one Worker secret, set on the Worker the same way: in backend/, `npx wrangler secret put RENTCAST_API_KEY` (free key at app.rentcast.io, 50 calls a month) or `npx wrangler secret put REALIE_API_KEY` (key at realie.ai). Then in the app: +, Property values, RentCast or Realie, and type the address. If you already keep the home as a property account by hand, pick it there and it takes the provider's value instead of a second account appearing. The value refreshes at most once a month.
+
 ### On-chain wallets (Bitcoin, Ethereum, Solana, Polkadot, Cosmos)
 
 No sign-up and no key. In the app: +, On-chain wallets, pick the chain, paste the wallet's public address (the one you would give someone to send you coins), and add it. Never paste a private key or seed phrase. The Worker reads the balance and transfers from each chain's public service (mempool.space, Blockscout for Ethereum, public Solana, Polkadot and Cosmos services) and prices from CoinGecko. The first balance counts as one opening purchase with no known cost. Each address is its own wallet; the same address twice is refused.

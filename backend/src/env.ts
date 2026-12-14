@@ -50,6 +50,12 @@ export interface Env {
   SOPHTRON_ACCESS_KEY?: string;
   KITE_API_KEY?: string;
   KITE_API_SECRET?: string;
+  /** Enable Banking application id and its RSA private key (PEM). Set with `wrangler secret put`. */
+  ENABLEBANKING_APPLICATION_ID?: string;
+  ENABLEBANKING_PRIVATE_KEY?: string;
+  /** Property values. Set with `wrangler secret put`. */
+  RENTCAST_API_KEY?: string;
+  REALIE_API_KEY?: string;
   ANTHROPIC_API_KEY?: string;
   OPENAI_API_KEY?: string;
   /** Paid Gemini API key (never the free tier). */
