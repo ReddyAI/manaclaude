@@ -10,6 +10,8 @@ import type {
   Holding,
   InvestmentActivity,
   Merchant,
+  Order,
+  Pass,
   PricePoint,
   Receipt,
   RecurringItem,
@@ -198,6 +200,27 @@ export const goalsTable = defineTable<Goal>({
   },
 });
 
+export const passesTable = defineTable<Pass>({
+  name: 'passes',
+  key: ['id'],
+  columns: {
+    id: 'text',
+    kind: 'text',
+    name: 'text',
+    merchant: 'text',
+    currency: 'text',
+    startingBalance: 'int',
+    entries: 'json',
+    code: 'text',
+    codeFormat: 'text',
+    expiresOn: 'text',
+    notes: 'text',
+    archived: 'bool',
+    createdAt: 'text',
+    updatedAt: 'text',
+  },
+});
+
 export const recurringTable = defineTable<RecurringItem>({
   name: 'recurring_items',
   key: ['id'],
@@ -345,6 +368,26 @@ export const connectionsTable = defineTable<Connection>({
     lastError: 'text',
     syncCursor: 'text',
     accountIds: 'json',
+    createdAt: 'text',
+    updatedAt: 'text',
+  },
+});
+
+// Shop orders (not in /v1/dataset; the app reads them with GET /v1/orders).
+export const ordersTable = defineTable<Order>({
+  name: 'orders',
+  key: ['id'],
+  columns: {
+    id: 'text',
+    source: 'text',
+    externalOrderId: 'text',
+    orderedOn: 'text',
+    total: 'int',
+    currency: 'text',
+    items: 'json',
+    shipments: 'json',
+    matchedTransactionId: 'text',
+    status: 'text',
     createdAt: 'text',
     updatedAt: 'text',
   },

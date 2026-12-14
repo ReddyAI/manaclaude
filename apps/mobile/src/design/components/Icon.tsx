@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import type { CategoryIcon } from '@manaclaude/shared';
 import { useUnistyles } from 'react-native-unistyles';
+import Archive from 'lucide-react-native/icons/archive';
 import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
 import Baby from 'lucide-react-native/icons/baby';
 import Banknote from 'lucide-react-native/icons/banknote';
@@ -73,6 +74,7 @@ import Sparkles from 'lucide-react-native/icons/sparkles';
 import Split from 'lucide-react-native/icons/split';
 import Sun from 'lucide-react-native/icons/sun';
 import Tag from 'lucide-react-native/icons/tag';
+import Ticket from 'lucide-react-native/icons/ticket';
 import TrendingDown from 'lucide-react-native/icons/trending-down';
 import TrendingUp from 'lucide-react-native/icons/trending-up';
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
@@ -92,6 +94,7 @@ import { toneColor, type TextTone } from './Text';
 type LucideLike = ComponentType<{ color?: string; size?: number; strokeWidth?: number }>;
 
 const UI_ICONS = {
+  archive: Archive,
   'arrow-left-right': ArrowLeftRight,
   bell: Bell,
   bot: Bot,
@@ -130,6 +133,7 @@ const UI_ICONS = {
   smartphone: Smartphone,
   split: Split,
   sun: Sun,
+  ticket: Ticket,
   'trending-down': TrendingDown,
   'triangle-alert': TriangleAlert,
   vibrate: Vibrate,

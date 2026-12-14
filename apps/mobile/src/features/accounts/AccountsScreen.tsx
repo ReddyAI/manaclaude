@@ -125,6 +125,12 @@ export function AccountsScreen() {
             onPress={() => router.push('/link')}
             testID="add-account"
           />
+          <IconButton
+            icon="ticket"
+            accessibilityLabel="Gift cards and passes"
+            onPress={() => router.push('/passes')}
+            testID="open-passes"
+          />
           <CurrencyChip />
         </HStack>
       }
@@ -267,6 +273,14 @@ export function AccountsScreen() {
               variant="secondary"
               onPress={() => setAddingByHand(true)}
               testID="add-manual-account"
+            />
+            <Button
+              label="Gift cards and passes"
+              icon="ticket"
+              size="sm"
+              variant="ghost"
+              onPress={() => router.push('/passes')}
+              testID="open-passes-connectors"
             />
             <Button
               label="Stored statements"

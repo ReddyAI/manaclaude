@@ -109,6 +109,8 @@ import {
   backfillPreviewSchema,
 } from '../history/backfill';
 import { registerEditRoutes } from './edits';
+import { registerOrderRoutes } from './orders';
+import { registerPassRoutes } from './passes';
 import { isPublicLinkCallback, registerLinkRoutes } from './link';
 import { ApiError, badRequest, notFound } from '../util/errors';
 import { nowIso, safeEqual } from '../util/ids';
@@ -394,6 +396,8 @@ export function createApp(deps: AppDeps = {}) {
   // ---- Account-linking callbacks (public paths, built by session E2) ----
   registerLinkRoutes(app);
   registerEditRoutes(app);
+  registerOrderRoutes(app);
+  registerPassRoutes(app);
   app.get('/v1/history-policy', async (c) => c.json(await getHistoryPolicy(c.env.DB)));
   app.post('/v1/history-policy/backfill/preview', async (c) =>
     c.json(await backfillBankMonth(c.env, await body(c, backfillPreviewSchema), c.get('deps'))),

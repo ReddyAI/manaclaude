@@ -1,0 +1,147 @@
+import type { Pass, PassBody } from '@manaclaude/shared';
+import { useSyncExternalStore } from 'react';
+import { errorText, isSuperseded } from '../../data/backend/client';
+import {
+  getBackendConfig,
+  isBackendReady,
+  subscribeBackendConfig,
+} from '../../data/backend/config';
+import { deletePass, listPasses, putPass } from './passesApi';
+
+/**
+ * The gift cards and passes of the selected backend, shared by the list and
+ * the page of one pass. Kept in memory only, and dropped when the backend
+ * changes. Saves show at once and are put back if the Worker refuses them.
+ */
+export interface PassesState {
+  /** null until a list has arrived from this backend. */
+  passes: Pass[] | null;
+  loading: boolean;
+  error: string | null;
+}
+
+const EMPTY: PassesState = { passes: null, loading: false, error: null };
+
+type Listener = () => void;
+let state: PassesState = EMPTY;
+let scope = '';
+let inFlight: Promise<void> | null = null;
+const listeners = new Set<Listener>();
+let watching = false;
+
+function set(patch: Partial<PassesState>): void {
+  state = { ...state, ...patch };
+  for (const l of listeners) l();
+}
+
+function follow(): void {
+  const current = getBackendConfig().scope;
+  if (current === scope) return;
+  scope = current;
+  inFlight = null;
+  state = EMPTY;
+  for (const l of listeners) l();
+}
+
+function watch(): void {
+  if (watching) return;
+  watching = true;
+  subscribeBackendConfig(follow);
+}
+
+/** Newest first, as the Worker lists them. */
+function sorted(passes: Pass[]): Pass[] {
+  return [...passes].sort(
+    (a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
+  );
+}
+
+function replace(id: string, pass: Pass | null): void {
+  const list = (state.passes ?? []).filter((p) => p.id !== id);
+  set({ passes: sorted(pass ? [...list, pass] : list) });
+}
+
+/** Loads the list. Calls made while one is on its way share it. */
+export function loadPasses(): Promise<void> {
+  watch();
+  follow();
+  if (!isBackendReady()) return Promise.resolve();
+  if (inFlight) return inFlight;
+  const asked = scope;
+  set({ loading: true, error: null });
+  const run: Promise<void> = listPasses()
+    .then(
+      (passes) => {
+        if (asked === scope) set({ passes: sorted(passes), loading: false });
+      },
+      (e: unknown) => {
+        if (asked !== scope || isSuperseded(e)) return;
+        set({ loading: false, error: errorText(e) });
+      },
+    )
+    .finally(() => {
+      if (inFlight === run) inFlight = null;
+    });
+  inFlight = run;
+  return run;
+}
+
+/**
+ * Saves the whole pass under `id`. It shows at once; when the Worker
+ * refuses, the pass as it was comes back (unless something changed it since)
+ * and the error is thrown for the screen to show.
+ */
+export async function savePass(id: string, body: PassBody, now: Date = new Date()): Promise<Pass> {
+  watch();
+  follow();
+  const asked = scope;
+  const before = state.passes?.find((p) => p.id === id) ?? null;
+  const stamp = now.toISOString();
+  const shown: Pass = { id, ...body, createdAt: before?.createdAt ?? stamp, updatedAt: stamp };
+  replace(id, shown);
+  try {
+    const saved = await putPass(id, body);
+    if (asked === scope && state.passes?.find((p) => p.id === id) === shown) replace(id, saved);
+    return saved;
+  } catch (e) {
+    if (asked === scope && state.passes?.find((p) => p.id === id) === shown) replace(id, before);
+    throw e;
+  }
+}
+
+/** Deletes a pass. It goes at once and comes back if the Worker refuses. */
+export async function removePass(id: string): Promise<void> {
+  watch();
+  follow();
+  const asked = scope;
+  const before = state.passes?.find((p) => p.id === id) ?? null;
+  replace(id, null);
+  try {
+    await deletePass(id);
+  } catch (e) {
+    const now = state.passes?.find((p) => p.id === id);
+    if (asked === scope && before && !now) replace(id, before);
+    throw e;
+  }
+}
+
+export function getPassesState(): PassesState {
+  return state;
+}
+
+function subscribe(listener: Listener): () => void {
+  watch();
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function usePasses(): PassesState {
+  return useSyncExternalStore(subscribe, getPassesState, getPassesState);
+}
+
+/** Tests: forget everything. */
+export function resetPassesForTests(): void {
+  state = EMPTY;
+  scope = '';
+  inFlight = null;
+}

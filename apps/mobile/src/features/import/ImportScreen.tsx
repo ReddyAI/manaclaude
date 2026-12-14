@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { SegmentedControl } from '../../design/components/Controls';
-import { Banner, EmptyState, SectionHeader } from '../../design/components/Decor';
+import { Banner, EmptyState, IconBadge, SectionHeader } from '../../design/components/Decor';
+import { ListRow } from '../../design/components/ListRow';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
@@ -402,6 +403,16 @@ export function ImportScreen() {
             For Monefy history, India NRE and NRO statements, or any bank without a connector.
             Nothing is saved until you press Import, and an import can be undone.
           </Text>
+          <Card padding="none">
+            <ListRow
+              title="Amazon orders"
+              subtitle="Import Amazon's order history file to match orders to card charges and split them by item."
+              leading={<IconBadge icon="shopping-bag" color="c5" />}
+              onPress={() => router.push('/orders')}
+              showChevron
+              testID="import-open-orders"
+            />
+          </Card>
           {state.error ? (
             <Banner tone="danger" icon="triangle-alert">
               <Text variant="caption" testID="import-error">

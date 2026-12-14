@@ -1698,6 +1698,48 @@ The review queue has a "Mark all N reviewed" button under its banner. The first 
 
 Optional for Codex, not needed: a `POST /v1/transactions/review` taking `{ ids, reviewed }` would turn a long queue into one request. The app works without it.
 
+## 2026-12-14: Amazon orders, v1 by file import (backend and app)
+
+Sankar asked for order sync to be built now without waiting for Codex, so this entry covers both sides. Instead of a Chrome extension, v1 reads Amazon's own order-history export (Account > Request your data > Your Orders; the zip holds `Retail.OrderHistory.1.csv`, one row per item). Target has no export file, so Target is not in v1.
+
+- App: `features/orders/` reads the CSV on the device (`amazonCsv.ts`: loose header mapping in `mapAmazonHeaders`, grouping rows into orders, one shipment per ship day when items shipped apart, cancelled rows left out) and sends only order numbers, dates, item names and amounts in parts of 500. Route `/orders`, reached from the Import screen ("Amazon orders") and a chip on Transactions. Sections: Needs a look (pick one of the fitting charges), Matched (Split by item), Not found yet, Done; Dismiss on every row not yet split. A transaction's sheet lists the items of a loaded order matched to it.
+- Shared: types in `packages/shared/src/api/orders.ts`; the matching rules in `packages/shared/src/orders/match.ts` (`orderCandidates`, `orderSplitLines`, `itemsForCharge`), used by both the Worker and the phone.
+- Worker: migration `0022_orders.sql` (`orders`, unique on source and order number), `backend/src/services/orders.ts`, routes in `backend/src/api/orders.ts`. Orders are not in `/v1/dataset`.
+
+### Routes (all under the app token)
+
+- `POST /v1/orders/import` `{ source: 'amazon', orders: OrderImportItem[] }`, at most 2000 orders. A repeat updates and never duplicates; an `applied` or `dismissed` order is never changed. A change of date, total, currency or shipments makes the order wait for a new match. Matching then runs over every waiting order. Returns `{ new, updated, unchanged, matched, ambiguous, unmatched }` for the request's orders.
+- `GET /v1/orders?status=&limit=&cursor=`: newest order first, 500 a page (at most 2000), `nextCursor`, and `counts` by status for all orders. Reading first puts back an order whose charge was deleted (to `unmatched`) or whose split was undone (to `matched`).
+- `POST /v1/orders/:id/match` `{ transactionId }`: any outflow that is not a split line and no other order holds (409 `order_taken`).
+- `POST /v1/orders/:id/dismiss`: frees the charge; later imports leave it alone.
+- `POST /v1/orders/:id/apply`: splits the matched charge with the split service, one line per item (the items of that shipment when the charge is one shipment), the difference (tax, shipping, discounts) spread in proportion with the remainder on the largest item, each line named after its item. 409 `already_split` when the charge is already split. Undo is `DELETE /v1/transactions/:id/split`.
+
+Matching rules: a charge (amount below zero, not a split line, same currency) whose name, bank text or merchant looks like Amazon (AMAZON, AMZN, Amazon.com, AMZ*), for exactly the order total or one shipment's charge, dated on the order day to 7 days after. Oldest order first; a charge one order takes is not offered to the next. One: matched; several: ambiguous; none: unmatched. Tests: `backend/test/orders.test.ts`, `features/orders/__tests__/`.
+
+Left for later: a browser extension (needs a scoped import-only token and a new top-level folder), matching on every bank sync (today it runs on every import; the list puts back orders whose charge changed), orders in backup and restore.
+
+## 2026-12-14: Gift cards and passes (built end to end)
+
+Sankar asked for this to be built now rather than waiting for Codex, so this entry covers backend code too. It is a smaller v1 of the 2026-12-13 request above: the whole pass is saved in one PUT, spends and top-ups travel inside it, and there is no photo, camera scan or PIN.
+
+### Backend (API contract)
+
+- Migration `0021_passes.sql`: table `passes` (id chosen by the app, kind, name, merchant, currency, starting_balance in minor units, entries JSON, code, code_format, expires_on, notes, archived, created_at, updated_at). `passesTable` in `backend/src/db/tables.ts`.
+- Routes in `backend/src/api/passes.ts`, all under the app token:
+  - `GET /v1/passes` returns `{ passes: Pass[] }`, archived ones included, newest first.
+  - `PUT /v1/passes/:id` with the whole pass (`PassBody`) makes it (201) or replaces it (200) and keeps `createdAt`; returns `{ pass, created }`. Strict zod checks: name 1-80, merchant 80, code 500 with no control characters (Code 128 codes printable ASCII only), notes 1000, at most 500 entries with unique ids, real `YYYY-MM-DD` dates, non-zero whole entry amounts. `currency` and `startingBalance` come together or not at all; entries need a starting balance; a barcode or QR format needs a code. A starting balance plus entries below 0 is 409 `pass_balance_negative`. Unknown fields (a PIN) are refused.
+  - `DELETE /v1/passes/:id` returns `{ deleted }`, the same shape whether or not it was there.
+- Passes are not in `/v1/dataset`. The D1 backup exports every table, so it includes them.
+- Types in `packages/shared/src/api/passes.ts` (`Pass`, `PassEntry`, `PassKind`, `PassCodeFormat`, `PassBody`, `PassResponse`, `PassesResponse`, `PassDeleteResponse`, and `passBalance`).
+- Tests: `backend/test/passes.test.ts`.
+
+### App
+
+- `features/passes/`: `passesStore.ts` (in memory, follows the backend scope; saves show at once and are put back if refused), `passesApi.ts` (a Worker without the route gets a "deploy the latest backend" message), `passEdit.ts` (form checks, spends, expiry), `code128.ts` and `qr.ts` (encoders), `PassesScreen`, `PassSheet`, `PassDetailScreen`. `design/components/CodeImage.tsx` draws the code black on white in every theme.
+- Routes `/passes` and `/passes/[id]`. Reached from a ticket icon in the Accounts header, a button on the Connectors tab, and a Settings row (Wallet).
+- The QR encoder (byte mode, level M, versions 1-40) was checked module for module against an independent encoder for versions 1 to 31; two of those symbols are fixed in `__tests__/qr.test.ts`.
+- Left for later: camera scan (needs `expo-camera`), a front photo, other barcode formats (EAN-13, PDF417), screen brightness, expiry alerts, and gift card value in net worth.
+
 ## 2026-12-14: Cash-flow report with a flow chart
 
 Monarch's Reports screen, as Sankar asked for the best features of Monarch and Rocket Money. App only; no backend change and nothing for Codex.

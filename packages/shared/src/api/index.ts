@@ -1370,6 +1370,7 @@ export interface WorkerStatusResponse {
 }
 
 export * from './link';
+export * from './passes';
 
 // ---------------------------------------------------------------------------
 // Zerodha Console tradebook (POST /v1/accounts/:id/zerodha-tradebook/...)
@@ -1403,3 +1404,4 @@ export interface ZerodhaTradebookPreview extends ZerodhaTradebookResult {
   /** Up to ten of the fills that would be added. */
   examples: ZerodhaTradebookExample[];
 }
+export * from './orders';

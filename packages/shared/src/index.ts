@@ -20,6 +20,7 @@ export * from './policy/rules';
 export * from './investments/lots';
 export * from './import';
 export * from './api';
+export * from './orders/match';
 export * from './investments/gains';
 export * from './planning/budgets';
 export * from './planning/fire';
