@@ -1691,3 +1691,9 @@ Plan: a desktop Chrome extension reads order history, sends orders to the Worker
 - The extension needs a token that can only call `POST /v1/orders/import`, so a stolen browser profile can't read the rest. A scoped token type on the Worker would do.
 
 Extension side (Claude, once merged and once Sankar says a new top-level `extensions/` folder is fine): Manifest V3, reads the order history pages while Sankar is signed in, sends only order data, never card numbers or addresses. It can only be tested against his own Amazon and Target accounts, so its first run needs him at a desktop.
+
+## 2026-12-14: Mark all reviewed
+
+The review queue has a "Mark all N reviewed" button under its banner. The first tap asks once more and fixes the list; the second marks exactly those transactions. There is no bulk route, so with a backend the app sends `POST /v1/transactions/:id/review` for each one, four at a time (`markAllReviewed` in `features/transactions/actions.ts`). A failed save puts back only that transaction (if nothing changed it since) and the banner says how many were not saved. Tests: `features/transactions/__tests__/markAllReviewed.test.tsx`.
+
+Optional for Codex, not needed: a `POST /v1/transactions/review` taking `{ ids, reviewed }` would turn a long queue into one request. The app works without it.
