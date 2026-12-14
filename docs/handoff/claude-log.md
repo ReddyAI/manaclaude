@@ -1739,3 +1739,14 @@ Sankar asked for this to be built now rather than waiting for Codex, so this ent
 - Routes `/passes` and `/passes/[id]`. Reached from a ticket icon in the Accounts header, a button on the Connectors tab, and a Settings row (Wallet).
 - The QR encoder (byte mode, level M, versions 1-40) was checked module for module against an independent encoder for versions 1 to 31; two of those symbols are fixed in `__tests__/qr.test.ts`.
 - Left for later: camera scan (needs `expo-camera`), a front photo, other barcode formats (EAN-13, PDF417), screen brightness, expiry alerts, and gift card value in net worth.
+
+## 2026-12-14: Cash-flow report with a flow chart
+
+Monarch's Reports screen, as Sankar asked for the best features of Monarch and Rocket Money. App only; no backend change and nothing for Codex.
+
+- `/reports` (`features/reports/CashFlowScreen.tsx`): periods this month, last month, last 3 months (including this month so far), this year, last 12 months, and a custom month range. Income, spending, net savings and savings rate; a flow chart from income categories through the total to spending groups and "Saved" (or "From savings" when spending was more than income); income against spending per month when the period spans months; a breakdown by group and category with each share.
+- Totals come from `summarizeSpending`, and income by category walks `reportTreatment` the same way (`cashFlow.ts`), so transfers, card payments, split parents, excluded transactions and the money policies count as on Home and in Budgets. Amounts are in the report currency at each transaction's day rate; transactions with no rate are named as elsewhere.
+- The chart's layout (`sankey.ts`) is a pure function: one scale for every box, boxes a label apart, bands as cubic Bézier shapes that never cross. Five boxes a side on a phone, seven on wide screens, the rest folded into "Other". Spending groups whose refunds outweigh their spending are left off the chart only.
+- The Transactions screen has no filters through its address, so a category row opens `/reports/transactions` (`CategoryTransactionsScreen.tsx`): the transactions behind that amount, with the usual detail sheet.
+- Ways in: a Cash flow row on Home (both layouts, with this month's in and out) and a chip on Budgets beside the recaps. At desktop width the sidebar marks Home.
+- Tests: `features/reports/__tests__/` (periods, aggregation against `summarizeSpending`, flow boxes, Sankey geometry, screen and drill-down renders).

@@ -36,6 +36,7 @@ describe('dashboard layouts', () => {
     expect(screen.getByText(/transactions to review/)).toBeTruthy();
     expect(screen.queryByText('Safe to spend this month')).toBeNull();
     expect(screen.getByTestId('cash-quick-add')).toBeTruthy();
+    expect(screen.getByTestId('cash-flow-entry')).toBeTruthy();
   });
 
   it('safe to spend: one number and a spending chart', async () => {
