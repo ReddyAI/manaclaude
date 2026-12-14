@@ -77,3 +77,24 @@ export function confidenceLabel(item: Pick<ReviewItem, 'txn' | 'confidence' | 't
 
 /** Below this the confidence shows in the warning colour. */
 export const LOW_CONFIDENCE = 0.6;
+
+export interface ReviewGroup {
+  /** The name shown on the rows, usually the merchant. */
+  title: string;
+  count: number;
+}
+
+/**
+ * Names that come up more than once in the queue, most first (ties by name),
+ * so the person can look at one merchant's transactions together and mark
+ * them reviewed in one go.
+ */
+export function reviewGroups(queue: readonly ReviewItem[], max = 6): ReviewGroup[] {
+  const counts = new Map<string, number>();
+  for (const item of queue) counts.set(item.title, (counts.get(item.title) ?? 0) + 1);
+  return [...counts]
+    .filter(([, count]) => count > 1)
+    .map(([title, count]) => ({ title, count }))
+    .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title))
+    .slice(0, max);
+}

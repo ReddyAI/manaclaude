@@ -9,7 +9,7 @@ import { getFinance, setFinance } from '../../../data/store';
 import { haptic } from '../../../design/haptics';
 import { markAllReviewed } from '../actions';
 import { ReviewQueueList } from '../ReviewQueue';
-import { buildReviewQueue } from '../reviewQueue';
+import { buildReviewQueue, reviewGroups, type ReviewItem } from '../reviewQueue';
 import { clearSkips } from '../reviewSkips';
 import { resetFinance } from './helpers';
 import { goLive } from './live';
@@ -148,5 +148,54 @@ describe('markAllReviewed with a backend', () => {
     const result = await markAllReviewed([done.id]);
     expect(result).toEqual({ saved: 0, failed: 0 });
     expect(backend.sent(`POST /v1/transactions/${done.id}/review`)).toHaveLength(0);
+  });
+});
+
+describe('review by merchant', () => {
+  function firstGroup() {
+    const data = getFinance();
+    return reviewGroups(buildReviewQueue(data.transactions, buildLookups(data)))[0];
+  }
+
+  it('lists names that come up more than once, most first', () => {
+    const items = [
+      { title: 'Corner Cafe' },
+      { title: 'Grocer' },
+      { title: 'Corner Cafe' },
+      { title: 'Grocer' },
+      { title: 'Corner Cafe' },
+      { title: 'Bookshop' },
+    ] as ReviewItem[];
+    expect(reviewGroups(items)).toEqual([
+      { title: 'Corner Cafe', count: 3 },
+      { title: 'Grocer', count: 2 },
+    ]);
+  });
+
+  it('shows one merchant and marks only its transactions reviewed', async () => {
+    const group = firstGroup();
+    if (!group) throw new Error('the sample queue has no repeated merchant');
+    const all = queueIds();
+    const data = getFinance();
+    const mine = buildReviewQueue(data.transactions, buildLookups(data))
+      .filter((i) => i.title === group.title)
+      .map((i) => i.txn.id);
+    await render(<ReviewQueueList />);
+    await fireEvent.press(screen.getByTestId(`review-group-${group.title}`));
+    await fireEvent.press(screen.getByTestId('review-mark-all'));
+    expect(
+      screen.getByText(
+        `Mark ${group.count} transactions from ${group.title} reviewed? They leave the queue.`,
+      ),
+    ).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('review-mark-all-confirm'));
+    });
+    expect(mine.every((id) => reviewed(id) === true)).toBe(true);
+    const others = all.filter((id) => !mine.includes(id));
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.every((id) => reviewed(id) === false)).toBe(true);
+    // The group is gone, so the whole rest of the queue shows again.
+    expect(screen.getByTestId('review-mark-all')).toBeTruthy();
   });
 });

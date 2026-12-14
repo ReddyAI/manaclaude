@@ -1717,3 +1717,7 @@ Sankar asked for order sync to be built now without waiting for Codex, so this e
 Matching rules: a charge (amount below zero, not a split line, same currency) whose name, bank text or merchant looks like Amazon (AMAZON, AMZN, Amazon.com, AMZ*), for exactly the order total or one shipment's charge, dated on the order day to 7 days after. Oldest order first; a charge one order takes is not offered to the next. One: matched; several: ambiguous; none: unmatched. Tests: `backend/test/orders.test.ts`, `features/orders/__tests__/`.
 
 Left for later: a browser extension (needs a scoped import-only token and a new top-level folder), matching on every bank sync (today it runs on every import; the list puts back orders whose charge changed), orders in backup and restore.
+
+## 2026-12-14: Review by merchant
+
+Like YNAB's batch filters (Nov 2026): when a name comes up more than once in the review queue, chips under the banner show the most frequent ones with their counts ("All 14", "Amazon 4"). A chip shows only that name's transactions, and the mark-all button becomes "Mark these N reviewed", which confirms with the name. `reviewGroups` in `features/transactions/reviewQueue.ts`; tests in `markAllReviewed.test.tsx`.
