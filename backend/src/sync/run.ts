@@ -23,6 +23,7 @@ import { applySyncResult, markConnectionError, type SyncSummary } from './apply'
 import { investmentRevision } from './investments';
 import { loadCredentials, saveCredentials } from './credentials';
 import { VALUATION_CONNECTORS, workerSecretsFor } from './secrets';
+import { SOCKET_CONNECTORS, workerSocketConnector } from './socket';
 import { connectorEnabled, PLAID_DISABLED_MESSAGE } from './policy';
 import { FIRST_RETRY_DELAY_MS, retrySchedule } from './retries';
 
@@ -57,6 +58,8 @@ export interface SyncOptions {
   meter?: MeteredDb;
   /** Most new rows written per call (default MAX_ROWS_PER_SYNC in apply.ts). */
   maxRows?: number;
+  /** Replaces the Worker's outbound WebSocket (tests). */
+  connectSocket?: ConnectorContext['connectSocket'];
 }
 
 /** What one sync may spend of the ~50 D1 queries a Free-plan invocation allows, leaving room for the request around it. */
@@ -191,6 +194,9 @@ export async function syncConnection(
       fetch: fetchForConnector(env, connection.connectorId, opts.fetch) as unknown as FetchLike,
       now: nowFn,
     };
+    const socketProvider = SOCKET_CONNECTORS[connection.connectorId];
+    if (socketProvider)
+      ctx.connectSocket = opts.connectSocket ?? workerSocketConnector(socketProvider);
     const outcome = await runAdapterSync(adapter, ctx, connection, { force: opts.force });
     const updated = outcome.result?.updatedSecrets;
     if (updated && Object.keys(updated).length > 0) {

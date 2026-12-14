@@ -33,6 +33,11 @@ export function shouldRefreshValuation(
   );
 }
 
+/** The id of the property account a RentCast address fills (the link screen pre-binds it). */
+export function rentcastExternalId(address: string): string {
+  return `rentcast_${address}`;
+}
+
 interface Avm {
   price?: number;
   priceRangeLow?: number;
@@ -62,7 +67,7 @@ export async function syncRentCast(
   const result = emptyResult();
   result.accounts.push(
     providerAccount({
-      externalId: `rentcast_${address}`,
+      externalId: rentcastExternalId(address),
       name: avm.subjectProperty?.formattedAddress ?? address,
       institutionName: 'RentCast estimate',
       type: 'property',

@@ -153,3 +153,18 @@ export async function endSession(
     .run();
   await deleteCredentials(env, id);
 }
+
+/** Ends a session that saved a login, keeping its result for the app to read back. */
+export async function completeSession(
+  env: Env,
+  id: string,
+  result: LinkDoneResponse,
+  now = new Date(),
+): Promise<void> {
+  await env.DB.prepare(
+    "UPDATE link_sessions SET status = 'done', completion_json = ?, updated_at = ? WHERE id = ?",
+  )
+    .bind(JSON.stringify(result), nowIso(now), id)
+    .run();
+  await deleteCredentials(env, id);
+}

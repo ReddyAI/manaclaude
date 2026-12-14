@@ -2,8 +2,8 @@ import { FlashList } from '@shopify/flash-list';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { useRefreshControl } from '../../data/backend/useRefreshControl';
-import { useMemo, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { useWindowDimensions, View, type TextInputInstance } from 'react-native';
 import type { Transaction } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Chip, TextField } from '../../design/components/Controls';
@@ -35,9 +35,12 @@ type Filter = 'all' | 'review' | 'pending';
  */
 export function TransactionsScreen({
   testID = 'screen-transactions',
+  shortcuts = true,
 }: {
   /** Another id when it sits behind a transaction opened by its address. */
   testID?: string;
+  /** false when another sheet covers the screen (the table's keyboard shortcuts). */
+  shortcuts?: boolean;
 } = {}) {
   const refreshControl = useRefreshControl();
   useBackendStatus();
@@ -49,6 +52,7 @@ export function TransactionsScreen({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState<Transaction | null>(null);
+  const search = useRef<TextInputInstance>(null);
   const table = theme.layout.denseTables && width >= breakpoints.md;
 
   const filtered = useMemo(() => {
@@ -85,6 +89,7 @@ export function TransactionsScreen({
             placeholder="Search name, category or bank text"
             value={query}
             onChangeText={setQuery}
+            inputRef={search}
             accessibilityLabel="Search transactions"
           />
         )}
@@ -152,7 +157,13 @@ export function TransactionsScreen({
           />
         )
       ) : table ? (
-        <TransactionsTable transactions={filtered} lookups={lookups} onOpen={setOpen} />
+        <TransactionsTable
+          transactions={filtered}
+          lookups={lookups}
+          onOpen={setOpen}
+          onFocusSearch={() => search.current?.focus()}
+          shortcuts={shortcuts && open === null}
+        />
       ) : (
         <FlashList
           data={items}

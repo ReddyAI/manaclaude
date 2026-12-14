@@ -49,6 +49,10 @@ export const LINKABLE = [
   'redbark',
   'monobank',
   'fio',
+  'enable_banking',
+  'trade_republic',
+  'rentcast',
+  'realie',
 ] as const;
 export type LinkableConnector = (typeof LINKABLE)[number];
 
@@ -59,9 +63,31 @@ export type LinkableConnector = (typeof LINKABLE)[number];
  * only IBKR, Akahu only New Zealand banks.
  */
 const DIRECT = {
-  bank: ['wise', 'akahu', 'up', 'redbark', 'monobank', 'fio'],
-  brokerage: ['ibkr_flex', 'trading212', 'questrade', 'indexa'],
+  bank: ['wise', 'enable_banking', 'akahu', 'up', 'redbark', 'monobank', 'fio'],
+  brokerage: ['ibkr_flex', 'trading212', 'questrade', 'indexa', 'trade_republic'],
 } as const;
+
+/** Property value providers, in the order POST /v1/link/property picks one. */
+export const PROPERTY_ORDER = ['rentcast', 'realie'] as const;
+
+/**
+ * Worker secrets the deploy workflow does not copy from GitHub secrets yet.
+ * They are set once on the Worker itself: `npx wrangler secret put NAME` in backend/.
+ */
+const SET_ON_WORKER = new Set([
+  'ENABLEBANKING_APPLICATION_ID',
+  'ENABLEBANKING_PRIVATE_KEY',
+  'RENTCAST_API_KEY',
+  'REALIE_API_KEY',
+]);
+
+/** Which secrets to add, and where, in plain words. */
+export function missingSecretsText(connectorId: string): string {
+  const names = (WORKER_SECRETS_BY_CONNECTOR[connectorId] ?? []).filter((n) => n !== 'PLAID_ENV');
+  return names.every((n) => SET_ON_WORKER.has(n))
+    ? `add ${names.join(' and ')} as Worker ${names.length === 1 ? 'secret' : 'secrets'} (in backend/, run npx wrangler secret put ${names[0]})`
+    : `add ${names.join(' and ')} as GitHub secrets and run the deploy again`;
+}
 
 /** The Android package name registered with Plaid (app.json). */
 export const ANDROID_PACKAGE = 'com.reddyai.manaclaude';
@@ -91,11 +117,10 @@ export function requireCredentialsSecret(env: Env): void {
 export function requireConfigured(env: Env, connectorId: string): void {
   requireCredentialsSecret(env);
   if (!isConfigured(env, connectorId)) {
-    const names = (WORKER_SECRETS_BY_CONNECTOR[connectorId] ?? []).filter((n) => n !== 'PLAID_ENV');
     throw new ApiError(
       503,
       'not_configured',
-      `${getConnector(connectorId)?.name ?? connectorId} is not set up yet: add ${names.join(' and ')} as GitHub secrets and run the deploy again.`,
+      `${getConnector(connectorId)?.name ?? connectorId} is not set up yet: ${missingSecretsText(connectorId)}.`,
     );
   }
 }
@@ -136,8 +161,7 @@ export async function linkOptions(env: Env): Promise<LinkOptionsResponse> {
     if (def.availability === 'unavailable') blockedReason = def.reason;
     else if (id === 'plaid' && !plaidEnabled(env))
       blockedReason = 'Plaid is off until you say so. Nothing is sent to Plaid.';
-    else if (!isConfigured(env, id))
-      blockedReason = `Not set up yet: add ${(WORKER_SECRETS_BY_CONNECTOR[id] ?? []).filter((n) => n !== 'PLAID_ENV').join(' and ')} as GitHub secrets.`;
+    else if (!isConfigured(env, id)) blockedReason = `Not set up yet: ${missingSecretsText(id)}.`;
     // A paid connector has no free slots to run out of (Lunch Flow: 0 of 0).
     else if (slots.exhausted && def.availability === 'available')
       blockedReason = 'No free slots left.';
@@ -160,6 +184,7 @@ export async function linkOptions(env: Env): Promise<LinkOptionsResponse> {
       bank: usable([...LINK_ORDER.bank, ...DIRECT.bank, ...LINK_ORDER.paidFallback]),
       brokerage: usable([...LINK_ORDER.brokerage, ...DIRECT.brokerage]),
       crypto: usable(LINK_ORDER.crypto),
+      property: usable(PROPERTY_ORDER),
     },
     connectors,
     plaidEnabled: plaidEnabled(env),

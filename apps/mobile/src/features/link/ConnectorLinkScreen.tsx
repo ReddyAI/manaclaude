@@ -13,12 +13,15 @@ import { useFinance } from '../../data/store';
 import { BackAction } from '../planning/BackAction';
 import { AccountMappingStep } from './AccountMappingStep';
 import { BrowserFlow } from './BrowserFlow';
+import { EnableBankingFlow } from './EnableBankingFlow';
 import { KeysFlow } from './KeysFlow';
 import { OnchainFlow } from './OnchainFlow';
 import { PlaidFlow } from './PlaidFlow';
+import { PropertyFlow } from './PropertyFlow';
 import { SimplefinFlow } from './SimplefinFlow';
 import { SophtronFlow } from './SophtronFlow';
 import { SyncStep } from './SyncStep';
+import { TradeRepublicFlow } from './TradeRepublicFlow';
 import type { FlowProps } from './types';
 
 const FLOWS: Record<string, ComponentType<FlowProps>> = {
@@ -45,6 +48,10 @@ const FLOWS: Record<string, ComponentType<FlowProps>> = {
   monobank: KeysFlow,
   fio: KeysFlow,
   onchain: OnchainFlow,
+  enable_banking: EnableBankingFlow,
+  trade_republic: TradeRepublicFlow,
+  rentcast: PropertyFlow,
+  realie: PropertyFlow,
 };
 
 /** Logins that can be attached to accounts you already have (Codex's #56). */

@@ -37,7 +37,7 @@ export function TransactionRoute() {
     );
   return (
     <>
-      <TransactionsScreen testID="screen-transaction" />
+      <TransactionsScreen testID="screen-transaction" shortcuts={false} />
       <TransactionDetailSheet txn={shown} lookups={lookups} onClose={leave} />
     </>
   );
