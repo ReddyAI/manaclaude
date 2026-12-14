@@ -11,6 +11,7 @@ import { BudgetsSection } from './sections/BudgetsSection';
 import { DisplaySection } from './sections/DisplaySection';
 import { ExchangeRatesSection } from './sections/ExchangeRatesSection';
 import { HistorySection } from './sections/HistorySection';
+import { HomeGoalsSection } from './sections/HomeGoalsSection';
 import { InstallSection } from './sections/InstallSection';
 import { MoneyPoliciesSection } from './sections/MoneyPoliciesSection';
 import { OrganizeSection } from './sections/OrganizeSection';
@@ -27,6 +28,7 @@ export function SettingsScreen() {
     <Screen title="Settings" testID="screen-settings">
       <AppearanceSection />
       <DisplaySection />
+      <HomeGoalsSection />
       <ExchangeRatesSection />
       <MoneyPoliciesSection />
       <BudgetsSection />

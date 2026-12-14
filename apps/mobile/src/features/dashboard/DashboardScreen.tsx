@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { addDays, formatMonth, formatShortDate, type Transaction } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -39,17 +39,26 @@ import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { AlertsEntry } from '../alerts/AlertsEntry';
 import { AskEntry } from '../ask/AskEntry';
 import { CashFlowEntry } from '../reports/CashFlowEntry';
+import {
+  orderCards,
+  SAFE_TO_SPEND_CARDS,
+  splitColumns,
+  WIDGET_CARDS,
+  type DashboardCardId,
+} from './cardOrder';
+import { WelcomeSurveyGate } from './WelcomeSurvey';
 
 /**
  * Dashboard (session A owns this screen). Two layouts behind a setting:
- * a widget grid, or one safe-to-spend number with a spending chart.
+ * a widget grid, or one safe-to-spend number with a spending chart. The
+ * first-run survey's answers order the cards (cardOrder.ts).
  */
 export function DashboardScreen() {
   const data = useFinance();
   const lookups = useLookups();
   const today = useToday();
   const display = useMoneyDisplay();
-  const { dashboardLayout } = useSettings();
+  const { dashboardLayout, dashboardGoals } = useSettings();
   const { theme } = useUnistyles();
   const backend = useBackendStatus();
   const backendConfig = useBackendConfig();
@@ -165,6 +174,20 @@ export function DashboardScreen() {
     </Card>
   );
 
+  /** Cards both layouts show. */
+  const shared: Partial<Record<DashboardCardId, ReactNode>> = {
+    alerts: <AlertsEntry />,
+    ask: <AskEntry />,
+    cashFlow: (
+      <CashFlowEntry
+        income={spending.summary.income}
+        spending={spending.summary.spending}
+        currency={currency}
+      />
+    ),
+    spending: spendingCard,
+  };
+
   if (dashboardLayout === 'safe_to_spend') {
     return (
       <Screen
@@ -201,44 +224,45 @@ export function DashboardScreen() {
             </Text>
           </VStack>
         </Card>
-        <View style={styles.statRow}>
-          <Card style={styles.stat}>
-            <VStack gap="xxs">
-              <Text variant="label" tone="muted">
-                Bills still due
-              </Text>
-              <Amount
-                amount={metrics.billsLeft}
-                currency={currency}
-                align="left"
-                format={{ cents: 'never' }}
-                testID="bills-left"
-              />
-            </VStack>
-          </Card>
-          <Card
-            style={styles.stat}
-            onPress={() => router.navigate('/transactions/review')}
-            accessibilityLabel="Transactions to review"
-          >
-            <VStack gap="xxs">
-              <Text variant="label" tone="muted">
-                To review
-              </Text>
-              <Text variant="amount" numeric>
-                {metrics.toReview}
-              </Text>
-            </VStack>
-          </Card>
-        </View>
-        <AlertsEntry />
-        <AskEntry />
-        <CashFlowEntry
-          income={spending.summary.income}
-          spending={spending.summary.spending}
-          currency={currency}
-        />
-        {spendingCard}
+        {orderCards(SAFE_TO_SPEND_CARDS, dashboardGoals).map((id) => (
+          <Fragment key={id}>
+            {id === 'billsAndReview' ? (
+              <View style={styles.statRow}>
+                <Card style={styles.stat}>
+                  <VStack gap="xxs">
+                    <Text variant="label" tone="muted">
+                      Bills still due
+                    </Text>
+                    <Amount
+                      amount={metrics.billsLeft}
+                      currency={currency}
+                      align="left"
+                      format={{ cents: 'never' }}
+                      testID="bills-left"
+                    />
+                  </VStack>
+                </Card>
+                <Card
+                  style={styles.stat}
+                  onPress={() => router.navigate('/transactions/review')}
+                  accessibilityLabel="Transactions to review"
+                >
+                  <VStack gap="xxs">
+                    <Text variant="label" tone="muted">
+                      To review
+                    </Text>
+                    <Text variant="amount" numeric>
+                      {metrics.toReview}
+                    </Text>
+                  </VStack>
+                </Card>
+              </View>
+            ) : (
+              shared[id]
+            )}
+          </Fragment>
+        ))}
+        <WelcomeSurveyGate />
       </Screen>
     );
   }
@@ -252,6 +276,150 @@ export function DashboardScreen() {
     netWorth.noRate,
     currency,
   );
+
+  const widgets: Partial<Record<DashboardCardId, ReactNode>> = {
+    ...shared,
+    netWorth: (
+      <Card onPress={() => router.navigate('/networth')} accessibilityLabel="Net worth">
+        <VStack gap="xs">
+          <Text variant="label" tone="muted">
+            Net worth
+          </Text>
+          <Amount
+            amount={netWorth.netWorth}
+            currency={currency}
+            size="hero"
+            align="left"
+            format={{ cents: 'never' }}
+            testID="net-worth"
+          />
+          <HStack gap="xs">
+            <MoneyText
+              amount={nwChange}
+              currency={currency}
+              size="small"
+              colorize="signed"
+              format={{ cents: 'never', sign: 'always' }}
+            />
+            <Text variant="caption" tone="muted">
+              in 30 days
+            </Text>
+          </HStack>
+          {leftOutNote ? (
+            <Text variant="caption" tone="muted" testID="net-worth-left-out">
+              {leftOutNote}
+            </Text>
+          ) : null}
+          <LineChart
+            values={metrics.history.map((p) => p.value)}
+            role="netWorth"
+            height="small"
+            accessibilityLabel="Net worth over the last year"
+          />
+        </VStack>
+      </Card>
+    ),
+    budget: (
+      <Card onPress={() => router.navigate('/budgets')} accessibilityLabel="Budget">
+        <VStack gap="sm">
+          <HStack justify="space-between">
+            <Text variant="label" tone="muted">
+              Budget
+            </Text>
+            <Text variant="caption" tone="muted">{`${daysLeft} days left`}</Text>
+          </HStack>
+          <HStack gap="xs" align="baseline">
+            <MoneyText
+              amount={metrics.budget.totalSpent}
+              currency={currency}
+              size="large"
+              format={{ cents: 'never' }}
+            />
+            <Text variant="body" tone="muted">
+              of{' '}
+              <MoneyText
+                amount={metrics.budget.totalBudgeted}
+                currency={currency}
+                size="medium"
+                tone="muted"
+                format={{ cents: 'never' }}
+              />
+            </Text>
+          </HStack>
+          <ProgressBar
+            value={budgetUsed}
+            marker={spending.dayOfMonth / spending.daysInMonth}
+            accessibilityLabel="Budget used"
+          />
+        </VStack>
+      </Card>
+    ),
+    review: (
+      <Card
+        padding="none"
+        onPress={() => router.navigate('/transactions/review')}
+        accessibilityLabel="Transactions to review"
+      >
+        <ListRow
+          title={`${metrics.toReview} transactions to review`}
+          subtitle="Check categories the AI wasn't sure about"
+          leading={<IconBadge icon="sparkles" color="c4" />}
+          showChevron
+        />
+      </Card>
+    ),
+    upcoming: (
+      <Card padding="none">
+        <View style={styles.cardHeader}>
+          <Text variant="label" tone="muted">
+            Coming up
+          </Text>
+        </View>
+        {metrics.upcoming.slice(0, 4).map((r) => {
+          const cat = r.categoryId ? lookups.categoriesById.get(r.categoryId) : undefined;
+          return (
+            <ListRow
+              key={r.id}
+              title={r.name}
+              subtitle={r.nextDueDate ? formatShortDate(r.nextDueDate) : ''}
+              leading={
+                <IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} size="sm" />
+              }
+              trailing={
+                <Amount
+                  amount={r.expectedAmount}
+                  currency={r.currency}
+                  colorize="flow"
+                  size="small"
+                />
+              }
+            />
+          );
+        })}
+      </Card>
+    ),
+    recent: (
+      <Card padding="none">
+        <View style={styles.cardHeader}>
+          <Text variant="label" tone="muted">
+            Recent
+          </Text>
+          <Text variant="label" tone="accent" onPress={() => router.navigate('/transactions')}>
+            See all
+          </Text>
+        </View>
+        {metrics.recent.map((t) => (
+          <TransactionRow
+            key={t.id}
+            row={describeTransaction(t, lookups)}
+            lookups={lookups}
+            onPress={() => setOpen(t)}
+          />
+        ))}
+      </Card>
+    ),
+  };
+  const [left, right] = splitColumns(orderCards(WIDGET_CARDS, dashboardGoals));
 
   return (
     <Screen
@@ -274,148 +442,15 @@ export function DashboardScreen() {
         </Banner>
       ) : null}
       <View style={styles.grid}>
-        <View style={styles.col}>
-          <Card onPress={() => router.navigate('/networth')} accessibilityLabel="Net worth">
-            <VStack gap="xs">
-              <Text variant="label" tone="muted">
-                Net worth
-              </Text>
-              <Amount
-                amount={netWorth.netWorth}
-                currency={currency}
-                size="hero"
-                align="left"
-                format={{ cents: 'never' }}
-                testID="net-worth"
-              />
-              <HStack gap="xs">
-                <MoneyText
-                  amount={nwChange}
-                  currency={currency}
-                  size="small"
-                  colorize="signed"
-                  format={{ cents: 'never', sign: 'always' }}
-                />
-                <Text variant="caption" tone="muted">
-                  in 30 days
-                </Text>
-              </HStack>
-              {leftOutNote ? (
-                <Text variant="caption" tone="muted" testID="net-worth-left-out">
-                  {leftOutNote}
-                </Text>
-              ) : null}
-              <LineChart
-                values={metrics.history.map((p) => p.value)}
-                role="netWorth"
-                height="small"
-                accessibilityLabel="Net worth over the last year"
-              />
-            </VStack>
-          </Card>
-          {spendingCard}
-        </View>
-        <View style={styles.col}>
-          <Card onPress={() => router.navigate('/budgets')} accessibilityLabel="Budget">
-            <VStack gap="sm">
-              <HStack justify="space-between">
-                <Text variant="label" tone="muted">
-                  Budget
-                </Text>
-                <Text variant="caption" tone="muted">{`${daysLeft} days left`}</Text>
-              </HStack>
-              <HStack gap="xs" align="baseline">
-                <MoneyText
-                  amount={metrics.budget.totalSpent}
-                  currency={currency}
-                  size="large"
-                  format={{ cents: 'never' }}
-                />
-                <Text variant="body" tone="muted">
-                  of{' '}
-                  <MoneyText
-                    amount={metrics.budget.totalBudgeted}
-                    currency={currency}
-                    size="medium"
-                    tone="muted"
-                    format={{ cents: 'never' }}
-                  />
-                </Text>
-              </HStack>
-              <ProgressBar
-                value={budgetUsed}
-                marker={spending.dayOfMonth / spending.daysInMonth}
-                accessibilityLabel="Budget used"
-              />
-            </VStack>
-          </Card>
-          <Card
-            padding="none"
-            onPress={() => router.navigate('/transactions/review')}
-            accessibilityLabel="Transactions to review"
-          >
-            <ListRow
-              title={`${metrics.toReview} transactions to review`}
-              subtitle="Check categories the AI wasn't sure about"
-              leading={<IconBadge icon="sparkles" color="c4" />}
-              showChevron
-            />
-          </Card>
-          <AlertsEntry />
-          <AskEntry />
-          <CashFlowEntry
-            income={spending.summary.income}
-            spending={spending.summary.spending}
-            currency={currency}
-          />
-          <Card padding="none">
-            <View style={styles.cardHeader}>
-              <Text variant="label" tone="muted">
-                Coming up
-              </Text>
-            </View>
-            {metrics.upcoming.slice(0, 4).map((r) => {
-              const cat = r.categoryId ? lookups.categoriesById.get(r.categoryId) : undefined;
-              return (
-                <ListRow
-                  key={r.id}
-                  title={r.name}
-                  subtitle={r.nextDueDate ? formatShortDate(r.nextDueDate) : ''}
-                  leading={
-                    <IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} size="sm" />
-                  }
-                  trailing={
-                    <Amount
-                      amount={r.expectedAmount}
-                      currency={r.currency}
-                      colorize="flow"
-                      size="small"
-                    />
-                  }
-                />
-              );
-            })}
-          </Card>
-          <Card padding="none">
-            <View style={styles.cardHeader}>
-              <Text variant="label" tone="muted">
-                Recent
-              </Text>
-              <Text variant="label" tone="accent" onPress={() => router.navigate('/transactions')}>
-                See all
-              </Text>
-            </View>
-            {metrics.recent.map((t) => (
-              <TransactionRow
-                key={t.id}
-                row={describeTransaction(t, lookups)}
-                lookups={lookups}
-                onPress={() => setOpen(t)}
-              />
+        {[left, right].map((col, i) => (
+          <View key={i} style={styles.col}>
+            {col.map((id) => (
+              <Fragment key={id}>{widgets[id]}</Fragment>
             ))}
-          </Card>
-        </View>
+          </View>
+        ))}
       </View>
+      <WelcomeSurveyGate />
       <TransactionDetailSheet txn={open} lookups={lookups} onClose={() => setOpen(null)} />
     </Screen>
   );

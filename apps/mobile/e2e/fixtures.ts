@@ -81,6 +81,9 @@ export const test = base.extend<Fixtures & E2eOptions>({
         sessionStorage.setItem('e2e.ready', '1');
         localStorage.setItem('billionaire.backendUrl', url);
         localStorage.setItem('billionaire.apiToken', token);
+        // The first-run survey would cover the screen; answer it as skipped.
+        if (!localStorage.getItem('mana.settings.v1'))
+          localStorage.setItem('mana.settings.v1', JSON.stringify({ welcomeSurveyDone: true }));
       },
       { url: backend.url, token: backend.token },
     );

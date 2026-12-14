@@ -68,6 +68,7 @@ export function RecurringScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = data.recurring.find((r) => r.id === selectedId) ?? null;
   const [adding, setAdding] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [del, setDel] = useState<DeleteStep | null>(null);
   const deleting = useRef(false);
   const select = (id: string | null) => {
@@ -149,7 +150,8 @@ export function RecurringScreen() {
       bills: active.filter((r) => r.kind === 'bill').sort(sortByDue),
       subscriptions: active.filter((r) => r.kind === 'subscription').sort(sortByDue),
       income: active.filter((r) => r.kind === 'income').sort(sortByDue),
-      cancelled: data.recurring.filter((r) => r.status === 'cancelled'),
+      paused: data.recurring.filter((r) => r.status === 'paused').sort(sortByDue),
+      archived: data.recurring.filter((r) => r.status === 'cancelled'),
       monthlyOut,
       upcoming,
       dueTotal,
@@ -199,7 +201,7 @@ export function RecurringScreen() {
             testID="recurring-monthly"
           />
           <Text variant="caption" tone="muted">
-            {`${m.bills.length} bills · ${m.subscriptions.length} subscriptions`}
+            {`${m.bills.length} bills · ${m.subscriptions.length} subscriptions${m.paused.length > 0 ? ` · ${m.paused.length} paused` : ''}`}
           </Text>
           {m.noRateText ? (
             <Text variant="caption" tone="muted" testID="recurring-no-rate">
@@ -318,22 +320,57 @@ export function RecurringScreen() {
           <Card padding="none">{m.income.map(row)}</Card>
         </View>
       ) : null}
-      {m.cancelled.length > 0 ? (
-        <View style={styles.last}>
-          <SectionHeader title="Cancelled" />
+      {m.paused.length > 0 ? (
+        <View>
+          <SectionHeader title="Paused" />
           <Card padding="none">
-            {m.cancelled.map((r) => (
+            {m.paused.map((r) => (
               <ListRow
                 key={r.id}
                 title={r.name}
-                subtitle="Cancelled"
+                subtitle={`Paused · ${r.frequency}`}
+                leading={<IconBadge icon="clock" color="c3" />}
                 dimmed
                 onPress={() => select(r.id)}
+                showChevron
                 trailing={<Amount amount={r.expectedAmount} currency={r.currency} />}
                 testID={`recurring-${r.id}`}
               />
             ))}
           </Card>
+        </View>
+      ) : null}
+      {m.archived.length > 0 ? (
+        <View style={styles.last}>
+          <SectionHeader
+            title={`Archived (${m.archived.length})`}
+            trailing={
+              <Button
+                label={showArchived ? 'Hide' : 'Show'}
+                size="sm"
+                variant="ghost"
+                icon={showArchived ? 'chevron-up' : 'chevron-down'}
+                accessibilityLabel={showArchived ? 'Hide archived' : 'Show archived'}
+                onPress={() => setShowArchived((v) => !v)}
+                testID="recurring-archived-toggle"
+              />
+            }
+          />
+          {showArchived ? (
+            <Card padding="none">
+              {m.archived.map((r) => (
+                <ListRow
+                  key={r.id}
+                  title={r.name}
+                  subtitle={r.kind === 'subscription' ? 'Cancelled' : 'Archived'}
+                  dimmed
+                  onPress={() => select(r.id)}
+                  trailing={<Amount amount={r.expectedAmount} currency={r.currency} />}
+                  testID={`recurring-${r.id}`}
+                />
+              ))}
+            </Card>
+          ) : null}
         </View>
       ) : (
         <View style={styles.last} />
@@ -402,18 +439,63 @@ export function RecurringScreen() {
                 onPress={() => setRecurringStatus(selected.id, 'active')}
                 testID="recurring-reactivate"
               />
-            ) : selected.kind === 'subscription' ? (
-              <Button
-                label="I cancelled it"
-                variant="danger"
-                onPress={() => {
-                  setRecurringStatus(selected.id, 'cancelled');
-                  haptic('confirm');
-                  select(null);
-                }}
-                testID="recurring-mark-cancelled"
-              />
-            ) : null}
+            ) : (
+              <VStack gap="xs">
+                <Text variant="caption" tone="muted">
+                  {selected.status === 'paused'
+                    ? 'Paused: it stays here but is left out of totals and what is due. Resume it when it starts again.'
+                    : 'Pause it for a while, or archive it when it has stopped. Neither deletes it.'}
+                </Text>
+                <HStack gap="sm" wrap>
+                  {selected.status === 'paused' ? (
+                    <Button
+                      label="Resume"
+                      icon="refresh-cw"
+                      variant="secondary"
+                      onPress={() => {
+                        setRecurringStatus(selected.id, 'active');
+                        haptic('confirm');
+                      }}
+                      testID="recurring-resume"
+                    />
+                  ) : (
+                    <Button
+                      label="Pause"
+                      icon="clock"
+                      variant="secondary"
+                      onPress={() => {
+                        setRecurringStatus(selected.id, 'paused');
+                        haptic('confirm');
+                      }}
+                      testID="recurring-pause"
+                    />
+                  )}
+                  {selected.kind === 'subscription' ? (
+                    <Button
+                      label="I cancelled it"
+                      variant="danger"
+                      onPress={() => {
+                        setRecurringStatus(selected.id, 'cancelled');
+                        haptic('confirm');
+                        select(null);
+                      }}
+                      testID="recurring-mark-cancelled"
+                    />
+                  ) : (
+                    <Button
+                      label="Archive"
+                      variant="danger"
+                      onPress={() => {
+                        setRecurringStatus(selected.id, 'cancelled');
+                        haptic('confirm');
+                        select(null);
+                      }}
+                      testID="recurring-archive"
+                    />
+                  )}
+                </HStack>
+              </VStack>
+            )}
             {selected.detectedBy === 'user' ? (
               <VStack gap="xs">
                 <Button
