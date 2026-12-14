@@ -1750,3 +1750,7 @@ Monarch's Reports screen, as Sankar asked for the best features of Monarch and R
 - The Transactions screen has no filters through its address, so a category row opens `/reports/transactions` (`CategoryTransactionsScreen.tsx`): the transactions behind that amount, with the usual detail sheet.
 - Ways in: a Cash flow row on Home (both layouts, with this month's in and out) and a chip on Budgets beside the recaps. At desktop width the sidebar marks Home.
 - Tests: `features/reports/__tests__/` (periods, aggregation against `summarizeSpending`, flow boxes, Sankey geometry, screen and drill-down renders).
+
+## 2026-12-14: Review by merchant
+
+Like YNAB's batch filters (Nov 2026): when a name comes up more than once in the review queue, chips under the banner show the most frequent ones with their counts ("All 14", "Amazon 4"). A chip shows only that name's transactions, and the mark-all button becomes "Mark these N reviewed", which confirms with the name. `reviewGroups` in `features/transactions/reviewQueue.ts`; tests in `markAllReviewed.test.tsx`.
