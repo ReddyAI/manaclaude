@@ -1717,3 +1717,25 @@ Sankar asked for order sync to be built now without waiting for Codex, so this e
 Matching rules: a charge (amount below zero, not a split line, same currency) whose name, bank text or merchant looks like Amazon (AMAZON, AMZN, Amazon.com, AMZ*), for exactly the order total or one shipment's charge, dated on the order day to 7 days after. Oldest order first; a charge one order takes is not offered to the next. One: matched; several: ambiguous; none: unmatched. Tests: `backend/test/orders.test.ts`, `features/orders/__tests__/`.
 
 Left for later: a browser extension (needs a scoped import-only token and a new top-level folder), matching on every bank sync (today it runs on every import; the list puts back orders whose charge changed), orders in backup and restore.
+
+## 2026-12-14: Gift cards and passes (built end to end)
+
+Sankar asked for this to be built now rather than waiting for Codex, so this entry covers backend code too. It is a smaller v1 of the 2026-12-13 request above: the whole pass is saved in one PUT, spends and top-ups travel inside it, and there is no photo, camera scan or PIN.
+
+### Backend (API contract)
+
+- Migration `0021_passes.sql`: table `passes` (id chosen by the app, kind, name, merchant, currency, starting_balance in minor units, entries JSON, code, code_format, expires_on, notes, archived, created_at, updated_at). `passesTable` in `backend/src/db/tables.ts`.
+- Routes in `backend/src/api/passes.ts`, all under the app token:
+  - `GET /v1/passes` returns `{ passes: Pass[] }`, archived ones included, newest first.
+  - `PUT /v1/passes/:id` with the whole pass (`PassBody`) makes it (201) or replaces it (200) and keeps `createdAt`; returns `{ pass, created }`. Strict zod checks: name 1-80, merchant 80, code 500 with no control characters (Code 128 codes printable ASCII only), notes 1000, at most 500 entries with unique ids, real `YYYY-MM-DD` dates, non-zero whole entry amounts. `currency` and `startingBalance` come together or not at all; entries need a starting balance; a barcode or QR format needs a code. A starting balance plus entries below 0 is 409 `pass_balance_negative`. Unknown fields (a PIN) are refused.
+  - `DELETE /v1/passes/:id` returns `{ deleted }`, the same shape whether or not it was there.
+- Passes are not in `/v1/dataset`. The D1 backup exports every table, so it includes them.
+- Types in `packages/shared/src/api/passes.ts` (`Pass`, `PassEntry`, `PassKind`, `PassCodeFormat`, `PassBody`, `PassResponse`, `PassesResponse`, `PassDeleteResponse`, and `passBalance`).
+- Tests: `backend/test/passes.test.ts`.
+
+### App
+
+- `features/passes/`: `passesStore.ts` (in memory, follows the backend scope; saves show at once and are put back if refused), `passesApi.ts` (a Worker without the route gets a "deploy the latest backend" message), `passEdit.ts` (form checks, spends, expiry), `code128.ts` and `qr.ts` (encoders), `PassesScreen`, `PassSheet`, `PassDetailScreen`. `design/components/CodeImage.tsx` draws the code black on white in every theme.
+- Routes `/passes` and `/passes/[id]`. Reached from a ticket icon in the Accounts header, a button on the Connectors tab, and a Settings row (Wallet).
+- The QR encoder (byte mode, level M, versions 1-40) was checked module for module against an independent encoder for versions 1 to 31; two of those symbols are fixed in `__tests__/qr.test.ts`.
+- Left for later: camera scan (needs `expo-camera`), a front photo, other barcode formats (EAN-13, PDF417), screen brightness, expiry alerts, and gift card value in net worth.

@@ -11,6 +11,7 @@ import type {
   InvestmentActivity,
   Merchant,
   Order,
+  Pass,
   PricePoint,
   Receipt,
   RecurringItem,
@@ -196,6 +197,27 @@ export const goalsTable = defineTable<Goal>({
     accountIds: 'json',
     manualProgress: 'int',
     color: 'text',
+  },
+});
+
+export const passesTable = defineTable<Pass>({
+  name: 'passes',
+  key: ['id'],
+  columns: {
+    id: 'text',
+    kind: 'text',
+    name: 'text',
+    merchant: 'text',
+    currency: 'text',
+    startingBalance: 'int',
+    entries: 'json',
+    code: 'text',
+    codeFormat: 'text',
+    expiresOn: 'text',
+    notes: 'text',
+    archived: 'bool',
+    createdAt: 'text',
+    updatedAt: 'text',
   },
 });
 
