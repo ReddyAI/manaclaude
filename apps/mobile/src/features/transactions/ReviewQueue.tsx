@@ -4,15 +4,16 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import type { Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
-import { IconButton } from '../../design/components/Button';
+import { Button, IconButton } from '../../design/components/Button';
 import { Banner, EmptyState } from '../../design/components/Decor';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
+import { haptic } from '../../design/haptics';
 import { useLookups } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { CashQuickAddButton } from './CashQuickAdd';
-import { setReviewed } from './actions';
+import { markAllReviewed, setReviewed } from './actions';
 import { buildReviewQueue, type ReviewItem } from './reviewQueue';
 import { skipReview, useSkippedReviews } from './reviewSkips';
 import { SwipeableReviewRow } from './SwipeableReviewRow';
@@ -53,6 +54,7 @@ export function ReviewQueueList() {
             {skippedCount > 0 ? ` ${skippedCount} skipped, shown last.` : ''}
           </Text>
         </Banner>
+        <MarkAllReviewed ids={queue.map((i) => i.txn.id)} />
       </View>
       <FlashList<ReviewItem>
         data={queue}
@@ -70,6 +72,65 @@ export function ReviewQueueList() {
         )}
       />
       <TransactionDetailSheet txn={open} lookups={lookups} onClose={() => setOpen(null)} />
+    </View>
+  );
+}
+
+const countText = (n: number) => (n === 1 ? '1 transaction' : `${n} transactions`);
+
+/**
+ * "Mark all reviewed", with a second tap to confirm. The first tap fixes the
+ * list, so the confirm marks exactly the transactions it counted, even if new
+ * ones arrive in between.
+ */
+function MarkAllReviewed({ ids }: { ids: readonly string[] }) {
+  const [pending, setPending] = useState<readonly string[] | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (pending) {
+    return (
+      <View style={styles.markAll}>
+        <Text variant="caption" tone="muted">
+          Mark {countText(pending.length)} reviewed? They leave the queue.
+        </Text>
+        <View style={styles.markAllButtons}>
+          <Button
+            label="Cancel"
+            variant="ghost"
+            size="sm"
+            disabled={saving}
+            onPress={() => setPending(null)}
+            testID="review-mark-all-cancel"
+          />
+          <Button
+            label={`Mark ${pending.length} reviewed`}
+            icon="check"
+            size="sm"
+            loading={saving}
+            onPress={() => {
+              haptic('confirm');
+              setSaving(true);
+              void markAllReviewed(pending).finally(() => {
+                setSaving(false);
+                setPending(null);
+              });
+            }}
+            testID="review-mark-all-confirm"
+          />
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.markAll}>
+      <Button
+        label={ids.length === 1 ? 'Mark it reviewed' : `Mark all ${ids.length} reviewed`}
+        icon="check"
+        variant="secondary"
+        size="sm"
+        onPress={() => setPending(ids)}
+        testID="review-mark-all"
+      />
     </View>
   );
 }
@@ -104,6 +165,9 @@ const styles = StyleSheet.create((theme, rt) => ({
   intro: {
     paddingHorizontal: { xs: theme.space.lg, md: theme.space.xl },
     paddingBottom: theme.space.sm,
+    gap: theme.space.sm,
   },
+  markAll: { alignItems: 'flex-start', gap: theme.space.xs },
+  markAllButtons: { flexDirection: 'row', gap: theme.space.sm },
   listContent: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xxxl },
 }));

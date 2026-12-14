@@ -12,6 +12,7 @@ import {
   type ReceiptResponse,
   type SplitLineInput,
   type SplitResponse,
+  type Transaction,
   type TransactionPatchRequest,
   type TransactionResponse,
 } from '@manaclaude/shared';
@@ -24,7 +25,9 @@ import {
   rememberReceiptUri,
   scheduleRefresh,
 } from '../../data/backend/sync';
+import { getBackendConfig } from '../../data/backend/config';
 import { newRetryKey, sendKeyed } from '../../data/backend/retryKey';
+import { reportBackendError } from '../../data/backend/status';
 import { fileForm, imageTypeOf } from '../../data/backend/upload';
 import { getFinance, updateFinance } from '../../data/store';
 import { applyAddCash, type CashEntry } from './cash';
@@ -91,6 +94,85 @@ export function setReviewed(transactionId: string, reviewed: boolean): void {
     () => api<TxnResponse>('POST', `/v1/transactions/${transactionId}/review`, { reviewed }),
     { onSaved: savedTxn },
   );
+}
+
+/** How many review saves run at once when many transactions are marked together. */
+const REVIEW_ALL_AT_ONCE = 4;
+
+export interface MarkAllResult {
+  /** Marked reviewed (and saved, when a backend is set up). */
+  saved: number;
+  /** Not saved: put back as they were, when nothing else changed them since. */
+  failed: number;
+}
+
+/**
+ * Marks many transactions reviewed at once (the "Mark all reviewed" button in
+ * the review queue). The screen shows them all reviewed at once. With a
+ * backend, each one goes to POST /v1/transactions/:id/review (there is no
+ * bulk route), a few at a time. A failed save puts back only that
+ * transaction, if nothing else changed it since, so one failure never undoes
+ * the others. The banner then says how many were not saved.
+ */
+export async function markAllReviewed(ids: readonly string[]): Promise<MarkAllResult> {
+  const wanted = new Set(ids);
+  const previous = new Map(
+    getFinance()
+      .transactions.filter((t) => wanted.has(t.id) && !t.reviewed)
+      .map((t) => [t.id, t]),
+  );
+  if (previous.size === 0) return { saved: 0, failed: 0 };
+  const now = nowIso();
+  updateFinance((d) => ({
+    ...d,
+    transactions: d.transactions.map((t) =>
+      previous.has(t.id) ? { ...t, reviewed: true, reviewedAt: now, updatedAt: now } : t,
+    ),
+  }));
+  if (!canSaveToBackend()) return { saved: previous.size, failed: 0 };
+
+  const scope = getBackendConfig().scope;
+  const waiting = [...previous.keys()];
+  const saved: Transaction[] = [];
+  const failed: string[] = [];
+  let reason: unknown = null;
+  let superseded = false;
+  const work = async () => {
+    for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
+      if (superseded) return;
+      try {
+        const r = await api<TxnResponse>('POST', `/v1/transactions/${id}/review`, {
+          reviewed: true,
+        });
+        saved.push(r.transaction);
+      } catch (e) {
+        if (isSuperseded(e)) {
+          superseded = true;
+          return;
+        }
+        failed.push(id);
+        reason ??= e;
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(REVIEW_ALL_AT_ONCE, waiting.length) }, () => work()),
+  );
+  // The data on screen is no longer this backend's: nothing to merge, undo or report.
+  if (superseded || getBackendConfig().scope !== scope) return { saved: 0, failed: 0 };
+  mergeTransactions(saved);
+  if (failed.length > 0) {
+    const undo = new Set(failed);
+    updateFinance((d) => ({
+      ...d,
+      transactions: d.transactions.map((t) =>
+        undo.has(t.id) && t.updatedAt === now ? (previous.get(t.id) ?? t) : t,
+      ),
+    }));
+    const count = failed.length === 1 ? '1 transaction' : `${failed.length} transactions`;
+    reportBackendError(`Not saved (review ${count}). ${errorText(reason)}`);
+  }
+  return { saved: saved.length, failed: failed.length };
 }
 
 /**
