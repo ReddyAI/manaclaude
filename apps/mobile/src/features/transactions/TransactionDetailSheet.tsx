@@ -22,6 +22,7 @@ import { kindLabel } from './edit';
 import { EditTransactionSheet } from './EditTransactionSheet';
 import { LOW_CONFIDENCE } from './reviewQueue';
 import { ReceiptSection } from './ReceiptSection';
+import { OrderItemsSection } from '../orders/OrderItemsSection';
 import { TransferSection } from './TransferSection';
 
 /**
@@ -235,6 +236,8 @@ export function TransactionDetailSheet({
                 </HStack>
               </VStack>
             ) : null}
+
+            <OrderItemsSection transactionId={current.id} />
 
             {!link && !current.splitParentId ? (
               <ReceiptSection txn={current} receipt={receipt} />

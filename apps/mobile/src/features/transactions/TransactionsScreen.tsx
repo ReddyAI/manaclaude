@@ -115,6 +115,14 @@ export function TransactionsScreen({
               testID="open-find-transfers"
             />
           ) : null}
+          {canSaveToBackend() ? (
+            <Chip
+              label="Amazon orders"
+              icon="shopping-bag"
+              onPress={() => goTo('/orders')}
+              testID="open-amazon-orders"
+            />
+          ) : null}
           {toAttach > 0 && canSaveToBackend() ? (
             <Chip
               label={`Receipts to attach · ${toAttach}`}
