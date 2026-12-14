@@ -92,6 +92,9 @@ export const DEFAULT_PLANNING: PlanningAssumptions = {
 export type DashboardGoal =
   'track_spending' | 'budget' | 'bills' | 'net_worth' | 'save_goals' | 'pay_debt';
 
+/** How the Recurring screen shows bills and subscriptions: rows, or a grid of small cards. */
+export type RecurringView = 'list' | 'grid';
+
 export interface Settings {
   displayCurrencyMode: DisplayCurrencyMode;
   /** The large currency in BOTH mode. */
@@ -120,6 +123,10 @@ export interface Settings {
   welcomeSurveyDone?: boolean;
   /** The survey's answers in the order picked. Missing or empty keeps the usual card order. */
   dashboardGoals?: DashboardGoal[];
+  /** Budget groups folded shut on this device (group ids, `flex:` + type in Flex mode). */
+  collapsedBudgetGroups?: string[];
+  /** Recurring screen as a list or a grid on this device. Missing means list. */
+  recurringView?: RecurringView;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

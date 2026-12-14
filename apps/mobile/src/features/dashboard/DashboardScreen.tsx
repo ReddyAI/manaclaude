@@ -46,7 +46,10 @@ import {
   WIDGET_CARDS,
   type DashboardCardId,
 } from './cardOrder';
+import { cycleLook } from './lookCycle';
 import { WelcomeSurveyGate } from './WelcomeSurvey';
+
+const LOOK_HINT = 'Long-press to switch to the next look';
 
 /**
  * Dashboard (session A owns this screen). Two layouts behind a setting:
@@ -193,6 +196,8 @@ export function DashboardScreen() {
       <Screen
         title="Home"
         subtitle={formatMonth(spending.month)}
+        onTitleLongPress={cycleLook}
+        titleLongPressHint={LOOK_HINT}
         actions={<CurrencyChip />}
         overlay={<CashQuickAddButton />}
         refreshControl={refreshControl}
@@ -425,6 +430,8 @@ export function DashboardScreen() {
     <Screen
       title="Home"
       subtitle={formatMonth(spending.month)}
+      onTitleLongPress={cycleLook}
+      titleLongPressHint={LOOK_HINT}
       actions={<CurrencyChip />}
       overlay={<CashQuickAddButton />}
       refreshControl={refreshControl}

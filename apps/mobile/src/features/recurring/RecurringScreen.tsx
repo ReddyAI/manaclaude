@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import {
   PER_MONTH,
   convertAmount,
@@ -15,17 +15,19 @@ import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
-import { Badge, SegmentedControl, type BadgeTone } from '../../design/components/Controls';
+import { Badge, Chip, SegmentedControl, type BadgeTone } from '../../design/components/Controls';
 import { Banner, EmptyState, IconBadge, SectionHeader } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
+import { PressableScale } from '../../design/components/PressableScale';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { useLookups, useToday } from '../../data/selectors';
+import { updateSettings, useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { Amount, DualAmount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
@@ -34,6 +36,7 @@ import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { deleteRecurring, dropRecurringFromData, setDecision, setRecurringStatus } from './actions';
 import { AddRecurringSheet } from './AddRecurringSheet';
 import { FREQUENCY_LABEL } from './recurringEdit';
+import { chunk, daysLeftInMonth, groupByDue, gridColumns } from './recurringGroups';
 
 /** Deleting an item added by hand: a second tap confirms; a lost answer can be sent again. */
 type DeleteStep =
@@ -45,8 +48,6 @@ const DECISION: Record<SubscriptionDecision, { label: string; tone: BadgeTone }>
   cancel: { label: 'Cancel', tone: 'danger' },
   review: { label: 'Review', tone: 'pending' },
 };
-
-const UPCOMING_DAYS = 30;
 
 function whenLabel(date: string | null, today: string): string {
   if (!date) return 'Not scheduled';
@@ -65,6 +66,8 @@ export function RecurringScreen() {
   const lookups = useLookups();
   const today = useToday();
   const display = useMoneyDisplay();
+  const view = useSettings().recurringView ?? 'list';
+  const columns = gridColumns(useWindowDimensions().width);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = data.recurring.find((r) => r.id === selectedId) ?? null;
   const [adding, setAdding] = useState(false);
@@ -127,7 +130,8 @@ export function RecurringScreen() {
           ),
       ),
     );
-    const upcoming = upcomingCharges(active, today, UPCOMING_DAYS).filter(
+    // Every charge left this month, so weekly items count each time they fall due.
+    const upcoming = upcomingCharges(active, today, daysLeftInMonth(today)).filter(
       (u) => u.item.kind !== 'income',
     );
     const dueTotal = display.dual((cur) =>
@@ -152,8 +156,8 @@ export function RecurringScreen() {
       income: active.filter((r) => r.kind === 'income').sort(sortByDue),
       paused: data.recurring.filter((r) => r.status === 'paused').sort(sortByDue),
       archived: data.recurring.filter((r) => r.status === 'cancelled'),
+      groups: groupByDue(active, today),
       monthlyOut,
-      upcoming,
       dueTotal,
       noRateText: skippedItemsText(noRate, display.reportCurrency),
       increases,
@@ -184,6 +188,54 @@ export function RecurringScreen() {
     );
   };
 
+  const cell = (r: RecurringItem) => {
+    const cat = r.categoryId ? lookups.categoriesById.get(r.categoryId) : undefined;
+    return (
+      <PressableScale
+        key={r.id}
+        onPress={() => select(r.id)}
+        accessibilityLabel={`${r.name}, ${whenLabel(r.nextDueDate, today)}`}
+        containerStyle={styles.cell}
+        style={styles.fill}
+        testID={`recurring-${r.id}`}
+      >
+        <Card style={styles.fill}>
+          <VStack gap="xs">
+            <HStack justify="space-between" align="center">
+              <IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} size="sm" />
+              {r.decision ? (
+                <Badge label={DECISION[r.decision].label} tone={DECISION[r.decision].tone} />
+              ) : null}
+            </HStack>
+            <Text variant="bodyStrong" numberOfLines={1}>
+              {r.name}
+            </Text>
+            <Amount amount={r.expectedAmount} currency={r.currency} colorize="flow" align="left" />
+            <Text variant="caption" tone="muted" numberOfLines={1}>
+              {`${whenLabel(r.nextDueDate, today)}${r.isVariable ? ' · varies' : ''}`}
+            </Text>
+          </VStack>
+        </Card>
+      </PressableScale>
+    );
+  };
+
+  const items = (list: RecurringItem[]) =>
+    view === 'grid' ? (
+      <VStack gap="sm" testID="recurring-grid">
+        {chunk(list, columns).map((rowItems, i) => (
+          <View key={i} style={styles.gridRow}>
+            {rowItems.map(cell)}
+            {Array.from({ length: columns - rowItems.length }, (_, j) => (
+              <View key={`pad-${j}`} style={styles.cell} />
+            ))}
+          </View>
+        ))}
+      </VStack>
+    ) : (
+      <Card padding="none">{list.map(row)}</Card>
+    );
+
   const selectedInc = selected ? priceIncrease(selected) : null;
 
   return (
@@ -210,7 +262,7 @@ export function RecurringScreen() {
           ) : null}
         </VStack>
       </Card>
-      <HStack>
+      <HStack justify="space-between" gap="sm" wrap>
         <Button
           label="Add a bill or subscription"
           icon="plus"
@@ -219,6 +271,24 @@ export function RecurringScreen() {
           onPress={() => setAdding(true)}
           testID="recurring-add"
         />
+        <HStack gap="xs">
+          <Chip
+            label="List"
+            icon="list"
+            selected={view === 'list'}
+            accessibilityLabel="Show as a list"
+            onPress={() => updateSettings({ recurringView: 'list' })}
+            testID="recurring-view-list"
+          />
+          <Chip
+            label="Grid"
+            icon="layout-dashboard"
+            selected={view === 'grid'}
+            accessibilityLabel="Show as a grid"
+            onPress={() => updateSettings({ recurringView: 'grid' })}
+            testID="recurring-view-grid"
+          />
+        </HStack>
       </HStack>
       <AddRecurringSheet visible={adding} onClose={() => setAdding(false)} />
 
@@ -254,45 +324,7 @@ export function RecurringScreen() {
         </Banner>
       ) : null}
 
-      <View>
-        <SectionHeader
-          title={`Next ${UPCOMING_DAYS} days`}
-          trailing={
-            <DualAmount
-              {...pickDual(display, m.dueTotal, (v) => v)}
-              size="small"
-              format={{ cents: 'never' }}
-              testID="recurring-due-total"
-            />
-          }
-        />
-        {m.upcoming.length === 0 ? (
-          <EmptyState
-            icon="calendar"
-            title="Nothing due"
-            message="No bills or subscriptions in this window."
-          />
-        ) : (
-          <Card padding="none">
-            {m.upcoming.map(({ item, date }) => {
-              const cat = item.categoryId ? lookups.categoriesById.get(item.categoryId) : undefined;
-              return (
-                <ListRow
-                  key={`${item.id}-${date}`}
-                  title={item.name}
-                  subtitle={`${whenLabel(date, today)}${item.isVariable ? ' · about' : ''}`}
-                  leading={<IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} />}
-                  onPress={() => setSelectedId(item.id)}
-                  trailing={<Amount amount={item.expectedAmount} currency={item.currency} />}
-                  testID={`upcoming-${item.id}-${date}`}
-                />
-              );
-            })}
-          </Card>
-        )}
-      </View>
-
-      {m.subscriptions.length + m.bills.length + m.income.length === 0 ? (
+      {m.groups.length === 0 ? (
         <Card>
           <EmptyState
             icon="repeat"
@@ -302,24 +334,31 @@ export function RecurringScreen() {
           />
         </Card>
       ) : null}
-      {m.subscriptions.length > 0 ? (
-        <View>
-          <SectionHeader title="Subscriptions" />
-          <Card padding="none">{m.subscriptions.map(row)}</Card>
-        </View>
-      ) : null}
-      {m.bills.length > 0 ? (
-        <View>
-          <SectionHeader title="Bills" />
-          <Card padding="none">{m.bills.map(row)}</Card>
-        </View>
-      ) : null}
-      {m.income.length > 0 ? (
-        <View>
-          <SectionHeader title="Income" />
-          <Card padding="none">{m.income.map(row)}</Card>
-        </View>
-      ) : null}
+      {m.groups.map((g) => (
+        <VStack key={g.id} gap="sm" testID={`recurring-group-${g.id}`}>
+          <SectionHeader
+            title={g.title}
+            trailing={
+              g.id === 'this_month' ? (
+                <DualAmount
+                  {...pickDual(display, m.dueTotal, (v) => v)}
+                  size="small"
+                  format={{ cents: 'never' }}
+                  testID="recurring-due-total"
+                />
+              ) : undefined
+            }
+          />
+          {g.kinds.map((k) => (
+            <VStack key={k.kind} gap="xs" testID={`recurring-group-${g.id}-${k.kind}`}>
+              <Text variant="caption" tone="muted">
+                {k.title}
+              </Text>
+              {items(k.items)}
+            </VStack>
+          ))}
+        </VStack>
+      ))}
       {m.paused.length > 0 ? (
         <View>
           <SectionHeader title="Paused" />
@@ -537,4 +576,7 @@ export function RecurringScreen() {
 
 const styles = StyleSheet.create((theme) => ({
   last: { paddingBottom: theme.space.lg },
+  gridRow: { flexDirection: 'row', gap: theme.space.sm },
+  cell: { flex: 1, minWidth: 0 },
+  fill: { flex: 1 },
 }));
