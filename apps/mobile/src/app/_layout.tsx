@@ -16,6 +16,7 @@ import { loadSettings, useSettings } from '../data/settingsStore';
 import { themeNameFor } from '../design/themes';
 import { BackendStatusBanner } from '../features/backend/BackendStatusBanner';
 import { ReceiptShareHandler } from '../features/transactions/ReceiptShareHandler';
+import { Breadcrumbs } from '../navigation/Breadcrumbs';
 import { PushedSidebar } from '../navigation/PushedSidebar';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -79,6 +80,7 @@ export default function RootLayout() {
         <View style={{ flex: 1, flexDirection: 'row' }}>
           <PushedSidebar />
           <View style={{ flex: 1 }}>
+            <Breadcrumbs />
             <Stack
               screenOptions={{
                 headerShown: false,

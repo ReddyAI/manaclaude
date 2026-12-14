@@ -1,9 +1,10 @@
-import { FlashList } from '@shopify/flash-list';
-import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { formatShortDate, type Transaction } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { BottomSheet } from '../../design/components/BottomSheet';
 import { Icon } from '../../design/components/Icon';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Text } from '../../design/components/Text';
@@ -12,11 +13,16 @@ import type { Lookups } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
 import { selectedNoRateText } from '../currency/missingRates';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
-import { describeTransaction, isListed } from './display';
+import { markAllReviewed, setCategory, setReviewed } from './actions';
+import { CategoryPicker } from './CategoryPicker';
+import { describeTransaction, isListed, type TransactionListRow } from './display';
+import { moveHighlight, TABLE_SHORTCUTS, type TableKeyAction } from './tableKeys';
+import { useTableKeys } from './useTableKeys';
 
 /**
  * Spreadsheet-style table for the Compact look on wide screens: resizable
- * columns (drag a header edge) and bulk-select with a running total.
+ * columns (drag a header edge) and bulk-select with a running total. On the
+ * web it also answers keyboard shortcuts (tableKeys.ts; ? lists them).
  */
 
 type ColumnKey = 'date' | 'name' | 'category' | 'account' | 'amount';
@@ -54,10 +60,16 @@ export function TransactionsTable({
   transactions,
   lookups,
   onOpen,
+  onFocusSearch,
+  shortcuts = true,
 }: {
   transactions: readonly Transaction[];
   lookups: Lookups;
   onOpen: (t: Transaction) => void;
+  /** Puts the cursor in the screen's search box (the / shortcut). */
+  onFocusSearch?: () => void;
+  /** false while something covers the table, such as the detail sheet. */
+  shortcuts?: boolean;
 }) {
   const { theme } = useUnistyles();
   const display = useMoneyDisplay();
@@ -110,6 +122,80 @@ export function TransactionsTable({
   };
   const allSelected = rows.length > 0 && selected.size === rows.length;
 
+  const listRef = useRef<FlashListRef<TransactionListRow>>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [picking, setPicking] = useState<Transaction | null>(null);
+  const [help, setHelp] = useState(false);
+  const highlightIndex = highlight === null ? -1 : rows.findIndex((r) => r.key === highlight);
+  const highlighted = highlightIndex >= 0 ? rows[highlightIndex] : undefined;
+
+  const onKey = (action: TableKeyAction): boolean => {
+    // A sheet over the table takes only Escape (and ? closes the help).
+    if (help) {
+      if (action !== 'escape' && action !== 'help') return false;
+      setHelp(false);
+      return true;
+    }
+    if (picking) {
+      if (action !== 'escape') return false;
+      setPicking(null);
+      return true;
+    }
+    switch (action) {
+      case 'down':
+      case 'up': {
+        const next = moveHighlight(
+          highlightIndex >= 0 ? highlightIndex : null,
+          action === 'down' ? 1 : -1,
+          rows.length,
+        );
+        const row = next === null ? undefined : rows[next];
+        if (next === null || !row) return false;
+        setHighlight(row.key);
+        listRef.current?.scrollToIndex({ index: next, viewPosition: 0.5 })?.catch(() => {});
+        return true;
+      }
+      case 'open':
+        if (!highlighted) return false;
+        onOpen(highlighted.txn);
+        return true;
+      case 'toggle':
+        if (!highlighted) return false;
+        toggle(highlighted.key);
+        return true;
+      case 'review': {
+        if (selected.size > 0) {
+          const ids = rows.filter((r) => selected.has(r.key)).map((r) => r.txn.id);
+          haptic('confirm');
+          void markAllReviewed(ids);
+          return true;
+        }
+        if (!highlighted) return false;
+        haptic('confirm');
+        const current = lookups.transactionsById.get(highlighted.txn.id) ?? highlighted.txn;
+        setReviewed(current.id, !current.reviewed);
+        return true;
+      }
+      case 'category':
+        if (!highlighted || highlighted.transfer) return false;
+        setPicking(highlighted.txn);
+        return true;
+      case 'search':
+        if (!onFocusSearch) return false;
+        onFocusSearch();
+        return true;
+      case 'escape':
+        if (selected.size > 0) setSelected(new Set());
+        else if (highlight !== null) setHighlight(null);
+        else return false;
+        return true;
+      case 'help':
+        setHelp(true);
+        return true;
+    }
+  };
+  useTableKeys(onKey, shortcuts);
+
   return (
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
@@ -136,20 +222,35 @@ export function TransactionsTable({
             />
           </View>
         ))}
+        {Platform.OS === 'web' ? (
+          <Pressable
+            onPress={() => setHelp(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Keyboard shortcuts"
+            style={styles.checkCell}
+            testID="table-shortcuts"
+          >
+            <Icon name="keyboard" size="sm" tone="muted" />
+          </Pressable>
+        ) : null}
       </View>
       <FlashList
+        ref={listRef}
         data={rows}
+        extraData={highlight}
         keyExtractor={(r) => r.key}
         renderItem={({ item }) => {
           const isSel = selected.has(item.key);
+          const isLit = item.key === highlight;
           const category = item.txn.categoryId
             ? lookups.categoriesById.get(item.txn.categoryId)
             : undefined;
           return (
             <Pressable
               onPress={() => onOpen(item.txn)}
-              style={styles.row(isSel)}
+              style={styles.row(isSel, isLit)}
               accessibilityLabel={item.title}
+              accessibilityState={{ selected: isLit }}
               testID={`txn-${item.txn.id}`}
             >
               <Pressable
@@ -216,6 +317,35 @@ export function TransactionsTable({
           />
         </View>
       ) : null}
+      <CategoryPicker
+        visible={picking !== null}
+        onClose={() => setPicking(null)}
+        selectedId={picking?.categoryId}
+        onPick={(c) => {
+          if (picking) setCategory(picking.id, c.id);
+          haptic('confirm');
+          setPicking(null);
+        }}
+      />
+      <BottomSheet
+        visible={help}
+        onClose={() => setHelp(false)}
+        title="Keyboard shortcuts"
+        testID="table-shortcuts-help"
+      >
+        {TABLE_SHORTCUTS.map((s) => (
+          <View key={s.keys} style={styles.shortcut}>
+            <View style={styles.keyCap}>
+              <Text variant="label" numeric>
+                {s.keys}
+              </Text>
+            </View>
+            <Text variant="body" tone="muted" style={styles.shortcutText}>
+              {s.does}
+            </Text>
+          </View>
+        ))}
+      </BottomSheet>
     </View>
   );
 }
@@ -238,14 +368,35 @@ const styles = StyleSheet.create((theme) => ({
     borderBottomWidth: theme.size.hairline,
     borderColor: theme.colors.border,
   },
-  row: (selected: boolean) => ({
+  row: (selected: boolean, highlighted: boolean) => ({
     flexDirection: 'row',
     alignItems: 'center',
     height: theme.size.tableRowHeight,
     borderBottomWidth: theme.size.hairline,
     borderColor: theme.colors.border,
     backgroundColor: selected ? theme.colors.accentMuted : theme.colors.surface,
+    outlineStyle: 'solid',
+    outlineWidth: highlighted ? theme.size.focusRing : 0,
+    outlineColor: theme.colors.focus,
+    outlineOffset: -theme.size.focusRing,
   }),
+  shortcut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space.md,
+    paddingVertical: theme.space.xs,
+  },
+  keyCap: {
+    minWidth: theme.size.touchTarget * 1.5,
+    paddingHorizontal: theme.space.sm,
+    paddingVertical: theme.space.xxs,
+    borderRadius: theme.radius.sm,
+    borderWidth: theme.size.hairline,
+    borderColor: theme.colors.borderStrong,
+    backgroundColor: theme.colors.surfaceSunken,
+    alignItems: 'center',
+  },
+  shortcutText: { flex: 1 },
   checkCell: {
     width: theme.size.touchTarget,
     alignItems: 'center',

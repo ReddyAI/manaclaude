@@ -42,6 +42,7 @@ import GraduationCap from 'lucide-react-native/icons/graduation-cap';
 import HeartPulse from 'lucide-react-native/icons/heart-pulse';
 import House from 'lucide-react-native/icons/house';
 import Info from 'lucide-react-native/icons/info';
+import Keyboard from 'lucide-react-native/icons/keyboard';
 import KeyRound from 'lucide-react-native/icons/key-round';
 import Landmark from 'lucide-react-native/icons/landmark';
 import LayoutDashboard from 'lucide-react-native/icons/layout-dashboard';
@@ -117,6 +118,7 @@ const UI_ICONS = {
   'file-up': FileUp,
   funnel: Funnel,
   info: Info,
+  keyboard: Keyboard,
   'key-round': KeyRound,
   'layout-dashboard': LayoutDashboard,
   link: Link2,
