@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { ScrollView, View, type RefreshControlProps } from 'react-native';
+import { Pressable, ScrollView, View, type RefreshControlProps } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Text } from './Text';
 
@@ -14,6 +14,10 @@ export interface ScreenProps {
   refreshControl?: ReactElement<RefreshControlProps>;
   /** Floating element above the content (the cash quick-add button). */
   overlay?: ReactNode;
+  /** Long-press on the title (the dashboard uses it to switch looks). */
+  onTitleLongPress?: () => void;
+  /** Screen reader hint for the long-press, such as "Long-press to switch the look". */
+  titleLongPressHint?: string;
   testID?: string;
 }
 
@@ -29,20 +33,47 @@ export function Screen({
   scroll = true,
   refreshControl,
   overlay,
+  onTitleLongPress,
+  titleLongPressHint,
   testID,
 }: ScreenProps) {
+  const titleText = (
+    <>
+      {/* With a long-press the pressable wrapper is the header, so the title is not a second one. */}
+      <Text
+        variant="title"
+        accessibilityRole={onTitleLongPress ? undefined : 'header'}
+        numberOfLines={1}
+      >
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </>
+  );
   const header = (
     <View style={styles.header}>
-      <View style={styles.titleBlock}>
-        <Text variant="title" accessibilityRole="header" numberOfLines={1}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
+      {onTitleLongPress ? (
+        <Pressable
+          style={styles.titleBlock}
+          onLongPress={onTitleLongPress}
+          accessibilityRole="header"
+          accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+          accessibilityHint={titleLongPressHint}
+          accessibilityActions={[{ name: 'longpress' }]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === 'longpress') onTitleLongPress();
+          }}
+          testID={testID ? `${testID}-title` : undefined}
+        >
+          {titleText}
+        </Pressable>
+      ) : (
+        <View style={styles.titleBlock}>{titleText}</View>
+      )}
       {actions ? <View style={styles.actions}>{actions}</View> : null}
     </View>
   );

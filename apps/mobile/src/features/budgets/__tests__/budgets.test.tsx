@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { renderScreen } from '../../planning/__tests__/helpers';
 import {
   DEFAULT_SETTINGS,
@@ -8,7 +8,7 @@ import {
   type FinanceDataset,
 } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
-import { updateSettings } from '../../../data/settingsStore';
+import { getSettings, updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
 import { BudgetsScreen } from '../BudgetsScreen';
 import { copyBudgetsFromPreviousMonth, removeBudget, saveBudget } from '../actions';
@@ -21,7 +21,11 @@ describe('Budgets', () => {
   beforeEach(async () => {
     await act(() => {
       setFinance(createSampleData());
-      updateSettings({ ...DEFAULT_SETTINGS });
+      updateSettings({
+        ...DEFAULT_SETTINGS,
+        flexBudgeting: undefined,
+        collapsedBudgetGroups: undefined,
+      });
     });
   });
 
@@ -85,6 +89,54 @@ describe('Budgets', () => {
     const next = addMonthsToMonth(thisMonth, 1);
     expect(lineOf(getFinance(), 'cat_rent', next)).toBeTruthy();
     expect(screen.getByTestId('budget-cat_rent')).toBeTruthy();
+  });
+
+  it('folds a group shut, keeps its total showing, and remembers it', async () => {
+    await renderScreen(<BudgetsScreen />);
+    const group = () => within(screen.getByTestId('budget-group-grp_food'));
+    expect(group().getByTestId('budget-cat_groceries')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('budget-group-header-grp_food'));
+    expect(getSettings().collapsedBudgetGroups).toEqual(['grp_food']);
+    expect(group().queryByTestId('budget-cat_groceries')).toBeNull();
+    expect(group().getByText(/ (left|over)$/)).toBeTruthy();
+    expect(
+      screen.getByTestId('budget-group-header-grp_food').props.accessibilityState,
+    ).toMatchObject({ expanded: false });
+    // Other groups stay open.
+    expect(screen.getByTestId('budget-cat_rent')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('budget-group-header-grp_food'));
+    expect(getSettings().collapsedBudgetGroups).toEqual([]);
+    expect(group().getByTestId('budget-cat_groceries')).toBeTruthy();
+  });
+
+  it('opens with the groups folded last time', async () => {
+    await act(() => updateSettings({ collapsedBudgetGroups: ['grp_housing'] }));
+    await renderScreen(<BudgetsScreen />);
+    expect(screen.queryByTestId('budget-cat_rent')).toBeNull();
+    expect(screen.getByTestId('budget-cat_groceries')).toBeTruthy();
+  });
+
+  it('collapses and expands every group at once', async () => {
+    await act(() => updateSettings({ collapsedBudgetGroups: ['grp_housing', 'elsewhere'] }));
+    await renderScreen(<BudgetsScreen />);
+    const toggle = () => screen.getByTestId('budget-groups-toggle-all');
+    expect(within(toggle()).getByText('Collapse all')).toBeTruthy();
+    await fireEvent.press(toggle());
+    expect(screen.queryByTestId('budget-cat_groceries')).toBeNull();
+    expect(screen.queryByTestId('budget-cat_rent')).toBeNull();
+    expect(within(toggle()).getByText('Expand all')).toBeTruthy();
+    await fireEvent.press(toggle());
+    expect(screen.getByTestId('budget-cat_rent')).toBeTruthy();
+    // A key for a group not shown now is left alone.
+    expect(getSettings().collapsedBudgetGroups).toEqual(['elsewhere']);
+  });
+
+  it('folds Flex groups under their own keys', async () => {
+    await act(() => updateSettings({ flexBudgeting: true }));
+    await renderScreen(<BudgetsScreen />);
+    await fireEvent.press(screen.getByTestId('budget-group-header-fixed'));
+    expect(getSettings().collapsedBudgetGroups).toEqual(['flex:fixed']);
+    expect(screen.queryByTestId('budget-cat_rent')).toBeNull();
   });
 
   it('shows the INR total under the USD one in Both mode', async () => {

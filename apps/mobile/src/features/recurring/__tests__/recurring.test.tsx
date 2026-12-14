@@ -1,36 +1,40 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { renderScreen } from '../../planning/__tests__/helpers';
-import { DEFAULT_SETTINGS, addDays, todayLocal } from '@manaclaude/shared';
+import { DEFAULT_SETTINGS, addDays, lastDayOfMonth, monthOf, todayLocal } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
-import { updateSettings } from '../../../data/settingsStore';
+import { getSettings, updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
 import { RecurringScreen } from '../RecurringScreen';
 import { setDecision, setRecurringStatus } from '../actions';
 
 const find = (id: string) => getFinance().recurring.find((r) => r.id === id)!;
+const thisMonth = () => within(screen.getByTestId('recurring-group-this_month'));
 
 describe('Recurring', () => {
   beforeEach(async () => {
     const data = createSampleData();
     const today = todayLocal();
-    // Netflix just went up; make sure it is due soon and the rest are in range.
+    // Netflix just went up and is due today, so it is always in "This month".
+    // The internet bill is due early next month, so it is always "Later".
     data.recurring = data.recurring.map((r) =>
-      r.id === 'rec_netflix'
-        ? {
-            ...r,
-            expectedAmount: -2_299,
-            nextDueDate: addDays(today, 3),
-            priceHistory: [
-              { date: addDays(today, -62), amount: -1_799 },
-              { date: addDays(today, -31), amount: -1_799 },
-              { date: addDays(today, -1), amount: -2_299 },
-            ],
-          }
-        : r,
+      r.id === 'rec_internet'
+        ? { ...r, nextDueDate: addDays(lastDayOfMonth(monthOf(today)), 3) }
+        : r.id === 'rec_netflix'
+          ? {
+              ...r,
+              expectedAmount: -2_299,
+              nextDueDate: today,
+              priceHistory: [
+                { date: addDays(today, -62), amount: -1_799 },
+                { date: addDays(today, -31), amount: -1_799 },
+                { date: addDays(today, -1), amount: -2_299 },
+              ],
+            }
+          : r,
     );
     await act(() => {
       setFinance(data);
-      updateSettings({ ...DEFAULT_SETTINGS });
+      updateSettings({ ...DEFAULT_SETTINGS, recurringView: undefined });
     });
   });
 
@@ -39,10 +43,37 @@ describe('Recurring', () => {
     expect(screen.getByTestId('increase-rec_netflix').props.children).toContain('went up 28%');
   });
 
-  it('lists upcoming charges in the next 30 days', async () => {
+  it('groups active items into This month and Later, by kind inside each', async () => {
     await renderScreen(<RecurringScreen />);
-    expect(screen.getByTestId(`upcoming-rec_netflix-${addDays(todayLocal(), 3)}`)).toBeTruthy();
-    expect(screen.getByTestId('recurring-due-total')).toBeTruthy();
+    const now = screen.getByTestId('recurring-group-this_month-subscription');
+    expect(within(now).getByTestId('recurring-rec_netflix')).toBeTruthy();
+    const later = screen.getByTestId('recurring-group-later-bill');
+    expect(within(later).getByTestId('recurring-rec_internet')).toBeTruthy();
+    expect(thisMonth().queryByTestId('recurring-rec_internet')).toBeNull();
+    // The total due this month sits on the This month header; each item shows once.
+    expect(thisMonth().getByTestId('recurring-due-total')).toBeTruthy();
+    expect(screen.getAllByTestId('recurring-rec_netflix')).toHaveLength(1);
+  });
+
+  it('switches to a grid of cards and remembers it on this device', async () => {
+    await renderScreen(<RecurringScreen />);
+    expect(screen.queryByTestId('recurring-grid')).toBeNull();
+    await fireEvent.press(screen.getByTestId('recurring-view-grid'));
+    expect(getSettings().recurringView).toBe('grid');
+    expect(screen.getAllByTestId('recurring-grid').length).toBeGreaterThan(0);
+    // A card opens the same sheet as a row.
+    await fireEvent.press(screen.getByTestId('recurring-rec_netflix'));
+    expect(screen.getByTestId('recurring-sheet')).toBeTruthy();
+    expect(screen.getByLabelText('Keep')).toBeTruthy();
+  });
+
+  it('opens in the grid view when that was the last choice', async () => {
+    await act(() => updateSettings({ recurringView: 'grid' }));
+    await renderScreen(<RecurringScreen />);
+    expect(screen.getAllByTestId('recurring-grid').length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByTestId('recurring-view-list'));
+    expect(getSettings().recurringView).toBe('list');
+    expect(screen.queryByTestId('recurring-grid')).toBeNull();
   });
 
   it('changes a keep / cancel / review decision', async () => {
@@ -66,14 +97,13 @@ describe('Recurring', () => {
     expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(0);
   });
 
-  it('pauses a subscription: out of the upcoming list and totals, into Paused', async () => {
+  it('pauses a subscription: out of This month and the totals, into Paused', async () => {
     await renderScreen(<RecurringScreen />);
-    const due = `upcoming-rec_netflix-${addDays(todayLocal(), 3)}`;
-    expect(screen.getByTestId(due)).toBeTruthy();
+    expect(thisMonth().getByTestId('recurring-rec_netflix')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('recurring-rec_netflix'));
     await fireEvent.press(screen.getByTestId('recurring-pause'));
     expect(find('rec_netflix').status).toBe('paused');
-    expect(screen.queryByTestId(due)).toBeNull();
+    expect(thisMonth().queryByTestId('recurring-rec_netflix')).toBeNull();
     expect(screen.queryByTestId('increase-rec_netflix')).toBeNull();
     expect(screen.getByText('Paused')).toBeTruthy();
   });
@@ -85,7 +115,7 @@ describe('Recurring', () => {
     await fireEvent.press(screen.getByTestId('recurring-rec_netflix'));
     await fireEvent.press(screen.getByTestId('recurring-resume'));
     expect(find('rec_netflix').status).toBe('active');
-    expect(screen.getByTestId(`upcoming-rec_netflix-${addDays(todayLocal(), 3)}`)).toBeTruthy();
+    expect(thisMonth().getByTestId('recurring-rec_netflix')).toBeTruthy();
   });
 
   it('archives a bill and brings it back', async () => {
