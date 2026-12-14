@@ -1657,3 +1657,37 @@ The plan's iOS item offers two routes: a web app on the home screen at no cost, 
 - Settings gains an "iPhone and iPad" section on the web build only (`InstallSection`, helpers in `features/settings/install.ts`). In Safari on an iPhone or iPad it lists the Add to Home Screen steps, and in another iOS browser it says to open Safari. From the home screen it says it's running there. It points out that the home-screen app keeps its own storage, so the backend address and token go in again once.
 - Defaults: the status bar text is white (Apple reads that tag once at launch, so it can't follow the light looks). iPads in desktop mode are spotted by a Mac platform with a touch screen.
 - No backend change. Cloudflare Pages already serves the web build, so the next Deploy to Cloudflare publishes this.
+
+## 2026-12-13: Server requests for gift cards and passes, and for Amazon and Target orders
+
+Sankar asked for the plan's remaining items to be built while he's away. Two of them, gift cards and passes, and Amazon and Target order sync (brief: "Later: gift cards and passes, Amazon/Target Chrome extension, iOS"; addendum: "Later (don't build today)"), need Worker routes and tables, and `backend/` is Codex's. Screens are built only on merged routes, so these are requests. The iOS home-screen web app went in as PR #77 (merged). A native iOS build needs an Apple Developer account, which is Sankar's decision.
+
+### For Codex: gift cards and passes
+
+What Sankar wants (addendum): balance, barcode or QR image, expiry, camera scan. A proposal; change names freely and write the contract back.
+
+- A `passes` table: `id`, `kind` (`gift_card` | `membership` | `loyalty` | `ticket` | `other`), `name`, `merchant` (nullable), `balanceMinor` and `currency` (both nullable; only gift cards need them), `code` (the barcode's text, nullable), `codeFormat` (`qr` | `code128` | `ean13` | `upca` | `pdf417` | `aztec` | `datamatrix` | `none`), `expiresOn` (`LocalDate`, nullable), `notes`, `archived`, `createdAt`, `updatedAt`.
+- No PIN or security code in this version. A gift card PIN spends the card's money, so it should only be stored if Sankar asks, and then the way other secrets are stored.
+- Routes, all under the existing bearer token:
+  - `GET /v1/passes?archived=false` returns `{ passes: Pass[] }`.
+  - `POST /v1/passes` with `idempotencyKey` (same rules as `POST /v1/cash`), returns `{ pass, replayed? }`.
+  - `PATCH /v1/passes/:id` for any field above; `DELETE /v1/passes/:id`.
+  - `POST /v1/passes/:id/photo` (multipart, same size and type limits as receipts) stores a front photo in R2; `GET` returns it; `DELETE` removes it.
+  - `POST /v1/passes/:id/balance` with `{ deltaMinor, date, note?, transactionId?, idempotencyKey }` records a spend or top-up, returns the pass and `{ entries }`; `GET /v1/passes/:id/balance` lists entries. A negative balance is rejected with 409 `pass_balance_negative`.
+- Backup and restore should include the table and the photos, like receipts.
+- Optional later: a gift card's value in net worth as a cash-like asset, behind a money policy defaulting to off.
+
+App side (Claude, once merged): a Passes screen under Accounts, an add sheet that scans a barcode or QR with the camera (`expo-camera`), shows the code full screen at full brightness for the cashier, balance entries, and an expiry reminder in Alerts.
+
+### For Codex: Amazon and Target orders
+
+Plan: a desktop Chrome extension reads order history, sends orders to the Worker, the Worker matches them to card transactions, and an order can split its transaction by item.
+
+- An `orders` table (`source` `amazon` | `target`, `externalOrderId` unique per source, `orderedOn`, `totalMinor`, `currency`, `items` JSON of `{ title, quantity, priceMinor }`, `shipments` JSON of `{ chargedOn, amountMinor }` where the shop shows charges per shipment, `matchedTransactionIds`, `status` `matched` | `ambiguous` | `unmatched` | `dismissed`).
+- `POST /v1/orders/import` with `{ source, orders }`, idempotent on `externalOrderId` (a repeat updates, never duplicates). Returns counts of new, updated, matched, ambiguous and unmatched.
+- Matching after every import and every sync: a card or bank transaction whose merchant looks like the source, amount equal to the order or to one shipment charge, dated within 7 days after the order; several candidates make it `ambiguous`. Never re-match a confirmed pair.
+- `GET /v1/orders?status=` (paged like the other lists), `POST /v1/orders/:id/match` with `{ transactionId }`, `POST /v1/orders/:id/dismiss`.
+- `POST /v1/orders/:id/apply` splits the matched transaction by item using the existing split rules (tax and shipping spread over items in proportion, remainder on the largest item), and sets each line's note to the item title. Undo uses the existing split undo.
+- The extension needs a token that can only call `POST /v1/orders/import`, so a stolen browser profile can't read the rest. A scoped token type on the Worker would do.
+
+Extension side (Claude, once merged and once Sankar says a new top-level `extensions/` folder is fine): Manifest V3, reads the order history pages while Sankar is signed in, sends only order data, never card numbers or addresses. It can only be tested against his own Amazon and Target accounts, so its first run needs him at a desktop.
