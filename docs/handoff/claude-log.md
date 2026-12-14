@@ -1697,3 +1697,25 @@ Extension side (Claude, once merged and once Sankar says a new top-level `extens
 The review queue has a "Mark all N reviewed" button under its banner. The first tap asks once more and fixes the list; the second marks exactly those transactions. There is no bulk route, so with a backend the app sends `POST /v1/transactions/:id/review` for each one, four at a time (`markAllReviewed` in `features/transactions/actions.ts`). A failed save puts back only that transaction (if nothing changed it since) and the banner says how many were not saved. Tests: `features/transactions/__tests__/markAllReviewed.test.tsx`.
 
 Optional for Codex, not needed: a `POST /v1/transactions/review` taking `{ ids, reviewed }` would turn a long queue into one request. The app works without it.
+
+## 2026-12-14: Gift cards and passes (built end to end)
+
+Sankar asked for this to be built now rather than waiting for Codex, so this entry covers backend code too. It is a smaller v1 of the 2026-12-13 request above: the whole pass is saved in one PUT, spends and top-ups travel inside it, and there is no photo, camera scan or PIN.
+
+### Backend (API contract)
+
+- Migration `0021_passes.sql`: table `passes` (id chosen by the app, kind, name, merchant, currency, starting_balance in minor units, entries JSON, code, code_format, expires_on, notes, archived, created_at, updated_at). `passesTable` in `backend/src/db/tables.ts`.
+- Routes in `backend/src/api/passes.ts`, all under the app token:
+  - `GET /v1/passes` returns `{ passes: Pass[] }`, archived ones included, newest first.
+  - `PUT /v1/passes/:id` with the whole pass (`PassBody`) makes it (201) or replaces it (200) and keeps `createdAt`; returns `{ pass, created }`. Strict zod checks: name 1-80, merchant 80, code 500 with no control characters (Code 128 codes printable ASCII only), notes 1000, at most 500 entries with unique ids, real `YYYY-MM-DD` dates, non-zero whole entry amounts. `currency` and `startingBalance` come together or not at all; entries need a starting balance; a barcode or QR format needs a code. A starting balance plus entries below 0 is 409 `pass_balance_negative`. Unknown fields (a PIN) are refused.
+  - `DELETE /v1/passes/:id` returns `{ deleted }`, the same shape whether or not it was there.
+- Passes are not in `/v1/dataset`. The D1 backup exports every table, so it includes them.
+- Types in `packages/shared/src/api/passes.ts` (`Pass`, `PassEntry`, `PassKind`, `PassCodeFormat`, `PassBody`, `PassResponse`, `PassesResponse`, `PassDeleteResponse`, and `passBalance`).
+- Tests: `backend/test/passes.test.ts`.
+
+### App
+
+- `features/passes/`: `passesStore.ts` (in memory, follows the backend scope; saves show at once and are put back if refused), `passesApi.ts` (a Worker without the route gets a "deploy the latest backend" message), `passEdit.ts` (form checks, spends, expiry), `code128.ts` and `qr.ts` (encoders), `PassesScreen`, `PassSheet`, `PassDetailScreen`. `design/components/CodeImage.tsx` draws the code black on white in every theme.
+- Routes `/passes` and `/passes/[id]`. Reached from a ticket icon in the Accounts header, a button on the Connectors tab, and a Settings row (Wallet).
+- The QR encoder (byte mode, level M, versions 1-40) was checked module for module against an independent encoder for versions 1 to 31; two of those symbols are fixed in `__tests__/qr.test.ts`.
+- Left for later: camera scan (needs `expo-camera`), a front photo, other barcode formats (EAN-13, PDF417), screen brightness, expiry alerts, and gift card value in net worth.

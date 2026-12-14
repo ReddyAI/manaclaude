@@ -64,6 +64,7 @@ const TABLES = [
   'idempotency_keys',
   'budgets',
   'goals',
+  'passes',
   'recurring_items',
   'securities',
   'holdings',
