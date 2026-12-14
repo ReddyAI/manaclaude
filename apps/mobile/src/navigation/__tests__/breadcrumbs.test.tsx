@@ -1,0 +1,133 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { Platform } from 'react-native';
+import { CRUMB_ROUTES, crumbsFor } from '../breadcrumbs';
+import { Breadcrumbs } from '../Breadcrumbs';
+import { tabFor } from '../PushedSidebar';
+import { TABS } from '../tabs';
+
+let mockSegments: string[] = [];
+let mockWidth = 1280;
+jest.mock('expo-router', () => ({
+  router: {
+    canDismiss: jest.fn(() => true),
+    dismissAll: jest.fn(),
+    dismissTo: jest.fn(),
+    navigate: jest.fn(),
+    replace: jest.fn(),
+  },
+  useSegments: () => mockSegments,
+}));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: mockWidth, height: 800, scale: 1, fontScale: 1 }),
+}));
+jest.mock('../../design/haptics', () => ({ haptic: jest.fn() }));
+
+const mocked = router as unknown as Record<'dismissAll' | 'dismissTo' | 'navigate', jest.Mock>;
+const labels = (segments: string[]) => crumbsFor(segments).map((c) => c.label);
+
+describe('breadcrumb trails', () => {
+  it('lead from the tab to the screen', () => {
+    expect(labels(['transactions', 'review'])).toEqual(['Transactions', 'Review']);
+    expect(labels(['reports'])).toEqual(['Home', 'Cash flow']);
+    expect(labels(['reports', 'transactions'])).toEqual(['Home', 'Cash flow', 'Transactions']);
+    expect(labels(['passes', '[id]'])).toEqual(['Settings', 'Gift cards and passes', 'Pass']);
+    expect(labels(['vault', '[id]'])).toEqual([
+      'Accounts',
+      'Import a statement',
+      'Stored statements',
+      'Stored file',
+    ]);
+    expect(labels(['orders'])).toEqual(['Transactions', 'Amazon orders']);
+    expect(labels(['planning'])).toEqual(['Net worth', 'Planning']);
+    expect(labels(['history', 'reviews'])).toEqual(['Settings', 'History sources', 'Bank reviews']);
+  });
+
+  it('link every part but the last', () => {
+    expect(crumbsFor(['passes', '[id]'])).toEqual([
+      { label: 'Settings', href: '/settings', tab: 'settings' },
+      { label: 'Gift cards and passes', href: '/passes' },
+      { label: 'Pass', href: null },
+    ]);
+    expect(crumbsFor(['alerts'])[0]).toEqual({ label: 'Home', href: '/', tab: 'index' });
+  });
+
+  it('are empty inside the tabs and for unknown routes', () => {
+    expect(crumbsFor([])).toEqual([]);
+    expect(crumbsFor(['(tabs)'])).toEqual([]);
+    expect(crumbsFor(['(tabs)', 'transactions'])).toEqual([]);
+    expect(crumbsFor(['+not-found'])).toEqual([]);
+  });
+
+  it('end at a tab, through screens that have an address of their own', () => {
+    const tabs = new Set(TABS.map((t) => t.title));
+    for (const route of CRUMB_ROUTES) {
+      const trail = crumbsFor(route.split('/'));
+      expect(trail.length).toBeGreaterThanOrEqual(2);
+      expect(tabs.has(trail[0]!.label)).toBe(true);
+      for (const c of trail.slice(1, -1)) expect(c.href).not.toMatch(/\[/);
+    }
+  });
+
+  it('start at the tab the sidebar marks', () => {
+    for (const route of CRUMB_ROUTES) {
+      const segments = route.split('/');
+      const marked = tabFor(segments);
+      if (marked !== null) expect(crumbsFor(segments)[0]!.tab).toBe(marked);
+    }
+  });
+
+  it('name only routes that exist', () => {
+    const app = join(__dirname, '..', '..', 'app');
+    for (const route of CRUMB_ROUTES) {
+      const file = join(app, `${route}.tsx`);
+      const index = join(app, route, 'index.tsx');
+      expect([route, existsSync(file) || existsSync(index)]).toEqual([route, true]);
+    }
+  });
+});
+
+describe('the breadcrumb bar', () => {
+  let restoreOs: (() => void) | null = null;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSegments = ['passes', '[id]'];
+    mockWidth = 1280;
+    const replaced = jest.replaceProperty(Platform, 'OS', 'web');
+    restoreOs = () => replaced.restore();
+  });
+  afterEach(() => restoreOs?.());
+
+  it('goes back to a tab or an earlier screen', async () => {
+    await render(<Breadcrumbs />);
+    expect(screen.getByTestId('breadcrumbs')).toBeTruthy();
+    expect(screen.getByTestId('crumb-2').props.children).toBe('Pass');
+    await fireEvent.press(screen.getByLabelText('Gift cards and passes'));
+    expect(mocked.dismissTo).toHaveBeenCalledWith('/passes');
+    await fireEvent.press(screen.getByLabelText('Settings'));
+    expect(mocked.dismissAll).toHaveBeenCalledTimes(1);
+    expect(mocked.navigate).toHaveBeenCalledWith('/settings');
+  });
+
+  it('shows nothing on a phone, in the tabs or off the web', async () => {
+    mockWidth = 400;
+    const phone = await render(<Breadcrumbs />);
+    expect(screen.queryByTestId('breadcrumbs')).toBeNull();
+    await phone.unmount();
+
+    mockWidth = 1280;
+    mockSegments = ['(tabs)', 'transactions'];
+    const tabs = await render(<Breadcrumbs />);
+    expect(screen.queryByTestId('breadcrumbs')).toBeNull();
+    await tabs.unmount();
+
+    restoreOs?.();
+    restoreOs = null;
+    mockSegments = ['passes'];
+    await render(<Breadcrumbs />);
+    expect(screen.queryByTestId('breadcrumbs')).toBeNull();
+  });
+});

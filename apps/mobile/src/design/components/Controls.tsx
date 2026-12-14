@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Pressable, TextInput, View, type PressableProps, type TextInputProps } from 'react-native';
+import { useEffect, useState, type Ref } from 'react';
+import {
+  Pressable,
+  TextInput,
+  View,
+  type PressableProps,
+  type TextInputInstance,
+  type TextInputProps,
+} from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -246,9 +253,19 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style' | 'placehol
   label?: string;
   icon?: IconName;
   error?: string;
+  /** The inner TextInput, to focus it from a keyboard shortcut. */
+  inputRef?: Ref<TextInputInstance>;
 }
 
-export function TextField({ label, icon, error, onFocus, onBlur, ...rest }: TextFieldProps) {
+export function TextField({
+  label,
+  icon,
+  error,
+  onFocus,
+  onBlur,
+  inputRef,
+  ...rest
+}: TextFieldProps) {
   const { theme } = useUnistyles();
   const [focused, setFocused] = useState(false);
   return (
@@ -262,6 +279,7 @@ export function TextField({ label, icon, error, onFocus, onBlur, ...rest }: Text
         {icon ? <Icon name={icon} size="sm" tone="muted" /> : null}
         <TextInput
           {...rest}
+          ref={inputRef}
           accessibilityLabel={rest.accessibilityLabel ?? label}
           placeholderTextColor={theme.colors.textFaint}
           selectionColor={theme.colors.accent}
