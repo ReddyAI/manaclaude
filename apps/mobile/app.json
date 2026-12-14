@@ -46,7 +46,16 @@
         "expo-image-picker",
         {
           "photosPermission": "Billionaire reads a receipt photo you pick so it can be attached to a transaction.",
-          "cameraPermission": "Billionaire uses the camera to photograph a receipt for a transaction."
+          "cameraPermission": "Billionaire uses the camera to photograph receipts and to scan gift card and membership barcodes."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Billionaire uses the camera to photograph receipts and to scan gift card and membership barcodes.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
         }
       ],
       [

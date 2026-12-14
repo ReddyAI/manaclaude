@@ -23,6 +23,8 @@ import {
   type PassDraft,
 } from './passEdit';
 import { savePass } from './passesStore';
+import { CodeScanner, canScanCodes } from './CodeScanner';
+import { fromScan } from './scanCode';
 
 /**
  * Adding a gift card or pass, or changing one. Saving sends the whole pass
@@ -49,6 +51,8 @@ export function PassSheet({
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
   // Set at the moment of a tap, so a fast second tap cannot send twice.
   const sending = useRef(false);
 
@@ -62,12 +66,27 @@ export function PassSheet({
       setTried(false);
       setBusy(false);
       setProblem(null);
+      setScanning(false);
+      setScanNote(null);
     }
   }
 
   const check = checkPass(draft, pass);
   const show = (field: keyof typeof check.problems) => (tried ? check.problems[field] : undefined);
   const set = (patch: Partial<PassDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  // Typing a code or picking a format by hand makes the note on a scan stale.
+  const setCode = (patch: Partial<PassDraft>) => {
+    setScanNote(null);
+    set(patch);
+  };
+  const scanned = ({ type, data }: { type: string; data: string }) => {
+    setScanning(false);
+    const result = fromScan(type, data);
+    if (!result) return;
+    haptic('confirm');
+    set({ code: result.code, codeFormat: result.codeFormat });
+    setScanNote(result.note);
+  };
 
   const save = async () => {
     setTried(true);
@@ -142,7 +161,7 @@ export function PassSheet({
           <SegmentedControl
             accessibilityLabel="How the code is shown"
             value={draft.codeFormat}
-            onChange={(codeFormat) => set({ codeFormat })}
+            onChange={(codeFormat) => setCode({ codeFormat })}
             options={(['code128', 'qr', 'none'] as const).map((f) => ({
               value: f,
               label: FORMAT_LABEL[f],
@@ -152,7 +171,7 @@ export function PassSheet({
         <TextField
           label={draft.codeFormat === 'none' ? 'Number (optional)' : 'Code'}
           value={draft.code}
-          onChangeText={(code) => set({ code })}
+          onChangeText={(code) => setCode({ code })}
           maxLength={LIMITS.code}
           autoCapitalize="none"
           autoCorrect={false}
@@ -161,6 +180,23 @@ export function PassSheet({
           editable={!busy}
           testID="pass-code"
         />
+        {scanning ? (
+          <CodeScanner onScanned={scanned} onCancel={() => setScanning(false)} />
+        ) : canScanCodes() ? (
+          <Button
+            label="Scan code"
+            variant="secondary"
+            icon="camera"
+            onPress={() => setScanning(true)}
+            disabled={busy}
+            testID="pass-scan"
+          />
+        ) : null}
+        {scanNote && !scanning ? (
+          <Text variant="caption" tone="muted" testID="pass-scan-note">
+            {scanNote}
+          </Text>
+        ) : null}
         {gift ? (
           <HStack gap="sm" align="flex-start">
             <VStack flex={1}>
