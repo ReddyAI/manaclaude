@@ -1754,3 +1754,25 @@ Monarch's Reports screen, as Sankar asked for the best features of Monarch and R
 ## 2026-12-14: Review by merchant
 
 Like YNAB's batch filters (Nov 2026): when a name comes up more than once in the review queue, chips under the banner show the most frequent ones with their counts ("All 14", "Amazon 4"). A chip shows only that name's transactions, and the mark-all button becomes "Mark these N reviewed", which confirms with the name. `reviewGroups` in `features/transactions/reviewQueue.ts`; tests in `markAllReviewed.test.tsx`.
+
+## 2026-12-14: Camera scan for passes (PR #84)
+
+The gift card and pass sheet has a Scan code button. It uses `expo-camera` ~58.0.14 (installed with `npx expo install`) to read a QR code or barcode and fill in the code and its format. Other one-line barcodes are drawn as Code 128 and other square codes as QR, each with a note; anything else stays text only (`features/passes/scanCode.ts`). A refused camera shows a plain message with Open settings on phones. On the web the button shows where the browser offers camera access; browsers without built-in barcode detection fetch the decoder from jsDelivr on first use.
+
+## 2026-12-14: First-run survey and paused or archived bills (PR #85)
+
+A skippable first-run survey ("What do you want Billionaire to help with?") moves the matching cards to the top of Home in both layouts (`features/dashboard/cardOrder.ts`), with retake and reset under Settings, Home. The answers are device-only settings (`welcomeSurveyDone`, `dashboardGoals`), and the e2e fixtures save `welcomeSurveyDone` so browser tests skip it. Recurring items can be paused, resumed or archived through the existing `PATCH /v1/recurring/:id`; archived uses the `cancelled` status.
+
+## 2026-12-14: Desktop keyboard shortcuts and breadcrumbs (PR #86)
+
+The desktop transactions table takes j/k or arrows, Enter, x, r, c, /, Esc and ? (help), from a pure key map (`features/transactions/tableKeys.ts`) and a web-only listener (`useTableKeys.ts`). Screens opened from a tab show a breadcrumb trail at desktop width on the web (`navigation/breadcrumbs.ts`, drawn in `app/_layout.tsx`).
+
+## 2026-12-14: Enable Banking, Trade Republic and property values (PR #87)
+
+Sankar asked Claude to write this server code instead of waiting for Codex. New routes in `backend/src/api/link.ts`: `POST /v1/link/property` (RentCast or Realie), Enable Banking banks/start/public signed callback/status, and Trade Republic start and code. The Trade Republic PIN goes to Trade Republic once and is never stored; only its session cookie is saved through `saveCredentials`, and `backend/src/sync/socket.ts` gives its sync an outbound WebSocket. Both the Trade Republic login and the Enable Banking request shapes are untested against the live services.
+
+The deploy workflow does not copy `ENABLEBANKING_APPLICATION_ID`, `ENABLEBANKING_PRIVATE_KEY`, `RENTCAST_API_KEY` or `REALIE_API_KEY`, so each is set once with `npx wrangler secret put NAME` in `backend/`. Enable Banking also needs `https://<worker>/v1/link/enable_banking/callback` as an allowed redirect. Until a key is set, the app greys the provider out and names the secret.
+
+## 2026-12-14: Collapsible budgets, recurring grid view and a quick look switch (PR #88)
+
+The last three UI items from the November plan. Budget groups fold shut with their total still showing, plus Expand all / Collapse all (`features/budgets/collapse.ts`, device-only `collapsedBudgetGroups`). Recurring groups active items by This month and Later with a List / Grid view (`features/recurring/recurringGroups.ts`, device-only `recurringView`), replacing the Next 30 days section. A long-press on the Home title cycles Midnight, Warm and Compact with a light haptic (`features/dashboard/lookCycle.ts`).
