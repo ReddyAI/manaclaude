@@ -38,6 +38,7 @@ import { useBackendStatus } from '../../data/backend/sync';
 import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { AlertsEntry } from '../alerts/AlertsEntry';
 import { AskEntry } from '../ask/AskEntry';
+import { CashFlowEntry } from '../reports/CashFlowEntry';
 
 /**
  * Dashboard (session A owns this screen). Two layouts behind a setting:
@@ -232,6 +233,11 @@ export function DashboardScreen() {
         </View>
         <AlertsEntry />
         <AskEntry />
+        <CashFlowEntry
+          income={spending.summary.income}
+          spending={spending.summary.spending}
+          currency={currency}
+        />
         {spendingCard}
       </Screen>
     );
@@ -357,6 +363,11 @@ export function DashboardScreen() {
           </Card>
           <AlertsEntry />
           <AskEntry />
+          <CashFlowEntry
+            income={spending.summary.income}
+            spending={spending.summary.spending}
+            currency={currency}
+          />
           <Card padding="none">
             <View style={styles.cardHeader}>
               <Text variant="label" tone="muted">

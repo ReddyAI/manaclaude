@@ -14,6 +14,7 @@ const HOME_TAB: Record<string, string> = {
   status: 'settings',
   categories: 'settings',
   rules: 'settings',
+  reports: 'index',
 };
 
 /** The tab to mark for a screen outside the tabs, or null. */
