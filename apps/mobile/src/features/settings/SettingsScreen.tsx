@@ -14,6 +14,7 @@ import { HistorySection } from './sections/HistorySection';
 import { InstallSection } from './sections/InstallSection';
 import { MoneyPoliciesSection } from './sections/MoneyPoliciesSection';
 import { OrganizeSection } from './sections/OrganizeSection';
+import { PassesSection } from './sections/PassesSection';
 import { StatusSection } from './sections/StatusSection';
 
 /**
@@ -30,6 +31,7 @@ export function SettingsScreen() {
       <MoneyPoliciesSection />
       <BudgetsSection />
       <OrganizeSection />
+      <PassesSection />
       <HistorySection />
       <AiSection />
       <AssistantsSection />
