@@ -1404,3 +1404,4 @@ export interface ZerodhaTradebookPreview extends ZerodhaTradebookResult {
   /** Up to ten of the fills that would be added. */
   examples: ZerodhaTradebookExample[];
 }
+export * from './orders';

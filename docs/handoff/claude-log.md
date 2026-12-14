@@ -1698,6 +1698,26 @@ The review queue has a "Mark all N reviewed" button under its banner. The first 
 
 Optional for Codex, not needed: a `POST /v1/transactions/review` taking `{ ids, reviewed }` would turn a long queue into one request. The app works without it.
 
+## 2026-12-14: Amazon orders, v1 by file import (backend and app)
+
+Sankar asked for order sync to be built now without waiting for Codex, so this entry covers both sides. Instead of a Chrome extension, v1 reads Amazon's own order-history export (Account > Request your data > Your Orders; the zip holds `Retail.OrderHistory.1.csv`, one row per item). Target has no export file, so Target is not in v1.
+
+- App: `features/orders/` reads the CSV on the device (`amazonCsv.ts`: loose header mapping in `mapAmazonHeaders`, grouping rows into orders, one shipment per ship day when items shipped apart, cancelled rows left out) and sends only order numbers, dates, item names and amounts in parts of 500. Route `/orders`, reached from the Import screen ("Amazon orders") and a chip on Transactions. Sections: Needs a look (pick one of the fitting charges), Matched (Split by item), Not found yet, Done; Dismiss on every row not yet split. A transaction's sheet lists the items of a loaded order matched to it.
+- Shared: types in `packages/shared/src/api/orders.ts`; the matching rules in `packages/shared/src/orders/match.ts` (`orderCandidates`, `orderSplitLines`, `itemsForCharge`), used by both the Worker and the phone.
+- Worker: migration `0022_orders.sql` (`orders`, unique on source and order number), `backend/src/services/orders.ts`, routes in `backend/src/api/orders.ts`. Orders are not in `/v1/dataset`.
+
+### Routes (all under the app token)
+
+- `POST /v1/orders/import` `{ source: 'amazon', orders: OrderImportItem[] }`, at most 2000 orders. A repeat updates and never duplicates; an `applied` or `dismissed` order is never changed. A change of date, total, currency or shipments makes the order wait for a new match. Matching then runs over every waiting order. Returns `{ new, updated, unchanged, matched, ambiguous, unmatched }` for the request's orders.
+- `GET /v1/orders?status=&limit=&cursor=`: newest order first, 500 a page (at most 2000), `nextCursor`, and `counts` by status for all orders. Reading first puts back an order whose charge was deleted (to `unmatched`) or whose split was undone (to `matched`).
+- `POST /v1/orders/:id/match` `{ transactionId }`: any outflow that is not a split line and no other order holds (409 `order_taken`).
+- `POST /v1/orders/:id/dismiss`: frees the charge; later imports leave it alone.
+- `POST /v1/orders/:id/apply`: splits the matched charge with the split service, one line per item (the items of that shipment when the charge is one shipment), the difference (tax, shipping, discounts) spread in proportion with the remainder on the largest item, each line named after its item. 409 `already_split` when the charge is already split. Undo is `DELETE /v1/transactions/:id/split`.
+
+Matching rules: a charge (amount below zero, not a split line, same currency) whose name, bank text or merchant looks like Amazon (AMAZON, AMZN, Amazon.com, AMZ*), for exactly the order total or one shipment's charge, dated on the order day to 7 days after. Oldest order first; a charge one order takes is not offered to the next. One: matched; several: ambiguous; none: unmatched. Tests: `backend/test/orders.test.ts`, `features/orders/__tests__/`.
+
+Left for later: a browser extension (needs a scoped import-only token and a new top-level folder), matching on every bank sync (today it runs on every import; the list puts back orders whose charge changed), orders in backup and restore.
+
 ## 2026-12-14: Gift cards and passes (built end to end)
 
 Sankar asked for this to be built now rather than waiting for Codex, so this entry covers backend code too. It is a smaller v1 of the 2026-12-13 request above: the whole pass is saved in one PUT, spends and top-ups travel inside it, and there is no photo, camera scan or PIN.
