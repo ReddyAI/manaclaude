@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_PLANNING } from '@manaclaude/shared';
 import { withJobLease } from '../src/ai/jobs/lease';
 import { runNightlyStep } from '../src/nightly';
 import { updateSettings } from '../src/services/settings';
 import { fakeAi } from './fakes';
-import { addAccount, addTxn, db, freshDb, testEnv } from './helpers';
+import { addAccount, addRate, addTxn, db, freshDb, testEnv } from './helpers';
 import { client } from './worker';
 
 beforeEach(freshDb);
@@ -104,6 +105,99 @@ describe('one active run per job', () => {
 describe('Ask AI context', () => {
   const ask = '/v1/ai/ask';
   const question = 'And last month?';
+  it('answers bill questions with fresh totals and keeps individual schedules private', async () => {
+    const ai = fakeAi({ text: 'Estimated costs.' });
+    const caller = client({ ...ai.deps, now });
+    for (const [id, expectedAmount, nextDueDate] of [
+      ['subscription', -1000, '2026-11-02'],
+      ['income', 30000, '2026-11-04'],
+    ] as const) {
+      expect(
+        (
+          await caller.api('POST', '/v1/recurring', {
+            id,
+            kind: id,
+            name: 'Private schedule name',
+            frequency: 'monthly',
+            expectedAmount,
+            currency: 'USD',
+            accountId: null,
+            categoryId: null,
+            nextDueDate,
+            isVariable: false,
+          })
+        ).status,
+      ).toBe(201);
+    }
+    const question = 'How much is due before my next payday?';
+    const askNow = async (
+      question: string,
+      history: { question: string; answer: string }[] = [],
+    ) => {
+      const response = await caller.api<{ answer: string }>('POST', ask, { question, history });
+      expect(response.status).toBe(200);
+      return response.body.answer;
+    };
+    const answer = await askNow(question);
+    expect(answer).toContain('$10.00 is due before');
+    expect(await askNow('What do my subscriptions cost a year?')).toContain('$120.00 per year');
+    expect(answer).not.toContain('Private schedule name');
+    await caller.api('PATCH', '/v1/recurring/subscription', { status: 'paused' });
+    expect(await askNow('And now?', [{ question, answer }])).toContain('$0.00 is due before');
+    expect(ai.calls).toHaveLength(0);
+    await askNow('What are my balances?');
+    expect(ai.calls).toHaveLength(1);
+    expect(ai.calls[0]!.prompt).not.toContain('Private schedule name');
+  });
+
+  it('computes current spending plan with saved savings and marks missing rates before showing a remainder', async () => {
+    const ai = fakeAi();
+    const caller = client({ ...ai.deps, now });
+    const account = await addAccount({ type: 'checking' });
+    const hidden = await addAccount({ type: 'checking', hidden: true });
+    await updateSettings(db, { planning: { ...DEFAULT_PLANNING, monthlyContribution: 5000 } });
+    for (const [kind, expectedAmount, categoryId] of [
+      ['bill', -1000, 'cat_dining'],
+      ['income', 30000, null],
+    ] as const) {
+      const response = await caller.api('POST', '/v1/recurring', {
+        id: kind,
+        kind,
+        name: 'Fixture',
+        frequency: 'monthly',
+        expectedAmount,
+        currency: 'USD',
+        accountId: account.id,
+        categoryId,
+        nextDueDate: '2026-11-05',
+        isVariable: false,
+      });
+      expect(response.status).toBe(201);
+    }
+    await addTxn(account, { date: '2026-11-01', amount: -1000, categoryId: 'cat_dining' });
+    await addTxn(account, { date: '2026-11-02', amount: -2200, categoryId: 'cat_gifts' });
+    await addTxn(account, { date: '2026-11-01', amount: -700, kind: 'card_payment' });
+    await addTxn(account, { date: '2026-11-03', amount: -1500 });
+    await addTxn(hidden, { date: '2026-11-01', amount: -1500 });
+    const readPlan = async () =>
+      (
+        await caller.api<{ answer: string }>('POST', ask, {
+          question: 'What is left in my spending plan?',
+        })
+      ).body.answer;
+    expect(await readPlan()).toContain('$218.00 left');
+    const foreign = await addAccount({ type: 'checking', currency: 'INR' });
+    await addTxn(foreign, { date: '2026-11-01', amount: -8500 });
+    expect(await readPlan()).toContain('Exchange rates are missing');
+    await addRate('2026-11-01', 'INR', 85);
+    expect(await readPlan()).toContain('$217.00 left');
+    expect(ai.calls).toHaveLength(0);
+    await updateSettings(db, { aiEnabled: false });
+    expect(
+      (await caller.api('POST', ask, { question: 'What is left in my spending plan?' })).body,
+    ).toMatchObject({ error: 'ai_disabled' });
+  });
+
   it('flags incomplete totals and excludes transactions after the question date', async () => {
     const a = await addAccount({ type: 'checking', currency: 'INR' });
     await addTxn(a, { date: '2026-11-01', amount: -550 });

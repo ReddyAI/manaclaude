@@ -1,7 +1,7 @@
 import { addDays, type Transaction } from '@manaclaude/shared';
 import { findAlerts } from '../ai/jobs/alerts';
 import { cleanMerchantName } from '../ai/merchant';
-import { runRecurringDetection } from '../ai/jobs/recurring';
+import { runRecurringDetection, usableForRecurring } from '../ai/jobs/recurring';
 import { selectAll } from '../db/table';
 import { recurringTable, transactionsTable } from '../db/tables';
 import { newId } from '../util/ids';
@@ -24,7 +24,7 @@ export async function indexPage(env: Env, after: string, today: string) {
     JSON.stringify(t),
     Number(alertUsable(t) && t.date >= addDays(today, -400) && t.date < addDays(today, -30)),
     Number(alertUsable(t) && t.date >= addDays(today, -30)),
-    Number(!t.isSplitParent && !t.transferLinkId && !t.pending && t.amount !== 0),
+    Number(usableForRecurring(t)),
   ]);
   const writes: D1PreparedStatement[] = [];
   if (rows.length)

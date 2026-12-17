@@ -200,6 +200,8 @@ describe('MCP server at /mcp', () => {
         'holdings_with_lots',
         'list_accounts',
         'list_recurring',
+        'recurring_forecast',
+        'spending_plan',
         'net_worth_history',
         'search_receipts',
         'search_transactions',
@@ -207,6 +209,91 @@ describe('MCP server at /mcp', () => {
       ].sort(),
     );
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+    await mcp.close();
+  });
+
+  it('forecasts bills around the next income day with separate currencies and no hidden accounts', async () => {
+    const { raw, api } = client();
+    const hidden = await addAccount({ type: 'checking', hidden: true });
+    const schedule = async (
+      id: string,
+      nextDueDate: string | null,
+      expectedAmount: number,
+      patch: Record<string, unknown> = {},
+    ) => {
+      const res = await api('POST', '/v1/recurring', {
+        id,
+        name: id,
+        kind: expectedAmount > 0 ? 'income' : 'bill',
+        frequency: 'monthly',
+        expectedAmount,
+        currency: 'USD',
+        accountId: null,
+        categoryId: null,
+        nextDueDate,
+        isVariable: false,
+        ...patch,
+      });
+      expect(res.status).toBe(201);
+    };
+    await schedule('weekly', '2028-01-31', -2500, { frequency: 'weekly', isVariable: true });
+    await schedule('pay', '2028-02-07', 20000, { frequency: 'biweekly' });
+    await schedule('plan', '2028-01-31', -1000, { kind: 'subscription' });
+    await schedule('unscheduled', null, -500, { kind: 'subscription', frequency: 'annual' });
+    await schedule('old', '2027-12-01', -1200);
+    await schedule('foreign', '2028-02-01', -9100, { currency: 'INR' });
+    await schedule('private', '2028-02-01', -9900, { accountId: hidden.id });
+    await schedule('paused', '2028-02-01', -500);
+    expect((await api('PATCH', '/v1/recurring/paused', { status: 'paused' })).status).toBe(200);
+    expect((await api('PATCH', '/v1/recurring/plan', { decision: 'cancel' })).status).toBe(200);
+    const mcp = await connect(raw, await getAccessToken(raw, 'read'));
+    const forecast = (from: string, days: number) =>
+      mcp.callTool({ name: 'recurring_forecast', arguments: { from, days } });
+    const data = json(await forecast('2028-01-31', 30));
+    expect(data).toMatchObject({
+      through: '2028-02-29',
+      totalOccurrences: 10,
+      truncated: false,
+      totals: [
+        {
+          currency: 'INR',
+          nextIncome: null,
+          dueBeforeIncome: null,
+          billsAndSubscriptions: { minor: 9100 },
+        },
+        {
+          currency: 'USD',
+          nextIncome: '2028-02-07',
+          income: { minor: 40000 },
+          billsAndSubscriptions: { minor: 14500 },
+          net: { minor: 25500 },
+          dueBeforeIncome: { minor: 3500 },
+          dueOnIncomeDay: { minor: 2500 },
+          annualSubscriptions: { minor: 12500 },
+          annualMarkedForCancellation: { minor: 12000 },
+          variableOccurrences: 5,
+          pastDueDates: 1,
+          missingDueDates: 1,
+        },
+      ],
+    });
+    expect(data.occurrences).toContainEqual(
+      expect.objectContaining({ id: 'plan', date: '2028-02-29' }),
+    );
+    expect(JSON.stringify(data)).not.toContain('private');
+    expect(json(await forecast('2028-01-31', 61)).occurrences).toContainEqual(
+      expect.objectContaining({ id: 'plan', date: '2028-03-31' }),
+    );
+    expect((await forecast('2027-02-29', 30)).isError).toBe(true);
+    expect((await forecast('2028-01-31', 91)).isError).toBe(true);
+    expect(
+      json(await mcp.callTool({ name: 'spending_plan', arguments: { currency: 'usd' } })),
+    ).toMatchObject({
+      currency: 'USD',
+      remaining: null,
+      missingPlanningRates: ['INR'],
+      savingsSource: 'default',
+    });
     await mcp.close();
   });
 

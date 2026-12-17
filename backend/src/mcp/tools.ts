@@ -8,6 +8,7 @@ import {
   formatMoney,
   lastDayOfMonth,
   monthOf,
+  parseDateWithFormat,
   summarizeSpending,
   todayLocal,
   type Settings,
@@ -33,6 +34,8 @@ import { addCashTransaction } from '../services/cash';
 import { cashRequestKey } from '../services/cash-requests';
 import { editTransaction } from '../services/edits';
 import { linkManually } from '../services/links';
+import { forecastItems, recurringForecast } from '../services/recurring-forecast';
+import { currentPlan } from '../services/spending-plan';
 import { getSettings } from '../services/settings';
 import { getTransaction, listTransactions } from '../services/transactions';
 
@@ -44,6 +47,8 @@ export const READ_TOOLS = [
   'holdings_with_lots',
   'net_worth_history',
   'list_recurring',
+  'recurring_forecast',
+  'spending_plan',
   'search_receipts',
 ] as const;
 
@@ -379,6 +384,57 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
             netWorth: total === null ? null : amount(total, cur),
             accountsWithoutRate,
           })),
+      });
+    },
+  );
+
+  server.registerTool(
+    'spending_plan',
+    {
+      title: 'Current monthly spending plan',
+      description:
+        'Expected monthly income less bills, subscriptions, planned savings and spending outside bill categories through today. Hidden accounts are excluded. Identify default savings as an assumption. A null remaining amount means missing rates or no scheduled income.',
+      inputSchema: {
+        currency: z
+          .string()
+          .regex(/^[a-zA-Z]{3}$/)
+          .optional(),
+      },
+      annotations: READ,
+    },
+    async ({ currency = settings.primaryCurrency }) =>
+      result(await currentPlan(db, settings, todayLocal(), currency.toUpperCase())),
+  );
+
+  server.registerTool(
+    'recurring_forecast',
+    {
+      title: 'Upcoming bills and income',
+      description:
+        'Estimate active bills, subscriptions and income by currency for 1–90 days including the start date. Compare charges before and on the next income day. Past or missing dates are omitted from the calendar. Annual subscription costs include every active subscription, even those marked for cancellation. Hidden accounts are omitted.',
+      inputSchema: {
+        from: ymd.optional(),
+        days: z.number().int().min(1).max(90).optional(),
+      },
+      annotations: READ,
+    },
+    async ({ from = todayLocal(), days = 30 }) => {
+      if (parseDateWithFormat(from, 'YYYY-MM-DD') !== from)
+        return error('Choose a valid calendar date as YYYY-MM-DD.');
+      const { occurrences, ...forecast } = recurringForecast(await forecastItems(db), from, days);
+      return result({
+        ...forecast,
+        totalOccurrences: occurrences.length,
+        truncated: occurrences.length > 100,
+        occurrences: occurrences.slice(0, 100).map(({ item, date }) => ({
+          id: item.id,
+          name: item.name,
+          date,
+          kind: item.kind,
+          variable: item.isVariable,
+          amount: amount(item.expectedAmount, item.currency),
+          decision: item.decision,
+        })),
       });
     },
   );
