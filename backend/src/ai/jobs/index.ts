@@ -43,7 +43,7 @@ async function executeJob(
     case 'merchants':
       return runMerchantCleanup(env, deps);
     case 'recurring':
-      return runRecurringDetection(env);
+      return runRecurringDetection(env, undefined, today);
     case 'alerts':
       return runAlerts(env, today);
     case 'recap_week':

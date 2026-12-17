@@ -15,6 +15,7 @@ import { loadRates } from '../../fx/service';
 import { listAccounts } from '../../services/accounts';
 import { getSettings } from '../../services/settings';
 import { getAi, type AiDeps } from '../provider';
+import { planAnswer } from './plan-answer';
 
 const questionText = z.string().trim().min(3).max(500);
 export const askSchema = z.object({
@@ -45,6 +46,16 @@ export async function answerQuestion(
 ): Promise<string> {
   const db = env.DB;
   const settings = await getSettings(db);
+  if (settings.aiEnabled) {
+    const repeat = /^(?:and now|what about now|refresh|recalculate)[?!.]?$/i.test(question);
+    const answer = await planAnswer(
+      db,
+      settings,
+      today,
+      repeat ? (history.at(-1)?.question ?? question) : question,
+    );
+    if (answer !== null) return answer;
+  }
   const ai = getAi(env, settings, deps);
   const [categories, links, rates, accounts] = await Promise.all([
     selectAll(db, categoriesTable),

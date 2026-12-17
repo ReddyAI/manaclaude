@@ -2275,6 +2275,41 @@ injected AI responses. Mobile and shared types still need updates after merge.
   newest first with descending ID for ties. Invalid cursors or limits
   return 400 `invalid_cursor` or `invalid_limit`.
 
+### 2026-12-17 follow-up — Recurring charges and planning questions
+
+Checked the six app studies in `research/` against the recurring job, Ask
+screen, Spending Plan and MCP tools. Rocket Money and Sure informed the
+payday breakdown. Monarch and Copilot informed the calendar and recurring
+review. Lunch Money informed currency handling and Simplifi informed the
+separation of bills, saving and other spending. The results are estimates.
+No new migration or mobile release is required for the existing Ask screen.
+
+### API contract for Claude
+
+- `POST /v1/ai/jobs/recurring` and nightly detection use posted, included
+  regular transactions up to the run date. After three equal charges, a new
+  price can exceed the old 25% band. A change over 50% needs a second charge
+  at that price. Variable, paused and cancelled items skip price alerts.
+  Fixed increases include annual impact in the existing alert message.
+- `POST /v1/ai/ask` keeps the same request, response and AI switch. Try
+  “How much is due before my next payday?”, “What do my subscriptions cost
+  a year?”, “What bills are due in the next 30 days?” and “What is left in
+  my spending plan?” The Worker calculates these answers directly. A follow-up
+  such as “And now?” refreshes the numbers. Other questions retain the existing
+  provider flow including the recent conversation supplied by the app.
+- Read-only MCP tool `recurring_forecast` takes optional `from` (YYYY-MM-DD,
+  default today) and `days` (1–90, default 30). Totals cover the whole window
+  in each currency. The first 100 dated occurrences are included with
+  `totalOccurrences` and `truncated`. The next scheduled income can be any
+  recurring income. Same-day bills are separate. Past and missing dates are
+  counted separately. Annual subscription estimates cover all active items,
+  including those marked for cancellation until their status changes.
+- Read-only MCP tool `spending_plan` accepts optional `currency` (default
+  primary). It applies shared money policies, monthly equivalents and savings
+  settings. `savingsSource` distinguishes defaults from saved amounts.
+  `remaining` is null without income or required rates. Both tools omit
+  hidden accounts. Neither changes a bill or cancels a service.
+
 ## 2026-12-12 — Connector history and retries, FX, categories, accounts and assistants (9–13 and 18–20)
 
 Started from main at `1183d94` after PR #73. No new migration. This batch

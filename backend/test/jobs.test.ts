@@ -257,3 +257,98 @@ describe('recaps', () => {
     expect(ai.calls[0]!.prompt).toContain('You spent $65.00 this week');
   });
 });
+
+describe('recurring evidence and fixed price changes', () => {
+  const dates = ['2026-05-31', '2026-06-30', '2026-07-31', '2026-08-31', '2026-09-30'];
+  const detect = (today = '2026-09-30') => runRecurringDetection(testEnv, undefined, today);
+  const alerts = async () =>
+    (
+      await db
+        .prepare("SELECT transaction_id, amount, message FROM alerts WHERE type = 'price_increase'")
+        .all()
+    ).results;
+
+  it('keeps a fixed monthly series through a 40% increase, using actual currency precision and month ends', async () => {
+    const account = await addAccount({ type: 'checking', currency: 'JPY' });
+    for (const [i, date] of dates.entries()) {
+      await addTxn(account, { date, amount: i < 3 ? -1000 : -1400, rawName: 'Streaming Club' });
+    }
+    await detect('2026-08-31');
+    expect(await alerts()).toMatchObject([
+      {
+        amount: 400,
+        message: expect.stringContaining(
+          '1,000 to 1,400 JPY. At this rate that costs 4,800 JPY more per year.',
+        ),
+      },
+    ]);
+    await detect();
+    expect(await selectAll(db, recurringTable)).toMatchObject([
+      {
+        nextDueDate: '2026-10-31',
+        isVariable: false,
+        expectedAmount: -1400,
+      },
+    ]);
+    expect(await alerts()).toHaveLength(1);
+  });
+
+  it('waits for confirmation of a large jump and links the alert to the first new charge', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    for (const [i, date] of dates.entries())
+      await addTxn(card, { id: 'txn_price_' + i, date, amount: i < 3 ? -1000 : -1800 });
+    await detect('2026-07-31');
+    await detect('2026-08-31');
+    expect(await alerts()).toHaveLength(0);
+    expect((await selectAll(db, recurringTable))[0]?.expectedAmount).toBe(-1000);
+    await detect();
+    await detect();
+    expect(await alerts()).toMatchObject([{ transaction_id: 'txn_price_3', amount: 800 }]);
+  });
+
+  it('uses only posted, included regular transactions up to the job date', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    for (const date of dates.slice(0, 3)) {
+      for (const fields of [
+        { excluded: true },
+        { kind: 'transfer' as const },
+        { kind: 'card_payment' as const },
+        { pending: true },
+      ])
+        await addTxn(card, { date, amount: -2000, rawName: JSON.stringify(fields), ...fields });
+      await addTxn(card, { date, amount: -1000, rawName: 'Current' });
+    }
+    await addTxn(card, { date: '2026-08-31', amount: -1100, rawName: 'Current' });
+    const api = client({ now: () => new Date('2026-08-01T12:00:00Z') }).api;
+    expect((await api('POST', '/v1/ai/jobs/recurring')).status).toBe(200);
+    expect(await selectAll(db, recurringTable)).toMatchObject([
+      { lastDate: '2026-07-31', expectedAmount: -1000 },
+    ]);
+    expect(await alerts()).toEqual([]);
+  });
+
+  it('suppresses price alarms for fluctuating bills, manual variable bills and paused subscriptions', async () => {
+    const account = await addAccount({ type: 'checking' });
+    for (const [i, date] of dates.slice(0, 4).entries()) {
+      for (const rawName of ['Water', 'Power', 'Music'])
+        await addTxn(account, {
+          date,
+          rawName,
+          amount: rawName === 'Water' ? [-990, -1100, -970, -1150][i]! : i === 3 ? -1200 : -1000,
+        });
+    }
+    await detect('2026-07-31');
+    await db
+      .prepare("UPDATE recurring_items SET detected_by='user', is_variable=1 WHERE name='Power'")
+      .run();
+    await db.prepare("UPDATE recurring_items SET status='paused' WHERE name='Music'").run();
+    await detect();
+    expect(await alerts()).toEqual([]);
+    expect(
+      (await selectAll(db, recurringTable))
+        .filter((r) => r.isVariable)
+        .map((r) => r.name)
+        .sort(),
+    ).toEqual(['Power', 'Water']);
+  });
+});
