@@ -26,6 +26,7 @@ import {
 } from '../src/db/tables';
 import type { Env } from '../src/env';
 import { deleteCredentials, loadCredentials, saveCredentials } from '../src/sync/credentials';
+import { importOrders } from '../src/services/orders';
 import { workerSecretsFor } from '../src/sync/secrets';
 import {
   fetchForConnector,
@@ -495,4 +496,35 @@ describe('reserved account-linking callbacks', () => {
       expect((await client().api('GET', path, undefined, null)).status, path).toBe(401);
     }
   });
+});
+
+it('matches a waiting Amazon order after a bank sync within the query budget', async () => {
+  await importOrders(db, 'amazon', [
+    {
+      externalOrderId: 'A',
+      orderedOn: '2026-11-01',
+      total: 4217,
+      currency: 'USD',
+      items: [{ title: 'Example lamp', quantity: 1, amount: 4217 }],
+    },
+  ]);
+  await addConnection(connection('conn_sf', 'simplefin'));
+  await saveCredentials(env, 'conn_sf', { SIMPLEFIN_ACCESS_URL: SF_URL });
+  const routes = sfRoutes();
+  const data = structuredClone(sfAccounts);
+  const charge = data.accounts[0]!.transactions![0]!;
+  charge.description = 'AMZN Mktp US';
+  charge.payee = 'Amazon';
+  routes['GET bridge.example.invalid/simplefin/accounts'] = data;
+  for (let pass = 0; pass < 4; pass++) {
+    const meter = meterDb(db);
+    const report = await syncConnection({ ...env, DB: meter.db }, 'conn_sf', {
+      fetch: fakeFetch(routes),
+      now: () => NOW,
+    });
+    expect(report.outcome).toBe('ok');
+    expect(meter.used()).toBeLessThanOrEqual(D1_QUERIES_PER_INVOCATION);
+    if (!report.more) break;
+  }
+  expect(await db.prepare('SELECT status FROM orders').first('status')).toBe('matched');
 });

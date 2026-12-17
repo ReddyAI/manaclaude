@@ -3,7 +3,14 @@ import { z } from 'zod';
 import { parseDateWithFormat } from '@manaclaude/shared';
 import type { Env } from '../env';
 import type { AppDeps } from './app';
-import { applyOrder, dismissOrder, importOrders, listOrders, matchOrder } from '../services/orders';
+import {
+  applyOrder,
+  deleteOrder,
+  dismissOrder,
+  importOrders,
+  listOrders,
+  matchOrder,
+} from '../services/orders';
 import { badRequest } from '../util/errors';
 import { nowIso } from '../util/ids';
 
@@ -95,6 +102,11 @@ export function registerOrderRoutes<E extends AppEnv>(hono: Hono<E>): void {
   });
 
   app.get('/v1/orders', async (c) => c.json(await listOrders(c.env.DB, c.req.query())));
+
+  app.delete('/v1/orders/:id', async (c) => {
+    await deleteOrder(c.env.DB, c.req.param('id'));
+    return c.json({ ok: true });
+  });
 
   app.post('/v1/orders/:id/match', async (c) => {
     const b = await parse(c, z.object({ transactionId: z.string().min(1).max(200) }).strict());
