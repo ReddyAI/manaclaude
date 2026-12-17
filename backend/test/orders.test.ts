@@ -367,3 +367,52 @@ describe('listing, matching by hand, dismissing and splitting', () => {
     expect((await importOrders([order()])).body).toMatchObject({ matched: 1 });
   });
 });
+
+describe('order history review', () => {
+  it('leaves competing orders for review and protects a manual choice', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    const charge = await addTxn(card, { date: '2026-11-05', amount: -4299, rawName: 'Amazon.com' });
+    const batch = [order(), order({ externalOrderId: 'B', orderedOn: '2026-11-04' })];
+    expect((await importOrders(batch)).body).toMatchObject({ ambiguous: 2, matched: 0 });
+    const [first, second] = await stored();
+    const api = client().api;
+    const path = '/v1/orders/' + second!.id;
+    expect((await api('POST', path + '/match', { transactionId: charge.id })).status).toBe(200);
+    expect((await importOrders(batch)).body).toMatchObject({ matched: 1, unmatched: 1 });
+    expect((await api('DELETE', path)).status).toBe(409);
+    expect((await api('POST', path + '/dismiss')).status).toBe(200);
+    expect((await api('DELETE', path)).status).toBe(200);
+    expect((await api('DELETE', path)).status).toBe(200);
+    await importOrders([]);
+    expect(await stored()).toMatchObject([{ id: first!.id, matchedTransactionId: charge.id }]);
+  });
+
+  it('searches titles and order numbers literally with inclusive dates and scoped counts', async () => {
+    await importOrders([
+      order({ externalOrderId: 'A%1' }),
+      order({
+        externalOrderId: 'B',
+        orderedOn: '2026-11-04',
+        items: [{ title: 'Save 5% today', amount: 4299, quantity: 1 }],
+      }),
+      order({ externalOrderId: 'C%3', orderedOn: '2026-11-05' }),
+    ]);
+    const api = client().api;
+    const url = '/v1/orders?from=2026-11-03&to=2026-11-04&search=%25&limit=1';
+    const page = await api<OrdersResponse>('GET', url);
+    expect(page.body.counts.unmatched).toBe(2);
+    expect(page.body.orders[0]?.externalOrderId).toBe('B');
+    const next = await api<OrdersResponse>('GET', url + '&cursor=' + page.body.nextCursor);
+    expect(next.body.orders[0]?.externalOrderId).toBe('A%1');
+    expect((await api('GET', '/v1/orders?search=DESK&status=matched')).body).toMatchObject({
+      orders: [],
+      counts: { unmatched: 2 },
+    });
+    for (const query of [
+      'from=2026-02-29',
+      'from=2026-05-01&to=2026-04-30',
+      'search=' + 'x'.repeat(501),
+    ])
+      expect((await api('GET', '/v1/orders?' + query)).status).toBe(400);
+  });
+});

@@ -1,5 +1,6 @@
 import {
   ORDER_STATUSES,
+  parseDateWithFormat,
   itemsForCharge,
   orderCandidates,
   orderSplitLines,
@@ -61,9 +62,8 @@ export async function reconcileOrders(db: D1Database, now = nowIso()): Promise<v
 
 /**
  * Matches every order that waits (unmatched or ambiguous) against the stored
- * charges with the shared rules (orderCandidates). Oldest order first; a
- * charge one order takes is not offered to the next. One candidate: matched;
- * several: ambiguous; none: unmatched. Returns the new status by order id.
+ * charges. Auto-match only when the order and charge are each other's
+ * sole candidate. Keep existing matches reserved across imports.
  */
 export async function matchOrders(db: D1Database, now = nowIso()): Promise<Map<Id, OrderStatus>> {
   await reconcileOrders(db, now);
@@ -94,25 +94,46 @@ export async function matchOrders(db: D1Database, now = nowIso()): Promise<Map<I
   ]);
   const taken = new Set(held.results.map((r) => r.id));
   const byId = new Map<Id, Merchant>(merchants.map((m) => [m.id, m]));
-  const writes: D1PreparedStatement[] = [];
-  for (const order of waiting) {
+  // Keep only the sole candidate per order and a set of contested IDs,
+  // even if many same-price orders share hundreds of possible charges.
+  const seen = new Set<Id>();
+  const contested = new Set<Id>();
+  const candidates = waiting.map((order) => {
     const found = orderCandidates(order, txns, { merchants: byId, taken });
-    const status: OrderStatus =
-      found.length === 1 ? 'matched' : found.length > 1 ? 'ambiguous' : 'unmatched';
-    const matchedTransactionId = found.length === 1 ? found[0]!.id : null;
-    if (matchedTransactionId) taken.add(matchedTransactionId);
+    for (const txn of found) {
+      if (seen.has(txn.id)) contested.add(txn.id);
+      seen.add(txn.id);
+    }
+    return { order, count: found.length, sole: found.length === 1 ? found[0]!.id : null };
+  });
+  const writes: [Id, OrderStatus, Id | null, string][] = [];
+  for (const { order, count, sole } of candidates) {
+    const matchedTransactionId = sole && !contested.has(sole) ? sole : null;
+    const status: OrderStatus = matchedTransactionId
+      ? 'matched'
+      : count
+        ? 'ambiguous'
+        : 'unmatched';
     result.set(order.id, status);
     if (status !== order.status || matchedTransactionId !== order.matchedTransactionId)
-      writes.push(
-        updateStatement(
-          db,
-          ordersTable,
-          { id: order.id },
-          { status, matchedTransactionId, updatedAt: now },
-        ),
-      );
+      writes.push([order.id, status, matchedTransactionId, order.updatedAt]);
   }
-  await batchInChunks(db, writes);
+  // One statement regardless of the number of matches. A concurrent review
+  // or reimport takes priority over the snapshot used by the matcher.
+  if (writes.length) {
+    await db
+      .prepare(
+        `UPDATE orders AS o SET status = json_extract(w.value, '$[1]'),
+      matched_transaction_id = json_extract(w.value, '$[2]'), updated_at = ?
+      FROM json_each(?) AS w
+      WHERE o.id = json_extract(w.value, '$[0]') AND o.updated_at = json_extract(w.value, '$[3]')
+      AND o.status IN ('unmatched','ambiguous')
+      AND NOT EXISTS (SELECT 1 FROM orders held WHERE held.matched_transaction_id = json_extract(w.value, '$[2]')
+        AND held.status IN ('matched','applied'))`,
+      )
+      .bind(now, JSON.stringify(writes))
+      .run();
+  }
   return result;
 }
 
@@ -253,16 +274,48 @@ function decodeCursor(cursor: string): [string, string] {
 
 export async function listOrders(
   db: D1Database,
-  q: { status?: string; limit?: string; cursor?: string },
+  q: {
+    from?: string;
+    to?: string;
+    search?: string;
+    status?: string;
+    limit?: string;
+    cursor?: string;
+  },
 ): Promise<OrdersResponse> {
   if (q.status !== undefined && !ORDER_STATUSES.includes(q.status as OrderStatus))
     throw badRequest(`Use a status of ${ORDER_STATUSES.join(', ')}.`, 'invalid_status');
   const limit = q.limit === undefined ? DEFAULT_LIMIT : Number(q.limit);
   if (q.limit !== undefined && (!/^[1-9]\d*$/.test(q.limit) || limit > MAX_LIMIT))
     throw badRequest(`Choose a limit from 1 to ${MAX_LIMIT}.`, 'invalid_limit');
-  await reconcileOrders(db);
   const where: string[] = [];
   const params: string[] = [];
+  for (const value of [q.from, q.to]) {
+    if (value !== undefined && parseDateWithFormat(value, 'YYYY-MM-DD') !== value)
+      throw badRequest('Use a real order date as YYYY-MM-DD.', 'invalid_date');
+  }
+  if (q.from && q.to && q.from > q.to)
+    throw badRequest('Choose an end date on or after the start.', 'invalid_date');
+  if (q.from) {
+    where.push('ordered_on >= ?');
+    params.push(q.from);
+  }
+  if (q.to) {
+    where.push('ordered_on <= ?');
+    params.push(q.to);
+  }
+  const search = q.search?.trim();
+  if (search && search.length > 500)
+    throw badRequest('Search with at most 500 characters.', 'invalid_search');
+  if (search) {
+    where.push(`(instr(lower(external_order_id), lower(?)) > 0 OR EXISTS (
+      SELECT 1 FROM json_each(orders.items) item
+      WHERE instr(lower(json_extract(item.value, '$.title')), lower(?)) > 0))`);
+    params.push(search, search);
+  }
+  // Status tabs count the entire filtered history, independent of page and selected tab.
+  const scope = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const scopeParams = [...params];
   if (q.status) {
     where.push('status = ?');
     params.push(q.status);
@@ -272,6 +325,7 @@ export async function listOrders(
     where.push('(ordered_on, id) < (?, ?)');
     params.push(date, id);
   }
+  await reconcileOrders(db);
   const rows = await selectAll(
     db,
     ordersTable,
@@ -281,7 +335,8 @@ export async function listOrders(
   );
   const orders = rows.slice(0, limit);
   const tally = await db
-    .prepare('SELECT status, count(*) AS n FROM orders GROUP BY status')
+    .prepare(`SELECT status, count(*) AS n FROM orders ${scope} GROUP BY status`)
+    .bind(...scopeParams)
     .all<{ status: OrderStatus; n: number }>();
   const counts = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as Record<
     OrderStatus,
@@ -386,4 +441,20 @@ export async function applyOrder(db: D1Database, id: Id): Promise<OrderApplyResp
     parent: split.parent,
     children: split.children,
   };
+}
+
+/** Forget an unlinked export record without ever modifying the ledger. */
+export async function deleteOrder(db: D1Database, id: Id): Promise<void> {
+  const deleted = await db
+    .prepare(
+      `DELETE FROM orders WHERE id = ? AND matched_transaction_id IS NULL
+    AND status IN ('unmatched', 'ambiguous', 'dismissed')`,
+    )
+    .bind(id)
+    .run();
+  if (!deleted.meta.changes && (await selectOne(db, ordersTable, 'id = ?', [id])))
+    throw conflict(
+      'Dismiss the matched order before deleting it. Undo any item split first.',
+      'order_linked',
+    );
 }

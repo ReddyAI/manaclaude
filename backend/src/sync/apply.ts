@@ -43,6 +43,7 @@ import { bankReviewsTable } from '../history/reviews';
 import { filterBankResult, reviewBankPlan } from '../history/sync';
 import { newId, nowIso } from '../util/ids';
 import { recordAtmWithdrawals } from '../services/cash';
+import { matchOrders } from '../services/orders';
 import { runTransferMatcher } from '../services/matcher';
 import {
   archiveInvestmentChanges,
@@ -626,6 +627,8 @@ export async function applySyncResult(
     linked = match.linked + atm;
     suggested = match.suggested;
   }
+  // Two reconciliation statements, four reads and one bulk update.
+  if (!more && (!opts.budget || opts.budget.allows(7))) await matchOrders(db, now);
   return {
     accountsCreated: accountPlan.inserts.length,
     historyPolicy: {

@@ -2449,3 +2449,28 @@ and tests. It does not establish complete branch coverage.
   for the month in that currency. `net_worth_history` excludes unknown manual
   balances, reports `accountsWithoutRate` IDs at the top level and per point,
   and uses null when all participating balances lack rates.
+
+## 2026-12-17 — Amazon order review and history
+
+Reviewed the Monarch retail sync and Copilot order history research on main through
+PR #88. The existing Amazon export stays on device until the app sends parsed
+orders. A charge shared by several waiting orders needs review even when each
+order has just that one candidate. Existing matches stay reserved. Completed
+syncs retry matching after transfers when seven D1 statements remain. An import
+also retries, including an empty batch.
+
+### API contract for Claude
+
+- `GET /v1/orders` accepts optional inclusive `from` and `to` order dates
+  (YYYY-MM-DD) and `search` (literal substring of the external order number
+  or an item title, trimmed, up to 500 characters, ASCII case insensitive).
+  Counts respect these filters across all statuses and pages. Reset the cursor
+  on filter changes. Bad ranges or dates return 400 `invalid_date`, overlong
+  searches return 400 `invalid_search`.
+- `DELETE /v1/orders/:id` returns `{ ok: true }` even if already absent. Only
+  unmatched, ambiguous or dismissed orders without a charge can be removed.
+  A linked order returns 409 `order_linked`. Undo an item split and dismiss
+  the match first. Deletion leaves bank transactions intact. A later import
+  can recreate the order. Keep it dismissed to ignore it permanently.
+- The existing Needs a look section can now receive ambiguous orders with
+  one candidate. Choosing a match reserves the charge for that order.
