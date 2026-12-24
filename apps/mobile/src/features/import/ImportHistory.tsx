@@ -7,7 +7,7 @@ import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Badge, type BadgeTone } from '../../design/components/Controls';
 import { Banner, EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Divided, HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { errorText } from '../../data/backend/client';
 import { refreshDataset } from '../../data/backend/sync';
@@ -132,72 +132,74 @@ export function ImportHistory() {
       ) : null}
       {records && records.length > 0 ? (
         <Card padding="none">
-          {records.map((r) => (
-            <View key={r.id} style={styles.row} testID={`import-record-${r.id}`}>
-              <HStack gap="sm" justify="space-between" align="center">
-                <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
-                  {r.fileName}
+          <Divided>
+            {records.map((r) => (
+              <View key={r.id} style={styles.row} testID={`import-record-${r.id}`}>
+                <HStack gap="sm" justify="space-between" align="center">
+                  <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
+                    {r.fileName}
+                  </Text>
+                  <Badge label={importStatusLabel(r.status)} tone={TONE[r.status] ?? 'neutral'} />
+                </HStack>
+                <Text variant="caption" tone="muted">
+                  {[
+                    (r.committedAt ?? r.createdAt).slice(0, 10),
+                    r.status === 'committed'
+                      ? `${r.rowsAdded} added, ${r.rowsMatched} already there, ${r.rowsSkipped} left out`
+                      : r.status === 'undone'
+                        ? `${r.rowsAdded} added, then removed by undo`
+                        : null,
+                    r.periodStart && r.periodEnd ? `${r.periodStart} to ${r.periodEnd}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </Text>
-                <Badge label={importStatusLabel(r.status)} tone={TONE[r.status] ?? 'neutral'} />
-              </HStack>
-              <Text variant="caption" tone="muted">
-                {[
-                  (r.committedAt ?? r.createdAt).slice(0, 10),
-                  r.status === 'committed'
-                    ? `${r.rowsAdded} added, ${r.rowsMatched} already there, ${r.rowsSkipped} left out`
-                    : r.status === 'undone'
-                      ? `${r.rowsAdded} added, then removed by undo`
-                      : null,
-                  r.periodStart && r.periodEnd ? `${r.periodStart} to ${r.periodEnd}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
-              {r.error ? (
-                <Text variant="caption" tone="pending">
-                  {r.error}
-                </Text>
-              ) : null}
-              {r.status === 'committed' ? (
-                asking === r.id ? (
-                  <VStack gap="xs">
-                    <Text variant="caption">
-                      {`Remove the ${r.rowsAdded} ${r.rowsAdded === 1 ? 'transaction' : 'transactions'} this import added? The file stays in the vault.`}
-                    </Text>
+                {r.error ? (
+                  <Text variant="caption" tone="pending">
+                    {r.error}
+                  </Text>
+                ) : null}
+                {r.status === 'committed' ? (
+                  asking === r.id ? (
+                    <VStack gap="xs">
+                      <Text variant="caption">
+                        {`Remove the ${r.rowsAdded} ${r.rowsAdded === 1 ? 'transaction' : 'transactions'} this import added? The file stays in the vault.`}
+                      </Text>
+                      <HStack gap="sm">
+                        <Button
+                          label="Yes, remove them"
+                          size="sm"
+                          variant="danger"
+                          loading={busy === r.id}
+                          onPress={() => void undo(r)}
+                          testID={`import-undo-confirm-${r.id}`}
+                        />
+                        <Button
+                          label="Keep"
+                          size="sm"
+                          variant="ghost"
+                          onPress={() => setAsking(null)}
+                        />
+                      </HStack>
+                    </VStack>
+                  ) : (
                     <HStack gap="sm">
                       <Button
-                        label="Yes, remove them"
+                        label="Undo"
                         size="sm"
-                        variant="danger"
-                        loading={busy === r.id}
-                        onPress={() => void undo(r)}
-                        testID={`import-undo-confirm-${r.id}`}
+                        variant="secondary"
+                        onPress={() => setAsking(r.id)}
+                        testID={`import-undo-${r.id}`}
                       />
-                      <Button
-                        label="Keep"
-                        size="sm"
-                        variant="ghost"
-                        onPress={() => setAsking(null)}
-                      />
+                      {seeFile(r)}
                     </HStack>
-                  </VStack>
+                  )
                 ) : (
-                  <HStack gap="sm">
-                    <Button
-                      label="Undo"
-                      size="sm"
-                      variant="secondary"
-                      onPress={() => setAsking(r.id)}
-                      testID={`import-undo-${r.id}`}
-                    />
-                    {seeFile(r)}
-                  </HStack>
-                )
-              ) : (
-                <HStack gap="sm">{seeFile(r)}</HStack>
-              )}
-            </View>
-          ))}
+                  <HStack gap="sm">{seeFile(r)}</HStack>
+                )}
+              </View>
+            ))}
+          </Divided>
         </Card>
       ) : null}
       <ShowOlder
@@ -215,8 +217,6 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.space.xs,
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
   name: { flex: 1 },
 }));

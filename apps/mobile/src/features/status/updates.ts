@@ -86,10 +86,10 @@ async function appUpdate(fetchFn: Fetch, appCommit: string): Promise<AppUpdate> 
 
 async function workerUpdate(fetchFn: Fetch, workerCommit: string | null): Promise<WorkerUpdate> {
   if (!workerCommit)
-    return { kind: 'unknown', reason: 'The Worker did not say which commit it runs.' };
+    return { kind: 'unknown', reason: 'The backend did not say which commit it runs.' };
   const compare = await get<Compare>(fetchFn, `/compare/${workerCommit}...main`);
   if (!compare)
-    return { kind: 'unknown', reason: 'GitHub does not know the commit the Worker runs.' };
+    return { kind: 'unknown', reason: 'GitHub does not know the commit the backend runs.' };
   if (compare.ahead_by > 0 && (compare.status === 'ahead' || compare.status === 'diverged'))
     return { kind: 'behind', commits: compare.ahead_by, url: compare.html_url };
   return { kind: 'current' };

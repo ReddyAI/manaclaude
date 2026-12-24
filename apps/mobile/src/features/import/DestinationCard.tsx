@@ -1,10 +1,10 @@
 import type { Account, CurrencyCode, ImportPreview } from '@manaclaude/shared';
 import { useState } from 'react';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
 import { Chip } from '../../design/components/Controls';
 import { Banner } from '../../design/components/Decor';
 import { HStack, VStack, Divider } from '../../design/components/Layout';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { sourcesOf, type ImportOptions, type SourceChoice, type SourceInfo } from './importFlow';
 import { ACCOUNT_TYPE_LABEL } from './labels';
@@ -67,7 +67,7 @@ export function DestinationCard({
         <Text variant="caption">
           {pendingAccount.state === 'unsure'
             ? `Not sure the account "${pendingAccount.request.name}" was made: the answer did not arrive. Try again sends the same request, so it cannot make a second account.`
-            : `Your Worker already has a different request stored for "${pendingAccount.request.name}". Look in Accounts to see whether it is there before making it again.`}
+            : `Your backend already has a different request stored for "${pendingAccount.request.name}". Look in Accounts to see whether it is there before making it again.`}
         </Text>
         <HStack gap="sm" wrap>
           {pendingAccount.state === 'unsure' ? (
@@ -103,7 +103,7 @@ export function DestinationCard({
     const choose = (name: string, choice: SourceChoice) =>
       onChange({ sources: { ...options.sources, [name]: choice } });
     return (
-      <Card>
+      <Section title="3. Where it goes" padded>
         <VStack gap="md">
           {pendingCard}
           <Text variant="caption" tone="muted">
@@ -199,12 +199,12 @@ export function DestinationCard({
             );
           })}
         </VStack>
-      </Card>
+      </Section>
     );
   }
 
   return (
-    <Card>
+    <Section title="3. Where it goes" padded>
       <VStack gap="sm">
         {pendingCard}
         <HStack gap="xs" wrap>
@@ -249,11 +249,11 @@ export function DestinationCard({
         </Text>
         {!manualAccounts ? (
           <Text variant="caption" tone="faint" testID="import-no-manual-accounts">
-            Making a new bank account here needs your Worker. Set it up in Settings, Backend; until
+            Making a new bank account here needs your backend. Set it up in Settings, Backend; until
             then, pick one of your accounts.
           </Text>
         ) : null}
       </VStack>
-    </Card>
+    </Section>
   );
 }

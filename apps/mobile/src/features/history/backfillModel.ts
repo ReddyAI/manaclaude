@@ -182,7 +182,7 @@ export const COVERAGE_NOTE =
   "The app can't tell whether the bank sent the whole month. Compare the totals with the bank's statement; if something is missing, import the statement for that month.";
 
 export const UNSURE_TEXT =
-  "Your Worker didn't answer, so the app doesn't know whether the transactions were added. Ask the bank again: anything that was added shows as already saved, and nothing is added twice.";
+  "Your backend didn't answer, so the app doesn't know whether the transactions were added. Ask the bank again: anything that was added shows as already saved, and nothing is added twice.";
 
 export const CHANGED_TEXT =
   "The bank's answer or your history changed since this preview (a sync, an import, a settings change or another device), so nothing was added. Ask the bank again for a fresh preview.";
@@ -221,13 +221,13 @@ export function backfillErrorText(
     case 'backfill_too_large':
       return `${m} has more transactions than one save can take. Import the bank's statement for ${m} instead.`;
     case 'maintenance':
-      return 'Your Worker is paused for a backup or an update, so nothing was asked or saved. Try again in a few minutes.';
+      return 'Your backend is paused for a backup or an update, so nothing was asked or saved. Try again in a few minutes.';
     case 'provider_error':
     case 'rate_limited':
     case 'needs_repair':
     case 'not_configured':
       return `${fallback} Nothing was saved.`;
   }
-  if (status === 404) return 'This account is no longer on your Worker.';
+  if (status === 404) return 'This account is no longer on your backend.';
   return fallback;
 }

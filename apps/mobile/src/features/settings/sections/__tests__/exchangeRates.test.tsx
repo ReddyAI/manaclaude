@@ -44,14 +44,14 @@ beforeEach(() => {
 afterEach(() => backend?.restore());
 
 describe('exchange rates in Settings', () => {
-  it('shows the rate the Worker has, when and by whom it was published', async () => {
+  it('shows the rate the backend has, when and by whom it was published', async () => {
     worker({ openExchangeRates: 0, frankfurter: 30 });
     await render(<ExchangeRatesSection />);
     await waitFor(() => expect(screen.getByText('1 USD = 88.1200 INR')).toBeTruthy());
     expect(backend.sent(LATEST)[0]!.path).toBe('/v1/fx/latest');
     expect(
       screen.getByText(
-        'Published 2026-11-13 14:00 UTC by European Central Bank (through Frankfurter). The Worker fetches new rates every hour.',
+        'Published 2026-11-13 14:00 UTC by European Central Bank (through Frankfurter). The backend fetches new rates every hour.',
       ),
     ).toBeTruthy();
   });
@@ -64,7 +64,7 @@ describe('exchange rates in Settings', () => {
     await waitFor(() => expect(screen.getByText('1 USD = 88.4000 INR')).toBeTruthy());
     expect(backend.sent('POST /v1/fx/refresh')).toHaveLength(1);
     expect(screen.getByTestId('fx-refresh-result').props.children).toBe(
-      'The European Central Bank gave 30 rates. Open Exchange Rates gave none: either its key is not set on the Worker or it could not be reached; the Worker does not say which.',
+      'The European Central Bank gave 30 rates. Open Exchange Rates gave none: either its key is not set on the backend or it could not be reached; the backend does not say which.',
     );
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -80,7 +80,7 @@ describe('exchange rates in Settings', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it('shows the Worker’s error', async () => {
+  it('shows the backend’s error', async () => {
     worker('down');
     await render(<ExchangeRatesSection />);
     await fireEvent.press(screen.getByTestId('fx-refresh'));
@@ -106,7 +106,7 @@ describe('exchange rates in Settings', () => {
     );
   });
 
-  it('words each source when the Worker reports them, and counts a no-change refresh as working', () => {
+  it('words each source when the backend reports them, and counts a no-change refresh as working', () => {
     const r = {
       openExchangeRates: 0,
       frankfurter: 0,
@@ -116,7 +116,7 @@ describe('exchange rates in Settings', () => {
       },
     };
     expect(refreshText(r)).toBe(
-      'Open Exchange Rates gave nothing: its key is not set on the Worker. The European Central Bank sent 30; none had changed.',
+      'Open Exchange Rates gave nothing: its key is not set on the backend. The European Central Bank sent 30; none had changed.',
     );
     expect(refreshFailed(r)).toBe(false);
     expect(

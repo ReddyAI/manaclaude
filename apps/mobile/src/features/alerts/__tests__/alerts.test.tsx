@@ -83,7 +83,7 @@ beforeEach(() => {
 afterEach(() => backend?.restore());
 
 describe('alerts screen', () => {
-  it('lists what the Worker sends, with the kind, the message and the amount', async () => {
+  it('lists what the backend sends, with the kind, the message and the amount', async () => {
     worker(THREE);
     await render(<AlertsScreen />);
     await waitFor(() => expect(screen.getByTestId('alerts-count')).toBeTruthy());
@@ -120,7 +120,7 @@ describe('alerts screen', () => {
     expect(screen.getByTestId('alerts-count').props.children).toBe('1 alert');
   });
 
-  it('removes an alert only after the Worker confirmed the dismissal', async () => {
+  it('removes an alert only after the backend confirmed the dismissal', async () => {
     const answer = held();
     worker(THREE, { 'POST /v1/alerts/alr_big/dismiss': () => answer.promise });
     await render(<AlertsScreen />);
@@ -293,10 +293,11 @@ describe('the alerts row on Home', () => {
     expect(router.navigate).toHaveBeenCalledWith('/alerts');
   });
 
-  it('reads "No alerts" when there are none, and reloads when the data was loaded again', async () => {
+  it('is not shown when there are none, and reloads when the data was loaded again', async () => {
     worker([]);
     await render(<AlertsEntry />);
-    await waitFor(() => expect(screen.getByText('No alerts')).toBeTruthy());
+    await waitFor(() => expect(getAlertsState().alerts).toEqual([]));
+    expect(screen.queryByTestId('alerts-entry')).toBeNull();
     expect(backend.sent(LIST)).toHaveLength(1);
     await act(async () => {
       setBackendStatus({ lastLoadedAt: '2026-11-05T12:01:00.000Z' });
@@ -305,13 +306,12 @@ describe('the alerts row on Home', () => {
     expect(backend.sent(LIST)).toHaveLength(2);
   });
 
-  it('says the list could not be loaded instead of "No alerts"', async () => {
+  it('says the list could not be loaded instead of hiding', async () => {
     backend = fakeBackend({ [LIST]: () => json(500, { error: 'internal', message: '' }) });
     await render(<AlertsEntry />);
     await waitFor(() =>
       expect(screen.getByText('Could not be loaded. Open to try again.')).toBeTruthy(),
     );
-    expect(screen.queryByText('No alerts')).toBeNull();
   });
 });
 

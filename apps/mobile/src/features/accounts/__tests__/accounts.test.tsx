@@ -1,11 +1,12 @@
 import { CONNECTOR_REGISTRY, withSlotUsage } from '@manaclaude/connectors/registry';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { getFinance, setFinance } from '../../../data/store';
 import { AccountDetailScreen } from '../AccountDetailScreen';
 import { AccountsScreen } from '../AccountsScreen';
 import { groupConnectors, slotsText, summarizeConnector } from '../health';
+import { renderScreen } from '../../planning/__tests__/helpers';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => true },
@@ -69,7 +70,7 @@ describe('connectors on the Accounts screen', () => {
   });
 
   it('renders the Connectors tab with status badges and a greyed unavailable row', async () => {
-    await render(<AccountsScreen />);
+    await renderScreen(<AccountsScreen />);
     await fireEvent.press(screen.getByLabelText('Connectors'));
     expect(screen.getByTestId('connector-teller')).toBeTruthy();
     expect(screen.getByText('Teller shut down its API in July 2026')).toBeTruthy();
@@ -80,7 +81,7 @@ describe('connectors on the Accounts screen', () => {
 
   it('opens an account from the Accounts tab', async () => {
     const { router } = require('expo-router');
-    await render(<AccountsScreen />);
+    await renderScreen(<AccountsScreen />);
     await fireEvent.press(screen.getByTestId('account-acc_checking'));
     expect(router.push).toHaveBeenCalledWith({
       pathname: '/accounts/[id]',
@@ -97,20 +98,19 @@ describe('adding and repairing accounts', () => {
   afterEach(() => setBackendConfigForTests({ url: '', token: '' }));
 
   it('Add account opens the link screen', async () => {
-    await render(<AccountsScreen />);
+    await renderScreen(<AccountsScreen />);
     await fireEvent.press(screen.getByTestId('add-account'));
     expect(router.push).toHaveBeenCalledWith('/link');
   });
 
-  it('leads to the stored statements from the Connectors tab', async () => {
-    await render(<AccountsScreen />);
-    await fireEvent.press(screen.getByLabelText('Connectors'));
+  it('leads to the stored statements under the accounts', async () => {
+    await renderScreen(<AccountsScreen />);
     await fireEvent.press(screen.getByTestId('open-vault'));
     expect(router.push).toHaveBeenCalledWith('/vault');
   });
 
   it('opens the cash account form from the Connectors tab', async () => {
-    await render(<AccountsScreen />);
+    await renderScreen(<AccountsScreen />);
     await fireEvent.press(screen.getByLabelText('Connectors'));
     await fireEvent.press(screen.getByTestId('add-cash-account'));
     expect(screen.getByTestId('cash-account-sheet')).toBeTruthy();
@@ -118,7 +118,7 @@ describe('adding and repairing accounts', () => {
 
   it('Repair opens the repair flow for the same connection (planRepair)', async () => {
     setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' });
-    await render(<AccountsScreen />);
+    await renderScreen(<AccountsScreen />);
     const broken = getFinance().connections.find((c) => c.status === 'needs_repair')!;
     await fireEvent.press(screen.getByTestId(`repair-banner-${broken.id}`));
     expect(router.push).toHaveBeenCalledWith({
@@ -154,7 +154,7 @@ describe('accounts made by hand', () => {
         }),
       ],
     });
-    await render(<AccountsScreen />);
+    await renderScreen(<AccountsScreen />);
     expect(screen.getByTestId('account-unknown-acc_unknown').props.children).toBe(
       'Balance unknown',
     );
@@ -186,7 +186,7 @@ describe('accounts made by hand', () => {
       ],
     });
     mockParams = { id: 'acc_unknown' };
-    const first = await render(<AccountDetailScreen />);
+    const first = await renderScreen(<AccountDetailScreen />);
     expect(screen.getByTestId('account-balance-unknown')).toBeTruthy();
     expect(screen.queryByTestId('account-balance')).toBeNull();
     expect(screen.getByTestId('account-opening-balance').props.children).toBe(
@@ -195,7 +195,7 @@ describe('accounts made by hand', () => {
     await first.unmount();
 
     mockParams = { id: 'acc_known' };
-    await render(<AccountDetailScreen />);
+    await renderScreen(<AccountDetailScreen />);
     expect(screen.getByTestId('account-balance')).toBeTruthy();
     expect(screen.getByTestId('account-balance-as-of').props.children).toBe(
       'Entered by hand, as of 2026-11-01',

@@ -192,7 +192,7 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
             ))}
           </View>
           <Text variant="caption" tone="muted">
-            {`With an account, your Worker can match it to that account's transactions when every word of the name is in the bank's description.`}
+            {`With an account, your backend can match it to that account's transactions when every word of the name is in the bank's description.`}
           </Text>
         </VStack>
         <HStack gap="md" align="center" justify="space-between">
@@ -213,7 +213,7 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
         {unsure ? (
           <VStack gap="xs">
             <Text variant="body" tone="pending" testID="add-recurring-unsure">
-              {`Your Worker didn't answer, so the app doesn't know whether "${unsure.name}" was added. Try again sends the same; it is never added twice.`}
+              {`Your backend didn't answer, so the app doesn't know whether "${unsure.name}" was added. Try again sends the same; it is never added twice.`}
             </Text>
             <HStack>
               <Button
@@ -242,7 +242,7 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
         ) : null}
         {!canSaveToBackend() ? (
           <Text variant="caption" tone="muted" testID="add-recurring-local">
-            Sample data is on screen, so this stays on this phone until your Worker is set up.
+            Sample data is on screen, so this stays on this phone until your backend is set up.
           </Text>
         ) : null}
       </VStack>

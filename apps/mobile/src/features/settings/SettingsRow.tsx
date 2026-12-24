@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
+import { createContext, use, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import { Card } from '../../design/components/Card';
-import { SectionHeader } from '../../design/components/Decor';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+
+/** The title of the settings page on screen, so a group of the same name doesn't repeat it. */
+export const SettingsPageTitle = createContext<string | null>(null);
 
 /** One setting: label and help text on the left, the control on the right or below. */
 export function SettingsRow({
@@ -20,7 +22,7 @@ export function SettingsRow({
 }) {
   return (
     <View style={styles.row(below)}>
-      <View style={styles.text}>
+      <View style={styles.text(below)}>
         <Text variant="bodyStrong">{label}</Text>
         {description ? (
           <Text variant="caption" tone="muted">
@@ -34,12 +36,8 @@ export function SettingsRow({
 }
 
 export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View>
-      <SectionHeader title={title} />
-      <Card padding="none">{children}</Card>
-    </View>
-  );
+  const page = use(SettingsPageTitle);
+  return <Section title={title === page ? undefined : title}>{children}</Section>;
 }
 
 const styles = StyleSheet.create((theme) => ({
@@ -49,8 +47,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.space.md,
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   }),
-  text: { flex: 1, gap: theme.space.xxs },
+  // Beside a control the text takes the room left over; above one it takes its own height.
+  text: (below: boolean) => ({ flex: below ? undefined : 1, gap: theme.space.xxs }),
 }));

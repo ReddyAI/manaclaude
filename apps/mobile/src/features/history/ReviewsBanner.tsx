@@ -4,7 +4,7 @@ import { Banner } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
-import { goTo } from '../planning/navigate';
+import { goTo } from '../../navigation/navigate';
 import { bankReviewsStore } from './historyApi';
 
 /**

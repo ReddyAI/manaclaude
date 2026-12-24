@@ -9,6 +9,7 @@ import {
   type TransferLink,
   type TreatmentContext,
 } from '@manaclaude/shared';
+import { memoOn } from './memo';
 import { useSettings } from './settingsStore';
 import { useFinanceSelector } from './store';
 
@@ -35,10 +36,13 @@ export function buildLookups(
   };
 }
 
-/** Id maps and the report-treatment context, using the user's money policies. */
+/** Id maps and the report-treatment context, using the user's money policies. Shared by every screen. */
 export function useLookups(): Lookups {
   const { moneyPolicies } = useSettings();
-  return useFinanceSelector((d, policies) => buildLookups(d, policies), moneyPolicies);
+  return useFinanceSelector(
+    (d, policies) => memoOn(d, 'lookups', policies, () => buildLookups(d, policies)),
+    moneyPolicies,
+  );
 }
 
 /** Today's date on this device ("2026-11-04"). */

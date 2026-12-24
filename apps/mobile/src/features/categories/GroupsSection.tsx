@@ -3,10 +3,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button, IconButton } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
 import { Chip, TextField } from '../../design/components/Controls';
-import { SectionHeader } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { addGroup, moveGroup, removeGroup, renameGroup } from './actions';
@@ -22,9 +21,12 @@ const KINDS: CategoryKind[] = ['expense', 'income', 'transfer'];
 export function GroupsSection({
   groups,
   categories,
+  ordering,
 }: {
   groups: readonly CategoryGroup[];
   categories: readonly Category[];
+  /** Shows the arrows that move a group in place of its other buttons. */
+  ordering: boolean;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -124,21 +126,61 @@ export function GroupsSection({
   );
 
   return (
-    <View testID="category-groups">
-      <SectionHeader title="Groups" />
-      <VStack gap="sm">
-        <Card padding="none">
-          {sorted.map((g, i) => {
-            const n = used(g.id);
-            return (
-              <View key={g.id} style={styles.row} testID={`group-row-${g.id}`}>
-                <HStack gap="sm" align="center" justify="space-between">
-                  <VStack flex={1}>
-                    <Text variant="bodyStrong">{g.name}</Text>
-                    <Text variant="caption" tone="muted">
-                      {`${KIND_LABEL[g.kind].split(' (')[0]} · ${n} ${n === 1 ? 'category' : 'categories'}`}
-                    </Text>
-                  </VStack>
+    <Section
+      title="Groups"
+      action={adding ? undefined : 'Add a group'}
+      onAction={() => {
+        setEditing(null);
+        setAdding(true);
+        setName('');
+        setTried(false);
+      }}
+      actionTestID="group-add"
+      foot="Only an empty group can be deleted. Move or delete its categories first."
+      testID="category-groups"
+    >
+      {adding ? <View style={styles.form}>{form}</View> : null}
+      {sorted.map((g, i) => {
+        const n = used(g.id);
+        return (
+          <View key={g.id} style={styles.row} testID={`group-row-${g.id}`}>
+            <HStack gap="none">
+              <VStack flex={1}>
+                <Text variant="bodyStrong" numberOfLines={1}>
+                  {g.name}
+                </Text>
+                <Text variant="caption" tone="muted">
+                  {`${KIND_LABEL[g.kind].split(' (')[0]} · ${n} ${n === 1 ? 'category' : 'categories'}`}
+                </Text>
+              </VStack>
+              {n === 0 && editing !== g.id && !ordering ? (
+                <Button
+                  label="Delete"
+                  size="sm"
+                  variant="ghost"
+                  loading={busy === g.id}
+                  disabled={busy !== null}
+                  onPress={() => void run(g.id, () => removeGroup(g.id))}
+                  testID={`group-delete-${g.id}`}
+                />
+              ) : null}
+              {editing !== g.id && !ordering ? (
+                <Button
+                  label="Rename"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy !== null}
+                  onPress={() => {
+                    setAdding(false);
+                    setEditing(g.id);
+                    setName(g.name);
+                    setTried(false);
+                  }}
+                  testID={`group-rename-${g.id}`}
+                />
+              ) : null}
+              {ordering ? (
+                <>
                   <IconButton
                     icon="chevron-up"
                     accessibilityLabel={`Move ${g.name} up`}
@@ -153,79 +195,29 @@ export function GroupsSection({
                     onPress={() => void run(g.id, () => moveGroup(groups, g.id, 1))}
                     testID={`group-down-${g.id}`}
                   />
-                </HStack>
-                {editing === g.id ? (
-                  form
-                ) : (
-                  <HStack gap="sm">
-                    <Button
-                      label="Rename"
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy !== null}
-                      onPress={() => {
-                        setAdding(false);
-                        setEditing(g.id);
-                        setName(g.name);
-                        setTried(false);
-                      }}
-                      testID={`group-rename-${g.id}`}
-                    />
-                    {n === 0 ? (
-                      <Button
-                        label="Delete"
-                        size="sm"
-                        variant="ghost"
-                        loading={busy === g.id}
-                        disabled={busy !== null}
-                        onPress={() => void run(g.id, () => removeGroup(g.id))}
-                        testID={`group-delete-${g.id}`}
-                      />
-                    ) : null}
-                  </HStack>
-                )}
-              </View>
-            );
-          })}
-        </Card>
-        {adding ? (
-          form
-        ) : (
-          <HStack>
-            <Button
-              label="Add a group"
-              icon="plus"
-              size="sm"
-              variant="secondary"
-              onPress={() => {
-                setEditing(null);
-                setAdding(true);
-                setName('');
-                setTried(false);
-              }}
-              testID="group-add"
-            />
-          </HStack>
-        )}
-        <Text variant="caption" tone="muted">
-          Only an empty group can be deleted. Move or delete its categories first.
+                </>
+              ) : null}
+            </HStack>
+            {editing === g.id ? form : null}
+          </View>
+        );
+      })}
+      {problem ? (
+        <Text variant="caption" tone="danger" style={styles.form} testID="groups-problem">
+          {problem}
         </Text>
-        {problem ? (
-          <Text variant="caption" tone="danger" testID="groups-problem">
-            {problem}
-          </Text>
-        ) : null}
-      </VStack>
-    </View>
+      ) : null}
+    </Section>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
+  // The move buttons bring their own room on the right.
   row: {
-    gap: theme.space.xs,
-    paddingHorizontal: theme.space.lg,
-    paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
+    gap: theme.space.sm,
+    paddingLeft: theme.space.lg,
+    paddingRight: theme.space.sm,
+    paddingVertical: theme.space.xs,
   },
+  form: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md },
 }));

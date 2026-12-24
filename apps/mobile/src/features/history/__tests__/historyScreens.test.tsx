@@ -101,7 +101,7 @@ const type = async (id: string, text: string) => {
 };
 
 describe('History sources', () => {
-  it('says when no cutoff is saved, and refuses to ask the Worker without a real date', async () => {
+  it('says when no cutoff is saved, and refuses to ask the backend without a real date', async () => {
     backend = fakeBackend({
       'GET /v1/history-policy': () => json(200, read(0, EMPTY)),
       'GET /v1/history-policy/bank-reviews': () => json(200, { reviews: [] }),
@@ -192,7 +192,7 @@ describe('History sources', () => {
     expect(screen.queryByTestId('history-save')).toBeNull();
   });
 
-  it('saves exactly what the Worker checked, and an edit throws the check away', async () => {
+  it('saves exactly what the backend checked, and an edit throws the check away', async () => {
     const sent: HistoryPolicy = {
       defaultCutoff: '2026-07-01',
       accounts: [{ accountId: 'acc_checking', mode: 'default', replacementMonths: ['2026-05'] }],
@@ -258,7 +258,7 @@ describe('History sources', () => {
     expect(screen.queryByTestId('history-save')).toBeNull();
   });
 
-  it("on a transition conflict, shows the Worker's own list of what blocks it", async () => {
+  it("on a transition conflict, shows the backend's own list of what blocks it", async () => {
     const policy = { defaultCutoff: '2026-07-01', accounts: [] };
     let checks = 0;
     backend = fakeBackend({
@@ -291,7 +291,7 @@ describe('History sources', () => {
     expect(backend.sent('PUT /v1/history-policy')).toHaveLength(1);
   });
 
-  it('after a lost answer, Try again sends the identical request and the Worker says it was saved', async () => {
+  it('after a lost answer, Try again sends the identical request and the backend says it was saved', async () => {
     const policy = { defaultCutoff: '2026-07-01', accounts: [] };
     let puts = 0;
     backend = fakeBackend({
@@ -537,7 +537,7 @@ describe('after a sync, and elsewhere', () => {
     );
   });
 
-  it('says nothing about History sources for a Worker without them', async () => {
+  it('says nothing about History sources for a backend without them', async () => {
     backend = fakeBackend({
       'POST /v1/connections/c1/sync': () =>
         json(200, {

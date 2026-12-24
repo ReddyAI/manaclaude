@@ -243,7 +243,7 @@ export function editErrorText(e: unknown): string | null {
   if (!(e instanceof BackendError) || e.status !== 409) return null;
   switch (e.code) {
     case 'cash_balance_unknown':
-      return "This cash entry is from before your Worker kept a record of what each entry did to the wallet balance. Enter the wallet's balance first (Accounts, the cash account, Edit), then change the amount again.";
+      return "This cash entry is from before your backend kept a record of what each entry did to the wallet balance. Enter the wallet's balance first (Accounts, the cash account, Edit), then change the amount again.";
     case 'cash_balance_overflow':
       return 'The new amount would make the wallet balance too large to store, so the edit was not saved.';
     case 'account_changed':
@@ -530,7 +530,7 @@ export async function deleteCashEntry(id: string): Promise<CashDeleteOutcome | n
     if (isSuperseded(e)) return null;
     if (e instanceof BackendError && e.status === 404) {
       dropCashEntry(id, null);
-      return { kind: 'deleted', text: 'This entry is no longer on your Worker.', receipts };
+      return { kind: 'deleted', text: 'This entry is no longer on your backend.', receipts };
     }
     if (e instanceof BackendError && (e.offline || e.status >= 500))
       return checkCashDeleted(id, receipts);
@@ -551,7 +551,7 @@ export async function checkCashDeleted(
     await api<TransactionResponse>('GET', txnPath(id));
     return {
       kind: 'refused',
-      text: "Your Worker's answer was lost, and the entry is still there, so it was not deleted. Try again if you still want to delete it.",
+      text: "Your backend's answer was lost, and the entry is still there, so it was not deleted. Try again if you still want to delete it.",
     };
   } catch (e) {
     if (isSuperseded(e)) return null;
@@ -559,13 +559,13 @@ export async function checkCashDeleted(
       dropCashEntry(id, null);
       return {
         kind: 'deleted',
-        text: "Deleted. Your Worker's answer was lost, so how far the cash balance moved is not known here. Pull down on Accounts to see the balance.",
+        text: "Deleted. Your backend's answer was lost, so how far the cash balance moved is not known here. Pull down on Accounts to see the balance.",
         receipts,
       };
     }
     return {
       kind: 'unsure',
-      text: `Your Worker did not answer, so it is not known whether the entry was deleted. Check again before doing anything else. ${errorText(e)}`,
+      text: `Your backend did not answer, so it is not known whether the entry was deleted. Check again before doing anything else. ${errorText(e)}`,
     };
   }
 }
@@ -649,7 +649,7 @@ export async function attachReceiptOnWorker(
       void refreshDataset();
       return {
         kind: 'refused',
-        text: 'Your Worker no longer has this receipt or that transaction, so nothing was attached. The list is being loaded again.',
+        text: 'Your backend no longer has this receipt or that transaction, so nothing was attached. The list is being loaded again.',
       };
     }
     if (e instanceof BackendError && (e.offline || e.status >= 500))
@@ -667,14 +667,14 @@ export async function checkAttached(
   if (!loaded)
     return {
       kind: 'unsure',
-      text: 'Your Worker did not answer, so it is not known whether the receipt was attached. Check again before doing anything else.',
+      text: 'Your backend did not answer, so it is not known whether the receipt was attached. Check again before doing anything else.',
     };
   const receipt = getFinance().receipts.find((r) => r.id === receiptId);
   if (receipt?.matchedTransactionId === transactionId && receipt.status === 'matched')
     return { kind: 'attached', receipt };
   return {
     kind: 'refused',
-    text: "Your Worker's answer was lost and the receipt was not attached. Pick the transaction again if you still want it.",
+    text: "Your backend's answer was lost and the receipt was not attached. Pick the transaction again if you still want it.",
   };
 }
 
@@ -749,19 +749,19 @@ export async function uploadReceiptForMatches(
         return {
           kind: 'unsure',
           found: null,
-          text: "Your Worker's answer was lost and your data could not be loaded again, so it is not known whether the receipt was stored. The app asked once more with the same upload, which can't store it twice. Look in Receipts to attach before sharing it again.",
+          text: "Your backend's answer was lost and your data could not be loaded again, so it is not known whether the receipt was stored. The app asked once more with the same upload, which can't store it twice. Look in Receipts to attach before sharing it again.",
         };
       const fresh = getFinance().receipts.filter((r) => !before.has(r.id));
       if (fresh.length === 1)
         return {
           kind: 'unsure',
           found: fresh[0]!,
-          text: 'Your Worker stored the receipt, but its answer with the likely purchases was lost.',
+          text: 'Your backend stored the receipt, but its answer with the likely purchases was lost.',
         };
       return {
         kind: 'unsure',
         found: null,
-        text: "Your Worker's answer was lost and the receipt is not in your data yet. The app asked once more with the same upload, which can't store it twice. Your Worker may still be reading it: if it is not in Receipts to attach in a minute, share it again.",
+        text: "Your backend's answer was lost and the receipt is not in your data yet. The app asked once more with the same upload, which can't store it twice. Your backend may still be reading it: if it is not in Receipts to attach in a minute, share it again.",
       };
     }
     return { kind: 'refused', text: `The receipt was not stored. ${errorText(e)}` };

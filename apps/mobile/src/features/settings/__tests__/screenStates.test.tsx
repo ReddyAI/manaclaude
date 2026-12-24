@@ -110,9 +110,11 @@ describe('empty screens', () => {
     );
   });
 
-  it('Month in review: "the same as the month before" and no empty category list', async () => {
+  it('Month in review: "no change" and no empty category list', async () => {
     await render(inRoot(<RecapScreen kind="monthly" />));
-    expect(screen.getByTestId('recap-diff')).toHaveTextContent('The same as the month before');
+    expect(screen.getByTestId('recap-diff')).toHaveTextContent(
+      /^No change from (the same days last month|the month before)$/,
+    );
     expect(screen.getByTestId('recap-no-categories')).toBeTruthy();
   });
 });
@@ -148,14 +150,14 @@ describe('the sample-data banner on Home', () => {
     expect(screen.getByTestId('sample-banner')).toHaveTextContent(/Set up the backend/);
   });
 
-  it('says the Worker is loading, or could not be loaded, when one is set up', async () => {
+  it('says the backend is loading, or could not be loaded, when one is set up', async () => {
     await act(() => {
       setBackendConfigForTests({ url: 'https://worker.example.test', token: 'invented' });
       setBackendStatus({ mode: 'sample', loading: true });
     });
     await render(inRoot(<DashboardScreen />));
     expect(screen.getByTestId('sample-banner')).toHaveTextContent(
-      "Sample data while your Worker's data loads.",
+      "Sample data while your backend's data loads.",
     );
     await act(() => setBackendStatus({ loading: false, error: 'The API token is wrong.' }));
     expect(screen.getByTestId('sample-banner')).toHaveTextContent(/could not be loaded/);

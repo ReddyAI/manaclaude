@@ -41,6 +41,15 @@ export function timeAgo(iso: string | null, now: number = Date.now()): string {
   return `${Math.round(hours / 24)} days ago`;
 }
 
+/** A healthy login syncs several times a day, so its time is worth a word only once it is old. */
+const FRESH_MS = 36 * 60 * 60_000;
+
+/** "3 days ago" once the last sync is old, null while it is fresh. */
+export function staleText(iso: string | null, now: number = Date.now()): string | null {
+  if (iso && now - Date.parse(iso) < FRESH_MS) return null;
+  return iso ? timeAgo(iso, now) : 'Never synced';
+}
+
 export function lastSyncText(iso: string | null, now?: number): string {
   return iso ? `Synced ${timeAgo(iso, now)}` : 'Never synced';
 }

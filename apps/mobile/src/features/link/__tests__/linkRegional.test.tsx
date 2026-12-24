@@ -99,7 +99,7 @@ describe('Add account', () => {
     expect(screen.getByTestId('link-brokerage-trade_republic')).toBeTruthy();
   });
 
-  it('shows no property section for a Worker that does not offer it', async () => {
+  it('shows no property section for a backend that does not offer it', async () => {
     mocked.options.mockResolvedValue({
       order: { bank: ['sophtron'], brokerage: [], crypto: [] },
       connectors: [option('sophtron', 'Sophtron')],

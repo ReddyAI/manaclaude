@@ -3,16 +3,17 @@ import { useEffect, useState } from 'react';
 import { RefreshControl, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Button, IconButton } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
-import { Banner, EmptyState, IconBadge, SectionHeader } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Banner, IconBadge } from '../../design/components/Decor';
+import { HStack } from '../../design/components/Layout';
+import { Columns } from '../../design/components/Columns';
 import { ListRow } from '../../design/components/ListRow';
+import { Section } from '../../design/components/Section';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useFinanceSelector } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import { categoriesStore, changeCategory, moveCategory } from './actions';
 import { AddCategorySheet } from './AddCategorySheet';
 import { CategorySheet } from './CategorySheet';
@@ -37,6 +38,7 @@ export function CategoriesScreen() {
   const [pulling, setPulling] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [merged, setMerged] = useState<string | null>(null);
@@ -57,18 +59,8 @@ export function CategoriesScreen() {
 
   if (!ready) {
     return (
-      <Screen
-        title="Categories"
-        actions={<BackAction fallback="/settings" />}
-        testID="screen-categories"
-      >
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Categories are kept by your Worker. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+      <Screen title="Categories" back="/settings" testID="screen-categories">
+        <NeedsBackend why="Categories are kept on your backend." />
       </Screen>
     );
   }
@@ -97,27 +89,30 @@ export function CategoriesScreen() {
       onPress={() => setEditing(c.id)}
       accessibilityLabel={`${c.name}, change`}
       testID={`category-row-${c.id}`}
+      showChevron={!ordering}
       trailing={
-        <HStack gap="xxs">
-          <IconButton
-            icon="chevron-up"
-            accessibilityLabel={`Move ${c.name} up`}
-            disabled={index === 0 || busy !== null}
-            onPress={() =>
-              void run(c.id, () => moveCategory(categories ?? [], section.groupId, c.id, -1))
-            }
-            testID={`category-up-${c.id}`}
-          />
-          <IconButton
-            icon="chevron-down"
-            accessibilityLabel={`Move ${c.name} down`}
-            disabled={index === section.active.length - 1 || busy !== null}
-            onPress={() =>
-              void run(c.id, () => moveCategory(categories ?? [], section.groupId, c.id, 1))
-            }
-            testID={`category-down-${c.id}`}
-          />
-        </HStack>
+        !ordering ? undefined : (
+          <HStack gap="xxs">
+            <IconButton
+              icon="chevron-up"
+              accessibilityLabel={`Move ${c.name} up`}
+              disabled={index === 0 || busy !== null}
+              onPress={() =>
+                void run(c.id, () => moveCategory(categories ?? [], section.groupId, c.id, -1))
+              }
+              testID={`category-up-${c.id}`}
+            />
+            <IconButton
+              icon="chevron-down"
+              accessibilityLabel={`Move ${c.name} down`}
+              disabled={index === section.active.length - 1 || busy !== null}
+              onPress={() =>
+                void run(c.id, () => moveCategory(categories ?? [], section.groupId, c.id, 1))
+              }
+              testID={`category-down-${c.id}`}
+            />
+          </HStack>
+        )
       }
     />
   );
@@ -125,16 +120,22 @@ export function CategoriesScreen() {
   return (
     <Screen
       title="Categories"
+      back="/settings"
       actions={
-        <HStack gap="xs">
+        <>
           <IconButton
             icon="refresh-cw"
             accessibilityLabel="Reload categories"
             onPress={() => void categoriesStore.load()}
             testID="categories-reload"
           />
-          <BackAction fallback="/settings" />
-        </HStack>
+          <IconButton
+            icon="plus"
+            accessibilityLabel="Add a category"
+            onPress={() => setAdding(true)}
+            testID="category-add"
+          />
+        </>
       }
       refreshControl={
         <RefreshControl
@@ -178,68 +179,73 @@ export function CategoriesScreen() {
         ) : null
       ) : (
         <>
-          <VStack gap="sm">
-            <Text variant="caption" tone="muted">
-              Tap a category to rename it, change its colour, icon or group, leave it out of
-              budgets, archive it or merge it into another. An archived category stays on its
-              transactions and in reports but is no longer offered when you pick one.
-            </Text>
+          <HStack gap="md" align="flex-start">
+            <View style={styles.intro}>
+              <Text variant="label" tone="muted">
+                {ordering
+                  ? 'Use the arrows to move a category in its group, or a whole group.'
+                  : 'Tap a category to change it. An archived one stays on its transactions and in reports, and is no longer offered when you pick one.'}
+              </Text>
+            </View>
             <Button
-              label="Add a category"
-              icon="plus"
-              variant="secondary"
-              onPress={() => setAdding(true)}
-              testID="category-add"
+              label={ordering ? 'Done' : 'Change order'}
+              size="sm"
+              variant={ordering ? 'primary' : 'secondary'}
+              onPress={() => setOrdering(!ordering)}
+              testID="categories-order"
             />
-          </VStack>
-          {sections.map((s) => (
-            <View key={s.groupId} testID={`category-group-${s.groupId}`}>
-              <SectionHeader title={s.title} />
-              <Card padding="none">
-                {s.active.length === 0 ? (
-                  <View style={styles.empty}>
-                    <Text variant="caption" tone="muted">
-                      No categories in use.
-                    </Text>
-                  </View>
-                ) : (
-                  s.active.map((c, i) => row(s, c, i))
-                )}
-              </Card>
-            </View>
-          ))}
-          {archived.length > 0 ? (
-            <View testID="category-archived">
-              <SectionHeader title="Archived" />
-              <Card padding="none">
-                {archived.map((c) => (
-                  <ListRow
-                    key={c.id}
-                    title={c.name}
-                    subtitle={sections.find((s) => s.groupId === c.groupId)?.title}
-                    leading={<IconBadge icon={c.icon} color={c.color} size="sm" />}
-                    dimmed
-                    testID={`category-row-${c.id}`}
-                    trailing={
-                      <Button
-                        label="Bring back"
-                        size="sm"
-                        variant="ghost"
-                        loading={busy === c.id}
-                        disabled={busy !== null && busy !== c.id}
-                        onPress={() =>
-                          void run(c.id, () => changeCategory(c.id, { archived: false }))
-                        }
-                        testID={`category-restore-${c.id}`}
-                      />
-                    }
-                  />
+          </HStack>
+          <Columns
+            even
+            main={
+              <>
+                {sections.map((s) => (
+                  <Section key={s.groupId} title={s.title} testID={`category-group-${s.groupId}`}>
+                    {s.active.length === 0 ? (
+                      <Text variant="body" tone="muted" style={styles.empty}>
+                        No categories in use.
+                      </Text>
+                    ) : (
+                      s.active.map((c, i) => row(s, c, i))
+                    )}
+                  </Section>
                 ))}
-              </Card>
-            </View>
-          ) : null}
-          <GroupsSection groups={groups} categories={categories} />
-          <TagsSection />
+                {archived.length > 0 ? (
+                  <Section title="Archived" testID="category-archived">
+                    {archived.map((c) => (
+                      <ListRow
+                        key={c.id}
+                        title={c.name}
+                        subtitle={sections.find((s) => s.groupId === c.groupId)?.title}
+                        leading={<IconBadge icon={c.icon} color={c.color} size="sm" />}
+                        dimmed
+                        testID={`category-row-${c.id}`}
+                        trailing={
+                          <Button
+                            label="Bring back"
+                            size="sm"
+                            variant="ghost"
+                            loading={busy === c.id}
+                            disabled={busy !== null && busy !== c.id}
+                            onPress={() =>
+                              void run(c.id, () => changeCategory(c.id, { archived: false }))
+                            }
+                            testID={`category-restore-${c.id}`}
+                          />
+                        }
+                      />
+                    ))}
+                  </Section>
+                ) : null}
+              </>
+            }
+            side={
+              <>
+                <GroupsSection groups={groups} categories={categories} ordering={ordering} />
+                <TagsSection />
+              </>
+            }
+          />
         </>
       )}
       <CategorySheet
@@ -260,5 +266,6 @@ export function CategoriesScreen() {
 }
 
 const styles = StyleSheet.create((theme) => ({
-  empty: { paddingHorizontal: theme.space.lg, paddingVertical: theme.space.md },
+  intro: { flex: 1 },
+  empty: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md },
 }));

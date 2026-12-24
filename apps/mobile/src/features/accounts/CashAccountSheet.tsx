@@ -93,7 +93,7 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
     >
       {!ready ? (
         <Text variant="body" tone="muted" testID="cash-account-no-backend">
-          Cash accounts are kept by your Worker. Enter its address and your API token in Settings,
+          Cash accounts are kept by your backend. Enter its address and your API token in Settings,
           Backend.
         </Text>
       ) : !live ? (
@@ -146,7 +146,7 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
           />
           {existingDefault ? (
             <Text variant="caption" tone="muted" testID="cash-account-has-default">
-              {`Quick cash entries in ${draft.currency} go to "${existingDefault.name}". The Worker has no way yet to move them to a new account, so this one is not offered for that.`}
+              {`Quick cash entries in ${draft.currency} go to "${existingDefault.name}". The backend has no way yet to move them to a new account, so this one is not offered for that.`}
             </Text>
           ) : (
             <HStack gap="md" align="center" justify="space-between">

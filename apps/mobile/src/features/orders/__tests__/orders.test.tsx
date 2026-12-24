@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type {
   FinanceDataset,
   Order,
@@ -12,6 +12,7 @@ import { json, settle } from '../../../data/backend/__tests__/helpers';
 import { resetBackendForTests } from '../../../data/backend/sync';
 import { useLookups } from '../../../data/selectors';
 import { getFinance, setFinance } from '../../../data/store';
+import { goTo } from '../../../navigation/navigate';
 import { goLive } from '../../transactions/__tests__/live';
 import { TransactionDetailSheet } from '../../transactions/TransactionDetailSheet';
 import { OrdersScreen } from '../OrdersScreen';
@@ -22,6 +23,7 @@ jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
   useLocalSearchParams: () => ({}),
 }));
+jest.mock('../../../navigation/navigate', () => ({ goTo: jest.fn(), goBack: jest.fn() }));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
   setItemAsync: jest.fn(async () => {}),
@@ -174,6 +176,7 @@ function ordersWorker() {
 }
 
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+const group = (id: string) => within(screen.getByTestId(id));
 const text = (id: string) => screen.getByTestId(id).props.children as string;
 let backend: Awaited<ReturnType<typeof goLive>> | undefined;
 
@@ -205,7 +208,8 @@ describe('Amazon orders screen', () => {
     setBackendConfigForTests({ url: '', token: '' });
     await render(<OrdersScreen />);
     expect(screen.getByTestId('orders-no-backend')).toBeTruthy();
-    expect(screen.getByText(/Settings, Backend/)).toBeTruthy();
+    await press('needs-backend-open');
+    expect(goTo).toHaveBeenCalledWith('/settings/backend');
   });
 
   it('reads the file on the phone, sends the orders and shows them by status', async () => {
@@ -224,9 +228,10 @@ describe('Amazon orders screen', () => {
     expect(text('orders-import-result')).toBe(
       'Read 3 orders: 3 new, 0 updated. Matched 1, 1 need a look, 1 not found yet. 1 row was left out (cancelled, or no date or amount).',
     );
-    expect(screen.getByText('Needs a look · 1')).toBeTruthy();
-    expect(screen.getByText('Matched · 1')).toBeTruthy();
-    expect(screen.getByText('Not found yet · 1')).toBeTruthy();
+    expect(group('orders-ambiguous').getByText('Needs a look')).toBeTruthy();
+    expect(group('orders-ambiguous').getByText('1')).toBeTruthy();
+    expect(group('orders-matched').getByText('1')).toBeTruthy();
+    expect(group('orders-unmatched').getByText('1')).toBeTruthy();
     expect(text('order-charge-ord_3')).toBe('Charged Oct 29, $42.99');
   });
 
@@ -236,7 +241,7 @@ describe('Amazon orders screen', () => {
     expect(screen.getByTestId('order-pick-ord_2-txn_amz_stand_1')).toBeTruthy();
     expect(screen.getByTestId('order-pick-ord_2-txn_amz_stand_2')).toBeTruthy();
     await press('order-pick-ord_2-txn_amz_stand_2');
-    await waitFor(() => expect(screen.getByText('Matched · 2')).toBeTruthy());
+    await waitFor(() => expect(group('orders-matched').getByText('2')).toBeTruthy());
     expect(backend!.sent('POST /v1/orders/ord_2/match')[0]!.body).toEqual({
       transactionId: 'txn_amz_stand_2',
     });

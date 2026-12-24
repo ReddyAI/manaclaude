@@ -20,9 +20,10 @@ import { moveHighlight, TABLE_SHORTCUTS, type TableKeyAction } from './tableKeys
 import { useTableKeys } from './useTableKeys';
 
 /**
- * Spreadsheet-style table for the Compact look on wide screens: resizable
- * columns (drag a header edge) and bulk-select with a running total. On the
- * web it also answers keyboard shortcuts (tableKeys.ts; ? lists them).
+ * Spreadsheet-style table for wide screens: resizable columns (drag a header
+ * edge; the name takes the room left over), bulk-select with a running total
+ * and one-click review on the right. On the web it also answers keyboard
+ * shortcuts (tableKeys.ts; ? lists them).
  */
 
 type ColumnKey = 'date' | 'name' | 'category' | 'account' | 'amount';
@@ -211,8 +212,8 @@ export function TransactionsTable({
           </View>
         </Pressable>
         {COLUMNS.map((c) => (
-          <View key={c.key} style={styles.cell(widths[c.key], c.align)}>
-            <Text variant="micro" tone="muted" uppercase numberOfLines={1}>
+          <View key={c.key} style={styles.cell(widths[c.key], c.align, c.key === 'name')}>
+            <Text variant="caption" tone="muted" numberOfLines={1}>
               {c.title}
             </Text>
             <ResizeHandle
@@ -222,6 +223,7 @@ export function TransactionsTable({
             />
           </View>
         ))}
+        {/* Over the column of review buttons; it keeps its width where there is no keyboard. */}
         {Platform.OS === 'web' ? (
           <Pressable
             onPress={() => setHelp(true)}
@@ -232,7 +234,9 @@ export function TransactionsTable({
           >
             <Icon name="keyboard" size="sm" tone="muted" />
           </Pressable>
-        ) : null}
+        ) : (
+          <View style={styles.checkCell} />
+        )}
       </View>
       <FlashList
         ref={listRef}
@@ -269,18 +273,32 @@ export function TransactionsTable({
                   {formatShortDate(item.txn.date)}
                 </Text>
               </View>
-              <View style={[styles.cell(widths.name), styles.nameCell]}>
-                {item.transfer ? (
-                  <Icon name="link" size="xs" tone="muted" />
-                ) : !item.txn.reviewed ? (
-                  <View style={styles.unreviewed} accessibilityLabel="Not reviewed" />
-                ) : null}
+              <View style={[styles.cell(widths.name, undefined, true), styles.nameCell]}>
+                <View style={styles.mark}>
+                  {item.transfer ? (
+                    <Icon name="link" size="xs" tone="muted" />
+                  ) : !item.txn.reviewed ? (
+                    <View style={styles.unreviewed} accessibilityLabel="Not reviewed" />
+                  ) : null}
+                </View>
                 <Text variant="bodyStrong" numberOfLines={1} style={styles.nameText}>
                   {item.title}
                 </Text>
               </View>
-              <View style={styles.cell(widths.category)}>
-                <Text variant="body" tone={category ? 'default' : 'faint'} numberOfLines={1}>
+              <View style={[styles.cell(widths.category), styles.nameCell]}>
+                {item.transfer ? null : (
+                  <Icon
+                    name={category?.icon ?? 'circle'}
+                    size="xs"
+                    color={theme.colors.category[category?.color ?? 'c12']}
+                  />
+                )}
+                <Text
+                  variant="body"
+                  tone={category || item.transfer ? 'default' : 'pending'}
+                  numberOfLines={1}
+                  style={styles.nameText}
+                >
                   {item.transfer ? item.subtitle : (category?.name ?? 'Uncategorized')}
                 </Text>
               </View>
@@ -298,6 +316,22 @@ export function TransactionsTable({
                   colorize={item.transfer ? 'none' : 'flow'}
                 />
               </View>
+              {item.txn.reviewed ? (
+                <View style={styles.checkCell} />
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    haptic('confirm');
+                    setReviewed(item.txn.id, true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mark ${item.title} reviewed`}
+                  style={styles.reviewCell}
+                  testID={`table-review-${item.txn.id}`}
+                >
+                  <Icon name="check" size="sm" tone="muted" />
+                </Pressable>
+              )}
             </Pressable>
           );
         }}
@@ -353,20 +387,20 @@ export function TransactionsTable({
 const styles = StyleSheet.create((theme) => ({
   nameCell: { flexDirection: 'row', alignItems: 'center', gap: theme.space.xs },
   nameText: { flexShrink: 1 },
+  mark: { width: theme.size.iconXs, alignItems: 'center' },
   unreviewed: {
     width: theme.size.dot,
     height: theme.size.dot,
     borderRadius: theme.radius.pill,
     backgroundColor: theme.colors.accent,
   },
-  wrap: { flex: 1, borderTopWidth: theme.size.hairline, borderColor: theme.colors.border },
+  wrap: { flex: 1, marginHorizontal: { xs: 0, lg: theme.space.md } },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     height: theme.size.tableRowHeight,
-    backgroundColor: theme.colors.surfaceSunken,
     borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
+    borderColor: theme.colors.borderStrong,
   },
   row: (selected: boolean, highlighted: boolean) => ({
     flexDirection: 'row',
@@ -374,7 +408,10 @@ const styles = StyleSheet.create((theme) => ({
     height: theme.size.tableRowHeight,
     borderBottomWidth: theme.size.hairline,
     borderColor: theme.colors.border,
-    backgroundColor: selected ? theme.colors.accentMuted : theme.colors.surface,
+    backgroundColor: selected ? theme.colors.accentMuted : 'transparent',
+    _web: {
+      _hover: { backgroundColor: selected ? theme.colors.accentMuted : theme.colors.pressed },
+    },
     outlineStyle: 'solid',
     outlineWidth: highlighted ? theme.size.focusRing : 0,
     outlineColor: theme.colors.focus,
@@ -403,6 +440,14 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: 'center',
     height: '100%',
   },
+  reviewCell: {
+    width: theme.size.touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: '100%',
+    borderRadius: theme.radius.sm,
+    _web: { _hover: { backgroundColor: theme.colors.fill } },
+  },
   checkbox: (checked: boolean) => ({
     width: theme.size.iconSm,
     height: theme.size.iconSm,
@@ -413,8 +458,10 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: 'center',
     justifyContent: 'center',
   }),
-  cell: (width: number, align?: 'right') => ({
+  cell: (width: number, align?: 'right', grows = false) => ({
     width,
+    flexGrow: grows ? 1 : 0,
+    flexShrink: grows ? 1 : 0,
     paddingHorizontal: theme.space.sm,
     height: '100%',
     flexDirection: 'row',

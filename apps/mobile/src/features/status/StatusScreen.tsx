@@ -4,15 +4,15 @@ import * as Linking from 'expo-linking';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform } from 'react-native';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
-import { Banner, EmptyState, SectionHeader } from '../../design/components/Decor';
+import { Banner } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { api, errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useFinance } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import { connectionsLine, nightlyLine, ratesLine, type StatusLine } from './statusText';
 import { BUILD_COMMIT, checkUpdates, shortSha, type UpdateCheck } from './updates';
 
@@ -78,39 +78,28 @@ export function StatusScreen() {
   const version = Constants.expoConfig?.version ?? '';
 
   return (
-    <Screen
-      title="Status and updates"
-      actions={<BackAction fallback="/settings" />}
-      testID="screen-status"
-    >
+    <Screen title="Status and updates" back="/settings" width="narrow" testID="screen-status">
       {!ready ? (
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Enter the Worker address and your API token in Settings, Backend."
-          />
-        </Card>
+        <NeedsBackend why="Versions, updates and scheduled work come from your backend." />
       ) : null}
 
       {ready && !current ? <ActivityIndicator accessibilityLabel="Loading" /> : null}
       {current?.error ? (
         <Banner tone="danger" icon="triangle-alert">
           <Text variant="caption" testID="status-error">
-            {`Could not reach your Worker. ${current.error}`}
+            {`Could not reach your backend. ${current.error}`}
           </Text>
         </Banner>
       ) : null}
 
       {status ? (
         <>
-          <SectionHeader title="Versions" />
-          <Card>
+          <Section title="Versions" padded>
             <VStack gap="xs">
               <Text variant="body" selectable testID="status-worker-release">
                 {status.release
-                  ? `Your Worker runs ${shortSha(status.release)}.`
-                  : 'Your Worker did not say which commit it runs.'}
+                  ? `Your backend runs ${shortSha(status.release)}.`
+                  : 'Your backend did not say which commit it runs.'}
               </Text>
               <Text variant="body" selectable testID="status-app-build">
                 {BUILD_COMMIT
@@ -118,10 +107,9 @@ export function StatusScreen() {
                   : `This app is ${version}, built on a computer (no commit recorded).`}
               </Text>
             </VStack>
-          </Card>
+          </Section>
 
-          <SectionHeader title="Updates" />
-          <Card>
+          <Section title="Updates" padded>
             {!check ? (
               <ActivityIndicator accessibilityLabel="Checking GitHub" />
             ) : (
@@ -144,7 +132,7 @@ export function StatusScreen() {
                   </VStack>
                 ) : check.app.kind === 'reload' ? (
                   <Text variant="body" tone="pending" testID="status-app-reload">
-                    This page is older than your Worker. Reload it to get the newest app.
+                    This page is older than your backend. Reload it to get the newest app.
                   </Text>
                 ) : check.app.kind === 'unknown' ? (
                   <Text variant="body" tone="muted" testID="status-app-unknown">
@@ -159,7 +147,7 @@ export function StatusScreen() {
                 {check.worker.kind === 'behind' ? (
                   <VStack gap="xs" testID="status-worker-behind">
                     <Text variant="bodyStrong">
-                      {`main has ${check.worker.commits} ${check.worker.commits === 1 ? 'commit' : 'commits'} your Worker does not run yet`}
+                      {`main has ${check.worker.commits} ${check.worker.commits === 1 ? 'commit' : 'commits'} your backend does not run yet`}
                     </Text>
                     <Text variant="body">
                       To release them: on GitHub open Actions, then Deploy, then Run workflow, and
@@ -182,15 +170,14 @@ export function StatusScreen() {
                   </Text>
                 ) : (
                   <Text variant="body" testID="status-worker-current">
-                    Your Worker runs the newest main.
+                    Your backend runs the newest main.
                   </Text>
                 )}
               </VStack>
             )}
-          </Card>
+          </Section>
 
-          <SectionHeader title="Scheduled work" />
-          <Card>
+          <Section title="Scheduled work" padded>
             <VStack gap="sm">
               <Line line={nightlyLine(status)} testID="status-nightly" />
               <Line line={ratesLine(status)} testID="status-rates" />
@@ -199,7 +186,7 @@ export function StatusScreen() {
                 testID="status-connections"
               />
             </VStack>
-          </Card>
+          </Section>
         </>
       ) : null}
 

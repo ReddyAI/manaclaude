@@ -4,7 +4,7 @@ import { setBackendConfigForTests } from '../../../data/backend/config';
 import { held, json, settle } from '../../../data/backend/__tests__/helpers';
 import { resetBackendForTests } from '../../../data/backend/sync';
 import { setFinance } from '../../../data/store';
-import { goTo } from '../../planning/navigate';
+import { goTo } from '../../../navigation/navigate';
 import { matchRunText } from '../FindTransfersCard';
 import { PossibleTransfersScreen } from '../PossibleTransfersScreen';
 import { TransactionsScreen } from '../TransactionsScreen';
@@ -30,7 +30,7 @@ jest.mock('expo-file-system', () => ({
   },
   Paths: { document: '/doc' },
 }));
-jest.mock('../../planning/navigate', () => ({ goTo: jest.fn(), goBack: jest.fn() }));
+jest.mock('../../../navigation/navigate', () => ({ goTo: jest.fn(), goBack: jest.fn() }));
 jest.mock('../../../design/haptics', () => ({
   ...jest.requireActual('../../../design/haptics'),
   haptic: jest.fn(),
@@ -108,7 +108,7 @@ describe('Look for transfers now', () => {
     );
   });
 
-  it('needs the Worker: not offered on sample data', async () => {
+  it('needs the backend: not offered on sample data', async () => {
     resetBackendForTests();
     await act(() => setFinance(createSampleData()));
     await render(<PossibleTransfersScreen />);
@@ -116,7 +116,7 @@ describe('Look for transfers now', () => {
     expect(screen.getByTestId('find-transfers-offline')).toBeTruthy();
   });
 
-  it('Transactions offers the screen when nothing is suggested, only with the Worker', async () => {
+  it('Transactions offers the screen when nothing is suggested, only with the backend', async () => {
     resetBackendForTests();
     await act(() => setFinance(createSampleData()));
     const sample = await render(<TransactionsScreen />);

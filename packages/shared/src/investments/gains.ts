@@ -28,6 +28,12 @@ export interface PositionSummary {
   marketValue: MinorUnits;
   /** Sum of the open lots' cost; falls back to the holding's own cost basis when it has no lots. */
   costBasis: MinorUnits;
+  /**
+   * False when neither lots nor the provider say what it cost (wallets, most
+   * crypto exchanges). costBasis is then a placeholder 0 and there is no gain
+   * to speak of: `unrealized` would be the whole value.
+   */
+  costKnown: boolean;
   unrealized: MinorUnits;
   /** unrealized / costBasis; null when the cost basis is 0. */
   unrealizedPct: number | null;
@@ -56,6 +62,7 @@ export function summarizePosition(
     quantity: holding.quantity,
     marketValue: holding.marketValue,
     costBasis,
+    costKnown: own.length > 0 || holding.costBasis !== null,
     unrealized,
     unrealizedPct: costBasis === 0 ? null : unrealized / costBasis,
     shortTermUnrealized: sum('short'),

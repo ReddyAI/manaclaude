@@ -86,9 +86,9 @@ export function reversedText(reversed: number, account: Account): string {
 export function cashDeleteErrorText(code: string): string | null {
   switch (code) {
     case 'cash_delete_refused':
-      return 'Your Worker can only delete a cash entry typed in by hand that is not split and not part of a transfer. Undo the split or unlink the transfer first. Nothing was deleted.';
+      return 'Your backend can only delete a cash entry typed in by hand that is not split and not part of a transfer. Undo the split or unlink the transfer first. Nothing was deleted.';
     case 'cash_balance_unknown':
-      return "This entry's amount was edited before your Worker kept a record of what each entry did to the cash balance, so it cannot tell how much to take back. Enter the cash account's balance first (Accounts, the cash account, Edit; known or unknown), then delete again. Nothing was deleted.";
+      return "This entry's amount was edited before your backend kept a record of what each entry did to the cash balance, so it cannot tell how much to take back. Enter the cash account's balance first (Accounts, the cash account, Edit; known or unknown), then delete again. Nothing was deleted.";
     case 'cash_balance_overflow':
       return 'Taking this entry back would make the cash balance too large to store. Nothing was deleted.';
     case 'account_changed':

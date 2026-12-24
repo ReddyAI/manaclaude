@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
 import { Badge, type BadgeTone } from '../../design/components/Controls';
 import { Icon } from '../../design/components/Icon';
 import { HStack, VStack } from '../../design/components/Layout';
 import { PressableScale } from '../../design/components/PressableScale';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import {
   commitLines,
@@ -124,7 +124,7 @@ export function PreviewCard({
   };
 
   return (
-    <Card padding="none">
+    <Section title="4. Preview">
       <View style={styles.summary}>
         <Text variant="bodyStrong" testID="import-counts">
           {parts.join(' · ')}
@@ -249,12 +249,16 @@ export function PreviewCard({
           />
         </HStack>
       ) : null}
-    </Card>
+    </Section>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
-  summary: { gap: theme.space.xs, padding: theme.space.lg },
+  summary: {
+    gap: theme.space.xs,
+    paddingHorizontal: theme.space.lg,
+    paddingBottom: theme.space.md,
+  },
   total: {
     gap: theme.space.xxs,
     padding: theme.space.sm,

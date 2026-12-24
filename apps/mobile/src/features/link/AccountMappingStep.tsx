@@ -122,7 +122,7 @@ export function AccountMappingStep({
         // No answer: the Worker may have saved it. The same body again is safe.
         setUnsure(body);
         setError(
-          "Your Worker's answer didn't arrive, so it may or may not have saved your choices. Try again sends exactly the same choices; nothing is attached twice.",
+          "Your backend's answer didn't arrive, so it may or may not have saved your choices. Try again sends exactly the same choices; nothing is attached twice.",
         );
       } else {
         // account_mapping_history_conflict, invalid_account_mapping and the rest: say why, change nothing.

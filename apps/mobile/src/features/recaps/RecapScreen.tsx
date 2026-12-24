@@ -1,24 +1,19 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import {
-  addDays,
-  addMonthsToMonth,
-  buildRecap,
-  formatMonth,
-  formatShortDate,
-  monthOf,
-  monthlyPeriod,
-  weeklyPeriod,
-  type Recap,
-} from '@manaclaude/shared';
-import { Card } from '../../design/components/Card';
+import { buildRecap, formatMoney, formatShortDate, type Recap } from '@manaclaude/shared';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { BarChart } from '../../design/components/charts/Charts';
-import { Chip, ProgressBar, SegmentedControl } from '../../design/components/Controls';
-import { Banner, IconBadge, SectionHeader } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Columns } from '../../design/components/Columns';
+import { Dot, SegmentedControl } from '../../design/components/Controls';
+import { IconBadge } from '../../design/components/Decor';
+import { Hero } from '../../design/components/Hero';
+import { HStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
+import { PeriodSwitcher } from '../../design/components/PeriodSwitcher';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
+import { ShareRow } from '../../design/components/ShareRow';
 import { Text } from '../../design/components/Text';
 import { transactionsWithoutRate } from '../../data/metrics';
 import { useLookups, useToday } from '../../data/selectors';
@@ -27,33 +22,29 @@ import { DualAmount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { skippedTransactionsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
-import { BackAction } from '../planning/BackAction';
-import { goReplace } from '../planning/navigate';
+import { goReplace } from '../../navigation/navigate';
+import { comparedWith, periodAt, periodLabel, spendingBars } from './periods';
 
 export interface RecapScreenProps {
   kind: Recap['kind'];
 }
 
 /**
- * Weekly recap and Month in Review (session C). Text and numbers come from the
- * backend's recap job when it has stored one for the period in this currency;
- * otherwise they are built on the device from the transactions.
+ * Weekly recap and Month in Review. Text and numbers come from the backend's
+ * recap job when it has stored one for the period in this currency; otherwise
+ * they are built on the device from the transactions. The bars are the way
+ * back in time: tap one to read that week or month.
  */
 export function RecapScreen({ kind }: RecapScreenProps) {
   const data = useFinance();
   const lookups = useLookups();
+  const { treatment } = lookups;
+  const { theme } = useUnistyles();
   const today = useToday();
   const display = useMoneyDisplay();
   const currency = display.reportCurrency;
   const [back, setBack] = useState(0);
-
-  const period = useMemo(
-    () =>
-      kind === 'weekly'
-        ? weeklyPeriod(addDays(today, -7 * back))
-        : monthlyPeriod(addMonthsToMonth(monthOf(today), -back), today),
-    [kind, back, today],
-  );
+  const period = useMemo(() => periodAt(kind, back, today), [kind, back, today]);
 
   const recap = useMemo(
     () =>
@@ -61,47 +52,45 @@ export function RecapScreen({ kind }: RecapScreenProps) {
         const stored = (data.recaps ?? []).find(
           (r) => r.kind === kind && r.periodStart === period.start && r.currency === cur,
         );
-        return stored ?? buildRecap(data, { period, currency: cur, ctx: lookups.treatment });
+        return stored ?? buildRecap(data, { period, currency: cur, ctx: treatment });
       }),
-    [data, display, kind, period, lookups],
+    [data, display, kind, period, treatment],
   );
   const r = recap.main;
+  const bars = useMemo(
+    () => spendingBars(data, treatment, { kind, back, today, currency }),
+    [data, treatment, kind, back, today, currency],
+  );
+  const oldest = useMemo(
+    () => data.transactions.reduce((min, t) => (t.date < min ? t.date : min), today),
+    [data.transactions, today],
+  );
   const noRate = useMemo(
     () =>
       skippedTransactionsText(
-        transactionsWithoutRate(data, lookups.treatment, period.start, period.end, currency),
+        transactionsWithoutRate(data, treatment, period.start, period.end, currency),
         currency,
       ),
-    [data, lookups, period, currency],
+    [data, treatment, period, currency],
   );
 
+  const weekly = kind === 'weekly';
   const diff = r.spending - r.previousSpending;
-  const vs = kind === 'weekly' ? 'the week before' : 'the month before';
-  const label =
-    kind === 'weekly'
-      ? `${formatShortDate(r.periodStart, today)} to ${formatShortDate(r.periodEnd, today)}`
-      : formatMonth(r.periodStart.slice(0, 7));
-  const maxCat = Math.max(1, ...r.topCategories.map((c) => c.amount));
-  const choices = kind === 'weekly' ? [0, 1, 2, 3] : [0, 1, 2, 3];
-  const chipLabel = (i: number) =>
-    kind === 'weekly'
-      ? i === 0
-        ? 'Last 7 days'
-        : i === 1
-          ? 'Week before'
-          : `${i} weeks back`
-      : formatMonth(addMonthsToMonth(monthOf(today), -i));
+  const vs = comparedWith(period);
+  const biggest = Math.max(1, ...r.topCategories.map((c) => c.amount));
+  const money = (v: number) => formatMoney(v, currency, { cents: 'never' });
+  const categoryNote = (amount: number, previous: number) => {
+    if (previous <= 0) return weekly ? 'None the week before' : 'None last month';
+    const change = amount - previous;
+    if (Math.abs(change) < 100) return `No change from ${vs}`;
+    return `${money(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${vs}`;
+  };
 
   return (
     <Screen
-      title={kind === 'weekly' ? 'Weekly recap' : 'Month in review'}
-      subtitle={label}
-      actions={
-        <HStack gap="xs">
-          <BackAction fallback="/budgets" />
-          <CurrencyChip />
-        </HStack>
-      }
+      title={weekly ? 'Weekly recap' : 'Month in review'}
+      back="/budgets"
+      actions={<CurrencyChip />}
       testID={`screen-recap-${kind}`}
     >
       <SegmentedControl
@@ -109,183 +98,190 @@ export function RecapScreen({ kind }: RecapScreenProps) {
         value={kind}
         onChange={(k) => goReplace(k === 'weekly' ? '/recaps/weekly' : '/recaps/month')}
         options={[
-          { value: 'weekly', label: 'Weekly' },
+          { value: 'weekly', label: 'Week' },
           { value: 'monthly', label: 'Month' },
         ]}
       />
-      <HStack gap="xs" wrap>
-        {choices.map((i) => (
-          <Chip key={i} label={chipLabel(i)} selected={back === i} onPress={() => setBack(i)} />
-        ))}
-      </HStack>
 
-      <Card>
-        <VStack gap="sm">
-          <Text variant="headline" testID="recap-headline">
-            {r.headline}
-          </Text>
-          <Text variant="label" tone="muted">
-            Spent
-          </Text>
-          <DualAmount
-            {...pickDual(display, recap, (x) => x.spending)}
-            size="hero"
-            align="left"
-            format={{ cents: 'never' }}
-            testID="recap-spending"
+      <Hero
+        label="Spent"
+        trailing={
+          <PeriodSwitcher
+            label={periodLabel(period, today)}
+            unit={weekly ? 'week' : 'month'}
+            canGoBack={period.start > oldest}
+            canGoForward={back > 0}
+            onStep={(by) => setBack((b) => b - by)}
+            testID="recap-period"
           />
-          {noRate ? (
-            <Text variant="caption" tone="muted" testID="recap-no-rate">
-              {noRate}
-            </Text>
-          ) : null}
-          {diff === 0 ? (
-            <Text variant="caption" tone="muted" testID="recap-diff">
-              {`The same as ${vs}`}
-            </Text>
-          ) : (
-            <HStack gap="xs" wrap testID="recap-diff">
-              <MoneyText
-                amount={Math.abs(diff)}
-                currency={currency}
-                size="small"
-                tone={diff > 0 ? 'spending' : 'income'}
-                format={{ cents: 'never' }}
-              />
-              <Text variant="caption" tone="muted">
-                {`${diff > 0 ? 'more' : 'less'} than ${vs}`}
-              </Text>
-            </HStack>
-          )}
-          <BarChart
-            data={[
-              { label: kind === 'weekly' ? 'Before' : 'Previous', value: r.previousSpending },
-              { label: kind === 'weekly' ? 'This week' : 'This month', value: r.spending },
-            ]}
-            highlightIndex={1}
-            accessibilityLabel="Spending against the period before"
-          />
-        </VStack>
-      </Card>
-
-      <HStack gap="md">
-        <Card style={{ flex: 1 }}>
-          <VStack gap="xxs">
-            <Text variant="label" tone="muted">
-              Income
-            </Text>
-            <DualAmount
-              {...pickDual(display, recap, (x) => x.income)}
-              align="left"
-              colorize="flow"
-              format={{ cents: 'never' }}
-            />
-          </VStack>
-        </Card>
-        <Card style={{ flex: 1 }}>
-          <VStack gap="xxs">
-            <Text variant="label" tone="muted">
-              Net worth
-            </Text>
-            {r.netWorthChange === null ? (
-              <Text variant="body" tone="muted">
-                Not enough history
+        }
+        caption={
+          <>
+            {diff === 0 ? (
+              <Text variant="label" tone="muted" testID="recap-diff">
+                {`No change from ${vs}`}
               </Text>
             ) : (
-              <DualAmount
-                {...pickDual(display, recap, (x) => x.netWorthChange ?? 0)}
-                align="left"
-                colorize="signed"
-                format={{ cents: 'never', sign: 'always' }}
-              />
+              <HStack gap="xs" wrap testID="recap-diff">
+                <MoneyText
+                  amount={Math.abs(diff)}
+                  currency={currency}
+                  size="small"
+                  tone={diff > 0 ? 'spending' : 'income'}
+                  format={{ cents: 'never' }}
+                />
+                <Text variant="label" tone="muted">
+                  {`${diff > 0 ? 'more' : 'less'} than ${vs}`}
+                </Text>
+              </HStack>
             )}
-          </VStack>
-        </Card>
-      </HStack>
-
-      {r.highlights.length > 0 ? (
-        <Banner tone="accent" icon="info">
-          <VStack gap="xs">
-            {r.highlights.map((h) => (
-              <Text key={h} variant="body">
-                {h}
+            {noRate ? (
+              <Text variant="caption" tone="muted" testID="recap-no-rate">
+                {noRate}
               </Text>
-            ))}
-          </VStack>
-        </Banner>
-      ) : null}
+            ) : null}
+          </>
+        }
+        footer={
+          <BarChart
+            data={bars}
+            role="accent"
+            highlightIndex={bars.findIndex((b) => b.back === back)}
+            onSelect={(i) => setBack(bars[i]?.back ?? 0)}
+            accessibilityLabel={`Spending per ${weekly ? 'week' : 'month'}`}
+            testID="recap-bars"
+          />
+        }
+      >
+        <DualAmount
+          {...pickDual(display, recap, (x) => x.spending)}
+          size="hero"
+          align="left"
+          format={{ cents: 'never' }}
+          testID="recap-spending"
+        />
+      </Hero>
 
-      <View>
-        <SectionHeader title="Top categories" />
-        {r.topCategories.length === 0 ? (
-          <Card>
-            <Text variant="body" tone="muted" testID="recap-no-categories">
-              No spending in this period.
-            </Text>
-          </Card>
-        ) : null}
-        {r.topCategories.length > 0 ? (
-          <Card padding="none">
-            {r.topCategories.map((c) => {
-              const cat = lookups.categoriesById.get(c.categoryId);
-              const delta = c.amount - c.previous;
-              return (
-                <ListRow
-                  key={c.categoryId}
-                  title={cat?.name ?? 'Uncategorized'}
-                  subtitle={
-                    c.previous > 0
-                      ? `${delta >= 0 ? 'Up' : 'Down'} ${Math.round((Math.abs(delta) / c.previous) * 100)}% from ${vs}`
-                      : 'New this period'
-                  }
-                  leading={<IconBadge icon={cat?.icon ?? 'circle'} color={cat?.color ?? 'c1'} />}
-                  trailing={
-                    <VStack align="flex-end" gap="xs">
-                      <MoneyText
-                        amount={c.amount}
-                        currency={currency}
-                        format={{ cents: 'never' }}
-                      />
-                      <ProgressBar
-                        value={c.amount / maxCat}
-                        accessibilityLabel={`${cat?.name} share`}
-                      />
-                    </VStack>
-                  }
-                  testID={`recap-cat-${c.categoryId}`}
-                />
-              );
-            })}
-          </Card>
-        ) : null}
-      </View>
-
-      {r.biggestTransactions.length > 0 ? (
-        <View>
-          <SectionHeader title="Biggest purchases" />
-          <Card padding="none">
-            {r.biggestTransactions.map((b) => {
-              const t = lookups.transactionsById.get(b.transactionId);
-              const cat = t?.categoryId ? lookups.categoriesById.get(t.categoryId) : undefined;
-              return (
-                <ListRow
-                  key={b.transactionId}
-                  title={t?.name ?? 'Purchase'}
-                  subtitle={t ? formatShortDate(t.date, today) : undefined}
-                  leading={<IconBadge icon={cat?.icon ?? 'circle'} color={cat?.color ?? 'c1'} />}
-                  trailing={<MoneyText amount={b.amount} currency={currency} />}
-                  testID={`recap-txn-${b.transactionId}`}
-                />
-              );
-            })}
-          </Card>
-        </View>
-      ) : null}
-      <Text variant="caption" tone="faint" align="center">
-        {r.source === 'ai'
-          ? 'Written by your AI recap job.'
-          : 'Built on this device from your transactions.'}
-      </Text>
+      <Columns
+        main={
+          <>
+            <Section
+              title="In short"
+              padded
+              foot={
+                r.source === 'ai'
+                  ? 'Written by your AI recap job.'
+                  : 'Worked out on this device from your transactions.'
+              }
+            >
+              <View style={styles.lines}>
+                <Text variant="bodyStrong" testID="recap-headline">
+                  {r.headline}
+                </Text>
+                {r.highlights.map((h) => (
+                  <View key={h} style={styles.line}>
+                    <View style={styles.bullet}>
+                      <Dot color={theme.colors.accent} />
+                    </View>
+                    <Text variant="body" style={styles.lineText}>
+                      {h}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </Section>
+            <Section title="Top categories">
+              {r.topCategories.length === 0 ? (
+                <Text variant="body" tone="muted" style={styles.empty} testID="recap-no-categories">
+                  {weekly ? 'No spending this week.' : 'No spending this month.'}
+                </Text>
+              ) : (
+                r.topCategories.map((c) => {
+                  const cat = lookups.categoriesById.get(c.categoryId);
+                  return (
+                    <ShareRow
+                      key={c.categoryId}
+                      icon={cat?.icon ?? 'circle'}
+                      color={cat?.color ?? 'c1'}
+                      name={cat?.name ?? 'Uncategorized'}
+                      amount={
+                        <MoneyText
+                          amount={c.amount}
+                          currency={currency}
+                          format={{ cents: 'never' }}
+                        />
+                      }
+                      share={c.amount / biggest}
+                      note={categoryNote(c.amount, c.previous)}
+                      testID={`recap-cat-${c.categoryId}`}
+                    />
+                  );
+                })
+              )}
+            </Section>
+          </>
+        }
+        side={
+          <>
+            <Section title="Income and net worth">
+              <ListRow
+                title="Income"
+                leading={<IconBadge icon="banknote" color="c4" />}
+                trailing={
+                  <DualAmount
+                    {...pickDual(display, recap, (x) => x.income)}
+                    colorize="flow"
+                    format={{ cents: 'never' }}
+                  />
+                }
+              />
+              <ListRow
+                title="Net worth"
+                subtitle={r.netWorthChange === null ? 'Not enough history yet' : undefined}
+                leading={<IconBadge icon="chart-line" color="c1" />}
+                trailing={
+                  r.netWorthChange === null ? undefined : (
+                    <DualAmount
+                      {...pickDual(display, recap, (x) => x.netWorthChange ?? 0)}
+                      colorize="signed"
+                      format={{ cents: 'never', sign: 'always' }}
+                    />
+                  )
+                }
+              />
+            </Section>
+            {r.biggestTransactions.length > 0 ? (
+              <Section title="Biggest purchases">
+                {r.biggestTransactions.map((b) => {
+                  const t = lookups.transactionsById.get(b.transactionId);
+                  const cat = t?.categoryId ? lookups.categoriesById.get(t.categoryId) : undefined;
+                  return (
+                    <ListRow
+                      key={b.transactionId}
+                      title={t?.name ?? 'Purchase'}
+                      subtitle={t ? formatShortDate(t.date, today) : undefined}
+                      leading={
+                        <IconBadge icon={cat?.icon ?? 'circle'} color={cat?.color ?? 'c1'} />
+                      }
+                      trailing={<MoneyText amount={b.amount} currency={currency} />}
+                      testID={`recap-txn-${b.transactionId}`}
+                    />
+                  );
+                })}
+              </Section>
+            ) : null}
+          </>
+        }
+      />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create((theme) => ({
+  lines: { gap: theme.space.sm },
+  line: { flexDirection: 'row', gap: theme.space.sm },
+  // As tall as a line of text, so the dot sits in its middle.
+  bullet: { height: theme.type.body.lineHeight, justifyContent: 'center' },
+  lineText: { flex: 1 },
+  empty: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md },
+}));

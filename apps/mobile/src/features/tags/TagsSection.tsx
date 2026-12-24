@@ -4,11 +4,11 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
 import { Chip, TextField } from '../../design/components/Controls';
-import { Banner, SectionHeader } from '../../design/components/Decor';
+import { Banner } from '../../design/components/Decor';
 import { VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { errorText, isSuperseded } from '../../data/backend/client';
@@ -30,40 +30,41 @@ export function TagsSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const sorted = [...tags].sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <View testID="tags-section">
-      <SectionHeader title="Tags" />
-      <VStack gap="sm">
+    <>
+      <Section title="Tags" testID="tags-section">
         {notice ? (
-          <Banner tone="accent" icon="check">
-            <Text variant="caption" testID="tags-notice">
-              {notice}
-            </Text>
-          </Banner>
+          <View style={styles.pad}>
+            <Banner tone="accent" icon="check">
+              <Text variant="caption" testID="tags-notice">
+                {notice}
+              </Text>
+            </Banner>
+          </View>
         ) : null}
         {sorted.length > 0 ? (
-          <Card padding="none">
-            {sorted.map((t) => (
-              <ListRow
-                key={t.id}
-                title={t.name}
-                onPress={() => {
-                  setNotice(null);
-                  setOpen(t);
-                }}
-                showChevron
-                testID={`tag-row-${t.id}`}
-              />
-            ))}
-          </Card>
+          sorted.map((t) => (
+            <ListRow
+              key={t.id}
+              title={t.name}
+              onPress={() => {
+                setNotice(null);
+                setOpen(t);
+              }}
+              showChevron
+              testID={`tag-row-${t.id}`}
+            />
+          ))
         ) : (
-          <Text variant="caption" tone="muted" testID="tags-empty">
+          <Text variant="body" tone="muted" style={styles.pad} testID="tags-empty">
             No tags yet.
           </Text>
         )}
-        <NewTagField onMade={(t) => setNotice(`Made the tag "${t.name}".`)} testID="tags-new" />
-      </VStack>
+        <View style={styles.pad}>
+          <NewTagField onMade={(t) => setNotice(`Made the tag "${t.name}".`)} testID="tags-new" />
+        </View>
+      </Section>
       <TagSheet tag={open} tags={tags} onClose={() => setOpen(null)} onDone={setNotice} />
-    </View>
+    </>
   );
 }
 
@@ -241,4 +242,5 @@ function TagSheet({
 
 const styles = StyleSheet.create((theme) => ({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.xs },
+  pad: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md },
 }));

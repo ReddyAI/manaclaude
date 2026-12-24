@@ -114,6 +114,14 @@ export function formatShortDate(date: LocalDate, relativeTo?: LocalDate): string
   return base;
 }
 
+/** Days ahead for which a coming date is clear without its year. */
+const CLEAR_WITHOUT_YEAR = 180;
+
+/** A date still to come: "Jan 9" even across New Year, with the year once it is half a year off. */
+export function formatComingDate(date: LocalDate, today: LocalDate): string {
+  return formatShortDate(date, daysBetween(today, date) > CLEAR_WITHOUT_YEAR ? today : undefined);
+}
+
 /** "Tuesday, Nov 4" style header used in transaction lists, with Today and Yesterday. */
 export function formatDayHeader(date: LocalDate, today: LocalDate): string {
   const diff = daysBetween(date, today);

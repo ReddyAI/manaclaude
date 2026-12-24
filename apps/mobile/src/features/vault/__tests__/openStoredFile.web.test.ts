@@ -65,7 +65,7 @@ describe('saving a stored file through the browser', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:demo-1');
   });
 
-  it('saves nothing when the Worker refuses', async () => {
+  it('saves nothing when the backend refuses', async () => {
     backend = fakeBackend({
       'GET /v1/vault/imp_4/file': () => json(401, { error: 'unauthorized', message: '' }),
     });

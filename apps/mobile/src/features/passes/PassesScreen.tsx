@@ -1,19 +1,20 @@
 import { passBalance, todayLocal, type Pass, type PassKind } from '@manaclaude/shared';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { RefreshControl, View } from 'react-native';
+import { RefreshControl } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
-import { Button, IconButton } from '../../design/components/Button';
+import { IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
-import { Banner, EmptyState, IconBadge, SectionHeader } from '../../design/components/Decor';
+import { Banner, EmptyState, IconBadge } from '../../design/components/Decor';
 import type { IconName } from '../../design/components/Icon';
-import { HStack, VStack } from '../../design/components/Layout';
+import { VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
-import { BackAction } from '../planning/BackAction';
 import { expiryText, expiryTone, groupByKind, KIND_PLURAL } from './passEdit';
 import { PassSheet } from './PassSheet';
 import { loadPasses, usePasses } from './passesStore';
@@ -94,19 +95,11 @@ export function PassesScreen({ now }: { now?: Date } = {}) {
 
   if (!ready) {
     return (
-      <Screen
-        title="Gift cards and passes"
-        actions={<BackAction fallback="/accounts" />}
-        testID="screen-passes"
-      >
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Gift cards and passes are saved on your backend. Set it up in Settings, Backend."
-            testID="passes-no-backend"
-          />
-        </Card>
+      <Screen title="Gift cards and passes" back="/accounts" width="narrow" testID="screen-passes">
+        <NeedsBackend
+          why="Gift cards and passes are kept on your backend."
+          testID="passes-no-backend"
+        />
       </Screen>
     );
   }
@@ -116,16 +109,14 @@ export function PassesScreen({ now }: { now?: Date } = {}) {
   return (
     <Screen
       title="Gift cards and passes"
+      back="/accounts"
       actions={
-        <HStack gap="xs">
-          <IconButton
-            icon="plus"
-            accessibilityLabel="Add a gift card or pass"
-            onPress={() => setAdding(true)}
-            testID="passes-add"
-          />
-          <BackAction fallback="/accounts" />
-        </HStack>
+        <IconButton
+          icon="plus"
+          accessibilityLabel="Add a gift card or pass"
+          onPress={() => setAdding(true)}
+          testID="passes-add"
+        />
       }
       refreshControl={
         <RefreshControl
@@ -138,6 +129,7 @@ export function PassesScreen({ now }: { now?: Date } = {}) {
           }}
         />
       }
+      width="narrow"
       testID="screen-passes"
     >
       {error ? (
@@ -172,40 +164,25 @@ export function PassesScreen({ now }: { now?: Date } = {}) {
             </Text>
           ) : null}
           {groupByKind(active).map((g) => (
-            <View key={g.kind}>
-              <SectionHeader title={KIND_PLURAL[g.kind]} />
-              <Card padding="none">
-                {g.passes.map((p) => (
-                  <PassRow key={p.id} pass={p} today={today} />
-                ))}
-              </Card>
-            </View>
+            <Section key={g.kind} title={KIND_PLURAL[g.kind]}>
+              {g.passes.map((p) => (
+                <PassRow key={p.id} pass={p} today={today} />
+              ))}
+            </Section>
           ))}
           {archived.length > 0 ? (
-            <VStack gap="sm">
-              <HStack>
-                <Button
-                  label={
-                    showArchived ? 'Hide archived' : `Show archived (${String(archived.length)})`
-                  }
-                  icon="archive"
-                  size="sm"
-                  variant="ghost"
-                  onPress={() => setShowArchived((s) => !s)}
-                  testID="passes-archived-toggle"
-                />
-              </HStack>
-              {showArchived ? (
-                <View>
-                  <SectionHeader title="Archived" />
-                  <Card padding="none">
-                    {archived.map((p) => (
-                      <PassRow key={p.id} pass={p} today={today} />
-                    ))}
-                  </Card>
-                </View>
-              ) : null}
-            </VStack>
+            <Section
+              title="Archived"
+              note={String(archived.length)}
+              expanded={showArchived}
+              onToggle={() => setShowArchived((s) => !s)}
+              titleLabel={`Archived, ${archived.length}`}
+              titleTestID="passes-archived-toggle"
+            >
+              {archived.map((p) => (
+                <PassRow key={p.id} pass={p} today={today} />
+              ))}
+            </Section>
           ) : null}
         </>
       )}

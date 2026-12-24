@@ -131,7 +131,7 @@ export function ReceiptSection({
           {!receipt.localUri ? (
             <Text variant="caption" tone="faint">
               {isOnWorker(receipt)
-                ? 'The photo is not on this device. Tap it to load it from your Worker.'
+                ? 'The photo is not on this device. Tap it to load it from your backend.'
                 : 'The photo is not on this device.'}
             </Text>
           ) : null}

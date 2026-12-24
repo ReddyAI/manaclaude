@@ -34,21 +34,16 @@ describe('breadcrumb trails', () => {
     expect(labels(['transactions', 'review'])).toEqual(['Transactions', 'Review']);
     expect(labels(['reports'])).toEqual(['Home', 'Cash flow']);
     expect(labels(['reports', 'transactions'])).toEqual(['Home', 'Cash flow', 'Transactions']);
-    expect(labels(['passes', '[id]'])).toEqual(['Settings', 'Gift cards and passes', 'Pass']);
-    expect(labels(['vault', '[id]'])).toEqual([
-      'Accounts',
-      'Import a statement',
-      'Stored statements',
-      'Stored file',
-    ]);
+    expect(labels(['passes', '[id]'])).toEqual(['Accounts', 'Gift cards and passes', 'Pass']);
+    expect(labels(['vault', '[id]'])).toEqual(['Accounts', 'Stored statements', 'Stored file']);
     expect(labels(['orders'])).toEqual(['Transactions', 'Amazon orders']);
-    expect(labels(['planning'])).toEqual(['Net worth', 'Planning']);
+    expect(labels(['planning'])).toEqual(['Accounts', 'Planning']);
     expect(labels(['history', 'reviews'])).toEqual(['Settings', 'History sources', 'Bank reviews']);
   });
 
   it('link every part but the last', () => {
     expect(crumbsFor(['passes', '[id]'])).toEqual([
-      { label: 'Settings', href: '/settings', tab: 'settings' },
+      { label: 'Accounts', href: '/accounts', tab: 'accounts' },
       { label: 'Gift cards and passes', href: '/passes' },
       { label: 'Pass', href: null },
     ]);
@@ -107,9 +102,9 @@ describe('the breadcrumb bar', () => {
     expect(screen.getByTestId('crumb-2').props.children).toBe('Pass');
     await fireEvent.press(screen.getByLabelText('Gift cards and passes'));
     expect(mocked.dismissTo).toHaveBeenCalledWith('/passes');
-    await fireEvent.press(screen.getByLabelText('Settings'));
+    await fireEvent.press(screen.getByLabelText('Accounts'));
     expect(mocked.dismissAll).toHaveBeenCalledTimes(1);
-    expect(mocked.navigate).toHaveBeenCalledWith('/settings');
+    expect(mocked.navigate).toHaveBeenCalledWith('/accounts');
   });
 
   it('shows nothing on a phone, in the tabs or off the web', async () => {
@@ -123,6 +118,16 @@ describe('the breadcrumb bar', () => {
     const tabs = await render(<Breadcrumbs />);
     expect(screen.queryByTestId('breadcrumbs')).toBeNull();
     await tabs.unmount();
+
+    // The sidebar lists Investments, so it needs no trail; a page under Cash flow does.
+    mockSegments = ['networth', 'investments'];
+    const listed = await render(<Breadcrumbs />);
+    expect(screen.queryByTestId('breadcrumbs')).toBeNull();
+    await listed.unmount();
+    mockSegments = ['reports', 'transactions'];
+    const under = await render(<Breadcrumbs />);
+    expect(screen.getByTestId('breadcrumbs')).toBeTruthy();
+    await under.unmount();
 
     restoreOs?.();
     restoreOs = null;

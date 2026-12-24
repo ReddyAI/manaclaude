@@ -1,12 +1,12 @@
 import { FlashList } from '@shopify/flash-list';
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import type { Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
-import { Button, IconButton } from '../../design/components/Button';
+import { Button } from '../../design/components/Button';
+import { ChipRow } from '../../design/components/ChipRow';
 import { Chip } from '../../design/components/Controls';
-import { Banner, EmptyState } from '../../design/components/Decor';
+import { EmptyState } from '../../design/components/Decor';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
@@ -21,8 +21,8 @@ import { SwipeableReviewRow } from './SwipeableReviewRow';
 import { TransactionDetailSheet } from './TransactionDetailSheet';
 
 /**
- * The review queue list: lowest AI confidence first, swipe right to mark
- * reviewed, swipe left to skip. Used inside the Transactions screen and on
+ * The review queue list: lowest AI confidence first, the check or a swipe
+ * right marks reviewed, a swipe left skips. Used inside the Transactions screen and on
  * its own at /transactions/review.
  */
 export function ReviewQueueList() {
@@ -56,45 +56,44 @@ export function ReviewQueueList() {
 
   return (
     <View style={styles.fill}>
-      <View style={styles.intro}>
-        <Banner icon="sparkles">
-          <Text variant="caption" tone="muted">
-            Least certain first. Swipe right to mark reviewed, left to skip.
-            {skippedCount > 0 ? ` ${skippedCount} skipped, shown last.` : ''}
-          </Text>
-        </Banner>
-        {groups.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.groups}
-            testID="review-groups"
-          >
+      {groups.length > 0 ? (
+        <ChipRow
+          inset="none"
+          accessibilityLabel="Show one merchant's transactions"
+          testID="review-groups"
+        >
+          <Chip
+            label={`Everything · ${queue.length}`}
+            selected={active === null}
+            onPress={() => setGroup(null)}
+            testID="review-group-all"
+          />
+          {groups.map((g) => (
             <Chip
-              label={`All ${queue.length}`}
-              selected={active === null}
-              onPress={() => setGroup(null)}
-              testID="review-group-all"
+              key={g.title}
+              label={`${g.title} · ${g.count}`}
+              selected={active === g.title}
+              onPress={() => setGroup(active === g.title ? null : g.title)}
+              accessibilityLabel={`Show only ${g.title}, ${g.count} transactions`}
+              testID={`review-group-${g.title}`}
             />
-            {groups.map((g) => (
-              <Chip
-                key={g.title}
-                label={`${g.title} ${g.count}`}
-                selected={active === g.title}
-                onPress={() => setGroup(active === g.title ? null : g.title)}
-                accessibilityLabel={`Show only ${g.title}, ${g.count} transactions`}
-                testID={`review-group-${g.title}`}
-              />
-            ))}
-          </ScrollView>
-        ) : null}
-        <MarkAllReviewed key={active ?? ''} ids={shown.map((i) => i.txn.id)} from={active} />
-      </View>
+          ))}
+        </ChipRow>
+      ) : null}
       <FlashList<ReviewItem>
         data={shown}
         keyExtractor={(i) => i.txn.id}
         contentContainerStyle={styles.listContent}
         testID="review-queue"
+        ListHeaderComponent={
+          <View style={styles.intro}>
+            <Text variant="label" tone="muted" style={styles.hint}>
+              Least certain first. Swipe right to mark reviewed, left to skip.
+              {skippedCount > 0 ? ` ${skippedCount} skipped, shown last.` : ''}
+            </Text>
+            <MarkAllReviewed key={active ?? ''} ids={shown.map((i) => i.txn.id)} from={active} />
+          </View>
+        }
         renderItem={({ item }) => (
           <SwipeableReviewRow
             item={item}
@@ -181,18 +180,11 @@ export function ReviewQueueScreen() {
   return (
     <Screen
       title="Review"
-      subtitle="Lowest confidence first"
-      actions={
-        <>
-          <IconButton
-            icon="chevron-left"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/transactions'))}
-            accessibilityLabel="Back to transactions"
-          />
-          <CurrencyChip />
-        </>
-      }
+      back="/transactions"
+      backLabel="Back to transactions"
+      actions={<CurrencyChip />}
       scroll={false}
+      width="narrow"
       overlay={<CashQuickAddButton />}
       testID="screen-review"
     >
@@ -202,14 +194,15 @@ export function ReviewQueueScreen() {
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
-  fill: { flex: 1 },
+  // The list keeps a readable width beside the wide screen's filters.
+  fill: { flex: 1, width: '100%', maxWidth: theme.size.readableWidth },
   intro: {
     paddingHorizontal: { xs: theme.space.lg, md: theme.space.xl },
-    paddingBottom: theme.space.sm,
+    paddingVertical: theme.space.sm,
     gap: theme.space.sm,
   },
+  hint: { flexShrink: 1 },
   markAll: { alignItems: 'flex-start', gap: theme.space.xs },
-  groups: { gap: theme.space.sm },
   markAllButtons: { flexDirection: 'row', gap: theme.space.sm },
   listContent: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xxxl },
 }));

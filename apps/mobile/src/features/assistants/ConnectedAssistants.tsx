@@ -4,10 +4,9 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
 import { Badge } from '../../design/components/Controls';
-import { SectionHeader } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Divided, HStack, VStack } from '../../design/components/Layout';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { api, errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendConfig } from '../../data/backend/config';
@@ -83,74 +82,71 @@ export function ConnectedAssistants() {
   };
 
   return (
-    <View testID="assistants-connected">
-      <SectionHeader title="Connected assistants" />
-      <VStack gap="sm">
-        {current?.error ? (
-          <Text variant="caption" tone="danger" testID="assistants-error">
-            {current.error}
-          </Text>
-        ) : list === null ? (
-          <Text variant="caption" tone="muted">
-            Loading...
-          </Text>
-        ) : list.length === 0 ? (
-          <Text variant="caption" tone="muted" testID="assistants-none">
-            No assistant is registered with your Worker.
-          </Text>
-        ) : (
-          <Card padding="none">
-            {list.map((a) => (
-              <View key={a.clientId} style={styles.row} testID={`assistant-${a.clientId}`}>
-                <HStack gap="sm" justify="space-between" align="flex-start">
-                  <VStack gap="xxs" flex={1}>
-                    <Text variant="bodyStrong">{a.name ?? 'An assistant with no name'}</Text>
-                    <Text variant="caption" tone="muted">
-                      {[assistantStatus(a), a.redirectHosts.join(', ')].filter(Boolean).join(' · ')}
-                    </Text>
-                  </VStack>
-                  {a.connected ? <Badge label="Allowed" tone="income" /> : null}
-                </HStack>
-                <HStack gap="sm" align="center">
-                  <Button
-                    label={confirm === a.clientId ? 'Remove it for good' : 'Remove'}
-                    size="sm"
-                    variant={confirm === a.clientId ? 'danger' : 'ghost'}
-                    loading={busy === a.clientId}
-                    disabled={busy !== null && busy !== a.clientId}
-                    onPress={() => void remove(a.clientId)}
-                    testID={`assistant-remove-${a.clientId}`}
-                  />
-                  {confirm === a.clientId ? (
-                    <Text variant="caption" tone="muted" style={styles.flex}>
-                      It loses access; a token it already has works for up to an hour more.
-                    </Text>
-                  ) : null}
-                </HStack>
-              </View>
-            ))}
-          </Card>
-        )}
-        {problem ? (
-          <Text variant="caption" tone="danger" testID="assistants-problem">
-            {`Not removed. ${problem}`}
-          </Text>
-        ) : null}
-        <Text variant="caption" tone="faint">
-          Removing one here also means connecting it again in that assistant to use it.
+    <Section
+      title="Connected assistants"
+      foot="Removing one here also means connecting it again in that assistant to use it."
+      testID="assistants-connected"
+    >
+      {current?.error ? (
+        <Text variant="body" tone="danger" style={styles.note} testID="assistants-error">
+          {current.error}
         </Text>
-      </VStack>
-    </View>
+      ) : list === null ? (
+        <Text variant="body" tone="muted" style={styles.note}>
+          Loading...
+        </Text>
+      ) : list.length === 0 ? (
+        <Text variant="body" tone="muted" style={styles.note} testID="assistants-none">
+          No assistant is registered with your backend.
+        </Text>
+      ) : (
+        <Divided>
+          {list.map((a) => (
+            <View key={a.clientId} style={styles.row} testID={`assistant-${a.clientId}`}>
+              <HStack gap="sm" justify="space-between" align="flex-start">
+                <VStack gap="xxs" flex={1}>
+                  <Text variant="bodyStrong">{a.name ?? 'An assistant with no name'}</Text>
+                  <Text variant="caption" tone="muted">
+                    {[assistantStatus(a), a.redirectHosts.join(', ')].filter(Boolean).join(' · ')}
+                  </Text>
+                </VStack>
+                {a.connected ? <Badge label="Allowed" tone="income" /> : null}
+              </HStack>
+              <HStack gap="sm" align="center">
+                <Button
+                  label={confirm === a.clientId ? 'Remove it for good' : 'Remove'}
+                  size="sm"
+                  variant={confirm === a.clientId ? 'danger' : 'secondary'}
+                  loading={busy === a.clientId}
+                  disabled={busy !== null && busy !== a.clientId}
+                  onPress={() => void remove(a.clientId)}
+                  testID={`assistant-remove-${a.clientId}`}
+                />
+                {confirm === a.clientId ? (
+                  <Text variant="caption" tone="muted" style={styles.flex}>
+                    It loses access; a token it already has works for up to an hour more.
+                  </Text>
+                ) : null}
+              </HStack>
+            </View>
+          ))}
+        </Divided>
+      )}
+      {problem ? (
+        <Text variant="caption" tone="danger" style={styles.note} testID="assistants-problem">
+          {`Not removed. ${problem}`}
+        </Text>
+      ) : null}
+    </Section>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
   row: {
-    gap: theme.space.xs,
+    gap: theme.space.sm,
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
+  note: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md },
   flex: { flex: 1 },
 }));

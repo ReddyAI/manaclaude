@@ -6,7 +6,7 @@ import { Card } from '../../design/components/Card';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { errorText } from '../../data/backend/client';
-import { goBack } from '../planning/navigate';
+import { goBack } from '../../navigation/navigate';
 import { linkApi } from './linkApi';
 import { openPlaidLink } from './plaidLink';
 import type { FlowProps } from './types';

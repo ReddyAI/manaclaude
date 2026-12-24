@@ -88,7 +88,7 @@ describe('the edit form', () => {
   });
 });
 
-describe('what the Worker would refuse is not offered', () => {
+describe('what the backend would refuse is not offered', () => {
   it('no amount on a linked transfer or part of a split, and no kind on a linked transfer', () => {
     const linked = txn({ transferLinkId: 'tl_1' });
     expect(editLocks(linked).amount).toMatch(/Unlink/);

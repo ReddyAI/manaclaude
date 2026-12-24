@@ -292,7 +292,7 @@ describe('cash balances on the device', () => {
     expect(out.accounts.find((a) => a.id === wallet.id)!.balance).toBe(0);
   });
 
-  it('picks the quick-entry wallet as the Worker does: default, else oldest, no connection', () => {
+  it('picks the quick-entry wallet as the backend does: default, else oldest, no connection', () => {
     const a = (id: string, createdAt: string, over: Partial<Account> = {}): Account => ({
       ...wallet,
       id,

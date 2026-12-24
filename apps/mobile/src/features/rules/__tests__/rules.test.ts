@@ -144,7 +144,7 @@ describe('checkDraft', () => {
     ]);
   });
 
-  it('refuses an action the rule already has, which the Worker would ignore', () => {
+  it('refuses an action the rule already has, which the backend would ignore', () => {
     const d = filled();
     d.actions = [
       ...d.actions,

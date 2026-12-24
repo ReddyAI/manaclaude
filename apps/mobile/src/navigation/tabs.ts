@@ -5,20 +5,54 @@ export interface TabDef {
   name: string;
   title: string;
   icon: IconName;
-  /** Shown in the phone's bottom bar; the rest go under "More". */
-  primary: boolean;
+  /** Shown in the phone's bottom bar. */
+  bar: boolean;
+  /** The bottom-bar tab to mark while this one is open and has no place of its own there. */
+  under?: string;
 }
 
 /**
- * The seven main screens. Wide screens (web, tablets) show all of them in a
- * sidebar; phones show the primary four plus "More".
+ * The main screens. Phones show the five daily ones in the bottom bar, with
+ * no "More" menu: Settings opens from the gear on Home, and Net worth from
+ * the number at the top of Accounts. Wide screens list every one in the sidebar.
  */
 export const TABS: readonly TabDef[] = [
-  { name: 'index', title: 'Home', icon: 'layout-dashboard', primary: true },
-  { name: 'transactions', title: 'Transactions', icon: 'list', primary: true },
-  { name: 'budgets', title: 'Budgets', icon: 'chart-pie', primary: true },
-  { name: 'networth', title: 'Net worth', icon: 'chart-line', primary: true },
-  { name: 'recurring', title: 'Recurring', icon: 'calendar', primary: false },
-  { name: 'accounts', title: 'Accounts', icon: 'wallet', primary: false },
-  { name: 'settings', title: 'Settings', icon: 'settings', primary: false },
+  { name: 'index', title: 'Home', icon: 'home', bar: true },
+  { name: 'transactions', title: 'Transactions', icon: 'list', bar: true },
+  { name: 'budgets', title: 'Budgets', icon: 'chart-pie', bar: true },
+  { name: 'recurring', title: 'Recurring', icon: 'calendar', bar: true },
+  { name: 'accounts', title: 'Accounts', icon: 'landmark', bar: true },
+  { name: 'networth', title: 'Net worth', icon: 'chart-line', bar: false, under: 'accounts' },
+  { name: 'settings', title: 'Settings', icon: 'settings', bar: false, under: 'index' },
 ];
+
+export interface SidebarLink {
+  id: string;
+  title: string;
+  icon: IconName;
+  href: string;
+}
+
+/** Screens the sidebar lists that are opened from a tab on a phone. */
+export const SIDEBAR_LINKS: readonly SidebarLink[] = [
+  { id: 'reports', title: 'Cash flow', icon: 'arrow-left-right', href: '/reports' },
+  {
+    id: 'networth/investments',
+    title: 'Investments',
+    icon: 'trending-up',
+    href: '/networth/investments',
+  },
+  { id: 'planning', title: 'Planning', icon: 'piggy-bank', href: '/planning' },
+];
+
+/** The bottom-bar tab to mark for a tab route. */
+export function barTabFor(name: string | undefined): string | undefined {
+  const tab = TABS.find((t) => t.name === name);
+  return tab?.bar ? tab.name : tab?.under;
+}
+
+/** The sidebar link a pushed screen is, or belongs to; null when it is under none. */
+export function linkFor(segments: readonly string[]): string | null {
+  const path = segments.filter((s) => s !== 'index').join('/');
+  return SIDEBAR_LINKS.find((l) => path === l.id || path.startsWith(`${l.id}/`))?.id ?? null;
+}

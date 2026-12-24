@@ -4,15 +4,16 @@ import { useMemo, useState } from 'react';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { SegmentedControl } from '../../design/components/Controls';
-import { Banner, EmptyState, IconBadge, SectionHeader } from '../../design/components/Decor';
+import { Banner, IconBadge } from '../../design/components/Decor';
 import { ListRow } from '../../design/components/ListRow';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import { CsvColumnsCard } from './CsvColumnsCard';
 import { DestinationCard } from './DestinationCard';
 import { ImportHistory } from './ImportHistory';
@@ -62,18 +63,8 @@ export function ImportScreen() {
 
   if (!isBackendReady(config)) {
     return (
-      <Screen
-        title="Import a statement"
-        actions={<BackAction fallback="/accounts" />}
-        testID="screen-import"
-      >
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Imports are read and stored by your Worker. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+      <Screen title="Import a statement" back="/accounts" width="narrow" testID="screen-import">
+        <NeedsBackend why="Files are read and stored by your backend." />
       </Screen>
     );
   }
@@ -117,7 +108,7 @@ export function ImportScreen() {
                 {saved.totals.length === 0 ? (
                   <Text variant="caption" tone="faint">
                     The answer to the save was lost on the way, so these counts were read back from
-                    your Worker. The import is listed under History.
+                    your backend. The import is listed under History.
                   </Text>
                 ) : null}
               </>
@@ -179,8 +170,8 @@ export function ImportScreen() {
             </Text>
             <Text variant="body" tone="muted">
               {unsure.state === 'saving'
-                ? `Your Worker says the import of ${unsure.fileName} is being saved, or a save was cut off part way. A cut-off save keeps nothing. Check again in a minute. If it still says this after five minutes, nothing was saved and you can import again.`
-                : `The connection dropped while ${unsure.fileName} was being saved, and your Worker can't be reached to ask. Do not import the file again yet: check first, so nothing is added twice.`}
+                ? `Your backend says the import of ${unsure.fileName} is being saved, or a save was cut off part way. A cut-off save keeps nothing. Check again in a minute. If it still says this after five minutes, nothing was saved and you can import again.`
+                : `The connection dropped while ${unsure.fileName} was being saved, and your backend can't be reached to ask. Do not import the file again yet: check first, so nothing is added twice.`}
             </Text>
             <HStack gap="sm" wrap>
               <Button
@@ -207,10 +198,9 @@ export function ImportScreen() {
 
     return (
       <>
-        <SectionHeader title="1. File" />
-        <Card>
+        <Section title="1. File" padded>
           <VStack gap="md">
-            <Text variant="body">
+            <Text variant="body" tone={file ? undefined : 'muted'}>
               {file ? file.name : 'Monefy or bank CSV, OFX, QFX, QIF or PDF'}
             </Text>
             <HStack gap="sm">
@@ -224,11 +214,10 @@ export function ImportScreen() {
               />
             </HStack>
           </VStack>
-        </Card>
+        </Section>
 
         {file ? (
           <>
-            <SectionHeader title="2. Dates and how to read the file" />
             <WhatToImportCard
               options={options}
               used={used}
@@ -238,7 +227,6 @@ export function ImportScreen() {
               onChange={flow.setOptions}
             />
 
-            <SectionHeader title="3. Where it goes" />
             <DestinationCard
               options={options}
               preview={preview}
@@ -255,21 +243,13 @@ export function ImportScreen() {
 
             {csv && shownMapping ? (
               needsMapping || showColumns ? (
-                <>
-                  <SectionHeader title="Columns in the file" />
-                  {needsMapping ? (
-                    <Text variant="caption" tone="pending">
-                      The columns could not be worked out. Choose which hold the date, the
-                      description and the money.
-                    </Text>
-                  ) : null}
-                  <CsvColumnsCard
-                    csv={csv}
-                    mapping={shownMapping}
-                    options={options}
-                    onChange={flow.setOptions}
-                  />
-                </>
+                <CsvColumnsCard
+                  csv={csv}
+                  mapping={shownMapping}
+                  options={options}
+                  unsure={needsMapping}
+                  onChange={flow.setOptions}
+                />
               ) : (
                 <HStack gap="sm" align="center" wrap>
                   {state.savedLayout ? (
@@ -309,7 +289,6 @@ export function ImportScreen() {
 
         {preview && plan && !needsMapping ? (
           <>
-            <SectionHeader title="4. Preview" />
             <PreviewCard
               preview={preview}
               plan={plan}
@@ -367,11 +346,7 @@ export function ImportScreen() {
   };
 
   return (
-    <Screen
-      title="Import a statement"
-      actions={<BackAction fallback="/accounts" />}
-      testID="screen-import"
-    >
+    <Screen title="Import a statement" back="/accounts" width="narrow" testID="screen-import">
       <SegmentedControl
         options={TABS}
         value={tab}
@@ -399,20 +374,10 @@ export function ImportScreen() {
         </>
       ) : (
         <>
-          <Text variant="caption" tone="muted">
+          <Text variant="label" tone="muted">
             For Monefy history, India NRE and NRO statements, or any bank without a connector.
             Nothing is saved until you press Import, and an import can be undone.
           </Text>
-          <Card padding="none">
-            <ListRow
-              title="Amazon orders"
-              subtitle="Import Amazon's order history file to match orders to card charges and split them by item."
-              leading={<IconBadge icon="shopping-bag" color="c5" />}
-              onPress={() => router.push('/orders')}
-              showChevron
-              testID="import-open-orders"
-            />
-          </Card>
           {state.error ? (
             <Banner tone="danger" icon="triangle-alert">
               <Text variant="caption" testID="import-error">
@@ -428,6 +393,16 @@ export function ImportScreen() {
             </Banner>
           ) : null}
           {body()}
+          <Section>
+            <ListRow
+              title="Amazon orders"
+              subtitle="Match your order history to card charges and split them by item"
+              leading={<IconBadge icon="shopping-bag" color="c5" />}
+              onPress={() => router.push('/orders')}
+              showChevron
+              testID="import-open-orders"
+            />
+          </Section>
         </>
       )}
     </Screen>

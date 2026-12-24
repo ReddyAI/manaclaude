@@ -12,7 +12,7 @@ export function HomeGoalsSection() {
   const [open, setOpen] = useState(false);
   const goals = dashboardGoals ?? [];
   return (
-    <SettingsGroup title="Home">
+    <SettingsGroup title="What Home shows first">
       <SettingsRow
         label="What you want help with"
         description={

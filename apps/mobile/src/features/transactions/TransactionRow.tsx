@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { View } from 'react-native';
+import type { Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { IconBadge } from '../../design/components/Decor';
 import { ListRow } from '../../design/components/ListRow';
@@ -7,16 +8,19 @@ import type { Lookups } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
 import type { TransactionListRow } from './display';
 
-export function TransactionRow({
+/** One transaction in any list. Pass `onOpen` a stable function and the row skips redraws. */
+export const TransactionRow = memo(function TransactionRow({
   row,
   lookups,
   onPress,
+  onOpen,
   caption,
   signedTransfers = false,
 }: {
   row: TransactionListRow;
   lookups: Lookups;
   onPress?: () => void;
+  onOpen?: (txn: Transaction) => void;
   /** Small element under the amount, such as the AI confidence. */
   caption?: ReactNode;
   /** An account's own list shows its side of a transfer with a sign; the combined list shows it once, unsigned. */
@@ -38,7 +42,7 @@ export function TransactionRow({
       title={row.title}
       subtitle={row.subtitle}
       leading={leading}
-      onPress={onPress}
+      onPress={onPress ?? (onOpen ? () => onOpen(txn) : undefined)}
       testID={`txn-${txn.id}`}
       accessibilityLabel={`${row.title}, ${row.subtitle}`}
       trailing={
@@ -55,7 +59,7 @@ export function TransactionRow({
       }
     />
   );
-}
+});
 
 const styles = StyleSheet.create((theme) => ({
   trailing: { alignItems: 'flex-end', gap: theme.space.xxs },

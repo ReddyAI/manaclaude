@@ -89,7 +89,7 @@ export function useBankReviews() {
         if (request) {
           setUnsure((all) => ({ ...all, [id]: request }));
           note(id, {
-            text: "Your Worker didn't answer, and this transaction is still waiting. Try again sends the same decision.",
+            text: "Your backend didn't answer, and this transaction is still waiting. Try again sends the same decision.",
             tone: 'problem',
           });
         }
@@ -104,7 +104,7 @@ export function useBankReviews() {
       if (isSuperseded(e)) return;
       if (request) setUnsure((all) => ({ ...all, [id]: request }));
       note(id, {
-        text: `${request ? "Your Worker didn't answer, so the app doesn't know whether the decision was saved. " : ''}${errorText(e)}`,
+        text: `${request ? "Your backend didn't answer, so the app doesn't know whether the decision was saved. " : ''}${errorText(e)}`,
         tone: 'problem',
       });
     }
@@ -135,7 +135,7 @@ export function useBankReviews() {
           await reload();
         } else if (code === 'history_policy_changed') {
           note(review.id, {
-            text: 'Something changed on your Worker since this was shown (a sync, an import or a settings change), so nothing was saved. It has been read again; look at it before deciding.',
+            text: 'Something changed on your backend since this was shown (a sync, an import or a settings change), so nothing was saved. It has been read again; look at it before deciding.',
             tone: 'problem',
           });
           await reload();
@@ -152,7 +152,7 @@ export function useBankReviews() {
           });
           await reload();
         } else if (errorStatusOf(e) === 404) {
-          note(review.id, { text: 'This review is gone from your Worker.', tone: 'problem' });
+          note(review.id, { text: 'This review is gone from your backend.', tone: 'problem' });
           await reload();
         } else if (isUncertain(e)) {
           await readBack(review.id, request);

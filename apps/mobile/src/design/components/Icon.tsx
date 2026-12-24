@@ -53,6 +53,7 @@ import Monitor from 'lucide-react-native/icons/monitor';
 import Moon from 'lucide-react-native/icons/moon';
 import Music from 'lucide-react-native/icons/music';
 import Paperclip from 'lucide-react-native/icons/paperclip';
+import Palette from 'lucide-react-native/icons/palette';
 import PawPrint from 'lucide-react-native/icons/paw-print';
 import Percent from 'lucide-react-native/icons/percent';
 import PiggyBank from 'lucide-react-native/icons/piggy-bank';
@@ -62,8 +63,10 @@ import Plus from 'lucide-react-native/icons/plus';
 import Receipt from 'lucide-react-native/icons/receipt';
 import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import Repeat from 'lucide-react-native/icons/repeat';
+import Scale from 'lucide-react-native/icons/scale';
 import Scissors from 'lucide-react-native/icons/scissors';
 import Search from 'lucide-react-native/icons/search';
+import Server from 'lucide-react-native/icons/server';
 import Settings from 'lucide-react-native/icons/settings';
 import Shield from 'lucide-react-native/icons/shield';
 import Shirt from 'lucide-react-native/icons/shirt';
@@ -126,10 +129,13 @@ const UI_ICONS = {
   lock: Lock,
   monitor: Monitor,
   moon: Moon,
+  palette: Palette,
   paperclip: Paperclip,
   plus: Plus,
   'refresh-cw': RefreshCw,
+  scale: Scale,
   search: Search,
+  server: Server,
   settings: Settings,
   'sliders-horizontal': SlidersHorizontal,
   smartphone: Smartphone,

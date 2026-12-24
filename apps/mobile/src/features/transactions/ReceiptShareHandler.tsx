@@ -16,7 +16,7 @@ import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { useFinance } from '../../data/store';
-import { goTo } from '../planning/navigate';
+import { goTo } from '../../navigation/navigate';
 import { attachReceipt, saveUnmatchedReceipt } from './actions';
 import { saveReceiptImage } from './receiptFiles';
 import { ReceiptMatches, useReceiptUpload } from './ReceiptMatches';
@@ -133,7 +133,7 @@ export function SharedReceiptSheet({
         ))
       )}
       <Button
-        label={live ? 'Let my Worker find the purchase' : 'Keep without matching'}
+        label={live ? 'Let my backend find the purchase' : 'Keep without matching'}
         variant="secondary"
         onPress={() => {
           if (live) {

@@ -9,10 +9,10 @@ import {
 } from '@manaclaude/shared';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import { Card } from '../../design/components/Card';
 import { Chip, TextField } from '../../design/components/Controls';
 import { Banner } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { dateProblem, needsDateConfirmation, rowSpan, type ImportOptions } from './importFlow';
 import { dateFormatLabel } from './labels';
@@ -63,7 +63,7 @@ export function WhatToImportCard({
     (preview === null || (preview.format === 'qif' && preview.rows.some((r) => !r.accountId)));
 
   return (
-    <Card>
+    <Section title="2. Dates and how to read the file" padded>
       <VStack gap="md">
         <VStack gap="xs">
           <Text variant="label" tone="muted">
@@ -212,7 +212,7 @@ export function WhatToImportCard({
           </VStack>
         ) : null}
       </VStack>
-    </Card>
+    </Section>
   );
 }
 

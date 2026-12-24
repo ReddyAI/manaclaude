@@ -2,12 +2,14 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Icon } from './Icon';
-import { PressableScale } from './PressableScale';
+import { PressableRow } from './PressableRow';
 import { Text } from './Text';
 
 export interface ListRowProps {
   title: string;
   subtitle?: string;
+  /** Lines the subtitle may take, for a reason that has to be read whole. */
+  subtitleLines?: number;
   /** Icon, avatar or category badge on the left. */
   leading?: ReactNode;
   /** Amount or control on the right. */
@@ -19,6 +21,8 @@ export interface ListRowProps {
   showChevron?: boolean;
   /** Dim the row (greyed-out connectors, excluded items). */
   dimmed?: boolean;
+  /** Tints the row that is open beside the list. */
+  selected?: boolean;
   accessibilityLabel?: string;
   testID?: string;
 }
@@ -27,6 +31,7 @@ export interface ListRowProps {
 export function ListRow({
   title,
   subtitle,
+  subtitleLines = 1,
   leading,
   trailing,
   trailingCaption,
@@ -34,18 +39,19 @@ export function ListRow({
   onLongPress,
   showChevron = false,
   dimmed = false,
+  selected = false,
   accessibilityLabel,
   testID,
 }: ListRowProps) {
   const content = (
-    <View style={styles.row(dimmed)} testID={testID}>
+    <View style={styles.row(dimmed, selected)} testID={testID}>
       {leading ? <View style={styles.leading}>{leading}</View> : null}
       <View style={styles.body}>
         <Text variant="bodyStrong" numberOfLines={1}>
           {title}
         </Text>
         {subtitle ? (
-          <Text variant="caption" tone="muted" numberOfLines={1}>
+          <Text variant="caption" tone="muted" numberOfLines={subtitleLines}>
             {subtitle}
           </Text>
         ) : null}
@@ -65,19 +71,20 @@ export function ListRow({
   );
   if (!onPress && !onLongPress) return content;
   return (
-    <PressableScale
+    <PressableRow
       onPress={onPress}
       onLongPress={onLongPress}
       pressHaptic="tap"
       accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={selected ? { selected } : undefined}
     >
       {content}
-    </PressableScale>
+    </PressableRow>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
-  row: (dimmed: boolean) => ({
+  row: (dimmed: boolean, selected: boolean) => ({
     minHeight: theme.size.rowHeight,
     flexDirection: 'row',
     alignItems: 'center',
@@ -85,6 +92,7 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.sm,
     opacity: dimmed ? 0.45 : 1,
+    backgroundColor: selected ? theme.colors.accentMuted : 'transparent',
   }),
   leading: { alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, gap: theme.space.xxs },

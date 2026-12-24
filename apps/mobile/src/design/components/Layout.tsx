@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { SpaceTokens } from '../tokens';
@@ -54,6 +54,19 @@ export function HStack({
 /** Flexible empty space. */
 export function Spacer() {
   return <View style={styles.spacer} />;
+}
+
+/**
+ * Puts a hairline between its children and none under the last. For blocks
+ * with buttons or several lines each; plain rows need no lines.
+ */
+export function Divided({ children }: { children: ReactNode }) {
+  return Children.toArray(children).map((child, i) => (
+    <Fragment key={isValidElement(child) && child.key !== null ? child.key : i}>
+      {i > 0 ? <Divider /> : null}
+      {child}
+    </Fragment>
+  ));
 }
 
 export function Divider({ inset = 'none' }: { inset?: Gap }) {

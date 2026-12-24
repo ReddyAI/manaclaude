@@ -78,8 +78,8 @@ export function FindTransfersCard() {
         ) : (
           <Text variant="caption" tone="faint" testID="find-transfers-offline">
             {ready
-              ? 'Your data from the Worker has not loaded yet. Pull down on Transactions to load it.'
-              : 'This needs your Worker. Enter its address and your API token in Settings, Backend.'}
+              ? 'Your data from the backend has not loaded yet. Pull down on Transactions to load it.'
+              : 'This needs your backend. Enter its address and your API token in Settings, Backend.'}
           </Text>
         )}
         {note ? (

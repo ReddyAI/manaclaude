@@ -100,7 +100,7 @@ export function CashDeleteSection({
       {asking ? (
         <VStack gap="sm">
           <Text variant="body" testID="cash-delete-ask">
-            {`Delete "${txn.name}" from your Worker for good? The cash balance moves back by what this entry did to it. Its receipt, if any, is kept.`}
+            {`Delete "${txn.name}" from your backend for good? The cash balance moves back by what this entry did to it. Its receipt, if any, is kept.`}
           </Text>
           <HStack gap="sm">
             <Button

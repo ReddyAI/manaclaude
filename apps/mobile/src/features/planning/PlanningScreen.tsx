@@ -1,25 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import {
   classifyAccountType,
   convertAmount,
-  formatShortDate,
+  formatMonthShort,
   monthOf,
   parseMoneyInput,
   projectFire,
   toMajor,
   type Goal,
 } from '@manaclaude/shared';
-import { StyleSheet } from 'react-native-unistyles';
-import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { LineChart } from '../../design/components/charts/Charts';
-import { Badge, ProgressBar, SegmentedControl, TextField } from '../../design/components/Controls';
-import { Banner, IconBadge, SectionHeader } from '../../design/components/Decor';
+import { LineKey } from '../../design/components/charts/LineKey';
+import { Columns, useWide } from '../../design/components/Columns';
+import { ProgressBar, SegmentedControl, TextField } from '../../design/components/Controls';
+import { IconBadge } from '../../design/components/Decor';
+import { Hero } from '../../design/components/Hero';
 import { HStack, VStack } from '../../design/components/Layout';
-import { PressableScale } from '../../design/components/PressableScale';
+import { PressableRow } from '../../design/components/PressableRow';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { useOpened } from '../../design/useOpened';
 import { accountsWithoutRate, countsInNetWorth } from '../../data/metrics';
 import { useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
@@ -27,7 +30,6 @@ import { Amount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { noRateText } from '../networth/leftOut';
-import { BackAction } from './BackAction';
 import { GoalSheet } from './GoalSheet';
 import { goalStatus, leftOutText } from './goalStatus';
 import { chanceText, MONTE_CARLO_RUNS, runMonteCarlo } from './monteCarlo';
@@ -47,10 +49,10 @@ const FIELDS: Field[] = [
   { key: 'retirementAge', label: 'Retire at age', kind: 'int' },
   { key: 'annualReturn', label: 'Yearly return (%)', kind: 'percent' },
   { key: 'inflation', label: 'Inflation (%)', kind: 'percent' },
-  { key: 'volatility', label: 'Yearly swings, volatility (%)', kind: 'percent' },
+  { key: 'volatility', label: 'Yearly swings (%)', kind: 'percent' },
+  { key: 'withdrawalRate', label: 'Withdrawal rate (%)', kind: 'percent' },
   { key: 'monthlyContribution', label: 'Saved each month', kind: 'money' },
   { key: 'annualExpenses', label: 'Yearly spending in retirement', kind: 'money' },
-  { key: 'withdrawalRate', label: 'Withdrawal rate (%)', kind: 'percent' },
 ];
 
 /** 0.07 -> "7%", 0.035 -> "3.5%" */
@@ -82,7 +84,7 @@ function AssumptionField({ field, planning }: { field: Field; planning: Planning
     setText(show(field, planning));
   };
   return (
-    <View style={styles.field}>
+    <View style={styles.field(field.kind === 'money')}>
       <TextField
         label={field.label}
         value={text}
@@ -104,116 +106,133 @@ function goalIcon(goal: Goal) {
       : 'piggy-bank';
 }
 
-function GoalRow({ goal }: { goal: Goal }) {
+/** A goal: what is in it out of what it needs, the bar, and what it takes a month. */
+function GoalRow({ goal, onPress }: { goal: Goal; onPress: () => void }) {
   const data = useFinance();
   const today = useToday();
+  const { theme } = useUnistyles();
   const { progress, leftOut } = useMemo(
     () => goalStatus(goal, data.accounts, data.fxRates, monthOf(today)),
     [data.accounts, data.fxRates, goal, today],
   );
   const note = leftOutText(goal, leftOut);
-  if (!progress)
-    return (
+  const month = goal.targetDate ? monthOf(goal.targetDate) : null;
+  const by = month ? `By ${formatMonthShort(month)} ${month.slice(0, 4)}` : 'No date';
+  return (
+    <PressableRow
+      onPress={onPress}
+      pressHaptic="tap"
+      accessibilityLabel={`Change goal ${goal.name}`}
+      testID={`goal-edit-${goal.id}`}
+    >
       <View style={styles.goal} testID={`goal-${goal.id}`}>
-        <HStack gap="md">
-          <IconBadge icon={goalIcon(goal)} color={goal.color} size="sm" />
-          <VStack flex={1} gap="xxs">
-            <Text variant="bodyStrong" numberOfLines={1}>
+        <IconBadge icon={goalIcon(goal)} color={goal.color} />
+        <View style={styles.goalBody}>
+          <HStack gap="sm" align="baseline">
+            <Text variant="bodyStrong" numberOfLines={1} style={styles.flex}>
               {goal.name}
             </Text>
-            <Text variant="caption" tone="muted">
-              {goal.targetDate ? `By ${formatShortDate(goal.targetDate, today)}` : 'No date'}
-            </Text>
-          </VStack>
-          <VStack align="flex-end" gap="xxs">
-            <Text variant="bodyStrong" testID={`goal-unknown-${goal.id}`}>
-              Unknown
-            </Text>
-            <Text variant="caption" tone="muted">
-              of
-            </Text>
-            <Amount
-              amount={goal.targetAmount}
-              currency={goal.currency}
-              size="small"
-              tone="muted"
-              format={{ cents: 'never' }}
-            />
-          </VStack>
-        </HStack>
-        <Text variant="caption" tone="muted" testID={`goal-left-out-${goal.id}`}>
-          {`Progress is not known. ${note ?? ''}`.trim()}
-        </Text>
-      </View>
-    );
-  return (
-    <View style={styles.goal} testID={`goal-${goal.id}`}>
-      <HStack gap="md">
-        <IconBadge icon={goalIcon(goal)} color={goal.color} size="sm" />
-        <VStack flex={1} gap="xxs">
-          <Text variant="bodyStrong" numberOfLines={1}>
-            {goal.name}
-          </Text>
-          <Text variant="caption" tone="muted">
-            {goal.targetDate ? `By ${formatShortDate(goal.targetDate, today)}` : 'No date'}
-            {progress.monthlyNeeded !== null ? ' · needs ' : ''}
-          </Text>
-          {progress.monthlyNeeded !== null ? (
-            <Amount
-              amount={progress.monthlyNeeded}
-              currency={goal.currency}
-              size="small"
-              align="left"
-              tone="muted"
-              format={{ cents: 'never' }}
+            {progress ? (
+              <Amount
+                amount={progress.current}
+                currency={goal.currency}
+                format={{ cents: 'never' }}
+              />
+            ) : (
+              <Text variant="bodyStrong" testID={`goal-unknown-${goal.id}`}>
+                Unknown
+              </Text>
+            )}
+          </HStack>
+          {progress ? (
+            <ProgressBar
+              value={progress.fraction}
+              color={progress.fraction >= 1 ? theme.colors.income : undefined}
+              accessibilityLabel={`${goal.name} progress`}
             />
           ) : null}
-        </VStack>
-        <VStack align="flex-end" gap="xxs">
-          <Amount
-            amount={progress.current}
-            currency={goal.currency}
-            size="small"
-            format={{ cents: 'never' }}
-          />
-          <Text variant="caption" tone="muted">
-            of
-          </Text>
-          <Amount
-            amount={progress.target}
-            currency={goal.currency}
-            size="small"
-            tone="muted"
-            format={{ cents: 'never' }}
-          />
-        </VStack>
-      </HStack>
-      <ProgressBar value={progress.fraction} accessibilityLabel={`${goal.name} progress`} />
-      <HStack justify="space-between">
-        <Text
-          variant="caption"
-          tone="muted"
-          numeric
-        >{`${Math.round(progress.fraction * 100)}%`}</Text>
-        {progress.fraction >= 1 ? <Badge label="Reached" tone="income" /> : null}
-      </HStack>
-      {note ? (
-        <Text variant="caption" tone="muted" testID={`goal-left-out-${goal.id}`}>
-          {note}
-        </Text>
-      ) : null}
-    </View>
+          <HStack gap="sm" align="baseline">
+            <HStack gap="xs" wrap style={styles.flex}>
+              <Text
+                variant="caption"
+                tone={progress && progress.fraction >= 1 ? 'income' : 'muted'}
+              >
+                {progress && progress.fraction >= 1 ? 'Reached' : by}
+              </Text>
+              {progress && progress.monthlyNeeded !== null && progress.fraction < 1 ? (
+                <>
+                  <Text variant="caption" tone="muted">
+                    ·
+                  </Text>
+                  <Amount
+                    amount={progress.monthlyNeeded}
+                    currency={goal.currency}
+                    size="small"
+                    align="left"
+                    tone="muted"
+                    format={{ cents: 'never' }}
+                  />
+                  <Text variant="caption" tone="muted">
+                    a month
+                  </Text>
+                </>
+              ) : null}
+            </HStack>
+            <HStack gap="xs">
+              <Text variant="caption" tone="muted" numeric>
+                {progress ? `${Math.round(progress.fraction * 100)}% of` : 'of'}
+              </Text>
+              <Amount
+                amount={goal.targetAmount}
+                currency={goal.currency}
+                size="small"
+                tone="muted"
+                format={{ cents: 'never' }}
+              />
+            </HStack>
+          </HStack>
+          {note || !progress ? (
+            <Text variant="caption" tone="muted" testID={`goal-left-out-${goal.id}`}>
+              {progress ? note : `Progress is not known. ${note ?? ''}`.trim()}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    </PressableRow>
   );
 }
 
-/** Retirement / FIRE projection and goals (session C). */
+/** A name on the left and its amount on the right. */
+function Fact({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+  return (
+    <HStack justify="space-between" gap="md">
+      <VStack flex={1} gap="xxs">
+        <Text variant="body">{label}</Text>
+        {note ? (
+          <Text variant="caption" tone="muted">
+            {note}
+          </Text>
+        ) : null}
+      </VStack>
+      {children}
+    </HStack>
+  );
+}
+
+/**
+ * Planning: the age you could stop working, with the line that gets you there,
+ * then goals, how likely it is, and the numbers it all rests on.
+ */
 export function PlanningScreen() {
   const data = useFinance();
   const display = useMoneyDisplay();
+  // The sidebar lists this page, so there is nothing to go back to.
+  const wide = useWide();
   const planning = usePlanning();
   const [basis, setBasis] = useState<'real' | 'nominal'>('real');
   // The goal sheet: a goal to change, or null for a new one; the whole value is null while closed.
   const [editing, setEditing] = useState<{ goal: Goal | null } | null>(null);
+  const opened = useOpened(editing !== null);
   const currency = display.reportCurrency;
 
   const { startingSavings, savingsNoRate } = useMemo(() => {
@@ -275,249 +294,226 @@ export function PlanningScreen() {
   const first = result.points[0];
   const last = result.points[result.points.length - 1];
 
+  const age = result.fireAge === null ? null : Math.ceil(result.fireAge);
+  const late = age === null ? 0 : age - planning.retirementAge;
+  const years = (n: number) => `${n} year${n === 1 ? '' : 's'}`;
+  const status =
+    age === null
+      ? 'Out of reach with these numbers'
+      : !result.onTrack
+        ? `Off track: ${years(late)} after the ${planning.retirementAge} you want`
+        : late < 0
+          ? `On track: ${years(-late)} before the ${planning.retirementAge} you want`
+          : 'On track: right when you want to';
+  const ages = [`Age ${first?.age ?? ''}`, `Age ${last?.age ?? ''}`];
+
   return (
     <Screen
       title="Planning"
-      subtitle="Retirement and goals"
-      actions={
-        <HStack gap="xs">
-          <BackAction fallback="/budgets" />
-          <CurrencyChip />
-        </HStack>
-      }
+      back={wide ? undefined : '/accounts'}
+      actions={<CurrencyChip />}
       testID="screen-planning"
     >
-      {result.onTrack ? (
-        <Banner tone="accent" icon="trending-up">
-          <Text variant="bodyStrong" testID="fire-status">
-            {`On track: you reach your target at age ${Math.ceil(result.fireAge ?? planning.retirementAge)}`}
-          </Text>
-          <Text variant="caption" tone="muted">
-            That is by your retirement age of {planning.retirementAge}.
-          </Text>
-        </Banner>
-      ) : (
-        <Banner tone="pending" icon="info">
-          <Text variant="bodyStrong" testID="fire-status">
-            {result.fireAge === null
-              ? 'The target is out of reach with these numbers'
-              : `Off track: you reach your target at age ${Math.ceil(result.fireAge)}`}
-          </Text>
-          <HStack gap="xs" wrap>
-            <Text variant="caption" tone="muted">
-              To retire at {planning.retirementAge}, save about
+      <Hero
+        label="You could stop working at"
+        caption={
+          <>
+            <Text variant="label" tone={result.onTrack ? 'income' : 'pending'} testID="fire-status">
+              {status}
             </Text>
-            <Amount
-              amount={result.requiredMonthlyContribution}
-              currency={planning.currency}
-              size="small"
-              format={{ cents: 'never' }}
-            />
-            <Text variant="caption" tone="muted">
-              a month.
-            </Text>
-          </HStack>
-        </Banner>
-      )}
-
-      <Card>
-        <VStack gap="sm">
-          <HStack justify="space-between" align="flex-start">
-            <VStack gap="xxs">
-              <Text variant="label" tone="muted">
-                Target (4% rule)
-              </Text>
-              <Amount
-                amount={result.target}
-                currency={planning.currency}
-                size="large"
-                align="left"
-                format={{ cents: 'never' }}
-                testID="fire-target"
-              />
-            </VStack>
-            <VStack gap="xxs" align="flex-end">
-              <Text variant="label" tone="muted">
-                At retirement
-              </Text>
-              <Amount
-                amount={result.balanceAtRetirement}
-                currency={planning.currency}
-                format={{ cents: 'never' }}
-                testID="fire-at-retirement"
-              />
-            </VStack>
-          </HStack>
-          <LineChart
-            values={series}
-            compare={targetLine}
-            role="netWorth"
-            area
-            accessibilityLabel="Projected savings against the target"
-            testID="fire-chart"
-          />
-          <HStack justify="space-between">
-            <Text variant="caption" tone="muted">{`Age ${first?.age ?? ''}`}</Text>
-            <Text variant="caption" tone="muted">{`Age ${last?.age ?? ''}`}</Text>
-          </HStack>
-          <SegmentedControl
-            accessibilityLabel="Money basis"
-            value={basis}
-            onChange={setBasis}
-            options={[
-              { value: 'real', label: "Today's money" },
-              { value: 'nominal', label: 'Future dollars' },
-            ]}
-          />
-          <HStack justify="space-between">
-            <Text variant="body" tone="muted">
-              Starting from investment accounts
-            </Text>
-            <Amount
-              amount={startingSavings}
-              currency={planning.currency}
-              size="small"
-              format={{ cents: 'never' }}
-            />
-          </HStack>
-          {savingsNoRate.length > 0 ? (
-            <Text variant="caption" tone="muted" testID="plan-no-rate">
-              {noRateText(savingsNoRate, planning.currency)}
-            </Text>
-          ) : null}
-          <HStack justify="space-between">
-            <Text variant="body" tone="muted">
-              Income it supports each year
-            </Text>
-            <Amount
-              amount={result.sustainableIncome}
-              currency={planning.currency}
-              size="small"
-              format={{ cents: 'never' }}
-            />
-          </HStack>
-        </VStack>
-      </Card>
-
-      <Card>
-        <VStack gap="sm" testID="mc-card">
-          <Text variant="label" tone="muted">
-            Range of outcomes
-          </Text>
-          <HStack justify="space-between" align="flex-end" wrap>
-            <Text variant="body" tone="muted">
-              {`Chance of reaching the target by age ${planning.retirementAge}`}
-            </Text>
-            <Text variant="headline" numeric testID="mc-chance">
-              {chanceText(range.chance)}
-            </Text>
-          </HStack>
-          <LineChart
-            values={range.p50.map(toBasis)}
-            band={{ low: range.p10.map(toBasis), high: range.p90.map(toBasis) }}
-            compare={targetLine}
-            role="netWorth"
-            area={false}
-            accessibilityLabel={`Middle projection with the 10th to 90th percentile range, against the target. ${chanceText(range.chance)} chance of reaching the target by age ${planning.retirementAge}.`}
-            testID="mc-chart"
-          />
-          <HStack justify="space-between">
-            <Text variant="caption" tone="muted">{`Age ${first?.age ?? ''}`}</Text>
-            <Text variant="caption" tone="muted">{`Age ${last?.age ?? ''}`}</Text>
-          </HStack>
-          <Text variant="caption" tone="muted">
-            {`At age ${planning.retirementAge}, in today's money:`}
-          </Text>
-          {(
-            [
-              ['p10', '1 in 10 runs end below'],
-              ['p50', 'Half end below'],
-              ['p90', '1 in 10 runs end above'],
-            ] as const
-          ).map(([key, label]) => (
-            <HStack key={key} justify="space-between">
-              <Text variant="body" tone="muted">
-                {label}
-              </Text>
-              <Amount
-                amount={range.atRetirement[key]}
-                currency={planning.currency}
-                size="small"
-                format={{ cents: 'never' }}
-                testID={`mc-${key}`}
-              />
+            {result.onTrack ? null : (
+              <HStack gap="xs" wrap>
+                <Text variant="label" tone="muted">
+                  Saving
+                </Text>
+                <Amount
+                  amount={result.requiredMonthlyContribution}
+                  currency={planning.currency}
+                  size="small"
+                  format={{ cents: 'never' }}
+                />
+                <Text variant="label" tone="muted">
+                  {`a month gets you there by ${planning.retirementAge}`}
+                </Text>
+              </HStack>
+            )}
+          </>
+        }
+        footer={
+          <>
+            <HStack gap="lg">
+              <LineKey line="solid" label="Your savings" />
+              <LineKey line="dashed" label="What you need" />
             </HStack>
-          ))}
-          <Text variant="caption" tone="muted" testID="mc-note">
-            {`An estimate, not a promise. ${MONTE_CARLO_RUNS.toLocaleString('en-US')} simulated markets, each year drawn around a ${pctText(planning.annualReturn)} return with ${pctText(planning.volatility)} swings, less ${pctText(planning.inflation)} inflation. Real markets can do worse than any of them. The shaded band holds the middle 8 in 10 runs; the dashed line is the target.`}
-          </Text>
-        </VStack>
-      </Card>
+            <LineChart
+              values={series}
+              compare={targetLine}
+              role="netWorth"
+              baseline="zero"
+              labels={ages}
+              accessibilityLabel="Projected savings against the target"
+              testID="fire-chart"
+            />
+            <SegmentedControl
+              accessibilityLabel="Money basis"
+              value={basis}
+              onChange={setBasis}
+              options={[
+                { value: 'real', label: "Today's money" },
+                { value: 'nominal', label: 'Future money' },
+              ]}
+            />
+          </>
+        }
+      >
+        <Text variant="amountHero" numeric testID="fire-age">
+          {age === null ? 'Not yet' : String(age)}
+        </Text>
+      </Hero>
 
-      <View>
-        <SectionHeader title="Assumptions" />
-        <Card>
-          <View style={styles.fields}>
-            {FIELDS.map((f) => (
-              <AssumptionField key={`${f.key}`} field={f} planning={planning} />
-            ))}
-          </View>
-        </Card>
-      </View>
-
-      <View style={styles.last}>
-        <SectionHeader title="Goals" />
-        {data.goals.length === 0 ? (
-          <Card>
-            <Text variant="body" tone="muted" testID="goals-empty">
-              No goals yet. Add one with a target, a date if you have one, and the accounts that
-              count toward it.
-            </Text>
-          </Card>
-        ) : (
-          <Card padding="none">
-            {data.goals.map((g) => (
-              <PressableScale
-                key={g.id}
-                onPress={() => setEditing({ goal: g })}
-                accessibilityRole="button"
-                accessibilityLabel={`Change goal ${g.name}`}
-                testID={`goal-edit-${g.id}`}
-              >
-                <GoalRow goal={g} />
-              </PressableScale>
-            ))}
-          </Card>
-        )}
-        <HStack>
-          <Button
-            label="Add a goal"
-            icon="plus"
-            size="sm"
-            variant="secondary"
-            onPress={() => setEditing({ goal: null })}
-            testID="goal-add"
-          />
-        </HStack>
+      <Columns
+        main={
+          <>
+            <Section
+              title="Goals"
+              action="Add a goal"
+              onAction={() => setEditing({ goal: null })}
+              actionTestID="goal-add"
+            >
+              {data.goals.length === 0 ? (
+                <Text variant="body" tone="muted" style={styles.empty} testID="goals-empty">
+                  No goals yet. Add one with a target, a date if you have one, and the accounts that
+                  count toward it.
+                </Text>
+              ) : (
+                data.goals.map((g) => (
+                  <GoalRow key={g.id} goal={g} onPress={() => setEditing({ goal: g })} />
+                ))
+              )}
+            </Section>
+            <Section title="Range of outcomes" padded testID="mc-card">
+              <VStack gap="md">
+                <HStack justify="space-between" gap="md">
+                  <Text variant="body" tone="muted" style={styles.flex}>
+                    {`Chance of getting there by ${planning.retirementAge}`}
+                  </Text>
+                  <Text variant="amountLarge" numeric testID="mc-chance">
+                    {chanceText(range.chance)}
+                  </Text>
+                </HStack>
+                <LineChart
+                  values={range.p50.map(toBasis)}
+                  band={{ low: range.p10.map(toBasis), high: range.p90.map(toBasis) }}
+                  compare={targetLine}
+                  role="netWorth"
+                  area={false}
+                  baseline="zero"
+                  labels={ages}
+                  accessibilityLabel={`Middle projection with the 10th to 90th percentile range, against the target. ${chanceText(range.chance)} chance of reaching the target by age ${planning.retirementAge}.`}
+                  testID="mc-chart"
+                />
+                <Text variant="label" tone="muted">
+                  {`At ${planning.retirementAge}, in today's money`}
+                </Text>
+                {(
+                  [
+                    ['p10', '1 in 10 end below'],
+                    ['p50', 'Half end below'],
+                    ['p90', '1 in 10 end above'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Fact key={key} label={label}>
+                    <Amount
+                      amount={range.atRetirement[key]}
+                      currency={planning.currency}
+                      format={{ cents: 'never' }}
+                      testID={`mc-${key}`}
+                    />
+                  </Fact>
+                ))}
+                <Text variant="caption" tone="muted" testID="mc-note">
+                  {`An estimate, not a promise. ${MONTE_CARLO_RUNS.toLocaleString('en-US')} simulated markets, each year drawn around a ${pctText(planning.annualReturn)} return with ${pctText(planning.volatility)} swings, less ${pctText(planning.inflation)} inflation. Real markets can do worse than any of them. The shaded band holds the middle 8 in 10 runs; the dashed line is the target.`}
+                </Text>
+              </VStack>
+            </Section>
+          </>
+        }
+        side={
+          <>
+            <Section title="How it adds up" padded>
+              <VStack gap="md">
+                <Fact
+                  label="What you need"
+                  note={`Enough to spend ${pctText(planning.withdrawalRate)} of it a year`}
+                >
+                  <Amount
+                    amount={result.target}
+                    currency={planning.currency}
+                    format={{ cents: 'never' }}
+                    testID="fire-target"
+                  />
+                </Fact>
+                <Fact label={`What you'd have at ${planning.retirementAge}`}>
+                  <Amount
+                    amount={result.balanceAtRetirement}
+                    currency={planning.currency}
+                    format={{ cents: 'never' }}
+                    testID="fire-at-retirement"
+                  />
+                </Fact>
+                <Fact label="Spending that would cover" note="A year, in today's money">
+                  <Amount
+                    amount={result.sustainableIncome}
+                    currency={planning.currency}
+                    format={{ cents: 'never' }}
+                  />
+                </Fact>
+                <Fact label="Invested today">
+                  <Amount
+                    amount={startingSavings}
+                    currency={planning.currency}
+                    format={{ cents: 'never' }}
+                  />
+                </Fact>
+                {savingsNoRate.length > 0 ? (
+                  <Text variant="caption" tone="muted" testID="plan-no-rate">
+                    {noRateText(savingsNoRate, planning.currency)}
+                  </Text>
+                ) : null}
+              </VStack>
+            </Section>
+            <Section title="Assumptions" padded foot="Change a number and the page follows.">
+              <View style={styles.fields}>
+                {FIELDS.map((f) => (
+                  <AssumptionField key={f.key} field={f} planning={planning} />
+                ))}
+              </View>
+            </Section>
+          </>
+        }
+      />
+      {opened ? (
         <GoalSheet
           goal={editing?.goal ?? null}
           visible={editing !== null}
           onClose={() => setEditing(null)}
         />
-      </View>
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
+  flex: { flex: 1 },
   fields: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.md },
-  field: { flexGrow: 1, flexBasis: { xs: '100%', sm: '45%' } },
+  // Two to a row; amounts of money have longer names, so they get a row each.
+  field: (money: boolean) => ({ flexGrow: 1, flexBasis: money ? '100%' : '40%' }),
   goal: {
-    gap: theme.space.sm,
+    flexDirection: 'row',
+    gap: theme.space.md,
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
-  last: { paddingBottom: theme.space.lg },
+  goalBody: { flex: 1, minWidth: 0, gap: theme.space.xs },
+  empty: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md },
 }));

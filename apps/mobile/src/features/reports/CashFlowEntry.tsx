@@ -1,10 +1,13 @@
-import { formatMoney, type CurrencyCode, type MinorUnits } from '@manaclaude/shared';
-import { Card } from '../../design/components/Card';
-import { IconBadge } from '../../design/components/Decor';
-import { ListRow } from '../../design/components/ListRow';
-import { goTo } from '../planning/navigate';
+import { type CurrencyCode, type MinorUnits } from '@manaclaude/shared';
+import { useUnistyles } from 'react-native-unistyles';
+import { ProgressBar } from '../../design/components/Controls';
+import { HStack, VStack } from '../../design/components/Layout';
+import { MoneyText } from '../../design/components/MoneyText';
+import { Section } from '../../design/components/Section';
+import { Text } from '../../design/components/Text';
+import { goTo } from '../../navigation/navigate';
 
-/** The way from Home to the cash-flow report, with this month's income and spending. */
+/** Money in and out this month on one scale, and the way to the cash-flow report. */
 export function CashFlowEntry({
   income,
   spending,
@@ -14,16 +17,38 @@ export function CashFlowEntry({
   spending: MinorUnits;
   currency: CurrencyCode;
 }) {
-  const fmt = (v: number) => formatMoney(v, currency, { cents: 'never' });
+  const { theme } = useUnistyles();
+  const top = Math.max(1, income, spending);
+  const net = income - spending;
+  const line = (label: string, value: MinorUnits, color: string) => (
+    <VStack gap="xs">
+      <HStack justify="space-between">
+        <Text variant="body">{label}</Text>
+        <MoneyText amount={value} currency={currency} format={{ cents: 'never' }} />
+      </HStack>
+      <ProgressBar value={value / top} color={color} accessibilityLabel={label} />
+    </VStack>
+  );
   return (
-    <Card padding="none" onPress={() => goTo('/reports')} accessibilityLabel="Cash flow report">
-      <ListRow
-        title="Cash flow"
-        subtitle={`${fmt(income)} in, ${fmt(spending)} out this month`}
-        leading={<IconBadge icon="arrow-left-right" color="c3" />}
-        showChevron
-        testID="cash-flow-entry"
-      />
-    </Card>
+    <Section
+      title="Cash flow"
+      onPressTitle={() => goTo('/reports')}
+      trailing={
+        <MoneyText
+          amount={net}
+          currency={currency}
+          size="small"
+          colorize="signed"
+          format={{ cents: 'never', sign: 'always' }}
+        />
+      }
+      padded
+      testID="cash-flow-entry"
+    >
+      <VStack gap="md">
+        {line('Money in', income, theme.colors.income)}
+        {line('Money out', spending, theme.colors.spending)}
+      </VStack>
+    </Section>
   );
 }

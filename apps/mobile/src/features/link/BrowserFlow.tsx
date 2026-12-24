@@ -108,7 +108,7 @@ export function BrowserFlow({ connector, connectionId, onLinked }: FlowProps) {
     if (repair && !(done.repaired && done.connectionIds.includes(connectionId!))) {
       setLinkId(null);
       await afterReload(
-        'Your Worker did not report this connection as repaired, so the repair is not confirmed.',
+        'Your backend did not report this connection as repaired, so the repair is not confirmed.',
       );
       return;
     }
@@ -165,7 +165,7 @@ export function BrowserFlow({ connector, connectionId, onLinked }: FlowProps) {
   const resultUnavailable = async () => {
     setLinkId(null);
     setRetryId(null);
-    const lead = "Your Worker finished this SnapTrade attempt but can't say what it saved.";
+    const lead = "Your backend finished this SnapTrade attempt but can't say what it saved.";
     if (await afterReload(lead))
       setError(
         repair
@@ -210,12 +210,12 @@ export function BrowserFlow({ connector, connectionId, onLinked }: FlowProps) {
     if (s?.status === 'returned') {
       // Not saved yet, and the Worker replays a saved one: asking again is safe.
       setError(
-        "The answer from your Worker didn't arrive. SnapTrade has come back and nothing is saved yet, so tap Check again.",
+        "The answer from your backend didn't arrive. SnapTrade has come back and nothing is saved yet, so tap Check again.",
       );
       setRetryId(id);
       return;
     }
-    const lead = "The answer from your Worker didn't arrive, so nothing was sent again.";
+    const lead = "The answer from your backend didn't arrive, so nothing was sent again.";
     if (!(await afterReload(lead))) {
       setMustReload(id);
       return;
@@ -227,7 +227,7 @@ export function BrowserFlow({ connector, connectionId, onLinked }: FlowProps) {
     }
     setError(
       repair
-        ? `${lead} Accounts has been reloaded and this connection still needs repair. Tap Check again to ask your Worker once more.`
+        ? `${lead} Accounts has been reloaded and this connection still needs repair. Tap Check again to ask your backend once more.`
         : `${lead} Accounts has been reloaded. Look there for the brokerage before you tap Check again, so it is not linked twice.`,
     );
     setRetryId(id);
@@ -248,7 +248,7 @@ export function BrowserFlow({ connector, connectionId, onLinked }: FlowProps) {
     } else if (code === 'connection_changed') {
       setLinkId(null);
       const lead =
-        'This connection changed on your Worker while it was being repaired, so this repair was not saved.';
+        'This connection changed on your backend while it was being repaired, so this repair was not saved.';
       if (await afterReload(lead))
         setError(
           `${lead} Accounts has been reloaded: if the connection still needs repair, start a new repair.`,
@@ -256,13 +256,13 @@ export function BrowserFlow({ connector, connectionId, onLinked }: FlowProps) {
     } else if (e instanceof BackendError && e.status === 404) {
       // The attempt is over on the Worker: expired, failed, or already saved.
       setLinkId(null);
-      const ok = await afterReload('This SnapTrade attempt has ended on your Worker.');
+      const ok = await afterReload('This SnapTrade attempt has ended on your backend.');
       if (ok && repair && repairShows()) onLinked([connectionId!], true);
       else if (ok)
         setError(
           repair
-            ? 'This SnapTrade attempt has ended on your Worker, so nothing was changed. Accounts has been reloaded. Open SnapTrade again to repair the connection.'
-            : 'This SnapTrade attempt has ended on your Worker. Accounts has been reloaded: look there for the brokerage before you open SnapTrade again.',
+            ? 'This SnapTrade attempt has ended on your backend, so nothing was changed. Accounts has been reloaded. Open SnapTrade again to repair the connection.'
+            : 'This SnapTrade attempt has ended on your backend. Accounts has been reloaded: look there for the brokerage before you open SnapTrade again.',
         );
     } else if (code === 'not_finished') {
       setError(

@@ -9,15 +9,20 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { useColorScheme, View } from 'react-native';
+import { Platform, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { UnistylesRuntime, useUnistyles } from 'react-native-unistyles';
 import { loadSettings, useSettings } from '../data/settingsStore';
+import { PageTrail } from '../design/pageTrail';
 import { themeNameFor } from '../design/themes';
 import { BackendStatusBanner } from '../features/backend/BackendStatusBanner';
+import { SidebarCashButton } from '../features/transactions/CashQuickAdd';
 import { ReceiptShareHandler } from '../features/transactions/ReceiptShareHandler';
 import { Breadcrumbs } from '../navigation/Breadcrumbs';
 import { PushedSidebar } from '../navigation/PushedSidebar';
+
+/** One element for good, so pages are not drawn again because of it. */
+const TRAIL = Platform.OS === 'web' ? <Breadcrumbs /> : null;
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -78,15 +83,18 @@ export default function RootLayout() {
       <ThemeProvider value={navTheme}>
         <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          <PushedSidebar />
+          <PushedSidebar action={<SidebarCashButton />} />
           <View style={{ flex: 1 }}>
-            <Breadcrumbs />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: theme.colors.canvas },
-              }}
-            />
+            <PageTrail.Provider value={TRAIL}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: theme.colors.canvas },
+                  // The new screen slides over the old one, which moves aside with it.
+                  animation: Platform.OS === 'android' ? 'ios_from_right' : 'default',
+                }}
+              />
+            </PageTrail.Provider>
           </View>
         </View>
         <ReceiptShareHandler />

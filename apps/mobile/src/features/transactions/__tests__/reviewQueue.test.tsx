@@ -124,6 +124,15 @@ describe('review queue swipes', () => {
     expect(screen.queryByTestId(`swipe-${top.txn.id}`)).toBeNull();
   });
 
+  it('the check marks it reviewed too', async () => {
+    await render(<ReviewQueueList />);
+    const top = queue()[0]!;
+    await fireEvent.press(await screen.findByTestId(`review-check-${top.txn.id}`));
+    expect(getFinance().transactions.find((t) => t.id === top.txn.id)?.reviewed).toBe(true);
+    expect(haptic).toHaveBeenCalledWith('confirm');
+    expect(screen.queryByTestId(`swipe-${top.txn.id}`)).toBeNull();
+  });
+
   it('swipe left skips: still unreviewed, moved to the end, no confirm haptic', async () => {
     await render(<ReviewQueueList />);
     const top = queue()[0]!;

@@ -104,8 +104,8 @@ export function AccountEditSheet({
         show(res, null);
         setNotice(
           after.why === 'lost'
-            ? "Your Worker's answer was lost, but it has your change."
-            : 'Your Worker already has this change.',
+            ? "Your backend's answer was lost, but it has your change."
+            : 'Your backend already has this change.',
         );
         setPhase(isProviderAccount(res.account) ? 'readonly' : 'saved');
         putAccountInData(res.account, { reload: true });
@@ -115,8 +115,8 @@ export function AccountEditSheet({
       show(
         res,
         after.why === 'changed'
-          ? 'This account was changed somewhere else after you opened it, so nothing was saved. The form now shows what your Worker has. Make your change again and tap Save.'
-          : "Your Worker's answer was lost and it does not have your change, so nothing was saved. The form now shows what your Worker has. Make your change again and tap Save.",
+          ? 'This account was changed somewhere else after you opened it, so nothing was saved. The form now shows what your backend has. Make your change again and tap Save.'
+          : "Your backend's answer was lost and it does not have your change, so nothing was saved. The form now shows what your backend has. Make your change again and tap Save.",
       );
     } catch (e) {
       if (mine !== session.current || isSuperseded(e)) return;
@@ -217,12 +217,12 @@ export function AccountEditSheet({
     >
       {phase === 'loading' ? (
         <Text variant="body" tone="muted" testID="account-edit-loading">
-          Reading the account from your Worker...
+          Reading the account from your backend...
         </Text>
       ) : phase === 'gone' ? (
         <VStack gap="md">
           <Text variant="body" testID="account-edit-gone">
-            This account is no longer on your Worker. Nothing was changed.
+            This account is no longer on your backend. Nothing was changed.
           </Text>
           <Button label="Close" variant="secondary" onPress={onClose} />
         </VStack>
@@ -241,7 +241,7 @@ export function AccountEditSheet({
       ) : phase === 'unsure' ? (
         <VStack gap="md">
           <Text variant="body" tone="danger" testID="account-edit-unsure">
-            {`Your Worker did not answer, so it is not known whether your change was saved. Check again before changing anything. ${problem ?? ''}`}
+            {`Your backend did not answer, so it is not known whether your change was saved. Check again before changing anything. ${problem ?? ''}`}
           </Text>
           <Button
             label="Check again"

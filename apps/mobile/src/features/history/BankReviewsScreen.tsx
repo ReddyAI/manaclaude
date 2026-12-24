@@ -1,15 +1,15 @@
-import { View } from 'react-native';
 import type { BankHistoryReview, Transaction } from '@manaclaude/shared';
-import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
-import { Banner, EmptyState, SectionHeader } from '../../design/components/Decor';
+import { EmptyState } from '../../design/components/Decor';
+import { Icon } from '../../design/components/Icon';
 import { HStack, VStack } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { useFinance } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import { withYear } from './historyModel';
 import { useBankReviews } from './useBankReviews';
 
@@ -151,17 +151,12 @@ export function BankReviewsScreen() {
     <Screen
       title="Bank reviews"
       subtitle="Bank transactions that look like Monefy entries"
-      actions={<BackAction fallback="/history" />}
+      back="/history"
+      width="narrow"
       testID="screen-bank-reviews"
     >
       {!reviews.ready ? (
-        <Card>
-          <EmptyState
-            icon="clock"
-            title="Needs your Worker"
-            message="Enter its address and token in Settings, Backend."
-          />
-        </Card>
+        <NeedsBackend why="Bank transactions to review are kept on your backend." />
       ) : reviews.store.value === null ? (
         <Card>
           {reviews.store.error ? (
@@ -181,7 +176,7 @@ export function BankReviewsScreen() {
             </VStack>
           ) : (
             <Text variant="body" tone="muted" testID="reviews-loading">
-              Loading from your Worker...
+              Loading from your backend...
             </Text>
           )}
         </Card>
@@ -205,12 +200,12 @@ export function BankReviewsScreen() {
             <VStack gap="sm">{list.map(card)}</VStack>
           )}
           {done.length > 0 ? (
-            <View style={styles.last}>
-              <SectionHeader title="Decided just now" />
-              <VStack gap="sm">
+            <Section title="Decided just now" padded>
+              <VStack gap="md">
                 {done.map((r) => (
-                  <Banner key={r.id} tone="accent" icon="check">
-                    <VStack gap="xxs">
+                  <HStack key={r.id} gap="sm" align="flex-start">
+                    <Icon name="check" size="sm" tone="income" />
+                    <VStack gap="xxs" flex={1}>
                       <Text variant="bodyStrong">
                         {r.transaction.name || r.transaction.rawName}
                       </Text>
@@ -218,17 +213,13 @@ export function BankReviewsScreen() {
                         {reviews.notes[r.id]?.text ?? 'Decided.'}
                       </Text>
                     </VStack>
-                  </Banner>
+                  </HStack>
                 ))}
               </VStack>
-            </View>
+            </Section>
           ) : null}
         </>
       )}
     </Screen>
   );
 }
-
-const styles = StyleSheet.create((theme) => ({
-  last: { paddingBottom: theme.space.lg },
-}));

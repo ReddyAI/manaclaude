@@ -102,15 +102,18 @@ describe('dashboard order from the answers', () => {
   it('widget grid: the usual order with no answers', async () => {
     await act(() => updateSettings({ dashboardGoals: [] }));
     await render(inRoot(<DashboardScreen />));
-    expect(at('Net worth')).toBeGreaterThan(-1);
-    expect(at('Net worth')).toBeLessThan(at('Coming up'));
+    expect(at('spending-chart')).toBeGreaterThan(-1);
+    expect(at('spending-chart')).toBeLessThan(at('home-review'));
+    expect(at('home-review')).toBeLessThan(at('Coming up'));
+    expect(at('Coming up')).toBeLessThan(at('Net worth'));
   });
 
-  it('widget grid: bills first when bills were picked', async () => {
-    await act(() => updateSettings({ dashboardGoals: ['bills'] }));
+  it('widget grid: net worth moves up when it was picked, under the chart', async () => {
+    await act(() => updateSettings({ dashboardGoals: ['net_worth'] }));
     await render(inRoot(<DashboardScreen />));
-    expect(at('Coming up')).toBeGreaterThan(-1);
-    expect(at('Coming up')).toBeLessThan(at('Net worth'));
+    expect(at('spending-chart')).toBeLessThan(at('Net worth'));
+    expect(at('Net worth')).toBeGreaterThan(-1);
+    expect(at('Net worth')).toBeLessThan(at('home-review'));
   });
 
   it('safe to spend: the spending chart moves up for Track spending', async () => {

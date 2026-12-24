@@ -53,12 +53,12 @@ describe('status screen', () => {
     await render(<StatusScreen />);
     await waitFor(() => expect(screen.getByTestId('status-app-newer')).toBeTruthy());
     expect(screen.getByTestId('status-worker-release')).toHaveTextContent(
-      'Your Worker runs ccccccc.',
+      'Your backend runs ccccccc.',
     );
     expect(screen.getByTestId('status-app-build')).toHaveTextContent(/from aaaaaaa\./);
     expect(screen.getByTestId('status-app-newer')).toHaveTextContent(/billionaire-bbbbbbb\.apk/);
     expect(screen.getByTestId('status-worker-behind')).toHaveTextContent(
-      /main has 2 commits your Worker does not run yet/,
+      /main has 2 commits your backend does not run yet/,
     );
     expect(screen.getByTestId('status-nightly')).toHaveTextContent(
       'Finished for the night of Dec 6.',
@@ -85,7 +85,7 @@ describe('status screen', () => {
     await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
   });
 
-  it('says when the Worker cannot be reached, and asks GitHub nothing', async () => {
+  it('says when the backend cannot be reached, and asks GitHub nothing', async () => {
     backend = fakeBackend({
       'GET /v1/status': () =>
         json(500, { error: 'internal', message: 'Something went wrong on the server.' }),

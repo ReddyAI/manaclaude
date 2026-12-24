@@ -113,7 +113,7 @@ describe('editing a transaction', () => {
     expect(backend.sent(`PATCH /v1/transactions/${t.id}`)).toHaveLength(0);
   });
 
-  it('undoes the edit on screen when the Worker refuses it', async () => {
+  it('undoes the edit on screen when the backend refuses it', async () => {
     const data = createSampleData();
     const t = pick(data, (x) => !x.transferLinkId && !x.isSplitParent && !x.splitParentId);
     backend = await goLive(data, {

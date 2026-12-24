@@ -82,7 +82,7 @@ export function ReceiptMatches({
   if (state.phase === 'sending')
     return (
       <Text variant="body" tone="muted" testID="receipt-upload-sending">
-        Sending the receipt to your Worker and reading it. This can take a minute.
+        Sending the receipt to your backend and reading it. This can take a minute.
       </Text>
     );
   const { outcome } = state;
@@ -135,7 +135,7 @@ function FoundReceipt({ receipt }: { receipt: Receipt }) {
   return (
     <Text variant="body" testID="receipt-upload-found">
       {txn
-        ? `Your Worker attached it to "${txn.name}" on ${formatShortDate(txn.date)}.`
+        ? `Your backend attached it to "${txn.name}" on ${formatShortDate(txn.date)}.`
         : 'It is waiting in Receipts to attach, where you can pick its purchase.'}
     </Text>
   );
@@ -204,8 +204,8 @@ function UploadedReceipt({
           <VStack gap="xs">
             <Text variant="bodyStrong" testID="receipt-auto-matched">
               {workerMatched.txn
-                ? `Your Worker attached it to "${workerMatched.txn.name}" on ${formatShortDate(workerMatched.txn.date)}.`
-                : 'Your Worker attached it to a purchase that is not loaded on this device yet.'}
+                ? `Your backend attached it to "${workerMatched.txn.name}" on ${formatShortDate(workerMatched.txn.date)}.`
+                : 'Your backend attached it to a purchase that is not loaded on this device yet.'}
             </Text>
             <Text variant="caption" tone="muted">
               {`${reasonText(workerMatched.match.reason)}.`}

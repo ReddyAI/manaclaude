@@ -10,9 +10,9 @@ import { router } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
 import { View } from 'react-native';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
 import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
 import { HStack, VStack } from '../../design/components/Layout';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { fetchPath, type FetchOptions } from './backfillModel';
 import {
@@ -71,16 +71,13 @@ export function AccountSourceCard({
     });
 
   return (
-    <Card>
-      <VStack gap="sm" testID={`history-account-${account.id}`}>
-        <VStack gap="xxs">
-          <Text variant="bodyStrong">{account.name}</Text>
-          {account.institutionName ? (
-            <Text variant="caption" tone="muted">
-              {account.institutionName}
-            </Text>
-          ) : null}
-        </VStack>
+    <Section
+      title={account.name}
+      caption={account.institutionName ?? undefined}
+      padded
+      testID={`history-account-${account.id}`}
+    >
+      <VStack gap="sm">
         <SegmentedControl<AccountMode>
           accessibilityLabel={`${account.name}: history source`}
           value={a.mode}
@@ -173,7 +170,7 @@ export function AccountSourceCard({
           <FetchMonthsRow account={account} draftMonths={a.months} fetchable={fetchable} />
         ) : null}
       </VStack>
-    </Card>
+    </Section>
   );
 }
 

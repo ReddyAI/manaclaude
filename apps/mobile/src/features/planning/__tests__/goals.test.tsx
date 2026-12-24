@@ -131,7 +131,7 @@ describe('the goal form', () => {
     }
   });
 
-  it('picks an unused colour, makes ids the Worker accepts, and lists assets before debts', () => {
+  it('picks an unused colour, makes ids the backend accepts, and lists assets before debts', () => {
     expect(pickColor([{ color: 'c1' }, { color: 'c2' }])).toBe('c3');
     const real = jest.requireActual<typeof import('../goalEdit')>('../goalEdit').newGoalId;
     expect(real()).toMatch(/^goal_[a-z0-9]{24}$/);
@@ -144,7 +144,7 @@ describe('the goal form', () => {
   });
 });
 
-describe('goals on the Worker', () => {
+describe('goals on the backend', () => {
   const NEW_ID = 'goal_test_new';
   const PUT_NEW = `PUT /v1/goals/${NEW_ID}`;
   const PUT_EMERGENCY = 'PUT /v1/goals/goal_emergency';
@@ -248,7 +248,7 @@ describe('goals on the Worker', () => {
     await waitFor(() => expect(screen.queryByTestId('goal-goal_emergency')).toBeNull());
   });
 
-  it("shows the Worker's refusal and keeps the form; a pause is a refusal, not a lost answer", async () => {
+  it("shows the backend's refusal and keeps the form; a pause is a refusal, not a lost answer", async () => {
     backend = await goLive(sample, {
       [PUT_NEW]: () =>
         json(503, {

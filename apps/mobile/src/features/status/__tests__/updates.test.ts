@@ -64,7 +64,7 @@ describe('update check', () => {
     }
   });
 
-  it('says current when this app is the newest build or newer, and the Worker runs main', async () => {
+  it('says current when this app is the newest build or newer, and the backend runs main', async () => {
     const same = github({
       [RUNS]: run(APP),
       [`${API}/compare/${WORKER}...main`]: compare('identical', 0),
@@ -132,7 +132,7 @@ describe('update check', () => {
     expect(none.worker).toMatchObject({ kind: 'unknown', reason: /does not know the commit/ });
   });
 
-  it('on the web, only asks about the Worker, and says reload when the page is older', async () => {
+  it('on the web, only asks about the backend, and says reload when the page is older', async () => {
     const gh = github({ [`${API}/compare/${WORKER}...main`]: compare('identical', 0) });
     expect(
       await checkUpdates({ appCommit: APP, workerCommit: WORKER, web: true }, gh.fetchFn),
@@ -169,7 +169,7 @@ describe('status lines', () => {
       status({ nightly: { day: '2026-12-03', phase: 'merchants', running: false } }),
     );
     expect(stuck).toEqual({
-      text: "The night jobs have not moved since the night of Dec 3. Check the Worker's logs in Cloudflare.",
+      text: "The night jobs have not moved since the night of Dec 3. Check the backend's logs in Cloudflare.",
       tone: 'pending',
     });
   });

@@ -106,10 +106,10 @@ const SOURCE_NAME = {
 
 const STATUS_TEXT: Record<FxSourceStatus, string> = {
   ok: '',
-  not_configured: 'its key is not set on the Worker',
+  not_configured: 'its key is not set on the backend',
   unavailable: 'it could not be reached',
-  invalid_response: 'it sent something the Worker could not read',
-  storage_error: 'the Worker could not store its rates',
+  invalid_response: 'it sent something the backend could not read',
+  storage_error: 'the backend could not store its rates',
 };
 
 /** One source's result from a Worker that reports each source (`sources`). */
@@ -133,12 +133,12 @@ export function refreshText(r: FxRefreshResponse): string {
   if (r.sources)
     return `${sourceLine('openExchangeRates', r.sources.openExchangeRates)} ${sourceLine('frankfurter', r.sources.frankfurter)}`;
   const why =
-    'either its key is not set on the Worker or it could not be reached; the Worker does not say which';
+    'either its key is not set on the backend or it could not be reached; the backend does not say which';
   if (r.openExchangeRates > 0 && r.frankfurter > 0)
     return `Open Exchange Rates gave ${plural(r.openExchangeRates)} and the European Central Bank ${plural(r.frankfurter)}.`;
   if (r.openExchangeRates > 0)
     return `Open Exchange Rates gave ${plural(r.openExchangeRates)}. The European Central Bank gave none: it could not be reached.`;
   if (r.frankfurter > 0)
     return `The European Central Bank gave ${plural(r.frankfurter)}. Open Exchange Rates gave none: ${why}.`;
-  return 'No rates came back from either source, so the rates you have are unchanged. Open Exchange Rates needs its key on the Worker; both need the internet. The Worker does not say which one failed.';
+  return 'No rates came back from either source, so the rates you have are unchanged. Open Exchange Rates needs its key on the backend; both need the internet. The backend does not say which one failed.';
 }

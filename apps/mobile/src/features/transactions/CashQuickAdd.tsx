@@ -4,6 +4,7 @@ import { currencyInfo, todayLocal, type Category } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button, IconButton } from '../../design/components/Button';
+import { useWide } from '../../design/components/Columns';
 import { SegmentedControl } from '../../design/components/Controls';
 import { EmptyState, IconBadge } from '../../design/components/Decor';
 import { Icon } from '../../design/components/Icon';
@@ -27,12 +28,14 @@ import {
 } from './cash';
 
 /**
- * Cash quick-add (session A): the + button opens a number pad first, then the
- * category. It goes to the default cash account in the display currency
- * (USD or INR; Both and Native use the main currency).
+ * Cash quick-add: the + button opens a number pad first, then the category.
+ * It goes to the default cash account in the display currency (USD or INR;
+ * Both and Native use the main currency). On a wide screen the button is in
+ * the sidebar instead, where it covers nothing.
  */
 export function CashQuickAddButton() {
   const [open, setOpen] = useState(false);
+  if (useWide()) return null;
   return (
     <>
       <View style={styles.fabWrap} pointerEvents="box-none">
@@ -47,6 +50,26 @@ export function CashQuickAddButton() {
           </View>
         </PressableScale>
       </View>
+      <CashQuickAddSheet visible={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** The same button for the wide-screen sidebar, there on every page. */
+export function SidebarCashButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        label="Add cash"
+        icon="plus"
+        size="sm"
+        variant="secondary"
+        fullWidth
+        accessibilityLabel="Add cash transaction"
+        onPress={() => setOpen(true)}
+        testID="cash-quick-add"
+      />
       <CashQuickAddSheet visible={open} onClose={() => setOpen(false)} />
     </>
   );
@@ -216,7 +239,7 @@ const styles = StyleSheet.create((theme, rt) => ({
   fabWrap: {
     position: 'absolute',
     right: theme.space.lg,
-    bottom: { xs: theme.space.lg, md: theme.space.xl },
+    bottom: theme.space.lg,
     paddingBottom: rt.insets.bottom,
   },
   fab: {

@@ -7,13 +7,14 @@ import { Button, IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Badge, Switch } from '../../design/components/Controls';
 import { Banner, EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
-import { PressableScale } from '../../design/components/PressableScale';
+import { HStack } from '../../design/components/Layout';
+import { PressableRow } from '../../design/components/PressableRow';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
-import { BackAction } from '../planning/BackAction';
 import {
   applyRulesNow,
   rulesStore,
@@ -60,14 +61,8 @@ export function RulesScreen() {
 
   if (!ready) {
     return (
-      <Screen title="Rules" actions={<BackAction fallback="/settings" />} testID="screen-rules">
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Rules are kept and run by your Worker. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+      <Screen title="Rules" back="/settings" width="narrow" testID="screen-rules">
+        <NeedsBackend why="Rules are kept and run on your backend." />
       </Screen>
     );
   }
@@ -85,29 +80,29 @@ export function RulesScreen() {
     }
   };
 
+  const addRule = () => router.push({ pathname: '/rules/[id]', params: { id: 'new' } });
+
   const row = (rule: Rule) => (
     <View key={rule.id} style={styles.row} testID={`rule-${rule.id}`}>
-      <HStack gap="md" align="center">
-        <PressableScale
-          onPress={() => router.push({ pathname: '/rules/[id]', params: { id: rule.id } })}
-          accessibilityLabel={`${rule.name}, change`}
-          pressHaptic="tap"
-          containerStyle={styles.body}
-          testID={`rule-open-${rule.id}`}
-        >
-          <VStack gap="xxs">
-            <HStack gap="xs" align="center" wrap>
-              <Text variant="bodyStrong" numberOfLines={1}>
-                {rule.name}
-              </Text>
-              {!rule.enabled ? <Badge label="Off" /> : null}
-              {rule.source === 'learned' ? <Badge label="Learned" tone="accent" /> : null}
-            </HStack>
-            <Text variant="caption" tone="muted" numberOfLines={3}>
-              {describeRule(rule, names)}
-            </Text>
-          </VStack>
-        </PressableScale>
+      <PressableRow
+        onPress={() => router.push({ pathname: '/rules/[id]', params: { id: rule.id } })}
+        accessibilityLabel={`${rule.name}, change`}
+        pressHaptic="tap"
+        style={styles.body}
+        testID={`rule-open-${rule.id}`}
+      >
+        <HStack gap="xs">
+          <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
+            {rule.name}
+          </Text>
+          {!rule.enabled ? <Badge label="Off" /> : null}
+          {rule.source === 'learned' ? <Badge label="Learned" tone="accent" /> : null}
+        </HStack>
+        <Text variant="caption" tone="muted" numberOfLines={3}>
+          {describeRule(rule, names)}
+        </Text>
+      </PressableRow>
+      <View style={styles.switch}>
         <Switch
           value={rule.enabled}
           disabled={busy !== null}
@@ -115,24 +110,31 @@ export function RulesScreen() {
           accessibilityLabel={`${rule.name} on`}
           testID={`rule-enabled-${rule.id}`}
         />
-      </HStack>
+      </View>
     </View>
   );
 
   return (
     <Screen
       title="Rules"
+      back="/settings"
       actions={
-        <HStack gap="xs">
+        <>
           <IconButton
             icon="refresh-cw"
             accessibilityLabel="Reload rules"
             onPress={() => void rulesStore.load()}
             testID="rules-reload"
           />
-          <BackAction fallback="/settings" />
-        </HStack>
+          <IconButton
+            icon="plus"
+            accessibilityLabel="Add a rule"
+            onPress={addRule}
+            testID="rule-add"
+          />
+        </>
       }
+      width="narrow"
       refreshControl={
         <RefreshControl
           refreshing={pulling}
@@ -167,31 +169,6 @@ export function RulesScreen() {
           </Text>
         </Banner>
       ) : null}
-      <VStack gap="sm">
-        <Text variant="caption" tone="muted">
-          Rules change transactions as they arrive from a sync or an import. Saving a rule also
-          applies every rule that is on to the transactions already stored. A rule never changes
-          something you edited by hand, and turning a rule off or deleting it does not undo what it
-          changed.
-        </Text>
-        <HStack gap="sm" wrap>
-          <Button
-            label="Add a rule"
-            icon="plus"
-            variant="secondary"
-            onPress={() => router.push({ pathname: '/rules/[id]', params: { id: 'new' } })}
-            testID="rule-add"
-          />
-          <Button
-            label="Apply rules to stored transactions"
-            variant="secondary"
-            disabled={busy !== null || !rules || rules.every((r) => !r.enabled)}
-            loading={busy === 'run'}
-            onPress={() => void run('run', applyRulesNow)}
-            testID="rules-run"
-          />
-        </HStack>
-      </VStack>
       {rules === null ? (
         loading ? (
           <Text variant="caption" tone="muted" testID="rules-loading">
@@ -204,21 +181,44 @@ export function RulesScreen() {
             icon="funnel"
             title="No rules yet"
             message='A rule could say: if the name contains "uber", set the category to Transport.'
+            actionLabel="Add a rule"
+            onAction={addRule}
           />
         </Card>
       ) : (
-        <Card padding="none">{rules.map(row)}</Card>
+        <>
+          <Section>{rules.map(row)}</Section>
+          <HStack>
+            <Button
+              label="Apply rules to stored transactions"
+              variant="secondary"
+              disabled={busy !== null || rules.every((r) => !r.enabled)}
+              loading={busy === 'run'}
+              onPress={() => void run('run', applyRulesNow)}
+              testID="rules-run"
+            />
+          </HStack>
+        </>
       )}
+      <Text variant="label" tone="muted">
+        Rules run on transactions as they arrive from a sync or an import. Saving one also applies
+        every rule that is on to the transactions already stored. A rule never changes something you
+        edited by hand, and turning it off or deleting it does not undo what it changed.
+      </Text>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
-  row: {
-    paddingHorizontal: theme.space.lg,
+  // The switch sits beside the row, so pressing one never lights up the other.
+  row: { flexDirection: 'row', alignItems: 'center' },
+  body: {
+    flex: 1,
+    gap: theme.space.xxs,
+    paddingLeft: theme.space.lg,
+    paddingRight: theme.space.md,
     paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
-  body: { flex: 1 },
+  name: { flexShrink: 1 },
+  switch: { paddingRight: theme.space.lg },
 }));

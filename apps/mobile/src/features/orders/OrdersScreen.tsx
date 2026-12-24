@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { StyleSheet } from 'react-native-unistyles';
 import {
   formatMoney,
   formatShortDate,
@@ -10,17 +11,18 @@ import {
 import { Button, IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Banner, EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Divided, HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { ShowOlder } from '../../data/backend/ShowOlder';
 import { useLookups } from '../../data/selectors';
 import { useFinance } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import { pickOrderFile } from './pickOrderFile';
 import {
   dismissOrderById,
@@ -97,19 +99,8 @@ export function OrdersScreen() {
 
   if (!ready) {
     return (
-      <Screen
-        title="Amazon orders"
-        actions={<BackAction fallback="/transactions" />}
-        testID="screen-orders"
-      >
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Orders are saved on your backend. Enter its address and your API token in Settings, Backend."
-            testID="orders-no-backend"
-          />
-        </Card>
+      <Screen title="Amazon orders" back="/transactions" width="narrow" testID="screen-orders">
+        <NeedsBackend why="Orders are kept on your backend." testID="orders-no-backend" />
       </Screen>
     );
   }
@@ -131,17 +122,16 @@ export function OrdersScreen() {
   return (
     <Screen
       title="Amazon orders"
+      back="/transactions"
       actions={
-        <HStack gap="xs">
-          <IconButton
-            icon="refresh-cw"
-            accessibilityLabel="Reload the orders"
-            onPress={() => void loadOrders({ fresh: true })}
-            testID="orders-reload"
-          />
-          <BackAction fallback="/transactions" />
-        </HStack>
+        <IconButton
+          icon="refresh-cw"
+          accessibilityLabel="Reload the orders"
+          onPress={() => void loadOrders({ fresh: true })}
+          testID="orders-reload"
+        />
       }
+      width="narrow"
       testID="screen-orders"
     >
       <Card>
@@ -209,7 +199,7 @@ export function OrdersScreen() {
         </Card>
       ) : (
         <>
-          <Section title="Needs a look" count={counts?.ambiguous} testID="orders-ambiguous">
+          <OrderGroup title="Needs a look" count={counts?.ambiguous} testID="orders-ambiguous">
             {groups.ambiguous.map((o) => (
               <AmbiguousOrder
                 key={o.id}
@@ -222,8 +212,8 @@ export function OrdersScreen() {
                 accountName={(t) => lookups.accountsById.get(t.accountId)?.name ?? ''}
               />
             ))}
-          </Section>
-          <Section title="Matched" count={counts?.matched} testID="orders-matched">
+          </OrderGroup>
+          <OrderGroup title="Matched" count={counts?.matched} testID="orders-matched">
             {groups.matched.map((o) => (
               <MatchedOrder
                 key={o.id}
@@ -232,7 +222,7 @@ export function OrdersScreen() {
                 busy={state.busyId === o.id}
               />
             ))}
-          </Section>
+          </OrderGroup>
           <CompactSection
             title="Not found yet"
             count={counts?.unmatched}
@@ -264,7 +254,8 @@ export function OrdersScreen() {
   );
 }
 
-function Section({
+/** One group of orders in a card, each with its own buttons. */
+function OrderGroup({
   title,
   count,
   children,
@@ -277,12 +268,9 @@ function Section({
 }) {
   if (children.length === 0) return null;
   return (
-    <VStack gap="sm" testID={testID}>
-      <Text variant="label" tone="muted" uppercase>
-        {`${title} · ${count ?? children.length}`}
-      </Text>
-      {children}
-    </VStack>
+    <Section title={title} note={String(count ?? children.length)} testID={testID}>
+      <Divided>{children}</Divided>
+    </Section>
   );
 }
 
@@ -302,11 +290,20 @@ function OrderHeading({ order }: { order: Order }) {
   );
 }
 
-function DismissButton({ order, busy }: { order: Order; busy: boolean }) {
+function DismissButton({
+  order,
+  busy,
+  alone = false,
+}: {
+  order: Order;
+  busy: boolean;
+  /** The only button of its order, so it needs a shape to be seen as one. */
+  alone?: boolean;
+}) {
   return (
     <Button
       label="Dismiss"
-      variant="ghost"
+      variant={alone ? 'secondary' : 'ghost'}
       size="sm"
       disabled={busy}
       onPress={() => void dismissOrderById(order.id)}
@@ -327,43 +324,41 @@ function AmbiguousOrder({
   accountName: (t: Transaction) => string;
 }) {
   return (
-    <Card>
-      <VStack gap="sm" testID={`order-${order.id}`}>
-        <OrderHeading order={order} />
-        <Text variant="caption" tone="muted">
-          {candidates.length > 0
-            ? 'More than one charge fits. Which one is this order?'
-            : 'More than one charge fit, but they are not on this phone yet. Pull to refresh your transactions.'}
-        </Text>
-        {candidates.map((t) => (
-          <HStack key={t.id} justify="space-between" align="center" gap="sm">
-            <VStack flex={1}>
-              <Text variant="body" numberOfLines={1}>
-                {`${formatShortDate(t.date)} · ${t.name}`}
-              </Text>
-              <Text variant="caption" tone="muted" numberOfLines={1}>
-                {accountName(t)}
-              </Text>
-            </VStack>
-            <MoneyText amount={t.amount} currency={t.currency} />
-            <Button
-              label="This one"
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onPress={() => {
-                haptic('confirm');
-                void matchOrderTo(order.id, t.id);
-              }}
-              testID={`order-pick-${order.id}-${t.id}`}
-            />
-          </HStack>
-        ))}
-        <HStack>
-          <DismissButton order={order} busy={busy} />
+    <VStack gap="sm" style={styles.order} testID={`order-${order.id}`}>
+      <OrderHeading order={order} />
+      <Text variant="caption" tone="muted">
+        {candidates.length > 0
+          ? 'More than one charge fits. Which one is this order?'
+          : 'More than one charge fit, but they are not on this phone yet. Pull to refresh your transactions.'}
+      </Text>
+      {candidates.map((t) => (
+        <HStack key={t.id} justify="space-between" align="center" gap="sm">
+          <VStack flex={1}>
+            <Text variant="body" numberOfLines={1}>
+              {`${formatShortDate(t.date)} · ${t.name}`}
+            </Text>
+            <Text variant="caption" tone="muted" numberOfLines={1}>
+              {accountName(t)}
+            </Text>
+          </VStack>
+          <MoneyText amount={t.amount} currency={t.currency} />
+          <Button
+            label="This one"
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onPress={() => {
+              haptic('confirm');
+              void matchOrderTo(order.id, t.id);
+            }}
+            testID={`order-pick-${order.id}-${t.id}`}
+          />
         </HStack>
-      </VStack>
-    </Card>
+      ))}
+      <HStack>
+        <DismissButton order={order} busy={busy} />
+      </HStack>
+    </VStack>
   );
 }
 
@@ -377,34 +372,32 @@ function MatchedOrder({
   busy: boolean;
 }) {
   return (
-    <Card>
-      <VStack gap="sm" testID={`order-${order.id}`}>
-        <OrderHeading order={order} />
-        <Text variant="caption" tone="muted" testID={`order-charge-${order.id}`}>
-          {charge
-            ? `Charged ${formatShortDate(charge.date)}, ${formatMoney(-charge.amount, charge.currency)}`
-            : 'Matched to a charge that is not on this phone yet.'}
-        </Text>
-        <HStack gap="sm" wrap>
-          {order.items.length > 1 ? (
-            <Button
-              label="Split by item"
-              icon="split"
-              size="sm"
-              variant="secondary"
-              loading={busy}
-              disabled={busy}
-              onPress={() => {
-                haptic('confirm');
-                void splitOrderByItem(order.id);
-              }}
-              testID={`order-apply-${order.id}`}
-            />
-          ) : null}
-          <DismissButton order={order} busy={busy} />
-        </HStack>
-      </VStack>
-    </Card>
+    <VStack gap="sm" style={styles.order} testID={`order-${order.id}`}>
+      <OrderHeading order={order} />
+      <Text variant="caption" tone="muted" testID={`order-charge-${order.id}`}>
+        {charge
+          ? `Charged ${formatShortDate(charge.date)}, ${formatMoney(-charge.amount, charge.currency)}`
+          : 'Matched to a charge that is not on this phone yet.'}
+      </Text>
+      <HStack gap="sm" wrap>
+        {order.items.length > 1 ? (
+          <Button
+            label="Split by item"
+            icon="split"
+            size="sm"
+            variant="secondary"
+            loading={busy}
+            disabled={busy}
+            onPress={() => {
+              haptic('confirm');
+              void splitOrderByItem(order.id);
+            }}
+            testID={`order-apply-${order.id}`}
+          />
+        ) : null}
+        <DismissButton order={order} busy={busy} alone={order.items.length <= 1} />
+      </HStack>
+    </VStack>
   );
 }
 
@@ -427,48 +420,39 @@ function CompactSection({
   if (orders.length === 0) return null;
   const shown = all ? orders : orders.slice(0, FIRST_ROWS);
   return (
-    <VStack gap="sm" testID={testID}>
-      <Text variant="label" tone="muted" uppercase>
-        {`${title} · ${count ?? orders.length}`}
-      </Text>
-      {note ? (
-        <Text variant="caption" tone="muted">
-          {note}
-        </Text>
-      ) : null}
-      <Card padding="none">
-        {shown.map((o) => (
-          <ListRow
-            key={o.id}
-            title={orderTitle(o)}
-            subtitle={`${formatShortDate(o.orderedOn)} · ${formatMoney(o.total, o.currency)}${
-              o.status === 'applied' ? ' · split by item' : ''
-            }`}
-            trailing={
-              dismiss ? (
-                <IconButton
-                  icon="x"
-                  accessibilityLabel={`Dismiss order ${o.externalOrderId}`}
-                  onPress={() => void dismissOrderById(o.id)}
-                  testID={`order-dismiss-${o.id}`}
-                />
-              ) : undefined
-            }
-            testID={`order-${o.id}`}
-          />
-        ))}
-      </Card>
-      {orders.length > FIRST_ROWS ? (
-        <HStack>
-          <Button
-            label={all ? 'Show fewer' : `Show all ${orders.length}`}
-            size="sm"
-            variant="ghost"
-            onPress={() => setAll(!all)}
-            testID={`${testID}-all`}
-          />
-        </HStack>
-      ) : null}
-    </VStack>
+    <Section
+      title={title}
+      note={String(count ?? orders.length)}
+      caption={note}
+      action={orders.length > FIRST_ROWS ? (all ? 'Show fewer' : 'See all') : undefined}
+      onAction={() => setAll(!all)}
+      actionTestID={`${testID}-all`}
+      testID={testID}
+    >
+      {shown.map((o) => (
+        <ListRow
+          key={o.id}
+          title={orderTitle(o)}
+          subtitle={`${formatShortDate(o.orderedOn)} · ${formatMoney(o.total, o.currency)}${
+            o.status === 'applied' ? ' · split by item' : ''
+          }`}
+          trailing={
+            dismiss ? (
+              <IconButton
+                icon="x"
+                accessibilityLabel={`Dismiss order ${o.externalOrderId}`}
+                onPress={() => void dismissOrderById(o.id)}
+                testID={`order-dismiss-${o.id}`}
+              />
+            ) : undefined
+          }
+          testID={`order-${o.id}`}
+        />
+      ))}
+    </Section>
   );
 }
+
+const styles = StyleSheet.create((theme) => ({
+  order: { paddingHorizontal: theme.space.lg, paddingVertical: theme.space.md },
+}));

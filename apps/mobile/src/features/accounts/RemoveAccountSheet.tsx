@@ -109,13 +109,13 @@ export function RemoveAccountSheet({
       await getAccountDetail(accountId);
       if (mine !== session.current) return;
       await load(
-        "Your Worker's answer was lost, and the account is still there, so it was not removed. Read the details again and confirm if you still want to remove it.",
+        "Your backend's answer was lost, and the account is still there, so it was not removed. Read the details again and confirm if you still want to remove it.",
       );
     } catch (e) {
       if (mine !== session.current || isSuperseded(e)) return;
       if (e instanceof BackendError && e.status === 404) {
         removed(
-          "Removed. Your Worker's answer was lost, but the account is gone. Pull down on Accounts to see where quick cash entries go now.",
+          "Removed. Your backend's answer was lost, but the account is gone. Pull down on Accounts to see where quick cash entries go now.",
         );
         return;
       }
@@ -142,7 +142,7 @@ export function RemoveAccountSheet({
       haptic('reject');
       if (e instanceof BackendError && e.status === 409 && e.code === 'account_changed') {
         await load(
-          'Something about this account changed after you looked, so nothing was removed. Below is what your Worker has now. Read it again and confirm if you still want to remove it.',
+          'Something about this account changed after you looked, so nothing was removed. Below is what your backend has now. Read it again and confirm if you still want to remove it.',
         );
       } else if (
         e instanceof BackendError &&
@@ -150,10 +150,10 @@ export function RemoveAccountSheet({
         e.code === 'account_delete_refused'
       ) {
         await load(
-          'Your Worker refused, because something now stops this removal. Nothing was removed. The reasons are below.',
+          'Your backend refused, because something now stops this removal. Nothing was removed. The reasons are below.',
         );
       } else if (e instanceof BackendError && e.status === 404) {
-        removed('This account was already gone from your Worker.');
+        removed('This account was already gone from your backend.');
       } else if (e instanceof BackendError && (e.offline || e.status >= 500)) {
         await checkAfterLost();
       } else {
@@ -180,30 +180,30 @@ export function RemoveAccountSheet({
     >
       {phase === 'loading' ? (
         <Text variant="body" tone="muted" testID="remove-loading">
-          Asking your Worker what removing this account would do...
+          Asking your backend what removing this account would do...
         </Text>
       ) : phase === 'gone' ? (
         <VStack gap="md">
           <Text variant="body" testID="remove-gone">
-            This account is no longer on your Worker.
+            This account is no longer on your backend.
           </Text>
           <Button
             label="Close"
             variant="secondary"
-            onPress={() => removed('This account is no longer on your Worker.')}
+            onPress={() => removed('This account is no longer on your backend.')}
           />
         </VStack>
       ) : phase === 'load-failed' ? (
         <VStack gap="md">
           <Text variant="body" tone="danger" testID="remove-load-failed">
-            {`Your Worker could not say what removing this account would do, so nothing can be removed yet. ${problem ?? ''}`}
+            {`Your backend could not say what removing this account would do, so nothing can be removed yet. ${problem ?? ''}`}
           </Text>
           <Button label="Try again" variant="secondary" onPress={() => void load()} />
         </VStack>
       ) : phase === 'unsure' ? (
         <VStack gap="md">
           <Text variant="body" tone="danger" testID="remove-unsure">
-            {`Your Worker did not answer, so it is not known whether the account was removed. Check before doing anything else. ${problem ?? ''}`}
+            {`Your backend did not answer, so it is not known whether the account was removed. Check before doing anything else. ${problem ?? ''}`}
           </Text>
           <Button
             label="Check again"

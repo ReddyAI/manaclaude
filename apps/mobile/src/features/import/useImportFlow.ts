@@ -200,7 +200,7 @@ export function useImportFlow() {
       } catch (e) {
         if (isSuperseded(e)) return errorText(e);
         if (errorStatus(e) === 404)
-          return 'Your Worker cannot copy notes or categories from a file yet. Keep both or skip the row.';
+          return 'Your backend cannot copy notes or categories from a file yet. Keep both or skip the row.';
         return errorText(e);
       }
     },

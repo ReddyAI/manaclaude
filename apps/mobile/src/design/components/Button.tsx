@@ -126,7 +126,7 @@ const styles = StyleSheet.create((theme) => ({
       variant === 'primary'
         ? theme.colors.accent
         : variant === 'secondary'
-          ? theme.colors.surfaceSunken
+          ? theme.colors.fill
           : variant === 'danger'
             ? theme.colors.dangerMuted
             : 'transparent',
@@ -146,7 +146,7 @@ const styles = StyleSheet.create((theme) => ({
         variant === 'primary'
           ? theme.colors.accent
           : variant === 'secondary'
-            ? theme.colors.surfaceSunken
+            ? theme.colors.fill
             : 'transparent',
     };
   },

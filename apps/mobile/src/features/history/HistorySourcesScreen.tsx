@@ -5,15 +5,16 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { TextField } from '../../design/components/Controls';
-import { Banner, EmptyState, SectionHeader } from '../../design/components/Decor';
+import { Banner } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
-import { goTo } from '../planning/navigate';
+import { goTo } from '../../navigation/navigate';
 import { AccountSourceCard } from './AccountSourceCard';
 import { fetchOptions } from './backfillModel';
 import { bankReviewsStore, historyStore } from './historyApi';
@@ -64,18 +65,12 @@ export function HistorySourcesScreen() {
     <Screen
       title="History sources"
       subtitle="Monefy before a cutoff, the bank after"
-      actions={<BackAction fallback="/settings" />}
+      back="/settings"
+      width="narrow"
       testID="screen-history"
     >
       {!ready ? (
-        <Card>
-          <EmptyState
-            icon="clock"
-            title="Needs your Worker"
-            message="History sources are kept by your Worker. Enter its address and token in Settings, Backend."
-            testID="history-no-backend"
-          />
-        </Card>
+        <NeedsBackend why="History sources are kept on your backend." testID="history-no-backend" />
       ) : store.value === null ? (
         <Card>
           {store.error ? (
@@ -95,7 +90,7 @@ export function HistorySourcesScreen() {
             </VStack>
           ) : (
             <Text variant="body" tone="muted" testID="history-loading">
-              Loading from your Worker...
+              Loading from your backend...
             </Text>
           )}
         </Card>
@@ -123,9 +118,9 @@ export function HistorySourcesScreen() {
             </Banner>
           ) : null}
 
-          <Card>
+          <Section title="Cutoff" padded>
             <VStack gap="sm">
-              <Text variant="body" tone="muted">
+              <Text variant="caption" tone="muted">
                 {`Before the cutoff, your Monefy entries are the history of your connected bank and card accounts. From the cutoff on, only the bank's transactions are saved for them, so the two never overlap. Cash, investment and accounts with no connection keep every source.`}
               </Text>
               <TextField
@@ -144,83 +139,75 @@ export function HistorySourcesScreen() {
                     : 'Saved.'}
               </Text>
             </VStack>
-          </Card>
+          </Section>
 
-          <View>
-            <SectionHeader title="Connected bank and card accounts" />
-            <VStack gap="sm">
-              {governed.length === 0 ? (
-                <Card>
-                  <Text variant="body" tone="muted" testID="history-no-accounts">
-                    No connected bank or card account yet. You can save the cutoff now; accounts you
-                    connect later follow it.
-                  </Text>
-                </Card>
-              ) : (
-                governed.map((a) => (
-                  <AccountSourceCard
-                    key={a.id}
-                    account={a}
-                    draft={editor.draft.accounts[a.id]}
-                    defaultCutoff={editor.draft.defaultCutoff}
-                    transactions={data.transactions}
-                    history={periodsFrom.find((h) => h.accountId === a.id)}
-                    fetchable={fetchOptions(
-                      a,
-                      data.connections.find((c) => c.id === a.connectionId),
-                      store.value?.accounts.find((h) => h.accountId === a.id),
-                      today,
-                    )}
-                    onChange={(patch) => editor.setAccount(a.id, patch)}
-                  />
-                ))
-              )}
-              <Text variant="caption" tone="muted">
-                {REPLACES_ALL}
+          {governed.length === 0 ? (
+            <Section title="Connected bank and card accounts" padded>
+              <Text variant="body" tone="muted" testID="history-no-accounts">
+                No connected bank or card account yet. You can save the cutoff now; accounts you
+                connect later follow it.
               </Text>
-              <Text variant="caption" tone="muted">
-                {NOT_COMPLETE}
-              </Text>
-            </VStack>
-          </View>
+            </Section>
+          ) : (
+            governed.map((a) => (
+              <AccountSourceCard
+                key={a.id}
+                account={a}
+                draft={editor.draft.accounts[a.id]}
+                defaultCutoff={editor.draft.defaultCutoff}
+                transactions={data.transactions}
+                history={periodsFrom.find((h) => h.accountId === a.id)}
+                fetchable={fetchOptions(
+                  a,
+                  data.connections.find((c) => c.id === a.connectionId),
+                  store.value?.accounts.find((h) => h.accountId === a.id),
+                  today,
+                )}
+                onChange={(patch) => editor.setAccount(a.id, patch)}
+              />
+            ))
+          )}
+          <VStack gap="xs">
+            <Text variant="caption" tone="muted">
+              {REPLACES_ALL}
+            </Text>
+            <Text variant="caption" tone="muted">
+              {NOT_COMPLETE}
+            </Text>
+          </VStack>
 
-          <View>
-            <SectionHeader title="Every account, by month" />
-            <Card padding="none">
-              {coverage.length === 0 ? (
-                <View style={styles.row}>
-                  <Text variant="body" tone="muted" testID="history-coverage-empty">
-                    No transactions yet.
-                  </Text>
+          <Section
+            title="Every account, by month"
+            foot={`Months with few Monefy entries are where the bank may fill the gap. "Other" is cash entries, statement files and anything typed in by hand.`}
+          >
+            {coverage.length === 0 ? (
+              <Text variant="body" tone="muted" style={styles.row} testID="history-coverage-empty">
+                No transactions yet.
+              </Text>
+            ) : (
+              coverage.slice(0, shownMonths).map((c) => (
+                <View key={c.month} style={styles.row} testID={`history-coverage-${c.month}`}>
+                  <HStack justify="space-between" gap="sm">
+                    <Text variant="body">{formatMonth(c.month)}</Text>
+                    <Text variant="caption" tone={c.monefy + c.bank === 0 ? 'pending' : 'muted'}>
+                      {`${c.monefy} Monefy · ${c.bank} bank · ${c.other} other`}
+                    </Text>
+                  </HStack>
                 </View>
-              ) : (
-                coverage.slice(0, shownMonths).map((c) => (
-                  <View key={c.month} style={styles.row} testID={`history-coverage-${c.month}`}>
-                    <HStack justify="space-between" gap="sm">
-                      <Text variant="body">{formatMonth(c.month)}</Text>
-                      <Text variant="caption" tone={c.monefy + c.bank === 0 ? 'pending' : 'muted'}>
-                        {`${c.monefy} Monefy · ${c.bank} bank · ${c.other} other`}
-                      </Text>
-                    </HStack>
-                  </View>
-                ))
-              )}
-            </Card>
+              ))
+            )}
             {coverage.length > shownMonths ? (
-              <HStack>
+              <HStack style={styles.row}>
                 <Button
                   label="Show older months"
                   size="sm"
-                  variant="ghost"
+                  variant="secondary"
                   onPress={() => setShownMonths((n) => n + MONTHS_SHOWN)}
                   testID="history-coverage-more"
                 />
               </HStack>
             ) : null}
-            <Text variant="caption" tone="muted">
-              {`Months with few Monefy entries are where the bank may fill the gap. "Other" is cash entries, statement files and anything typed in by hand.`}
-            </Text>
-          </View>
+          </Section>
 
           {editor.problems.length > 0 ? (
             <Card>
@@ -238,7 +225,7 @@ export function HistorySourcesScreen() {
             <Banner tone="pending" icon="triangle-alert">
               <VStack gap="xs">
                 <Text variant="body" testID="history-unsure">
-                  {`Your Worker didn't answer, so the app doesn't know whether the settings were saved. Try again sends exactly the same thing; if the first one was saved, the Worker says so and nothing changes twice.`}
+                  {`Your backend didn't answer, so the app doesn't know whether the settings were saved. Try again sends exactly the same thing; if the first one was saved, the backend says so and nothing changes twice.`}
                 </Text>
                 <HStack gap="sm">
                   <Button
@@ -271,7 +258,7 @@ export function HistorySourcesScreen() {
           ) : editor.result?.kind === 'changed' ? (
             <Banner tone="pending" icon="info">
               <Text variant="body" testID="history-changed">
-                Something changed on your Worker since the check (a sync, an import or another
+                Something changed on your backend since the check (a sync, an import or another
                 device), so nothing was saved. Check the settings again before saving.
               </Text>
             </Banner>
@@ -303,7 +290,7 @@ export function HistorySourcesScreen() {
               testID="history-check-button"
             />
             <Text variant="caption" tone="muted">
-              Your Worker checks the settings against what is already saved. Nothing is saved,
+              Your backend checks the settings against what is already saved. Nothing is saved,
               hidden or deleted until you press Save.
             </Text>
           </View>
@@ -317,8 +304,6 @@ const styles = StyleSheet.create((theme) => ({
   row: {
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.sm,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
   last: { gap: theme.space.xs, paddingBottom: theme.space.lg },
 }));

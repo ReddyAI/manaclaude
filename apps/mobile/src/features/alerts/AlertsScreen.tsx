@@ -7,13 +7,14 @@ import { Button, IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Badge, type BadgeTone } from '../../design/components/Controls';
 import { Banner, EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Divided, HStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useLookups, useToday } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
-import { BackAction } from '../planning/BackAction';
 import { ShowOlder } from '../../data/backend/ShowOlder';
 import { dismiss, loadAlerts, loadMoreAlerts, useAlerts } from './alertsStore';
 import { DismissedAlerts } from './DismissedAlerts';
@@ -50,14 +51,8 @@ export function AlertsScreen() {
 
   if (!ready) {
     return (
-      <Screen title="Alerts" actions={<BackAction fallback="/" />} testID="screen-alerts">
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Alerts are raised by your Worker. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+      <Screen title="Alerts" back="/" width="narrow" testID="screen-alerts">
+        <NeedsBackend why="Alerts come from your backend." />
       </Screen>
     );
   }
@@ -133,16 +128,14 @@ export function AlertsScreen() {
   return (
     <Screen
       title="Alerts"
+      back="/"
       actions={
-        <HStack gap="xs">
-          <IconButton
-            icon="refresh-cw"
-            accessibilityLabel="Reload alerts"
-            onPress={() => void loadAlerts()}
-            testID="alerts-reload"
-          />
-          <BackAction fallback="/" />
-        </HStack>
+        <IconButton
+          icon="refresh-cw"
+          accessibilityLabel="Reload alerts"
+          onPress={() => void loadAlerts()}
+          testID="alerts-reload"
+        />
       }
       refreshControl={
         <RefreshControl
@@ -155,6 +148,7 @@ export function AlertsScreen() {
           }}
         />
       }
+      width="narrow"
       testID="screen-alerts"
     >
       {error ? (
@@ -175,21 +169,19 @@ export function AlertsScreen() {
           <EmptyState
             icon="bell"
             title="No alerts"
-            message="Your Worker looks once a day for a charge that appears twice, one far above the usual for that merchant, and a subscription that went up. What it finds is listed here."
+            message="Your backend looks once a day for a charge that appears twice, one far above the usual for that merchant, and a subscription that went up. What it finds is listed here."
           />
         </Card>
       ) : (
         <>
-          <VStack gap="xxs">
-            <Text variant="bodyStrong" testID="alerts-count">
-              {`${alerts.length} ${alerts.length === 1 ? 'alert' : 'alerts'}`}
-            </Text>
-            <Text variant="caption" tone="muted">
-              Each one is a hint to check, not a finding. A dismissed alert can be brought back from
-              the list at the bottom.
-            </Text>
-          </VStack>
-          <Card padding="none">{alerts.map(row)}</Card>
+          <Section
+            title={`${alerts.length} ${alerts.length === 1 ? 'alert' : 'alerts'}`}
+            titleTestID="alerts-count"
+            foot="Each one is a hint to check, not a finding. A dismissed alert can be brought back from the list at the bottom."
+            testID="alerts-list"
+          >
+            <Divided>{alerts.map(row)}</Divided>
+          </Section>
           <ShowOlder
             more={nextCursor !== null}
             loading={loadingMore}
@@ -208,7 +200,5 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.space.xs,
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
 }));

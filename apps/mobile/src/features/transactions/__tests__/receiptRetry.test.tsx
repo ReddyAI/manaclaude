@@ -79,7 +79,7 @@ afterEach(() => {
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 
 describe('isUnreadReceipt', () => {
-  it('is true only for a receipt on the Worker with no details at all', () => {
+  it('is true only for a receipt on the backend with no details at all', () => {
     expect(isUnreadReceipt(unread)).toBe(true);
     expect(isUnreadReceipt({ ...unread, status: 'matched' })).toBe(true);
     expect(isUnreadReceipt({ ...unread, status: 'processing' })).toBe(false);
@@ -98,7 +98,7 @@ describe('isUnreadReceipt', () => {
 });
 
 describe('Read again', () => {
-  it('asks the Worker once, shows what it read and loads the data again', async () => {
+  it('asks the backend once, shows what it read and loads the data again', async () => {
     backend = await goLive(data, {
       [RETRY]: () => json(200, { receipt: read, match: null, candidates: [] }),
     });
@@ -115,7 +115,7 @@ describe('Read again', () => {
     await waitFor(() => expect(backend!.sent('GET /v1/dataset').length).toBe(loads + 1));
   });
 
-  it('says when the Worker is already reading it', async () => {
+  it('says when the backend is already reading it', async () => {
     backend = await goLive(data, {
       [RETRY]: () => json(409, { error: 'receipt_scan_unavailable', message: 'In progress.' }),
     });

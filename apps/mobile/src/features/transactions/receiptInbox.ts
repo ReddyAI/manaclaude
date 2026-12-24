@@ -27,7 +27,7 @@ export function receiptsToAttach(data: Pick<FinanceDataset, 'receipts'>): Receip
 /** Plain words for why a receipt is in the list. */
 export function waitingReason(receipt: Receipt): string {
   if (receipt.matchedTransactionId !== null)
-    return 'Attached, but your Worker was not sure it is the right transaction.';
+    return 'Attached, but your backend was not sure it is the right transaction.';
   if (receipt.status === 'failed') return 'Could not be read, and has no transaction.';
   if (receipt.status === 'needs_review')
     return 'Has no transaction. Its old one was deleted, or the match was not clear.';

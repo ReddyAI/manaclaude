@@ -14,15 +14,16 @@ import { HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { useLookups } from '../../data/selectors';
 import { useFinance } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import { attachReceiptOnWorker, checkAttached, type AttachOutcome } from './actions';
 import { pickReceiptImage, receiptSourcesAvailable, type ReceiptSource } from './receiptFiles';
 import { ReceiptImage } from './ReceiptImage';
@@ -60,33 +61,27 @@ export function ReceiptsToAttachScreen() {
   return (
     <Screen
       title="Receipts to attach"
-      actions={<BackAction fallback="/transactions" />}
+      back="/transactions"
       refreshControl={refreshControl}
+      width="narrow"
       testID="screen-receipts-to-attach"
     >
       {!ready ? (
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Receipts are kept by your Worker. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+        <NeedsBackend why="Receipts are kept on your backend." />
       ) : !live ? (
         <Card>
           <EmptyState
             icon="receipt"
             title="Your data has not loaded yet"
-            message="Pull down to load your data from your Worker."
+            message="Pull down to load your data from your backend."
           />
         </Card>
       ) : null}
       {ready && live ? (
-        <Card>
+        <Section title="Add a receipt photo" padded>
           <VStack gap="sm">
-            <Text variant="bodyStrong">Add a receipt photo</Text>
             <Text variant="caption" tone="muted">
-              Your Worker reads it and looks for the purchase. When one is clear it is attached;
+              Your backend reads it and looks for the purchase. When one is clear it is attached;
               otherwise you see the likely purchases and why.
             </Text>
             <HStack gap="sm" wrap>
@@ -109,7 +104,7 @@ export function ReceiptsToAttachScreen() {
               </Text>
             ) : null}
           </VStack>
-        </Card>
+        </Section>
       ) : null}
       {!ready || !live ? null : list.length === 0 ? (
         <Card>
@@ -120,34 +115,33 @@ export function ReceiptsToAttachScreen() {
           />
         </Card>
       ) : (
-        <>
-          <Text variant="caption" tone="muted">
-            Tap a receipt to see it and pick the purchase it belongs to.
-          </Text>
-          <Card padding="none">
-            {list.map((r) => (
-              <ListRow
-                key={r.id}
-                title={r.merchant ?? 'Receipt'}
-                subtitle={[r.date ? formatShortDate(r.date) : 'Date not read', waitingReason(r)]
-                  .filter(Boolean)
-                  .join(' · ')}
-                trailing={
-                  <VStack align="flex-end" gap="xxs">
-                    {r.total !== null && r.currency ? (
-                      <MoneyText amount={r.total} currency={r.currency} size="small" />
-                    ) : null}
-                    {r.status === 'failed' ? <Badge label="Not read" tone="danger" /> : null}
-                    {r.matchedTransactionId ? <Badge label="Check match" tone="pending" /> : null}
-                  </VStack>
-                }
-                onPress={() => setOpenId(r.id)}
-                showChevron
-                testID={`receipt-to-attach-${r.id}`}
-              />
-            ))}
-          </Card>
-        </>
+        <Section
+          title="Waiting for a purchase"
+          note={String(list.length)}
+          caption="Tap a receipt to see it and pick the purchase it belongs to."
+        >
+          {list.map((r) => (
+            <ListRow
+              key={r.id}
+              title={r.merchant ?? 'Receipt'}
+              subtitle={[r.date ? formatShortDate(r.date) : 'Date not read', waitingReason(r)]
+                .filter(Boolean)
+                .join(' · ')}
+              trailing={
+                <VStack align="flex-end" gap="xxs">
+                  {r.total !== null && r.currency ? (
+                    <MoneyText amount={r.total} currency={r.currency} size="small" />
+                  ) : null}
+                  {r.status === 'failed' ? <Badge label="Not read" tone="danger" /> : null}
+                  {r.matchedTransactionId ? <Badge label="Check match" tone="pending" /> : null}
+                </VStack>
+              }
+              onPress={() => setOpenId(r.id)}
+              showChevron
+              testID={`receipt-to-attach-${r.id}`}
+            />
+          ))}
+        </Section>
       )}
       <AttachReceiptSheet receipt={open} onClose={() => setOpenId(null)} />
       <BottomSheet

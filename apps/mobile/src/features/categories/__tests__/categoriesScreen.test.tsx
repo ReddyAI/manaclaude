@@ -97,7 +97,7 @@ describe('categories screen', () => {
     expect(backend.calls).toHaveLength(0);
   });
 
-  it("lists the Worker's categories by group, in order, with the archived ones apart", async () => {
+  it("lists the backend's categories by group, in order, with the archived ones apart", async () => {
     worker();
     await open();
     expect(backend.sent(GET)).toHaveLength(1);
@@ -106,6 +106,9 @@ describe('categories screen', () => {
     expect(screen.getByTestId('category-group-grp_income')).toBeTruthy();
     expect(screen.getByTestId('category-archived')).toBeTruthy();
     expect(screen.getByTestId('category-restore-cat_old')).toBeTruthy();
+    // The arrows show only while the order is being changed.
+    expect(screen.queryByTestId('category-up-cat_dining')).toBeNull();
+    await press('categories-order');
     expect(screen.queryByTestId('category-up-cat_old')).toBeNull();
     // First and last of a group cannot move further.
     expect(screen.getByTestId('category-up-cat_groceries').props.accessibilityState.disabled).toBe(
@@ -157,13 +160,15 @@ describe('categories screen', () => {
     expect(backend.sent('PATCH /v1/categories/cat_coffee')[1]!.body).toEqual({ archived: true });
     expect(getFinance().categories.find((c) => c.id === 'cat_coffee')!.archived).toBe(true);
     await press('category-restore-cat_coffee');
-    await waitFor(() => expect(screen.getByTestId('category-up-cat_coffee')).toBeTruthy());
+    await waitFor(() => expect(screen.queryByTestId('category-restore-cat_coffee')).toBeNull());
+    expect(screen.getByTestId('category-row-cat_coffee')).toBeTruthy();
     expect(backend.sent('PATCH /v1/categories/cat_coffee')[2]!.body).toEqual({ archived: false });
   });
 
   it('moves a category with one reorder call naming the whole group', async () => {
     worker();
     await open();
+    await press('categories-order');
     await press('category-down-cat_groceries');
     await waitFor(() =>
       expect(screen.getByTestId('category-up-cat_dining').props.accessibilityState.disabled).toBe(
@@ -184,10 +189,11 @@ describe('categories screen', () => {
         json(409, { error: 'reorder_changed', message: 'The list changed.' }),
     });
     await open();
+    await press('categories-order');
     await press('category-down-cat_groceries');
     await waitFor(() => expect(screen.getByTestId('categories-problem')).toBeTruthy());
     expect(
-      screen.getByText(/The list changed on your Worker meanwhile, so nothing moved/),
+      screen.getByText(/The list changed on your backend meanwhile, so nothing moved/),
     ).toBeTruthy();
     await waitFor(() => expect(backend.sent(GET)).toHaveLength(2));
   });
@@ -371,7 +377,7 @@ describe('merging categories', () => {
     expect(categoriesStore.get().value?.some((c) => c.id === 'cat_coffee')).toBe(false);
   });
 
-  it("shows the Worker's refusal and keeps the category", async () => {
+  it("shows the backend's refusal and keeps the category", async () => {
     worker({
       'POST /v1/categories/cat_coffee/merge': () =>
         json(400, {
@@ -493,6 +499,7 @@ describe('category groups', () => {
         name: 'Getting around',
       }),
     );
+    await press('categories-order');
     await press('group-up-grp_transport');
     await waitFor(() => expect(backend.sent('POST /v1/category-groups/reorder')).toHaveLength(1));
     expect(backend.sent('POST /v1/category-groups/reorder')[0]!.body).toEqual({
@@ -507,6 +514,7 @@ describe('category groups', () => {
         'grp_transfers',
       ],
     });
+    await press('categories-order');
     await press('group-delete-grp_transport');
     await waitFor(() =>
       expect(backend.sent('DELETE /v1/category-groups/grp_transport')).toHaveLength(1),

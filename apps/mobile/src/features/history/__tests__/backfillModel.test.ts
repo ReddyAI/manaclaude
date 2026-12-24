@@ -180,7 +180,7 @@ describe('answers that may or may not have been saved', () => {
     expect(isLostAnswer(502, 'error')).toBe(true);
   });
 
-  it('trusts the refusals the Worker gives on purpose', () => {
+  it('trusts the refusals the backend gives on purpose', () => {
     expect(isLostAnswer(0, 'superseded')).toBe(false);
     expect(isLostAnswer(503, 'maintenance')).toBe(false);
     expect(isLostAnswer(502, 'provider_error')).toBe(false);
@@ -191,7 +191,7 @@ describe('answers that may or may not have been saved', () => {
 
   it('turns every documented refusal into plain words', () => {
     const t = (status: number, code: string) =>
-      backfillErrorText(status, code, 'From the Worker.', '2025-04');
+      backfillErrorText(status, code, 'From the backend.', '2025-04');
     expect(t(409, 'backfill_changed')).toMatch(/^The bank's answer or your history changed/);
     expect(t(409, 'history_policy_changed')).toBe(t(409, 'backfill_changed'));
     expect(t(400, 'invalid_backfill_month')).toMatch(/^April 2025 isn't a saved month/);
@@ -199,10 +199,10 @@ describe('answers that may or may not have been saved', () => {
     expect(t(409, 'backfill_unavailable')).toMatch(/still syncing or needs repair/);
     expect(t(400, 'backfill_too_large')).toMatch(/more transactions than one save can take/);
     expect(t(503, 'maintenance')).toMatch(/paused for a backup or an update/);
-    expect(t(502, 'provider_error')).toBe('From the Worker. Nothing was saved.');
-    expect(t(429, 'rate_limited')).toBe('From the Worker. Nothing was saved.');
-    expect(t(409, 'needs_repair')).toBe('From the Worker. Nothing was saved.');
-    expect(t(404, 'not_found')).toBe('This account is no longer on your Worker.');
-    expect(t(400, 'validation')).toBe('From the Worker.');
+    expect(t(502, 'provider_error')).toBe('From the backend. Nothing was saved.');
+    expect(t(429, 'rate_limited')).toBe('From the backend. Nothing was saved.');
+    expect(t(409, 'needs_repair')).toBe('From the backend. Nothing was saved.');
+    expect(t(404, 'not_found')).toBe('This account is no longer on your backend.');
+    expect(t(400, 'validation')).toBe('From the backend.');
   });
 });

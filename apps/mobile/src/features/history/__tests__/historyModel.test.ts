@@ -111,7 +111,7 @@ describe('months that can go to the bank', () => {
   });
 });
 
-describe('the policy sent to the Worker', () => {
+describe('the policy sent to the backend', () => {
   const ids = ['acc_savings', 'acc_checking', 'acc_card'];
 
   it('leaves out an account on the default with no months, sorts accounts and months', () => {

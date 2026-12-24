@@ -10,8 +10,11 @@ export interface CardProps {
   onPress?: () => void;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  /** Style of the wrapper a pressable card gets (flex: 1 for cards side by side). */
+  containerStyle?: StyleProp<ViewStyle>;
   /** Sunken cards sit inside other cards. */
   tone?: 'surface' | 'sunken' | 'accent';
+  testID?: string;
 }
 
 /** Surface container. Raised, flat or outlined depending on the look. */
@@ -21,12 +24,23 @@ export function Card({
   onPress,
   accessibilityLabel,
   style,
+  containerStyle,
   tone = 'surface',
+  testID,
 }: CardProps) {
-  const body = <View style={[styles.card(padding, tone), style]}>{children}</View>;
+  const body = (
+    <View style={[styles.card(padding, tone), style]} testID={testID}>
+      {children}
+    </View>
+  );
   if (!onPress) return body;
   return (
-    <PressableScale onPress={onPress} accessibilityLabel={accessibilityLabel} pressHaptic="tap">
+    <PressableScale
+      onPress={onPress}
+      accessibilityLabel={accessibilityLabel}
+      pressHaptic="tap"
+      containerStyle={containerStyle}
+    >
       {body}
     </PressableScale>
   );
@@ -42,6 +56,8 @@ const styles = StyleSheet.create((theme) => ({
           : theme.colors.surface,
     borderRadius: theme.radius.lg,
     padding: theme.space[padding],
+    // Rows reach the card's edges, so their pressed tint has to stop at its corners.
+    overflow: padding === 'none' ? 'hidden' : 'visible',
     borderWidth:
       theme.layout.card === 'outlined' && tone === 'surface' ? theme.size.borderWidth : 0,
     borderColor: theme.colors.border,

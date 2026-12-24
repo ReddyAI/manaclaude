@@ -41,7 +41,7 @@ describe('statusLines', () => {
     const s = statusLines(status({ provider: 'anthropic' }));
     expect(s.headline).toBe('AI is on, using Anthropic');
     expect(s.lines).toEqual([
-      'No Anthropic key is set on the Worker.',
+      'No Anthropic key is set on the backend.',
       'Today: 12 of 300 Workers AI calls used. Your questions go to Anthropic, which this count does not cover.',
     ]);
   });
@@ -57,15 +57,15 @@ describe('askFailure', () => {
       askFailure(new BackendError(409, 'ai_disabled', 'AI is turned off in Settings.')),
     ).toEqual({
       kind: 'disabled',
-      text: 'AI is switched off on your Worker, so nothing was sent to any AI. To ask questions, turn on AI features in Settings, AI.',
+      text: 'AI is switched off on your backend, so nothing was sent to any AI. To ask questions, turn on AI features in Settings, AI.',
     });
     expect(
       askFailure(
-        new BackendError(503, 'ai_unavailable', 'Workers AI is not bound to this Worker.'),
+        new BackendError(503, 'ai_unavailable', 'Workers AI is not bound to this backend.'),
       ),
     ).toEqual({
       kind: 'unavailable',
-      text: 'The AI could not be reached, so there is no answer. The Worker said: Workers AI is not bound to this Worker.',
+      text: 'The AI could not be reached, so there is no answer. The backend said: Workers AI is not bound to this backend.',
     });
   });
 
@@ -105,7 +105,7 @@ describe('askHistory', () => {
     ]);
   });
 
-  it('stops at a turn the Worker would refuse, so the question still goes', () => {
+  it('stops at a turn the backend would refuse, so the question still goes', () => {
     expect(askHistory([turn(2), turn(1, 'x'.repeat(4001))])).toEqual([turn(2)]);
     expect(askHistory([turn(1, 'x'.repeat(4001))])).toEqual([]);
   });

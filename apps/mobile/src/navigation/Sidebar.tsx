@@ -1,46 +1,100 @@
-import { Pressable, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { ScrollView, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import { Icon } from '../design/components/Icon';
+import { Icon, type IconName } from '../design/components/Icon';
+import { PressableRow } from '../design/components/PressableRow';
 import { Text } from '../design/components/Text';
-import { TABS, type TabDef } from './tabs';
+import { SIDEBAR_LINKS, TABS, type SidebarLink, type TabDef } from './tabs';
+
+const DAILY = TABS.filter((t) => t.bar);
+const WEALTH = TABS.filter((t) => t.name === 'networth');
+const END = TABS.filter((t) => t.name === 'settings');
 
 /**
- * The wide-screen sidebar: every main screen, the current one marked. The tab
- * layout shows it beside the tabs, and the root layout beside screens opened
- * from them, so it never goes away at desktop width.
+ * The wide-screen sidebar: the daily screens, then the reports, with Settings
+ * at the foot. The tab layout shows it beside the tabs, and the root layout
+ * beside screens opened from them, so it never goes away at desktop width.
  */
 export function Sidebar({
   activeName,
+  action,
   onSelect,
+  onOpenLink,
 }: {
+  /** A tab's name, or the id of one of SIDEBAR_LINKS. */
   activeName: string | null;
+  /** The one thing to do from anywhere (add cash), under the app's name. */
+  action?: ReactNode;
   onSelect: (tab: TabDef) => void;
+  onOpenLink: (link: SidebarLink) => void;
 }) {
+  const tab = (t: TabDef) => (
+    <Item
+      key={t.name}
+      title={t.title}
+      icon={t.icon}
+      active={t.name === activeName}
+      onPress={() => onSelect(t)}
+      testID={`tab-${t.name}`}
+    />
+  );
   return (
     <View style={styles.sidebar} accessibilityRole="tablist">
-      <Text variant="headline" style={styles.brand}>
+      <Text variant="pageTitle" style={styles.brand}>
         Billionaire
       </Text>
-      {TABS.map((tab) => {
-        const active = tab.name === activeName;
-        return (
-          <Pressable
-            key={tab.name}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            accessibilityLabel={tab.title}
-            onPress={() => onSelect(tab)}
-            style={styles.sideItem(active)}
-            testID={`tab-${tab.name}`}
-          >
-            <Icon name={tab.icon} size="md" tone={active ? 'default' : 'muted'} />
-            <Text variant="bodyStrong" tone={active ? 'default' : 'muted'}>
-              {tab.title}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {action ? <View style={styles.action}>{action}</View> : null}
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.group}>{DAILY.map(tab)}</View>
+        <View style={styles.group}>
+          <Text variant="caption" tone="faint" style={styles.groupTitle}>
+            Reports
+          </Text>
+          {WEALTH.map(tab)}
+          {SIDEBAR_LINKS.map((l) => (
+            <Item
+              key={l.id}
+              title={l.title}
+              icon={l.icon}
+              active={l.id === activeName}
+              onPress={() => onOpenLink(l)}
+              testID={`link-${l.id}`}
+            />
+          ))}
+        </View>
+      </ScrollView>
+      <View style={styles.group}>{END.map(tab)}</View>
     </View>
+  );
+}
+
+function Item({
+  title,
+  icon,
+  active,
+  onPress,
+  testID,
+}: {
+  title: string;
+  icon: IconName;
+  active: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <PressableRow
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={title}
+      onPress={onPress}
+      style={styles.item(active)}
+      testID={testID}
+    >
+      <Icon name={icon} size="md" tone={active ? 'default' : 'muted'} />
+      <Text variant="bodyStrong" tone={active ? 'default' : 'muted'} numberOfLines={1}>
+        {title}
+      </Text>
+    </PressableRow>
   );
 }
 
@@ -51,17 +105,22 @@ const styles = StyleSheet.create((theme, rt) => ({
     borderRightWidth: theme.size.hairline,
     borderRightColor: theme.colors.border,
     paddingTop: rt.insets.top + theme.space.xl,
+    paddingBottom: rt.insets.bottom + theme.space.lg,
     paddingHorizontal: theme.space.md,
-    gap: theme.space.xxs,
   },
   brand: { paddingHorizontal: theme.space.md, paddingBottom: theme.space.lg },
-  sideItem: (active: boolean) => ({
+  action: { paddingHorizontal: theme.space.xs, paddingBottom: theme.space.lg },
+  scroll: { gap: theme.space.lg },
+  group: { gap: theme.space.xxs },
+  groupTitle: { paddingHorizontal: theme.space.md, paddingBottom: theme.space.xs },
+  item: (active: boolean) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.space.md,
     paddingHorizontal: theme.space.md,
     minHeight: theme.size.touchTarget,
     borderRadius: theme.radius.md,
-    backgroundColor: active ? theme.colors.accentMuted : 'transparent',
+    overflow: 'hidden',
+    ...(active ? { backgroundColor: theme.colors.accentMuted } : {}),
   }),
 }));

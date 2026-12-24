@@ -98,7 +98,7 @@ describe('editing an account', () => {
     );
   });
 
-  it('fills the form from the Worker and sends only the change with its version', async () => {
+  it('fills the form from the backend and sends only the change with its version', async () => {
     await open({
       'GET /v1/accounts/acc_nre': () => json(200, { account: onWorker, version: V1 }),
       'PATCH /v1/accounts/acc_nre': (call) =>
@@ -155,7 +155,7 @@ describe('editing an account', () => {
     });
   });
 
-  it('on 409 account_changed shows the Worker’s values and waits for a new save', async () => {
+  it('on 409 account_changed shows the backend’s values and waits for a new save', async () => {
     let reads = 0;
     const changed = { ...onWorker, name: 'Renamed elsewhere' };
     await open({
@@ -193,7 +193,7 @@ describe('editing an account', () => {
     });
   });
 
-  it('after a lost answer reads first, and shows it as saved when the Worker has the change', async () => {
+  it('after a lost answer reads first, and shows it as saved when the backend has the change', async () => {
     let reads = 0;
     await open({
       'GET /v1/accounts/acc_nre': () => {
@@ -213,7 +213,7 @@ describe('editing an account', () => {
     expect(backend!.sent('PATCH /v1/accounts/acc_nre')).toHaveLength(1);
   });
 
-  it('after a lost answer the Worker does not have, shows its values and asks again', async () => {
+  it('after a lost answer the backend does not have, shows its values and asks again', async () => {
     await open({
       'GET /v1/accounts/acc_nre': () => json(200, { account: onWorker, version: V1 }),
       'PATCH /v1/accounts/acc_nre': () => json(500, { error: 'internal', message: 'Oops.' }),

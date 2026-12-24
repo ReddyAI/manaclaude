@@ -16,6 +16,14 @@ export interface ColorTokens {
   surface: string;
   surfaceRaised: string;
   surfaceSunken: string;
+  /** Fill of controls (chips, inputs, secondary buttons). Translucent, so it shows on the page and on cards. */
+  fill: string;
+  /** The sliding part of a segmented control. */
+  segmentThumb: string;
+  /** Laid over a row while it is pressed or hovered. */
+  pressed: string;
+  /** The empty part of a progress bar. */
+  track: string;
   border: string;
   borderStrong: string;
   overlay: string;
@@ -59,6 +67,8 @@ export interface TextStyleToken {
 export interface TypographyTokens {
   display: TextStyleToken;
   title: TextStyleToken;
+  /** Title of a screen opened from another one, beside the back button. */
+  pageTitle: TextStyleToken;
   headline: TextStyleToken;
   body: TextStyleToken;
   bodyStrong: TextStyleToken;
@@ -118,9 +128,15 @@ export interface SizeTokens {
   borderWidth: number;
   focusRing: number;
   maxContentWidth: number;
+  /** Widest a form or a page of text gets. */
+  readableWidth: number;
+  /** The list beside a page of settings on a wide screen. */
+  settingsListWidth: number;
   sheetHandleWidth: number;
   sheetHandleHeight: number;
   sheetMaxWidth: number;
+  /** The panel a detail opens in beside a list on wide screens. */
+  drawerWidth: number;
   chipHeight: number;
   badgeHeight: number;
   switchWidth: number;
@@ -267,14 +283,17 @@ const baseSize: SizeTokens = {
   sidebarWidth: 240,
   chartHeight: 200,
   chartHeightSmall: 72,
-  progressHeight: 8,
+  progressHeight: 6,
   hairline: 1,
   borderWidth: 1,
   focusRing: 2,
   maxContentWidth: 1180,
+  readableWidth: 760,
+  settingsListWidth: 340,
   sheetHandleWidth: 40,
   sheetHandleHeight: 5,
   sheetMaxWidth: 560,
+  drawerWidth: 440,
   chipHeight: 32,
   badgeHeight: 22,
   switchWidth: 48,
@@ -289,6 +308,10 @@ const midnight: LookTokens = {
       surface: '#08142A',
       surfaceRaised: '#0F1E3A',
       surfaceSunken: '#030B1A',
+      fill: 'rgba(255,255,255,0.08)',
+      segmentThumb: '#1B2B4A',
+      pressed: 'rgba(255,255,255,0.05)',
+      track: 'rgba(255,255,255,0.10)',
       border: 'rgba(255,255,255,0.08)',
       borderStrong: 'rgba(255,255,255,0.16)',
       overlay: 'rgba(0,4,12,0.72)',
@@ -325,6 +348,10 @@ const midnight: LookTokens = {
       surface: '#FFFFFF',
       surfaceRaised: '#FFFFFF',
       surfaceSunken: '#EBEFF6',
+      fill: 'rgba(0,8,20,0.05)',
+      segmentThumb: '#FFFFFF',
+      pressed: 'rgba(0,8,20,0.035)',
+      track: 'rgba(0,8,20,0.08)',
       border: 'rgba(0,8,20,0.08)',
       borderStrong: 'rgba(0,8,20,0.16)',
       overlay: 'rgba(0,8,20,0.40)',
@@ -359,8 +386,9 @@ const midnight: LookTokens = {
   },
   type: {
     display: t(FONT.bold, 44, 50, -1.2),
-    title: t(FONT.semibold, 28, 34, -0.6),
-    headline: t(FONT.semibold, 17, 22, -0.2),
+    title: t(FONT.semibold, 26, 32, -0.6),
+    pageTitle: t(FONT.semibold, 20, 26, -0.3),
+    headline: t(FONT.semibold, 16, 22, -0.2),
     body: t(FONT.regular, 15, 21),
     bodyStrong: t(FONT.medium, 15, 21),
     label: t(FONT.medium, 13, 17),
@@ -411,6 +439,10 @@ const warm: LookTokens = {
       surface: '#FFFFFF',
       surfaceRaised: '#FFFFFF',
       surfaceSunken: '#EFE8DF',
+      fill: 'rgba(91,60,30,0.08)',
+      segmentThumb: '#FFFFFF',
+      pressed: 'rgba(91,60,30,0.05)',
+      track: 'rgba(91,60,30,0.12)',
       border: '#E8DFD4',
       borderStrong: '#D8CBBB',
       overlay: 'rgba(43,33,24,0.40)',
@@ -447,6 +479,10 @@ const warm: LookTokens = {
       surface: '#221C17',
       surfaceRaised: '#2B241E',
       surfaceSunken: '#120F0C',
+      fill: 'rgba(255,236,214,0.08)',
+      segmentThumb: '#3D332A',
+      pressed: 'rgba(255,236,214,0.05)',
+      track: 'rgba(255,236,214,0.11)',
       border: '#362D25',
       borderStrong: '#4A3F34',
       overlay: 'rgba(10,7,4,0.66)',
@@ -482,7 +518,8 @@ const warm: LookTokens = {
   type: {
     display: t(FONT.bold, 36, 42, -0.8),
     title: t(FONT.semibold, 24, 30, -0.4),
-    headline: t(FONT.semibold, 17, 22, -0.1),
+    pageTitle: t(FONT.semibold, 20, 26, -0.3),
+    headline: t(FONT.semibold, 16, 22, -0.1),
     body: t(FONT.regular, 15, 21),
     bodyStrong: t(FONT.medium, 15, 21),
     label: t(FONT.medium, 13, 17),
@@ -533,6 +570,10 @@ const compact: LookTokens = {
       surface: '#FFFFFF',
       surfaceRaised: '#FFFFFF',
       surfaceSunken: '#ECEEF2',
+      fill: 'rgba(17,24,39,0.05)',
+      segmentThumb: '#FFFFFF',
+      pressed: 'rgba(17,24,39,0.035)',
+      track: 'rgba(17,24,39,0.09)',
       border: '#E1E4EA',
       borderStrong: '#C9CED8',
       overlay: 'rgba(17,24,39,0.40)',
@@ -569,6 +610,10 @@ const compact: LookTokens = {
       surface: '#161A21',
       surfaceRaised: '#1C212A',
       surfaceSunken: '#0A0D11',
+      fill: 'rgba(255,255,255,0.07)',
+      segmentThumb: '#2C333F',
+      pressed: 'rgba(255,255,255,0.045)',
+      track: 'rgba(255,255,255,0.10)',
       border: '#2A303B',
       borderStrong: '#3A4250',
       overlay: 'rgba(0,0,0,0.6)',
@@ -604,7 +649,8 @@ const compact: LookTokens = {
   type: {
     display: t(FONT.semibold, 28, 34, -0.5),
     title: t(FONT.semibold, 20, 26, -0.3),
-    headline: t(FONT.semibold, 15, 20),
+    pageTitle: t(FONT.semibold, 16, 22, -0.2),
+    headline: t(FONT.semibold, 14, 19),
     body: t(FONT.regular, 13, 18),
     bodyStrong: t(FONT.medium, 13, 18),
     label: t(FONT.medium, 12, 16),
@@ -634,7 +680,7 @@ const compact: LookTokens = {
     sidebarWidth: 208,
     chartHeight: 160,
     chartHeightSmall: 56,
-    progressHeight: 6,
+    progressHeight: 5,
     chipHeight: 26,
     badgeHeight: 18,
     switchWidth: 40,

@@ -590,7 +590,7 @@ describe('bank CSV layout', () => {
     expect(disabled('import-confirm')).toBe(false);
   });
 
-  it("with Codex's #31 the Worker already reads the file's own lines: one preview, nothing discarded", async () => {
+  it("with Codex's #31 the backend already reads the file's own lines: one preview, nothing discarded", async () => {
     const savedCsv = { ...csv, dateFormatAmbiguous: false, usedSavedMapping: true };
     // The Worker answers with this request's count (0), not the saved file's.
     preview.mockResolvedValue(makePreview({ csv: savedCsv, mapping: { ...mapping, skipRows: 0 } }));
@@ -794,7 +794,7 @@ describe('saves that do not go to plan', () => {
     );
   });
 
-  it('asks the Worker what happened when the answer to a save is lost, and never saves twice', async () => {
+  it('asks the backend what happened when the answer to a save is lost, and never saves twice', async () => {
     preview.mockResolvedValue(makePreview());
     commit.mockRejectedValue(new BackendError(0, 'offline', "The backend can't be reached."));
     lookup.mockResolvedValue({ ...record({ rowsAdded: 1 }), preview: null });
@@ -804,10 +804,10 @@ describe('saves that do not go to plan', () => {
     expect(commit).toHaveBeenCalledTimes(1);
     expect(lookup).toHaveBeenCalledWith('imp_1');
     expect(screen.getByText('1 added, 0 already there, 0 left out.')).toBeTruthy();
-    expect(screen.getByText(/read back from\s+your Worker/)).toBeTruthy();
+    expect(screen.getByText(/read back from\s+your backend/)).toBeTruthy();
   });
 
-  it('holds off when the Worker cannot be asked, then reports that nothing was saved', async () => {
+  it('holds off when the backend cannot be asked, then reports that nothing was saved', async () => {
     preview.mockResolvedValue(makePreview());
     commit.mockRejectedValue(new BackendError(0, 'offline', "The backend can't be reached."));
     lookup.mockRejectedValueOnce(new BackendError(0, 'offline', "The backend can't be reached."));
@@ -830,7 +830,7 @@ describe('saves that do not go to plan', () => {
     expect(await AsyncStorage.getItem('billionaire.pendingImport')).toBeNull();
   });
 
-  it('says so while the Worker is still saving', async () => {
+  it('says so while the backend is still saving', async () => {
     preview.mockResolvedValue(makePreview());
     commit.mockRejectedValue(
       new BackendError(409, 'conflict', 'This import is already being saved.'),
@@ -1011,7 +1011,7 @@ describe('a new account made by hand', () => {
     await press('new-account-balance-unknown');
   }
 
-  it('is not offered while the Worker has no route for it', async () => {
+  it('is not offered while the backend has no route for it', async () => {
     await render(<ImportScreen />);
     await press('import-pick');
     await waitFor(() => expect(screen.getByTestId('import-no-manual-accounts')).toBeTruthy());
@@ -1168,7 +1168,7 @@ describe('a new account made by hand', () => {
     expect(await stored()).toBeNull();
   });
 
-  it('drops a request the Worker refused outright', async () => {
+  it('drops a request the backend refused outright', async () => {
     create.mockRejectedValue(
       new BackendError(400, 'invalid_body', 'currency: use three uppercase letters.'),
     );
@@ -1253,7 +1253,7 @@ describe('same purchase: copy notes or category from a duplicate (Codex #57)', (
     return stored;
   }
 
-  it('asks the Worker, shows what would be copied, and sends it with the commit', async () => {
+  it('asks the backend, shows what would be copied, and sends it with the commit', async () => {
     const stored = await openDuplicate();
     commit.mockResolvedValue(saved({ added: 1, matched: 1, metadataMerged: 1 }));
     expect(disabled('import-confirm')).toBe(true);

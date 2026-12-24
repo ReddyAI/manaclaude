@@ -73,7 +73,7 @@ export function ReceiptImage({
       <View style={styles.box} testID={testID ? `${testID}-none` : undefined}>
         <Icon name="receipt" size="lg" tone="faint" />
         <Text variant="caption" tone="muted" align="center">
-          {"The photo is not on this device, and your Worker's data is not loaded."}
+          {"The photo is not on this device, and your backend's data is not loaded."}
         </Text>
       </View>
     );
@@ -81,7 +81,7 @@ export function ReceiptImage({
     return (
       <VStack gap="sm" align="center" testID={testID ? `${testID}-error` : undefined}>
         <Text variant="caption" tone="danger" align="center">
-          {`The photo could not be loaded from your Worker. ${state.error}`}
+          {`The photo could not be loaded from your backend. ${state.error}`}
         </Text>
         <Button
           label="Try again"
@@ -95,7 +95,7 @@ export function ReceiptImage({
     <View style={styles.box} testID={testID ? `${testID}-loading` : undefined}>
       <ActivityIndicator />
       <Text variant="caption" tone="muted">
-        Loading the photo from your Worker...
+        Loading the photo from your backend...
       </Text>
     </View>
   );

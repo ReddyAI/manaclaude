@@ -8,7 +8,7 @@ import { haptic } from '../../../design/haptics';
 import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { copyText } from '../../assistants/copy';
 import { mcpServerUrl } from '../../assistants/mcpClient';
-import { goTo } from '../../planning/navigate';
+import { goTo } from '../../../navigation/navigate';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 /**
@@ -28,7 +28,7 @@ export function AssistantsSection() {
       <SettingsGroup title="AI assistants">
         <SettingsRow
           label="Needs the backend"
-          description="Claude and Perplexity connect to your Worker. Enter its address and token in Settings, Backend."
+          description="Claude and Perplexity connect to your backend. Enter its address and token in Settings, Backend."
           control={null}
         />
       </SettingsGroup>

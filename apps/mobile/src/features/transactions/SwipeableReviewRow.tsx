@@ -1,18 +1,23 @@
-import { useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { View } from 'react-native';
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import ReanimatedSwipeable, {
   SwipeDirection,
   type SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { StyleSheet } from 'react-native-unistyles';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from '../../design/components/Icon';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import type { Lookups } from '../../data/selectors';
-import { ConfidencePill } from './ConfidencePill';
 import type { ReviewItem } from './reviewQueue';
-import { TransactionRow } from './TransactionRow';
+import { ReviewRow } from './ReviewRow';
 
 export interface SwipeableReviewRowProps {
   item: ReviewItem;
@@ -24,10 +29,13 @@ export interface SwipeableReviewRowProps {
   onOpen: (item: ReviewItem) => void;
 }
 
+/** How long a skipped row stays folded before it opens again at the end of the list. */
+const REOPEN_MS = 60;
+
 /**
- * One row of the review queue. Swipe right marks it reviewed (confirm
- * haptic), swipe left skips it (it moves to the end of the queue).
- * Uses Gesture Handler's ReanimatedSwipeable.
+ * One row of the review queue. The check, or a swipe right, marks it reviewed;
+ * a swipe left skips it (it moves to the end of the queue). Either way the row
+ * folds away and the next one takes its place.
  */
 export function SwipeableReviewRow({
   item,
@@ -36,23 +44,44 @@ export function SwipeableReviewRow({
   onSkip,
   onOpen,
 }: SwipeableReviewRowProps) {
+  const { theme } = useUnistyles();
   const swipeable = useRef<SwipeableMethods>(null);
+  const reducedMotion = useReducedMotion();
+  const height = useSharedValue(0);
+  /** 1 at rest, 0 folded away. */
+  const shown = useSharedValue(1);
 
-  const handleOpen = (direction: SwipeDirection) => {
-    // Swiping right slides the content right and reveals the left panel.
-    if (direction === SwipeDirection.RIGHT) {
-      haptic('confirm');
-      onReviewed(item);
-    } else {
-      haptic('tap');
-      onSkip(item);
+  const reopen = useCallback(() => {
+    shown.set(1);
+    swipeable.current?.reset();
+  }, [shown]);
+  // The list hands a used row to another transaction, which must not start folded or half swiped.
+  useLayoutEffect(reopen, [item.txn.id, reopen]);
+
+  const decide = (kind: 'reviewed' | 'skip') => {
+    haptic(kind === 'reviewed' ? 'confirm' : 'tap');
+    const save = () => (kind === 'reviewed' ? onReviewed(item) : onSkip(item));
+    if (reducedMotion) {
+      save();
+      reopen();
+      return;
     }
-    // Rows are recycled by the list; never hand a half-open row to the next item.
-    swipeable.current?.close();
+    shown.set(withTiming(0, { duration: theme.motion.fast }));
+    // A timer, so the decision is saved even when the screen closes half way.
+    setTimeout(() => {
+      save();
+      setTimeout(reopen, REOPEN_MS);
+    }, theme.motion.fast);
   };
 
+  const fold = useAnimatedStyle(() => ({
+    opacity: shown.get(),
+    height: shown.get() === 1 || height.get() === 0 ? 'auto' : height.get() * shown.get(),
+  }));
+
   return (
-    <View
+    <Animated.View
+      style={[styles.fold, fold]}
       accessible
       accessibilityLabel={`${item.title}, ${item.subtitle}. ${item.skipped ? 'Skipped. ' : ''}Swipe right to mark reviewed, left to skip.`}
       accessibilityActions={[
@@ -62,31 +91,37 @@ export function SwipeableReviewRow({
       ]}
       onAccessibilityAction={(e) => {
         const action = e.nativeEvent.actionName;
-        if (action === 'reviewed') handleOpen(SwipeDirection.RIGHT);
-        else if (action === 'skip') handleOpen(SwipeDirection.LEFT);
+        if (action === 'reviewed') decide('reviewed');
+        else if (action === 'skip') decide('skip');
         else onOpen(item);
       }}
     >
-      <ReanimatedSwipeable
-        ref={swipeable}
-        testID={`swipe-${item.txn.id}`}
-        friction={1}
-        overshootLeft={false}
-        overshootRight={false}
-        onSwipeableOpen={handleOpen}
-        renderLeftActions={(progress) => <Panel kind="reviewed" progress={progress} />}
-        renderRightActions={(progress) => <Panel kind="skip" progress={progress} />}
-      >
-        <View style={styles.content}>
-          <TransactionRow
-            row={item}
-            lookups={lookups}
-            onPress={() => onOpen(item)}
-            caption={<ConfidencePill item={item} />}
-          />
-        </View>
-      </ReanimatedSwipeable>
-    </View>
+      <View onLayout={(e) => height.set(e.nativeEvent.layout.height)}>
+        <ReanimatedSwipeable
+          ref={swipeable}
+          testID={`swipe-${item.txn.id}`}
+          friction={1}
+          overshootLeft={false}
+          overshootRight={false}
+          // Swiping right slides the content right and reveals the left panel.
+          onSwipeableOpen={(direction) =>
+            decide(direction === SwipeDirection.RIGHT ? 'reviewed' : 'skip')
+          }
+          renderLeftActions={(progress) => <Panel kind="reviewed" progress={progress} />}
+          renderRightActions={(progress) => <Panel kind="skip" progress={progress} />}
+        >
+          <View style={styles.content}>
+            <ReviewRow
+              item={item}
+              lookups={lookups}
+              onOpen={() => onOpen(item)}
+              onCheck={() => decide('reviewed')}
+              testID={`review-check-${item.txn.id}`}
+            />
+          </View>
+        </ReanimatedSwipeable>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -123,7 +158,9 @@ function Panel({ kind, progress }: { kind: 'reviewed' | 'skip'; progress: Shared
 }
 
 const styles = StyleSheet.create((theme) => ({
-  content: { backgroundColor: theme.colors.surface },
+  fold: { overflow: 'hidden' },
+  // The page's own colour, so the row covers the panels until it moves.
+  content: { backgroundColor: theme.colors.canvas },
   // A fixed width: the row measures it to decide how far a swipe has to go before it counts.
   panel: (kind: 'reviewed' | 'skip') => ({
     width: theme.size.avatarLg * 2.5,

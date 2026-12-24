@@ -112,7 +112,7 @@ export function TradebookSheet({
         // The answer was lost, or the history changed: look again before anything is saved.
         await runPreview(
           file,
-          'Your Worker did not confirm the save, or its investment history changed, so the file was checked again. Trades it already has now count as already there.',
+          'Your backend did not confirm the save, or its investment history changed, so the file was checked again. Trades it already has now count as already there.',
         );
         void refreshDataset();
       } else {
@@ -146,7 +146,7 @@ export function TradebookSheet({
             </Text>
             <Text variant="caption" tone="faint">
               Up to 2 MB and 5,000 rows, NSE or BSE equity only. Amounts are gross, without
-              brokerage charges. Your Worker does not keep the file.
+              brokerage charges. Your backend does not keep the file.
             </Text>
             <Button
               label="Choose tradebook CSV"
@@ -178,7 +178,7 @@ export function TradebookSheet({
             ))}
             {preview.added === 0 ? (
               <Text variant="body" testID="tradebook-nothing">
-                Your Worker already has every trade in this file, so there is nothing to add.
+                Your backend already has every trade in this file, so there is nothing to add.
               </Text>
             ) : (
               <Text variant="caption" tone="faint">

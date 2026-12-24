@@ -4,15 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { SegmentedControl, Switch, TextField } from '../../design/components/Controls';
-import { Banner, EmptyState, SectionHeader } from '../../design/components/Decor';
+import { Banner, EmptyState } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
-import { BackAction } from '../planning/BackAction';
 import { ActionEditor } from './ActionEditor';
 import { ConditionEditor } from './ConditionEditor';
 import { removeRule, rulesStore, saveRule } from './actions';
@@ -80,24 +81,17 @@ export function RuleEditScreen() {
   }, [ready, isNew, config.scope]);
 
   const title = isNew ? 'New rule' : 'Rule';
-  const back = <BackAction fallback="/rules" />;
 
   if (!ready) {
     return (
-      <Screen title={title} actions={back} testID="screen-rule">
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Rules are kept and run by your Worker. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+      <Screen title={title} back="/rules" width="narrow" testID="screen-rule">
+        <NeedsBackend why="Rules are kept and run on your backend." />
       </Screen>
     );
   }
   if (!isNew && !rule) {
     return (
-      <Screen title={title} actions={back} testID="screen-rule">
+      <Screen title={title} back="/rules" width="narrow" testID="screen-rule">
         {rules === null ? (
           error ? (
             <Banner tone="danger" icon="triangle-alert">
@@ -115,7 +109,7 @@ export function RuleEditScreen() {
             <EmptyState
               icon="funnel"
               title="Rule not found"
-              message="Your Worker does not have this rule. It may have been deleted."
+              message="Your backend does not have this rule. It may have been deleted."
             />
           </Card>
         )}
@@ -206,7 +200,7 @@ export function RuleEditScreen() {
   };
 
   return (
-    <Screen title={title} actions={back} testID="screen-rule">
+    <Screen title={title} back="/rules" width="narrow" testID="screen-rule">
       {!live ? (
         <Banner tone="pending" icon="info">
           <Text variant="caption" testID="rule-not-loaded">
@@ -217,7 +211,7 @@ export function RuleEditScreen() {
       ) : null}
       {rule?.source === 'learned' ? (
         <Text variant="caption" tone="muted" testID="rule-learned-note">
-          The Worker made this rule from a category you corrected by hand. Once you save a change
+          The backend made this rule from a category you corrected by hand. Once you save a change
           here, the rule is yours and later corrections no longer rewrite it.
         </Text>
       ) : null}
@@ -256,8 +250,7 @@ export function RuleEditScreen() {
         </VStack>
       </Card>
 
-      <SectionHeader title="When" />
-      <Card>
+      <Section title="When" padded>
         <VStack gap="md">
           <SegmentedControl
             options={[
@@ -291,10 +284,9 @@ export function RuleEditScreen() {
             testID="rule-add-condition"
           />
         </VStack>
-      </Card>
+      </Section>
 
-      <SectionHeader title="Then" />
-      <Card>
+      <Section title="Then" padded>
         <VStack gap="md">
           {draft.actions.map((a, i) => (
             <ActionEditor
@@ -320,7 +312,7 @@ export function RuleEditScreen() {
             testID="rule-add-action"
           />
         </VStack>
-      </Card>
+      </Section>
 
       {tried && check.general.length > 0 ? (
         <Text variant="caption" tone="danger" testID="rule-general-problem">

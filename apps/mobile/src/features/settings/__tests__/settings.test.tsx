@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DEFAULT_SETTINGS } from '@manaclaude/shared';
 import { getSettings, updateSettings } from '../../../data/settingsStore';
+import { goTo } from '../../../navigation/navigate';
+import { isSettingsPage, SETTINGS_PAGES } from '../../../navigation/settingsPages';
 import { SettingsScreen } from '../SettingsScreen';
+
+jest.mock('../../../navigation/navigate', () => ({ goTo: jest.fn(), goBack: jest.fn() }));
 
 describe('Settings', () => {
   beforeEach(async () => {
@@ -16,12 +20,31 @@ describe('Settings', () => {
     expect(getSettings().look).toBe('warm');
   });
 
-  it('turns haptics and AI off', async () => {
+  it('turns haptics off', async () => {
     await render(<SettingsScreen />);
     await fireEvent.press(screen.getByTestId('switch-haptics'));
-    await fireEvent.press(screen.getByTestId('switch-ai'));
     expect(getSettings().hapticsEnabled).toBe(false);
+  });
+
+  it('turns AI off on its own page', async () => {
+    await render(<SettingsScreen page="ai" />);
+    expect(screen.getByTestId('screen-settings-ai')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('switch-ai'));
     expect(getSettings().aiEnabled).toBe(false);
+  });
+
+  it('opens each page from the list', async () => {
+    await render(<SettingsScreen />);
+    for (const page of ['display', 'budgets', 'money', 'rates', 'backend', 'ai']) {
+      await fireEvent.press(screen.getByTestId(`settings-${page}`));
+      expect(goTo).toHaveBeenLastCalledWith(`/settings/${page}`);
+    }
+  });
+
+  it('has a page for every address, and says no to others', () => {
+    for (const page of Object.keys(SETTINGS_PAGES)) expect(isSettingsPage(page)).toBe(true);
+    expect(isSettingsPage('toString')).toBe(false);
+    expect(isSettingsPage(undefined)).toBe(false);
   });
 
   it('starts with the default money policies from the brief', async () => {

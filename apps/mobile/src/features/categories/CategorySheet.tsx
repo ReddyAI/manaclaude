@@ -227,7 +227,7 @@ export function CategorySheet({
               </View>
               {moveGroup && moveGroup.kind !== c.kind ? (
                 <Text variant="caption" tone="muted" testID="category-move-kind">
-                  {`That group is for ${KIND_LABEL[moveGroup.kind].toLowerCase()}, so the category changes kind too. Your Worker allows that only for a category no transaction, budget or rule uses yet.`}
+                  {`That group is for ${KIND_LABEL[moveGroup.kind].toLowerCase()}, so the category changes kind too. Your backend allows that only for a category no transaction, budget or rule uses yet.`}
                 </Text>
               ) : null}
               <Button

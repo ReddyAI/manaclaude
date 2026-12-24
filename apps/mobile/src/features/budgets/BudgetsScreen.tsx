@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
 import {
   addMonthsToMonth,
   convertAmount,
@@ -13,18 +12,19 @@ import {
   type BudgetLine,
   type Category,
 } from '@manaclaude/shared';
-import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { StyleSheet } from 'react-native-unistyles';
 import { Button, IconButton } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
-import { DonutChart } from '../../design/components/charts/Charts';
-import { Chip, ProgressBar, SegmentedControl } from '../../design/components/Controls';
-import { EmptyState, IconBadge, SectionHeader } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
-import { Icon } from '../../design/components/Icon';
-import { MoneyText } from '../../design/components/MoneyText';
+import { Columns, splitEvenly, useWide } from '../../design/components/Columns';
+import { ProgressBar, SegmentedControl } from '../../design/components/Controls';
+import { EmptyState, IconBadge } from '../../design/components/Decor';
+import { Hero } from '../../design/components/Hero';
+import { HStack } from '../../design/components/Layout';
+import { ListRow } from '../../design/components/ListRow';
+import { PeriodSwitcher } from '../../design/components/PeriodSwitcher';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
-import { transactionsWithoutRate } from '../../data/metrics';
+import { monthSpending, transactionsWithoutRate } from '../../data/metrics';
 import { useLookups, useToday } from '../../data/selectors';
 import { updateSettings, useSettings } from '../../data/settingsStore';
 import { haptic } from '../../design/haptics';
@@ -33,10 +33,12 @@ import { DualAmount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { budgetsNoRateText, skippedTransactionsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
-import { goTo } from '../planning/navigate';
+import { goTo } from '../../navigation/navigate';
 import { copyBudgetsFromPreviousMonth } from './actions';
 import { BudgetEditSheet } from './BudgetEditSheet';
+import { BudgetLineRow } from './BudgetLineRow';
 import { allCollapsed, budgetGroupKey, setAllCollapsed, toggleCollapsed } from './collapse';
+import { spendingPace } from './pace';
 import { SpendingPlanView } from './SpendingPlanView';
 import { useBudgetData } from './useBudgetData';
 
@@ -49,8 +51,9 @@ const FLEX_GROUPS: { type: BudgetFlexType; title: string; hint: string }[] = [
 type View_ = 'budget' | 'plan';
 
 /**
- * Category budgets per month with rollover, optional Flex grouping and the
- * Spending Plan (session C).
+ * Budgets for a month: what is left at the top, then every category by group
+ * with a bar coloured by pace. Rollover, Flex grouping and the Spending Plan
+ * (income minus bills and savings) are all here.
  */
 export function BudgetsScreen() {
   const data = useFinance();
@@ -58,7 +61,7 @@ export function BudgetsScreen() {
   const today = useToday();
   const display = useMoneyDisplay();
   const settings = useSettings();
-  const { theme } = useUnistyles();
+  const wide = useWide();
   const flexMode = settings.flexBudgeting ?? false;
   const thisMonth = monthOf(today);
   const [month, setMonth] = useState(thisMonth);
@@ -97,6 +100,12 @@ export function BudgetsScreen() {
     month < thisMonth ? 1 : month > thisMonth ? 0 : Number(today.slice(8, 10)) / daysInMonth(month);
   const left = budget.totalBudgeted - budget.totalSpent;
   const used = budget.totalSpent / Math.max(1, budget.totalBudgeted);
+  const pace =
+    month === thisMonth
+      ? spendingPace(monthSpending(data, lookups.treatment, currency, today), budget)
+      : left < 0
+        ? 'over'
+        : 'under';
 
   const groups = useMemo(() => {
     const sortLines = (lines: BudgetLine[]) => [...lines].sort((a, b) => b.spent - a.spent);
@@ -126,7 +135,6 @@ export function BudgetsScreen() {
   const groupKeys = groups.map((g) => g.key);
   const everyFolded = allCollapsed(collapsed, groupKeys);
   const toggleGroup = (key: string) => {
-    haptic('selection');
     updateSettings({ collapsedBudgetGroups: toggleCollapsed(collapsed, key) });
   };
 
@@ -141,11 +149,91 @@ export function BudgetsScreen() {
   const categoryName = (id: string) => lookups.categoriesById.get(id)?.name ?? id;
   const hasLater = months.some((m) => m > month);
 
+  const monthName = formatMonth(month).split(' ')[0];
+  const daysLeft = month === thisMonth ? daysInMonth(month) - Number(today.slice(8, 10)) + 1 : 0;
+  const money = (v: number) => formatMoney(v, currency, { cents: 'never' });
+  const switcher = (
+    <PeriodSwitcher
+      label={formatMonth(month)}
+      unit="month"
+      testID="budget-month"
+      canGoBack={month > first}
+      canGoForward={month < lastAllowed}
+      onStep={(by) => setMonth(addMonthsToMonth(month, by))}
+    />
+  );
+
+  const sections = groups.map((group) => {
+    const groupAvail = group.lines.reduce((s, l) => s + l.available, 0);
+    const folded = (collapsed ?? []).includes(group.key);
+    const leftText = `${money(Math.abs(groupAvail))} ${groupAvail < 0 ? 'over' : 'left'}`;
+    return {
+      id: group.id,
+      // Rows plus the title: how tall the group is, to even out two columns.
+      weight: folded ? 1 : group.lines.length + 1,
+      node: (
+        <Section
+          key={group.id}
+          title={group.title}
+          caption={folded ? undefined : group.hint}
+          trailing={
+            <Text variant="label" tone={groupAvail < 0 ? 'danger' : 'muted'} numeric>
+              {leftText}
+            </Text>
+          }
+          expanded={!folded}
+          onToggle={() => toggleGroup(group.key)}
+          titleLabel={`${group.title}, ${leftText}`}
+          titleHint={folded ? 'Shows its budgets' : 'Hides its budgets'}
+          titleTestID={`budget-group-header-${group.id}`}
+          testID={`budget-group-${group.id}`}
+        >
+          {group.lines.map((line) => (
+            <BudgetLineRow
+              key={line.categoryId}
+              line={line}
+              category={lookups.categoriesById.get(line.categoryId)}
+              currency={currency}
+              marker={progressThroughMonth}
+              onPress={() => setEditing({ categoryId: line.categoryId })}
+            />
+          ))}
+        </Section>
+      ),
+    };
+  });
+  const [leftColumn, rightColumn] = splitEvenly(sections);
+
+  const noRateNotes = (
+    <>
+      {noRate.spending ? (
+        <Text variant="caption" tone="muted" testID="budget-spending-no-rate">
+          {noRate.spending}
+        </Text>
+      ) : null}
+      {noRate.budgets ? (
+        <Text variant="caption" tone="muted" testID="budget-amount-no-rate">
+          {noRate.budgets}
+        </Text>
+      ) : null}
+    </>
+  );
+
   return (
     <Screen
       title="Budgets"
-      subtitle={formatMonth(month)}
-      actions={<CurrencyChip />}
+      tab="budgets"
+      actions={
+        <>
+          <CurrencyChip />
+          <IconButton
+            icon="plus"
+            accessibilityLabel="Add a budget"
+            onPress={() => setEditing({ categoryId: null })}
+            testID="budget-add"
+          />
+        </>
+      }
       testID="screen-budgets"
     >
       <SegmentedControl
@@ -157,107 +245,71 @@ export function BudgetsScreen() {
           { value: 'plan', label: 'Spending plan' },
         ]}
       />
-      <HStack justify="space-between">
-        <IconButton
-          icon="chevron-left"
-          accessibilityLabel="Previous month"
-          onPress={() => month > first && setMonth(addMonthsToMonth(month, -1))}
-        />
-        <Text variant="headline" testID="budget-month">
-          {formatMonth(month)}
-        </Text>
-        <IconButton
-          icon="chevron-right"
-          accessibilityLabel="Next month"
-          onPress={() => month < lastAllowed && setMonth(addMonthsToMonth(month, 1))}
-        />
-      </HStack>
-
-      {noRate.spending ? (
-        <Text variant="caption" tone="muted" testID="budget-spending-no-rate">
-          {noRate.spending}
-        </Text>
-      ) : null}
-      {noRate.budgets ? (
-        <Text variant="caption" tone="muted" testID="budget-amount-no-rate">
-          {noRate.budgets}
-        </Text>
-      ) : null}
 
       {view === 'plan' ? (
-        <SpendingPlanView month={month} />
+        <>
+          {noRateNotes}
+          <SpendingPlanView month={month} trailing={switcher} />
+        </>
       ) : budget.lines.length === 0 ? (
-        <EmptyState
-          icon="chart-pie"
-          title={`No budgets for ${formatMonth(month)}`}
-          message="Start from last month and adjust what you need."
-          actionLabel="Copy last month's budgets"
-          onAction={() => copyBudgetsFromPreviousMonth(month)}
-        />
+        <>
+          <HStack justify="flex-end">{switcher}</HStack>
+          {noRateNotes}
+          <EmptyState
+            icon="chart-pie"
+            title={`No budgets for ${formatMonth(month)}`}
+            message="Start from last month and adjust what you need."
+            actionLabel="Copy last month's budgets"
+            onAction={() => copyBudgetsFromPreviousMonth(month)}
+          />
+        </>
       ) : (
         <>
-          <Card>
-            <HStack gap="lg" align="center">
-              <DonutChart
-                size="small"
-                accessibilityLabel="Budget used by category"
-                segments={budget.lines
-                  .filter((l) => l.spent > 0)
-                  .map((l) => ({
-                    key: l.categoryId,
-                    value: l.spent,
-                    color:
-                      theme.colors.category[
-                        lookups.categoriesById.get(l.categoryId)?.color ?? 'c1'
-                      ],
-                  }))}
-                center={<Text variant="label" tone="muted">{`${Math.round(used * 100)}%`}</Text>}
-              />
-              <VStack gap="xs" flex={1}>
-                <Text variant="label" tone="muted">
-                  {left >= 0 ? 'Left to spend' : 'Over budget'}
-                </Text>
-                <DualAmount
-                  {...pickDual(display, result, (r) => Math.abs(r.totalBudgeted - r.totalSpent))}
-                  size="large"
-                  align="left"
-                  tone={left >= 0 ? 'default' : 'danger'}
-                  format={{ cents: 'never' }}
-                  testID="budget-left"
-                />
-                <Text variant="caption" tone="muted">
-                  <MoneyText
-                    amount={budget.totalSpent}
-                    currency={currency}
-                    size="small"
-                    tone="muted"
-                    format={{ cents: 'never' }}
-                  />{' '}
-                  spent of{' '}
-                  <MoneyText
-                    amount={budget.totalBudgeted}
-                    currency={currency}
-                    size="small"
-                    tone="muted"
-                    format={{ cents: 'never' }}
-                  />
-                </Text>
+          <Hero
+            label={left >= 0 ? `Left to spend in ${monthName}` : `Over budget in ${monthName}`}
+            trailing={switcher}
+            caption={`${money(budget.totalSpent)} of ${money(budget.totalBudgeted)} spent${
+              daysLeft === 0 ? '' : daysLeft === 1 ? ', last day' : `, ${daysLeft} days to go`
+            }`}
+            footer={
+              <>
                 <ProgressBar
                   value={used}
                   marker={progressThroughMonth}
+                  pace={pace}
                   accessibilityLabel="Total budget used"
                 />
-              </VStack>
-            </HStack>
-          </Card>
+                {noRateNotes}
+              </>
+            }
+          >
+            <DualAmount
+              {...pickDual(display, result, (r) => Math.abs(r.totalBudgeted - r.totalSpent))}
+              size="hero"
+              align="left"
+              tone={left >= 0 ? 'default' : 'danger'}
+              format={{ cents: 'never' }}
+              testID="budget-left"
+            />
+          </Hero>
 
-          {groups.length > 2 ? (
-            <HStack justify="flex-end">
+          {wide ? (
+            <Columns even main={leftColumn} side={rightColumn} />
+          ) : (
+            sections.map((s) => s.node)
+          )}
+
+          <HStack justify="space-between" gap="md">
+            <Text variant="caption" tone="muted" style={styles.shrink}>
+              {budget.unbudgetedSpent !== 0
+                ? `${money(budget.unbudgetedSpent)} spent in categories without a budget`
+                : ''}
+            </Text>
+            {groups.length > 2 ? (
               <Button
                 label={everyFolded ? 'Expand all' : 'Collapse all'}
                 size="sm"
                 variant="ghost"
-                icon={everyFolded ? 'chevron-down' : 'chevron-up'}
                 onPress={() => {
                   haptic('selection');
                   updateSettings({
@@ -266,155 +318,34 @@ export function BudgetsScreen() {
                 }}
                 testID="budget-groups-toggle-all"
               />
-            </HStack>
-          ) : null}
-
-          {groups.map((group) => {
-            const groupAvail = group.lines.reduce((s, l) => s + l.available, 0);
-            const folded = (collapsed ?? []).includes(group.key);
-            return (
-              <View key={group.id} testID={`budget-group-${group.id}`}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: !folded }}
-                  accessibilityLabel={`${group.title}, ${formatMoney(Math.abs(groupAvail), currency, { cents: 'never' })} ${groupAvail < 0 ? 'over' : 'left'}`}
-                  accessibilityHint={folded ? 'Shows its budgets' : 'Hides its budgets'}
-                  onPress={() => toggleGroup(group.key)}
-                  testID={`budget-group-header-${group.id}`}
-                >
-                  <SectionHeader
-                    title={group.title}
-                    trailing={
-                      <HStack gap="xs" align="center">
-                        <Text variant="caption" tone="muted" numeric>
-                          <MoneyText
-                            amount={Math.abs(groupAvail)}
-                            currency={currency}
-                            size="small"
-                            tone={groupAvail < 0 ? 'danger' : 'muted'}
-                            format={{ cents: 'never' }}
-                          />
-                          {groupAvail < 0 ? ' over' : ' left'}
-                        </Text>
-                        <Icon
-                          name={folded ? 'chevron-down' : 'chevron-up'}
-                          size="xs"
-                          tone="muted"
-                        />
-                      </HStack>
-                    }
-                  />
-                </Pressable>
-                {folded ? null : (
-                  <>
-                    {group.hint ? (
-                      <Text variant="caption" tone="faint">
-                        {group.hint}
-                      </Text>
-                    ) : null}
-                    <Card padding="none">
-                      {group.lines.map((line) => {
-                        const cat = lookups.categoriesById.get(line.categoryId);
-                        const total = line.budgeted + line.rolledOver;
-                        const ratio = total > 0 ? line.spent / total : line.spent > 0 ? 2 : 0;
-                        return (
-                          <Pressable
-                            key={line.categoryId}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Edit ${cat?.name ?? line.categoryId} budget`}
-                            onPress={() => setEditing({ categoryId: line.categoryId })}
-                            testID={`budget-${line.categoryId}`}
-                          >
-                            <View style={styles.line}>
-                              <HStack gap="md">
-                                <IconBadge
-                                  icon={cat?.icon ?? 'circle'}
-                                  color={cat?.color ?? 'c1'}
-                                  size="sm"
-                                />
-                                <VStack flex={1} gap="xxs">
-                                  <Text variant="bodyStrong" numberOfLines={1}>
-                                    {cat?.name ?? line.categoryId}
-                                  </Text>
-                                  <Text variant="caption" tone="muted" numeric>
-                                    <MoneyText
-                                      amount={line.spent}
-                                      currency={currency}
-                                      size="small"
-                                      tone="muted"
-                                      format={{ cents: 'never' }}
-                                    />{' '}
-                                    of{' '}
-                                    <MoneyText
-                                      amount={total}
-                                      currency={currency}
-                                      size="small"
-                                      tone="muted"
-                                      format={{ cents: 'never' }}
-                                    />
-                                    {line.rollover && line.rolledOver !== 0
-                                      ? line.rolledOver > 0
-                                        ? ' incl. rollover'
-                                        : ' after overspend carried'
-                                      : ''}
-                                  </Text>
-                                </VStack>
-                                <VStack align="flex-end" gap="xxs">
-                                  <MoneyText
-                                    amount={Math.abs(line.available)}
-                                    currency={currency}
-                                    tone={line.available < 0 ? 'danger' : 'default'}
-                                    format={{ cents: 'never' }}
-                                  />
-                                  <Text variant="caption" tone="muted">
-                                    {line.available < 0 ? 'over' : 'left'}
-                                  </Text>
-                                </VStack>
-                              </HStack>
-                              <ProgressBar
-                                value={ratio}
-                                color={theme.colors.category[cat?.color ?? 'c1']}
-                                marker={progressThroughMonth}
-                                accessibilityLabel={`${cat?.name} budget used`}
-                              />
-                            </View>
-                          </Pressable>
-                        );
-                      })}
-                    </Card>
-                  </>
-                )}
-              </View>
-            );
-          })}
-
-          {budget.unbudgetedSpent !== 0 ? (
-            <Text variant="caption" tone="muted" align="center">
-              <MoneyText
-                amount={budget.unbudgetedSpent}
-                currency={currency}
-                size="small"
-                tone="muted"
-              />{' '}
-              spent in categories without a budget
-            </Text>
-          ) : null}
-          <Button
-            label="Add a budget"
-            icon="plus"
-            variant="secondary"
-            onPress={() => setEditing({ categoryId: null })}
-            testID="budget-add"
-          />
+            ) : null}
+          </HStack>
         </>
       )}
 
-      <HStack gap="sm" wrap>
-        <Chip label="Cash flow" onPress={() => goTo('/reports')} />
-        <Chip label="Weekly recap" onPress={() => goTo('/recaps/weekly')} />
-        <Chip label="Month in review" onPress={() => goTo('/recaps/month')} />
-        <Chip label="Retirement plan" onPress={() => goTo('/planning')} />
-      </HStack>
+      <Section title="How it went">
+        <ListRow
+          title="Month in review"
+          subtitle="Where the money went, and what changed"
+          leading={<IconBadge icon="calendar" color="c4" />}
+          onPress={() => goTo('/recaps/month')}
+          showChevron
+        />
+        <ListRow
+          title="Weekly recap"
+          subtitle="The last seven days against the week before"
+          leading={<IconBadge icon="clock" color="c1" />}
+          onPress={() => goTo('/recaps/weekly')}
+          showChevron
+        />
+        <ListRow
+          title="Cash flow"
+          subtitle="Income and spending month by month"
+          leading={<IconBadge icon="arrow-left-right" color="c5" />}
+          onPress={() => goTo('/reports')}
+          showChevron
+        />
+      </Section>
 
       {editing ? (
         <BudgetEditSheet
@@ -435,12 +366,6 @@ export function BudgetsScreen() {
   );
 }
 
-const styles = StyleSheet.create((theme) => ({
-  line: {
-    gap: theme.space.sm,
-    paddingHorizontal: theme.space.lg,
-    paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
-  },
+const styles = StyleSheet.create(() => ({
+  shrink: { flexShrink: 1 },
 }));

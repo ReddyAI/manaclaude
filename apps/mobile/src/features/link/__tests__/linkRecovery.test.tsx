@@ -186,7 +186,7 @@ describe('Sophtron: the linkId is kept and only ever asked about', () => {
     expect(screen.queryByTestId('link-error')).toBeNull();
   });
 
-  it("waits as long as the Worker's Retry-After asks, not the old 15 seconds", async () => {
+  it("waits as long as the backend's Retry-After asks, not the old 15 seconds", async () => {
     sophtronTiming.rateLimitWaitMs = 5_000;
     const at: number[] = [];
     mocked.sophtronStatus.mockImplementation(async () => {

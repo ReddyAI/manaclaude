@@ -237,6 +237,14 @@ describe('positions and allocation', () => {
     const p = summarizePosition(holding, [], '2026-11-01');
     expect(p.costBasis).toBe(30_000);
     expect(p.lotSource).toBe('none');
+    expect(p.costKnown).toBe(true);
+  });
+
+  it('says when the cost is not known, so its value is not taken for a gain', () => {
+    const wallet = { ...holding, costBasis: null };
+    expect(summarizePosition(wallet, [], '2026-11-01').costKnown).toBe(false);
+    // Lots say what it cost even when the provider does not.
+    expect(summarizePosition(wallet, lots, '2026-11-01').costKnown).toBe(true);
   });
 
   it('computes allocation shares by asset class', () => {

@@ -118,7 +118,7 @@ export function ManualAccountSheet({
     >
       {!ready ? (
         <Text variant="body" tone="muted" testID="manual-account-no-backend">
-          Accounts are kept by your Worker. Enter its address and your API token in Settings,
+          Accounts are kept by your backend. Enter its address and your API token in Settings,
           Backend.
         </Text>
       ) : !live ? (
@@ -138,7 +138,7 @@ export function ManualAccountSheet({
       ) : stage.kind === 'unsure' ? (
         <VStack gap="md" testID="manual-account-unsure">
           <Text variant="body">
-            {`The Worker didn't answer whether "${stage.request.name}" was made. It may exist already. Try again sends the same request, so the Worker answers with that account if it was made, and never makes a second one.`}
+            {`The backend didn't answer whether "${stage.request.name}" was made. It may exist already. Try again sends the same request, so the backend answers with that account if it was made, and never makes a second one.`}
           </Text>
           {stage.problem ? (
             <Text variant="caption" tone="danger" testID="manual-account-problem">

@@ -259,8 +259,8 @@ export function GoalSheet({
           <VStack gap="xs">
             <Text variant="body" tone="pending" testID="goal-unsure">
               {unsure.kind === 'save'
-                ? "Your Worker didn't answer, so the app doesn't know whether the goal was saved. Try again sends exactly the same goal; if the first try saved it, nothing is saved twice."
-                : "Your Worker didn't answer, so the app doesn't know whether the goal was deleted. Try again asks once more; deleting twice changes nothing."}
+                ? "Your backend didn't answer, so the app doesn't know whether the goal was saved. Try again sends exactly the same goal; if the first try saved it, nothing is saved twice."
+                : "Your backend didn't answer, so the app doesn't know whether the goal was deleted. Try again asks once more; deleting twice changes nothing."}
             </Text>
             <HStack>
               <Button
@@ -309,7 +309,7 @@ export function GoalSheet({
         ) : null}
         {!canSaveToBackend() ? (
           <Text variant="caption" tone="muted" testID="goal-local">
-            Sample data is on screen, so this change stays on this phone until your Worker is set
+            Sample data is on screen, so this change stays on this phone until your backend is set
             up.
           </Text>
         ) : null}

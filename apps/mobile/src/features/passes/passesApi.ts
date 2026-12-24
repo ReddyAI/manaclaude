@@ -22,7 +22,7 @@ export async function listPasses(): Promise<Pass[]> {
       throw new BackendError(
         404,
         'passes_missing',
-        'Your Worker does not keep gift cards and passes yet. Deploy the latest backend to use them.',
+        'Your backend does not keep gift cards and passes yet. Deploy the latest backend to use them.',
       );
     throw e;
   }

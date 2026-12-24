@@ -184,7 +184,7 @@ describe('Settings, Exchange rates', () => {
     await act(() => setBackendStatus({ mode: 'sample' }));
   });
 
-  it("lists each currency's range once the Worker's data is on screen", async () => {
+  it("lists each currency's range once the backend's data is on screen", async () => {
     await act(() => setBackendStatus({ mode: 'live' }));
     await render(<ExchangeRatesSection />);
     await waitFor(() => expect(screen.getByTestId('rate-ranges')).toBeTruthy());
@@ -200,11 +200,11 @@ describe('Settings, Exchange rates', () => {
     expect(screen.queryByTestId('rate-range-older-USD')).toBeNull();
   });
 
-  it('does not describe sample rates as the Worker’s', async () => {
+  it('does not describe sample rates as the backend’s', async () => {
     await act(() => setBackendStatus({ mode: 'sample' }));
     await render(<ExchangeRatesSection />);
     expect(screen.queryByTestId('rate-ranges')).toBeNull();
-    expect(screen.getByText(/Shown once your Worker's data has loaded/)).toBeTruthy();
+    expect(screen.getByText(/Shown once your backend's data has loaded/)).toBeTruthy();
   });
 });
 

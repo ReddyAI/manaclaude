@@ -10,10 +10,11 @@ import { MoneyText } from '../../design/components/MoneyText';
 import { PressableScale } from '../../design/components/PressableScale';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { useOpened } from '../../design/useOpened';
 import { useFinance } from '../../data/store';
 import type { Lookups } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
-import { goTo } from '../planning/navigate';
+import { goTo } from '../../navigation/navigate';
 import { setCategory, setReviewed, undoSplit, type CashDeleteOutcome } from './actions';
 import { CashDeleteSection } from './CashDeleteSection';
 import { CategoryPicker } from './CategoryPicker';
@@ -41,6 +42,8 @@ export function TransactionDetailSheet({
   const data = useFinance();
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState(false);
+  const pickOpened = useOpened(picking);
+  const editOpened = useOpened(editing);
   const [deleted, setDeleted] = useState<{
     id: string;
     outcome: Extract<CashDeleteOutcome, { kind: 'deleted' }>;
@@ -77,6 +80,7 @@ export function TransactionDetailSheet({
               : ''
         }
         scrollable
+        placement="drawer"
         testID="transaction-detail"
       >
         {gone ? (
@@ -262,10 +266,10 @@ export function TransactionDetailSheet({
           </VStack>
         ) : null}
       </BottomSheet>
-      {current && !gone ? (
+      {current && !gone && editOpened ? (
         <EditTransactionSheet txn={current} visible={editing} onClose={() => setEditing(false)} />
       ) : null}
-      {current && !gone ? (
+      {current && !gone && pickOpened ? (
         <CategoryPicker
           visible={picking}
           onClose={() => setPicking(false)}

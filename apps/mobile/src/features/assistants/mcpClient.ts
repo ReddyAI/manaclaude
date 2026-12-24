@@ -86,10 +86,10 @@ export type CreateFailure =
   | { kind: 'unknown'; text: string };
 
 export const NOT_CONFIGURED_TEXT =
-  "Your Worker can't make assistant clients: its sign-in for assistants (OAuth) is not running, so nothing was made. Deploy the Worker with the steps in docs/setup.md, then try again.";
+  "Your backend can't make assistant clients: its sign-in for assistants (OAuth) is not running, so nothing was made. Deploy the backend with the steps in docs/setup.md, then try again.";
 
 export const LOST_TEXT =
-  "The answer from your Worker didn't arrive, even when the app asked once more, so a client may have been made anyway. If the assistant still needs a client ID and secret, make one more on purpose; an unused client does no harm, since nobody has its secret.";
+  "The answer from your backend didn't arrive, even when the app asked once more, so a client may have been made anyway. If the assistant still needs a client ID and secret, make one more on purpose; an unused client does no harm, since nobody has its secret.";
 
 export const SUPERSEDED_TEXT =
   'The backend changed while the client was being made, so its answer was dropped. A client may have been made on the previous backend. Nothing was sent again.';
@@ -119,4 +119,4 @@ export function createMcpClient(body: McpClientRequest): Promise<McpClientRespon
 }
 
 export const REPLAYED_TEXT =
-  "Your Worker made this client, but its first answer was lost, so the secret can't be shown again. Remove this client under Connected assistants and make a new one.";
+  "Your backend made this client, but its first answer was lost, so the secret can't be shown again. Remove this client under Connected assistants and make a new one.";

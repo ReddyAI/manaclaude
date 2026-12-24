@@ -112,11 +112,8 @@ describe('the list of passes', () => {
     setBackendConfigForTests({ token: '' });
     await renderScreen(<PassesScreen now={NOW} />);
     expect(screen.getByTestId('passes-no-backend')).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Gift cards and passes are saved on your backend. Set it up in Settings, Backend.',
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText('Gift cards and passes are kept on your backend.')).toBeTruthy();
+    expect(screen.getByLabelText('Set it up')).toBeTruthy();
     expect(backend.calls).toHaveLength(0);
   });
 
@@ -143,7 +140,7 @@ describe('the list of passes', () => {
     });
   });
 
-  it('says when there are none, and when the Worker is too old for passes', async () => {
+  it('says when there are none, and when the backend is too old for passes', async () => {
     worker({ [LIST]: () => json(200, { passes: [] }) });
     const empty = await renderScreen(<PassesScreen now={NOW} />);
     await waitFor(() => expect(screen.getByTestId('passes-empty')).toBeTruthy());
@@ -155,7 +152,7 @@ describe('the list of passes', () => {
     await renderScreen(<PassesScreen now={NOW} />);
     await waitFor(() =>
       expect(text('passes-error')).toBe(
-        'Your Worker does not keep gift cards and passes yet. Deploy the latest backend to use them.',
+        'Your backend does not keep gift cards and passes yet. Deploy the latest backend to use them.',
       ),
     );
   });
@@ -269,7 +266,7 @@ describe('one pass', () => {
     expect(screen.getByTestId('pass-left').props.children).toBe('$30.00');
   });
 
-  it('puts the balance back and says why when the Worker refuses a top-up', async () => {
+  it('puts the balance back and says why when the backend refuses a top-up', async () => {
     worker({
       [PUT('pass_gc')]: () =>
         json(409, {

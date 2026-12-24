@@ -1,0 +1,22 @@
+/**
+ * The pages of Settings, by the last part of their address (/settings/backend).
+ * Kept with the navigation so breadcrumbs and links can name one without
+ * loading the screens.
+ */
+export const SETTINGS_PAGES = {
+  appearance: 'Appearance',
+  display: 'Display',
+  budgets: 'Budgets and planning',
+  money: 'How money counts',
+  rates: 'Exchange rates',
+  ai: 'AI',
+  backend: 'Backend',
+} as const;
+
+export type SettingsPage = keyof typeof SETTINGS_PAGES;
+
+export const settingsPath = (page: SettingsPage): string => `/settings/${page}`;
+
+export function isSettingsPage(name: string | undefined): name is SettingsPage {
+  return name !== undefined && Object.hasOwn(SETTINGS_PAGES, name);
+}

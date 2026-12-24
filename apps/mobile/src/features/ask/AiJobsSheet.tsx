@@ -77,13 +77,13 @@ export function AiJobsSheet({ visible, onClose }: { visible: boolean; onClose: (
     >
       {!ready ? (
         <Text variant="body" tone="muted" testID="ai-jobs-no-backend">
-          These run on your Worker. Enter its address and your API token in Settings, Backend.
+          These run on your backend. Enter its address and your API token in Settings, Backend.
         </Text>
       ) : (
         <VStack gap="md">
           <Text variant="caption" tone="muted">
             {aiEnabled
-              ? "Your Worker runs these every night. Run one now to see its result straight away. Each AI call counts toward today's allowance."
+              ? "Your backend runs these every night. Run one now to see its result straight away. Each AI call counts toward today's allowance."
               : 'AI is off, so these run with rules and plain numbers only. Nothing is sent to any AI.'}
           </Text>
           {AI_JOBS.map(({ job, label }) => {

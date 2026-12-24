@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe('Settings, Backend', () => {
-  it('checks the token with the Worker before saving it, and never shows it again', async () => {
+  it('checks the token with the backend before saving it, and never shows it again', async () => {
     http.fetch = jest.fn(async () => new Response('{"order":{},"connectors":[]}', { status: 200 }));
     await render(<BackendSection />);
     await fireEvent.changeText(
@@ -36,7 +36,7 @@ describe('Settings, Backend', () => {
     expect(screen.getByTestId('backend-token').props.value).toBe('');
   });
 
-  it('does not save a token the Worker refuses', async () => {
+  it('does not save a token the backend refuses', async () => {
     http.fetch = jest.fn(async () => new Response('{"error":"unauthorized"}', { status: 401 }));
     await render(<BackendSection />);
     await fireEvent.changeText(

@@ -45,7 +45,7 @@ test('range of outcomes: repeatable, an estimate, and quick to update', async ({
  * Goals made, changed and deleted from Planning, each step read back from the
  * real local Worker. The new goal's id is made by the app.
  */
-test('goals: add, change and delete, read back from the Worker', async ({ page, api }) => {
+test('goals: add, change and delete, read back from the backend', async ({ page, api }) => {
   const before = (await api.dataset()).goals.map((g) => g.id);
 
   await open(page, '/planning', 'screen-planning');

@@ -130,7 +130,7 @@ async function share() {
   await settle();
 }
 
-describe('what the Worker said about a receipt', () => {
+describe('what the backend said about a receipt', () => {
   it('puts the best likely purchase first and the matched one apart', () => {
     const v = matchesView(twoLikely(), base.transactions);
     expect(v.matched).toBeNull();
@@ -150,7 +150,7 @@ describe('what the Worker said about a receipt', () => {
     expect(m.likely[0]!.txn).toBeNull();
   });
 
-  it("writes the Worker's reason as a sentence and says why there are none", () => {
+  it("writes the backend's reason as a sentence and says why there are none", () => {
     expect(reasonText('same amount, 1 day apart')).toBe('Same amount, 1 day apart');
     expect(noMatchText(receipt({ status: 'failed', total: null }))).toMatch(/could not read this/);
     expect(noMatchText(receipt({ status: 'uploaded', total: null }))).toMatch(/AI is off/);
@@ -181,7 +181,7 @@ describe('a shared receipt with no transaction', () => {
     expect(getFinance().transactions.find((t) => t.id === second.id)!.receiptId).toBe('rcpt_demo1');
   });
 
-  it('says which purchase the Worker attached it to, and offers the others', async () => {
+  it('says which purchase the backend attached it to, and offers the others', async () => {
     const res: ReceiptResponse = {
       receipt: receipt({ matchedTransactionId: first.id, status: 'matched' }),
       match: { transactionId: first.id, score: 0.95, reason: 'same amount, same day' },
@@ -193,7 +193,7 @@ describe('a shared receipt with no transaction', () => {
     await share();
     await waitFor(() => expect(screen.getByTestId('receipt-auto-matched')).toBeTruthy());
     expect(screen.getByTestId('receipt-auto-matched').props.children).toMatch(
-      new RegExp(`^Your Worker attached it to "${first.name}" on `),
+      new RegExp(`^Your backend attached it to "${first.name}" on `),
     );
     expect(screen.getByText('Same amount, same day.')).toBeTruthy();
     expect(getFinance().transactions.find((t) => t.id === first.id)!.receiptId).toBe('rcpt_demo1');
@@ -202,7 +202,7 @@ describe('a shared receipt with no transaction', () => {
     expect(screen.queryByTestId('receipt-upload-inbox')).toBeNull();
   });
 
-  it("offers the matched purchase again when the Worker's data no longer has it there", async () => {
+  it("offers the matched purchase again when the backend's data no longer has it there", async () => {
     const res: ReceiptResponse = {
       receipt: receipt({ matchedTransactionId: first.id, status: 'matched' }),
       match: { transactionId: first.id, score: 0.95, reason: 'same amount, same day' },
@@ -343,7 +343,7 @@ describe('a shared receipt with no transaction', () => {
     expect(backend!.sent(UPLOAD)).toHaveLength(2);
   });
 
-  it("passes on the Worker's reason when it refuses the photo", async () => {
+  it("passes on the backend's reason when it refuses the photo", async () => {
     await live({
       [UPLOAD]: () =>
         json(400, { error: 'bad_request', message: 'Send a JPEG, PNG, WebP or GIF image.' }),

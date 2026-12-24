@@ -363,7 +363,7 @@ describe('SimpleFIN and keys', () => {
     );
   });
 
-  it('waits for a numeric IBKR query ID and shows the Worker refusal', async () => {
+  it('waits for a numeric IBKR query ID and shows the backend refusal', async () => {
     mocked.keys.mockRejectedValue(
       new BackendError(
         400,
@@ -406,7 +406,7 @@ describe('SimpleFIN and keys', () => {
     });
   });
 
-  it("shows the Worker's refusal of an address", async () => {
+  it("shows the backend's refusal of an address", async () => {
     mocked.onchain.mockRejectedValue(
       new BackendError(400, 'link_input', 'This does not look like a Bitcoin address.'),
     );

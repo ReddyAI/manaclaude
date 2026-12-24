@@ -117,7 +117,7 @@ export function NewTagField({
       {unsure ? (
         <VStack gap="xs">
           <Text variant="caption" tone="pending" testID={`${testID}-unsure`}>
-            {`Your Worker didn't answer, so the app doesn't know whether "${unsure.body.name}" was made. Try again sends the same; it is never made twice.`}
+            {`Your backend didn't answer, so the app doesn't know whether "${unsure.body.name}" was made. Try again sends the same; it is never made twice.`}
           </Text>
           <HStack>
             <Button

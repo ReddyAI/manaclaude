@@ -52,7 +52,7 @@ const monthsBefore = (date: string, n: number) => {
 /** Monefy writes day-first dates. */
 const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
-test('bank reviews: keep both and skip, read back from the Worker', async ({ page, api }) => {
+test('bank reviews: keep both and skip, read back from the backend', async ({ page, api }) => {
   const { reviews } = await api.get<BankHistoryReviewsResponse>('/v1/history-policy/bank-reviews');
   expect(reviews.map((r) => r.id).sort()).toEqual([PLANTED.reviewKeep, PLANTED.reviewSkip]);
 
