@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Fragment, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { formatMoney, formatMonth, type Transaction } from '@manaclaude/shared';
+import { formatMoney, type Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
@@ -140,7 +140,6 @@ export function DashboardScreen() {
   return (
     <Screen
       title="Home"
-      subtitle={formatMonth(spending.month)}
       tab="index"
       onTitleLongPress={cycleLook}
       titleLongPressHint="Long-press to switch to the next look"

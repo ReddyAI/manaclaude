@@ -116,7 +116,7 @@ export function TransactionsScreen({
       title="Transactions"
       actions={<CurrencyChip />}
       scroll={false}
-      overlay={<CashQuickAddButton />}
+      overlay={reviewing ? null : <CashQuickAddButton />}
       testID={testID}
     >
       <View style={styles.controls}>

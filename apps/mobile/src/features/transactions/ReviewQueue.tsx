@@ -14,7 +14,6 @@ import { haptic } from '../../design/haptics';
 import { useLookups } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { CurrencyChip } from '../currency/CurrencyChip';
-import { CashQuickAddButton } from './CashQuickAdd';
 import { markAllReviewed, setReviewed } from './actions';
 import { buildReviewQueue, reviewGroups, type ReviewItem } from './reviewQueue';
 import { skipReview, useSkippedReviews } from './reviewSkips';
@@ -188,7 +187,6 @@ export function ReviewQueueScreen() {
       actions={<CurrencyChip />}
       scroll={false}
       width="narrow"
-      overlay={<CashQuickAddButton />}
       testID="screen-review"
     >
       <ReviewQueueList />

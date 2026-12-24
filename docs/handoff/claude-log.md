@@ -1798,6 +1798,7 @@ Sankar said the app looked like a mix of the five reference apps and wasn't smoo
 - In a browser a look changed only the colours. Text kept Midnight's sizes, so Compact was never compact there. The phone was right (`design/unistyles.ts`, `data/appearance.ts`, `e2e/looks.spec.ts`).
 - In a browser the tabs you weren't on were only see-through. They cost time in every frame of a scroll, and the Tab key and screen readers still reached their buttons (`navigation/tabScreen.tsx`, `e2e/tabs.spec.ts`).
 - In the dark schemes the chosen half of a switch was almost the colour of its track inside a pop-up. The contrast test covers it now.
+- On a phone the plus for cash floated higher than it should on Home and Transactions, because both it and the bottom bar left room for the phone's own strip. It also covered check buttons while reviewing, so it is gone there.
 - The browser audit took text that had scrolled out of sight for overlapping text. It now counts only what shows, then looks again in a window tall enough for the whole page (`e2e/harness/audit.ts`). All 48 pages and pop-ups are clean in the three looks, light and dark, on a phone and on a desktop.
 
 ### Smoothness

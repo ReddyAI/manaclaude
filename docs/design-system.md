@@ -103,6 +103,6 @@ What keeps it smooth:
 
 ## Navigation
 
-Phones show a bottom bar with Home, Transactions, Budgets, Recurring and Accounts. There is no More menu: Settings opens from the gear on Home, and Net worth from the number at the top of Accounts. At 900 px and wider a left sidebar lists all of these plus Net worth, Cash flow, Investments, Planning and Settings, on every screen. Change the order in `navigation/tabs.ts`.
+Phones show a bottom bar with Home, Transactions, Budgets, Recurring and Accounts. There is no More menu: Settings opens from the gear on Home, and Net worth from the number at the top of Accounts. The plus for cash floats on Home and Transactions, and is gone while you review, so it never covers a check button there. At 900 px and wider a left sidebar lists all of these plus Net worth, Cash flow, Investments, Planning and Settings, on every screen. Change the order in `navigation/tabs.ts`.
 
 Settings is a short list that opens one page each (`navigation/settingsPages.ts`). Go to another screen with `goTo` and back with `goBack` from `navigation/navigate.ts`: `goBack` takes the address to use when there is nothing to go back to.

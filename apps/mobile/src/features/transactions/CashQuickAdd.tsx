@@ -34,8 +34,10 @@ const TILES_IN_ROW = 3;
 /**
  * Cash quick-add: the + button opens a number pad first, then the category.
  * It goes to the default cash account in the display currency (USD or INR;
- * Both and Native use the main currency). On a wide screen the button is in
- * the sidebar instead, where it covers nothing.
+ * Both and Native use the main currency). It floats on Home and Transactions,
+ * above the bottom bar, which leaves room for the phone's own strip. While you
+ * review it is gone, so it never covers a check button. On a wide screen the
+ * button is in the sidebar instead.
  */
 export function CashQuickAddButton() {
   const [open, setOpen] = useState(false);
@@ -251,12 +253,11 @@ function NumberPad({ onKey }: { onKey: (key: PadKey) => void }) {
   );
 }
 
-const styles = StyleSheet.create((theme, rt) => ({
+const styles = StyleSheet.create((theme) => ({
   fabWrap: {
     position: 'absolute',
     right: theme.space.lg,
     bottom: theme.space.lg,
-    paddingBottom: rt.insets.bottom,
   },
   fab: {
     width: theme.size.buttonLg,

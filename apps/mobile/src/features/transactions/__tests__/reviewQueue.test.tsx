@@ -4,8 +4,9 @@ import { getFinance } from '../../../data/store';
 import { haptic } from '../../../design/haptics';
 import { setReviewed } from '../actions';
 import { buildReviewQueue, confidenceLabel, reviewConfidence, reviewCount } from '../reviewQueue';
-import { ReviewQueueList } from '../ReviewQueue';
+import { ReviewQueueList, ReviewQueueScreen } from '../ReviewQueue';
 import { clearSkips, skipReview } from '../reviewSkips';
+import { TransactionsScreen } from '../TransactionsScreen';
 import { resetFinance } from './helpers';
 
 import '@shopify/flash-list/jestSetup';
@@ -159,5 +160,26 @@ describe('review queue swipes', () => {
     const top = queue()[0]!;
     await fireEvent.press(await screen.findByTestId(`txn-${top.txn.id}`));
     expect(screen.getByTestId('transaction-detail')).toBeTruthy();
+  });
+});
+
+describe('the plus button for cash', () => {
+  beforeEach(() => {
+    resetFinance();
+    clearSkips();
+  });
+
+  it('floats over the transactions, and never over the check buttons', async () => {
+    await render(<TransactionsScreen />);
+    expect(screen.getByTestId('cash-quick-add')).toBeTruthy();
+    await fireEvent.press(screen.getByText(/^To review/));
+    expect(await screen.findByTestId(`review-check-${queue()[0]!.txn.id}`)).toBeTruthy();
+    expect(screen.queryByTestId('cash-quick-add')).toBeNull();
+  });
+
+  it('is not on the review page', async () => {
+    await render(<ReviewQueueScreen />);
+    expect(await screen.findByTestId(`review-check-${queue()[0]!.txn.id}`)).toBeTruthy();
+    expect(screen.queryByTestId('cash-quick-add')).toBeNull();
   });
 });
