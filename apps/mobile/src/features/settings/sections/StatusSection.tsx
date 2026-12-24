@@ -9,11 +9,7 @@ export function StatusRow() {
   return (
     <ListRow
       title="Status and updates"
-      subtitle={
-        ready
-          ? 'Versions, a newer app or backend release, night jobs and rates'
-          : 'Needs the backend'
-      }
+      subtitle={ready ? 'Versions, updates, night jobs and rates' : 'Needs the backend'}
       leading={<IconBadge icon="refresh-cw" color="c3" />}
       onPress={() => goTo('/status')}
       showChevron

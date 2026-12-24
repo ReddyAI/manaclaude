@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { View } from 'react-native';
 import {
   addDays,
@@ -19,7 +19,7 @@ import { Text } from '../../../design/components/Text';
 import { spendingPace } from '../../budgets/pace';
 import { Amount } from '../../currency/Amount';
 import { skippedTransactionsText } from '../../currency/missingRates';
-import type { HomeData } from '../useHome';
+import type { HomeNumbers } from '../useHome';
 
 const PACE_ROLE: Record<Pace, ChartRole> = {
   under: 'income',
@@ -35,7 +35,13 @@ const PACE_ROLE: Record<Pace, ChartRole> = {
  * (what was spent, with no budgets). `show="spent"` is the card in the
  * safe-to-spend layout, which has its own big number.
  */
-export function SpendingPulse({ home, show }: { home: HomeData; show: 'left' | 'spent' }) {
+export const SpendingPulse = memo(function SpendingPulse({
+  home,
+  show,
+}: {
+  home: HomeNumbers;
+  show: 'left' | 'spent';
+}) {
   const { spending, budget, currency, daysLeft } = home;
   const [scrub, setScrub] = useState<number | null>(null);
   const day = scrub ?? spending.cumulative.length - 1;
@@ -121,7 +127,7 @@ export function SpendingPulse({ home, show }: { home: HomeData; show: 'left' | '
     </Hero>
   );
   return show === 'left' ? body : <Card>{body}</Card>;
-}
+});
 
 const styles = StyleSheet.create((theme) => ({
   captions: { gap: theme.space.xxs },

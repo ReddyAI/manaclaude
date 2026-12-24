@@ -45,7 +45,7 @@ import { WelcomeSurveyGate } from './WelcomeSurvey';
  */
 export function DashboardScreen() {
   const lookups = useLookups();
-  const home = useHome();
+  const { numbers: home, queue, recent } = useHome();
   const { dashboardLayout, dashboardGoals } = useSettings();
   const wide = useWide();
   const backend = useBackendStatus();
@@ -56,9 +56,9 @@ export function DashboardScreen() {
 
   const cards: Record<DashboardCardId, ReactNode> = {
     alerts: <AlertsEntry />,
-    review: <ReviewInbox queue={home.queue} lookups={lookups} onOpen={setOpen} />,
-    upcoming: <UpcomingCard home={home} lookups={lookups} wide={wide} />,
-    budget: <BudgetCard home={home} lookups={lookups} />,
+    review: <ReviewInbox queue={queue} lookups={lookups} onOpen={setOpen} />,
+    upcoming: <UpcomingCard home={home} categories={lookups.categoriesById} wide={wide} />,
+    budget: <BudgetCard home={home} categories={lookups.categoriesById} />,
     netWorth: <NetWorthCard home={home} />,
     cashFlow: (
       <CashFlowEntry
@@ -67,7 +67,7 @@ export function DashboardScreen() {
         currency={currency}
       />
     ),
-    recent: <RecentCard home={home} lookups={lookups} onOpen={setOpen} />,
+    recent: <RecentCard recent={recent} lookups={lookups} onOpen={setOpen} />,
     spending: <SpendingPulse home={home} show="spent" />,
     billsAndReview: (
       <View style={styles.pair}>
@@ -102,7 +102,7 @@ export function DashboardScreen() {
               To review
             </Text>
             <Text variant="amountLarge" numeric>
-              {home.queue.length}
+              {queue.length}
             </Text>
           </VStack>
         </Card>

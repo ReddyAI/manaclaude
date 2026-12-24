@@ -100,6 +100,13 @@ export function describeTransaction(
   return { key: txn.id, txn, title: txn.name, subtitle: parts.join(' · '), transfer: null };
 }
 
+/** Lists describe every row again after a change; most of them say the same as before. */
+export function sameRow(a: TransactionListRow, b: TransactionListRow): boolean {
+  return (
+    a.txn === b.txn && a.title === b.title && a.subtitle === b.subtitle && a.transfer === b.transfer
+  );
+}
+
 /** Day-grouped items for FlashList. `transactions` must be sorted newest first. */
 export function groupByDay(
   transactions: readonly Transaction[],

@@ -167,7 +167,6 @@ export function ManualAccountSheet({
           <NewAccountProblem form={form} />
         </>
       }
-      aside={<Button label="Cancel" variant="secondary" onPress={onClose} />}
     >
       <Button
         label="Make this account"

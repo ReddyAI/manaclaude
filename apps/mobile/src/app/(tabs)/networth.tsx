@@ -1,1 +1,4 @@
-export { NetWorthScreen as default } from '../../features/networth/NetWorthScreen';
+import { NetWorthScreen } from '../../features/networth/NetWorthScreen';
+import { tabScreen } from '../../navigation/tabScreen';
+
+export default tabScreen(NetWorthScreen);

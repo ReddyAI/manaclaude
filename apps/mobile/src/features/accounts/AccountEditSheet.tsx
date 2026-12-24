@@ -184,6 +184,7 @@ export function AccountEditSheet({
       setTried(false);
       setPhase('saved');
       putAccountInData(res.account, { reload: true });
+      onClose();
     } catch (e) {
       if (mine !== session.current || isSuperseded(e)) return;
       if (e instanceof BackendError && e.status === 409 && e.code === 'account_changed') {
@@ -263,23 +264,21 @@ export function AccountEditSheet({
                 {problem}
               </Text>
             ) : null}
-            {tried && check.unchanged ? (
-              <Text variant="caption" tone="muted" testID="account-edit-nothing">
-                Nothing has changed yet.
-              </Text>
-            ) : null}
           </>
         }
-        aside={<Button label="Close" variant="secondary" onPress={onClose} />}
       >
-        <Button
-          label="Save"
-          loading={phase === 'saving'}
-          disabled={phase === 'saved' && check.unchanged}
-          onPress={() => void save()}
-          fullWidth
-          testID="account-edit-save"
-        />
+        {phase === 'saved' && check.unchanged ? (
+          <Button label="Done" onPress={onClose} fullWidth testID="account-edit-done" />
+        ) : (
+          <Button
+            label="Save"
+            loading={phase === 'saving'}
+            disabled={check.unchanged}
+            onPress={() => void save()}
+            fullWidth
+            testID="account-edit-save"
+          />
+        )}
       </SheetActions>
     ) : null;
 

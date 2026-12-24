@@ -238,7 +238,8 @@ describe('editing a transaction', () => {
     await render(<Detail id={t.id} />);
     await press('edit-transaction');
     await fireEvent.changeText(screen.getByTestId('edit-name'), 'Typed but not saved');
-    await press('edit-cancel');
+    // Tapped beside the edit form, which lies over the transaction's own sheet.
+    await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
     await act(async () => settle());
     await press('edit-transaction');
     expect(screen.getByTestId('edit-name').props.value).toBe(t.name);

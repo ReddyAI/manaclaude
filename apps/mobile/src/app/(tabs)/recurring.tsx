@@ -1,1 +1,4 @@
-export { RecurringScreen as default } from '../../features/recurring/RecurringScreen';
+import { RecurringScreen } from '../../features/recurring/RecurringScreen';
+import { tabScreen } from '../../navigation/tabScreen';
+
+export default tabScreen(RecurringScreen);

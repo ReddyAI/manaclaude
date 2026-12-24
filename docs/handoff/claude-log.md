@@ -1776,3 +1776,50 @@ The deploy workflow does not copy `ENABLEBANKING_APPLICATION_ID`, `ENABLEBANKING
 ## 2026-12-14: Collapsible budgets, recurring grid view and a quick look switch (PR #88)
 
 The last three UI items from the November plan. Budget groups fold shut with their total still showing, plus Expand all / Collapse all (`features/budgets/collapse.ts`, device-only `collapsedBudgetGroups`). Recurring groups active items by This month and Later with a List / Grid view (`features/recurring/recurringGroups.ts`, device-only `recurringView`), replacing the Next 30 days section. A long-press on the Home title cycles Midnight, Warm and Compact with a light haptic (`features/dashboard/lookCycle.ts`).
+
+## 2026-12-24: One design for every page, and a smoother app
+
+Sankar said the app looked like a mix of the five reference apps and wasn't smooth or intuitive. This rebuilds every page on one set of parts. It touches folders of all four owners, since no other session was open. `packages/shared` got two date helpers (`formatFullDate`, `monthWeeks`) and one fix; the backend and the connectors are unchanged.
+
+### What changed
+
+- `docs/design-system.md` describes the parts and which app each area takes after. Every page has a title, one large number where it is about one, then titled cards.
+- Navigation: the bottom bar is Home, Transactions, Budgets, Recurring, Accounts, with no More menu. On wide screens the sidebar also lists Net worth, Cash flow, Investments, Planning and Settings, and stays on every screen.
+- Home leads with what is left to spend. Transactions to review can be checked off there.
+- Settings is a list that opens one page each.
+- Pop-ups have their buttons pinned at the bottom, and a form closes when it has saved. There is no Cancel button: drag the pop-up down, tap beside it or go back. The category pop-up ran off the screen on a phone, so Archive, Merge and Delete could not be reached.
+- No form asks for a typed date; `DateField` opens a calendar. Amounts have their currency switch in the field.
+- A category's name, group, colour, icon and budget setting are saved with one Save. Tapping Tags or Notes on a transaction edits only that.
+- Recurring groups are "Rest of <month>" and "After <month>" and there is a calendar of due days.
+
+### Fixed on the way
+
+- Investments counted the whole value of a position with an unknown cost as profit. Those positions are now left out and named (`packages/shared/src/investments/gains.ts`).
+- In a browser a look changed only the colours. Text kept Midnight's sizes, so Compact was never compact there. The phone was right (`design/unistyles.ts`, `data/appearance.ts`, `e2e/looks.spec.ts`).
+- In a browser the tabs you weren't on were only see-through. They cost time in every frame of a scroll, and the Tab key and screen readers still reached their buttons (`navigation/tabScreen.tsx`, `e2e/tabs.spec.ts`).
+- In the dark schemes the chosen half of a switch was almost the colour of its track inside a pop-up. The contrast test covers it now.
+- The browser audit took text that had scrolled out of sight for overlapping text. It now counts only what shows, then looks again in a window tall enough for the whole page (`e2e/harness/audit.ts`). All 48 pages and pop-ups are clean in the three looks, light and dark, on a phone and on a desktop.
+
+### Smoothness
+
+Measured in Chromium with its CPU slowed four times, on the sample data (not on a phone), five runs each:
+
+| What                                                | Before     | After      |
+| --------------------------------------------------- | ---------- | ---------- |
+| Dragging along Home's chart, slowest frame          | 117-233 ms | 33-50 ms   |
+| First tap on Transactions, slowest frame            | 133-233 ms | 50-67 ms   |
+| Opening a transaction, slowest frame                | 200-383 ms | 117-150 ms |
+| Scrolling the transactions list, late frames of 460 | 6-16       | 8-12       |
+
+The list was measured after every tab had been opened once. It scrolls as well as before, no better: most of its time goes to React and FlashList.
+
+Checking off a transaction with every tab loaded took about 550 ms halfway through this work and takes about 100 ms now, because tabs out of sight wait with their redraw (`data/HoldWhileHidden.tsx`) and Home's cards are drawn again only when their numbers change.
+
+### Defaults picked
+
+- A wide web window shows the trail "Accounts / Add account" in place of the back arrow.
+- The alerts row on Home shows only when there is an alert; the bell is always there.
+- Bills offer only accounts that can pay them, and goals only accounts that suit their kind.
+- The app says "backend" everywhere.
+- In a browser, choosing another look draws the page again.
+- A menu row's second line may wrap to two lines, so it is never cut off.

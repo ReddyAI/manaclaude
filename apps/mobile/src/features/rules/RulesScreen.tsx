@@ -92,7 +92,7 @@ export function RulesScreen() {
         testID={`rule-open-${rule.id}`}
       >
         <HStack gap="xs">
-          <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
+          <Text variant="bodyStrong" numberOfLines={2} style={styles.name}>
             {rule.name}
           </Text>
           {!rule.enabled ? <Badge label="Off" /> : null}

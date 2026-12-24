@@ -1,1 +1,4 @@
-export { TransactionsScreen as default } from '../../features/transactions/TransactionsScreen';
+import { TransactionsScreen } from '../../features/transactions/TransactionsScreen';
+import { tabScreen } from '../../navigation/tabScreen';
+
+export default tabScreen(TransactionsScreen);

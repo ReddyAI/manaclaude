@@ -396,7 +396,7 @@ export function ImportScreen() {
           <Section>
             <ListRow
               title="Amazon orders"
-              subtitle="Match your order history to card charges and split them by item"
+              subtitle="Match them to card charges and split by item"
               leading={<IconBadge icon="shopping-bag" color="c5" />}
               onPress={() => router.push('/orders')}
               showChevron

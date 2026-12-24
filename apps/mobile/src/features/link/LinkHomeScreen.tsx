@@ -126,7 +126,7 @@ export function LinkHomeScreen() {
         key={o.id}
         title={o.name}
         subtitle={o.blockedReason ?? [NOTES[o.id], slotText(o)].filter(Boolean).join(' · ')}
-        subtitleLines={blocked ? 4 : 2}
+        subtitleLines={blocked ? 6 : 2}
         leading={<IconBadge icon={icon as 'landmark'} color={blocked ? 'c12' : 'c1'} />}
         trailing={first && !blocked ? <Badge label="Try first" tone="accent" /> : undefined}
         dimmed={blocked}

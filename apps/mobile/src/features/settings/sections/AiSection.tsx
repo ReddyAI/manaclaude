@@ -58,7 +58,6 @@ export function AiSection() {
         <ListRow
           title="Run AI jobs now"
           subtitle="Categorizing, merchant names, bills, alerts and recaps, without waiting for tonight"
-          subtitleLines={2}
           leading={<Icon name="sparkles" tone="accent" />}
           onPress={() => setJobsOpen(true)}
           showChevron

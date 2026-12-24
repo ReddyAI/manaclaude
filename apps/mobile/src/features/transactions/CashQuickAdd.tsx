@@ -28,6 +28,9 @@ import {
   type PadKey,
 } from './cash';
 
+/** Category tiles beside each other. */
+const TILES_IN_ROW = 3;
+
 /**
  * Cash quick-add: the + button opens a number pad first, then the category.
  * It goes to the default cash account in the display currency (USD or INR;
@@ -202,6 +205,13 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
                   </View>
                 </PressableScale>
               ))}
+              {/* Blanks, so that the tiles of a short last row are as wide as the ones above. */}
+              {Array.from(
+                { length: (TILES_IN_ROW - (categories.length % TILES_IN_ROW)) % TILES_IN_ROW },
+                (_, i) => (
+                  <View key={i} style={styles.tile} />
+                ),
+              )}
             </View>
           )}
         </VStack>
@@ -260,6 +270,7 @@ const styles = StyleSheet.create((theme, rt) => ({
   pad: { gap: theme.space.sm },
   padRow: { flexDirection: 'row', gap: theme.space.sm },
   cell: { flex: 1 },
+  // Three to a row: a little under a third each, then the room left over is shared.
   tile: { flexBasis: '30%', flexGrow: 1 },
   padKey: {
     height: theme.size.buttonLg,

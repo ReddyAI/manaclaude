@@ -8,7 +8,7 @@ import { Text } from './Text';
 export interface ListRowProps {
   title: string;
   subtitle?: string;
-  /** Lines the subtitle may take, for a reason that has to be read whole. */
+  /** Lines the subtitle may take. Two on a menu row (a chevron, no amount), otherwise one. */
   subtitleLines?: number;
   /** Icon, avatar or category badge on the left. */
   leading?: ReactNode;
@@ -33,13 +33,13 @@ export interface ListRowProps {
 export function ListRow({
   title,
   subtitle,
-  subtitleLines = 1,
   leading,
   trailing,
   trailingCaption,
   onPress,
   onLongPress,
   showChevron = false,
+  subtitleLines = showChevron && !trailing && !trailingCaption ? 2 : 1,
   dimmed = false,
   selected = false,
   dense = false,

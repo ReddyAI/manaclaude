@@ -50,9 +50,12 @@ afterEach(() => {
   setBackendConfigForTests({ url: '', token: '' });
 });
 
+const onClose = jest.fn();
+
 async function open(handlers: Parameters<typeof goLive>[1]) {
+  onClose.mockClear();
   backend = await goLive(data, handlers);
-  await render(<AccountEditSheet accountId="acc_nre" visible onClose={() => {}} />);
+  await render(<AccountEditSheet accountId="acc_nre" visible onClose={onClose} />);
   await waitFor(() => expect(screen.getByTestId('account-edit-name')).toBeTruthy());
 }
 
@@ -99,7 +102,7 @@ describe('editing an account', () => {
     );
   });
 
-  it('fills the form from the backend and sends only the change with its version', async () => {
+  it('fills the form from the backend, sends only the change with its version, and closes', async () => {
     await open({
       'GET /v1/accounts/acc_nre': () => json(200, { account: onWorker, version: V1 }),
       'PATCH /v1/accounts/acc_nre': (call) =>
@@ -109,9 +112,13 @@ describe('editing an account', () => {
         }),
     });
     expect(screen.getByTestId('account-edit-name').props.value).toBe('NRE (Worker)');
+    // Nothing to save yet.
+    expect(screen.getByTestId('account-edit-save')).toBeDisabled();
     await type('account-edit-name', ' NRE Joint ');
+    expect(onClose).not.toHaveBeenCalled();
     await press('account-edit-save');
     await waitFor(() => expect(screen.getByTestId('account-edit-saved')).toBeTruthy());
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(backend!.sent('PATCH /v1/accounts/acc_nre').map((c) => c.body)).toEqual([
       { expectedVersion: V1, name: 'NRE Joint' },
     ]);
@@ -210,6 +217,10 @@ describe('editing an account', () => {
     await press('account-edit-save');
     await waitFor(() => expect(screen.getByTestId('account-edit-saved')).toBeTruthy());
     expect(screen.getByTestId('account-edit-notice').props.children).toMatch(/has your change/);
+    // It stays open for that to be read.
+    expect(onClose).not.toHaveBeenCalled();
+    await press('account-edit-done');
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(reads).toBe(2);
     expect(backend!.sent('PATCH /v1/accounts/acc_nre')).toHaveLength(1);
   });

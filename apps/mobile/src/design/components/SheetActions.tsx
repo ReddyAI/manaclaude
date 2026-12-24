@@ -7,10 +7,12 @@ import { Text } from './Text';
 
 /**
  * The buttons at the foot of a sheet (`BottomSheet`'s `footer`). The one that
- * does what the sheet is for fills the row: give it `fullWidth`. Another way
- * out, such as Cancel or Remove, stands to its left as `aside`. `note` is what
- * went wrong, right above the button it is about. A line sets the buttons
- * apart when the content goes on under them; `apart` draws it always.
+ * does what the sheet is for fills the row: give it `fullWidth`. Something else
+ * to do, such as Remove or Skip, stands to its left as `aside`. There is no
+ * Cancel: every sheet closes by dragging it down, tapping beside it or going
+ * back. `note` is what went wrong, right above the button it is about. A line
+ * sets the buttons apart when the content goes on under them; `apart` draws it
+ * always.
  */
 export function SheetActions({
   children,

@@ -1,4 +1,5 @@
-import { type CurrencyCode, type MinorUnits } from '@manaclaude/shared';
+import type { CurrencyCode, MinorUnits } from '@manaclaude/shared';
+import { memo } from 'react';
 import { useUnistyles } from 'react-native-unistyles';
 import { ProgressBar } from '../../design/components/Controls';
 import { HStack, VStack } from '../../design/components/Layout';
@@ -8,7 +9,7 @@ import { Text } from '../../design/components/Text';
 import { goTo } from '../../navigation/navigate';
 
 /** Money in and out this month on one scale, and the way to the cash-flow report. */
-export function CashFlowEntry({
+export const CashFlowEntry = memo(function CashFlowEntry({
   income,
   spending,
   currency,
@@ -51,4 +52,4 @@ export function CashFlowEntry({
       </VStack>
     </Section>
   );
-}
+});

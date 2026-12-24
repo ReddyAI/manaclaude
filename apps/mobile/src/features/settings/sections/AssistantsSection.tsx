@@ -76,7 +76,6 @@ export function AssistantsSection() {
       <ListRow
         title="Connect an assistant"
         subtitle="Make a client ID and secret for an assistant that asks for one"
-        subtitleLines={2}
         leading={<Icon name="key-round" tone="accent" />}
         onPress={() => goTo('/assistants')}
         showChevron

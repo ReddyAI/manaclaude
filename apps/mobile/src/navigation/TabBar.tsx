@@ -20,6 +20,9 @@ interface TabBarProps {
 
 const BAR = TABS.filter((t) => t.bar);
 
+/** Five labels share a phone's width, so they grow only this far with the phone's text size. */
+const LABEL_GROWTH = 1.15;
+
 /** Bottom bar on phones, sidebar on wide screens. */
 export function TabBar({ state, navigateToTab, wide, sidebarAction }: TabBarProps) {
   const activeName = state.routes[state.index]?.name;
@@ -99,7 +102,13 @@ function BottomBar({
             <View style={styles.icon}>
               <Icon name={tab.icon} size="md" tone={selected ? 'default' : 'faint'} />
             </View>
-            <Text variant="micro" tone={selected ? 'default' : 'faint'} numberOfLines={1}>
+            <Text
+              variant="micro"
+              tone={selected ? 'default' : 'faint'}
+              numberOfLines={1}
+              maxFontSizeMultiplier={LABEL_GROWTH}
+              style={styles.label}
+            >
               {tab.title}
             </Text>
           </Pressable>
@@ -125,6 +134,8 @@ const styles = StyleSheet.create((theme, rt) => ({
     paddingTop: theme.space.sm,
   },
   icon: { height: theme.size.iconMd + theme.space.sm, justifyContent: 'center' },
+  // "Transactions" is a hair wider than its fifth of a 360-wide phone with the usual spacing.
+  label: { letterSpacing: 0 },
   pillSlot: { position: 'absolute', left: 0, top: theme.space.sm },
   pillArea: (width: number) => ({ width, alignItems: 'center' }),
   pill: {

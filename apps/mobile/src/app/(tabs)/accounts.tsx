@@ -1,1 +1,4 @@
-export { AccountsScreen as default } from '../../features/accounts/AccountsScreen';
+import { AccountsScreen } from '../../features/accounts/AccountsScreen';
+import { tabScreen } from '../../navigation/tabScreen';
+
+export default tabScreen(AccountsScreen);

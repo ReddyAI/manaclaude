@@ -22,16 +22,21 @@ export interface Lookups {
   treatment: TreatmentContext;
 }
 
+/** Kept with the list it was made from, so a change to transactions leaves the categories' map alone. */
+function byId<T extends { id: string }>(list: readonly T[]): ReadonlyMap<string, T> {
+  return memoOn(list, 'byId', null, () => new Map(list.map((x) => [x.id, x])));
+}
+
 export function buildLookups(
   data: FinanceDataset,
   policies = data.settings.moneyPolicies,
 ): Lookups {
   return {
-    accountsById: new Map(data.accounts.map((a) => [a.id, a])),
-    categoriesById: new Map(data.categories.map((c) => [c.id, c])),
-    merchantsById: new Map(data.merchants.map((m) => [m.id, m])),
-    linksById: new Map(data.transferLinks.map((l) => [l.id, l])),
-    transactionsById: new Map(data.transactions.map((t) => [t.id, t])),
+    accountsById: byId(data.accounts),
+    categoriesById: byId(data.categories),
+    merchantsById: byId(data.merchants),
+    linksById: byId(data.transferLinks),
+    transactionsById: byId(data.transactions),
     treatment: buildTreatmentContext(policies, data.categories, data.transferLinks),
   };
 }

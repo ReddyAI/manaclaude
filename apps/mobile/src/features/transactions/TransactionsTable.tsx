@@ -1,8 +1,8 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { formatShortDate, type Transaction } from '@manaclaude/shared';
+import { formatShortDate, type Category, type Transaction } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Icon } from '../../design/components/Icon';
@@ -15,7 +15,7 @@ import { selectedNoRateText } from '../currency/missingRates';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { markAllReviewed, setCategory, setReviewed } from './actions';
 import { CategoryPicker } from './CategoryPicker';
-import { describeTransaction, isListed, type TransactionListRow } from './display';
+import { describeTransaction, isListed, sameRow, type TransactionListRow } from './display';
 import { moveHighlight, TABLE_SHORTCUTS, type TableKeyAction } from './tableKeys';
 import { useTableKeys } from './useTableKeys';
 
@@ -27,6 +27,7 @@ import { useTableKeys } from './useTableKeys';
  */
 
 type ColumnKey = 'date' | 'name' | 'category' | 'account' | 'amount';
+type Widths = Record<ColumnKey, number>;
 
 interface ColumnDef {
   key: ColumnKey;
@@ -57,6 +58,134 @@ function ResizeHandle({ onResize }: { onResize: (dx: number) => void }) {
   );
 }
 
+interface TableRowProps {
+  row: TransactionListRow;
+  category: Category | undefined;
+  account: string | undefined;
+  widths: Widths;
+  selected: boolean;
+  /** Where the keyboard is. */
+  highlighted: boolean;
+  /** Two currencies, one under the other, need a taller line. */
+  both: boolean;
+  onOpen: (t: Transaction) => void;
+  onToggle: (key: string) => void;
+}
+
+function sameProps(a: TableRowProps, b: TableRowProps): boolean {
+  return (
+    sameRow(a.row, b.row) &&
+    a.category === b.category &&
+    a.account === b.account &&
+    a.widths === b.widths &&
+    a.selected === b.selected &&
+    a.highlighted === b.highlighted &&
+    a.both === b.both &&
+    a.onOpen === b.onOpen &&
+    a.onToggle === b.onToggle
+  );
+}
+
+/** One line of the table. An arrow key redraws the two lines it touches, not the page. */
+const TableRow = memo(function TableRow({
+  row,
+  category,
+  account,
+  widths,
+  selected,
+  highlighted,
+  both,
+  onOpen,
+  onToggle,
+}: TableRowProps) {
+  const { theme } = useUnistyles();
+  const { txn, transfer } = row;
+  return (
+    <Pressable
+      onPress={() => onOpen(txn)}
+      style={styles.row(selected, highlighted, both)}
+      accessibilityLabel={row.title}
+      accessibilityState={{ selected: highlighted }}
+      testID={`txn-${txn.id}`}
+    >
+      <Pressable
+        onPress={() => onToggle(row.key)}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: selected }}
+        accessibilityLabel={`Select ${row.title}`}
+        style={styles.checkCell}
+      >
+        <View style={styles.checkbox(selected)}>
+          {selected ? <Icon name="check" size="xs" tone="onAccent" /> : null}
+        </View>
+      </Pressable>
+      <View style={styles.cell(widths.date)}>
+        <Text variant="body" tone="muted" numeric numberOfLines={1}>
+          {formatShortDate(txn.date)}
+        </Text>
+      </View>
+      <View style={[styles.cell(widths.name, undefined, true), styles.nameCell]}>
+        <View style={styles.mark}>
+          {transfer ? (
+            <Icon name="link" size="xs" tone="muted" />
+          ) : !txn.reviewed ? (
+            <View style={styles.unreviewed} accessibilityLabel="Not reviewed" />
+          ) : null}
+        </View>
+        <Text variant="bodyStrong" numberOfLines={1} style={styles.nameText}>
+          {row.title}
+        </Text>
+      </View>
+      <View style={[styles.cell(widths.category), styles.nameCell]}>
+        {transfer ? null : (
+          <Icon
+            name={category?.icon ?? 'circle'}
+            size="xs"
+            color={theme.colors.category[category?.color ?? 'c12']}
+          />
+        )}
+        <Text
+          variant="body"
+          tone={category || transfer ? 'default' : 'pending'}
+          numberOfLines={1}
+          style={styles.nameText}
+        >
+          {transfer ? row.subtitle : (category?.name ?? 'Uncategorized')}
+        </Text>
+      </View>
+      <View style={styles.cell(widths.account)}>
+        <Text variant="body" tone="muted" numberOfLines={1}>
+          {account}
+        </Text>
+      </View>
+      <View style={styles.cell(widths.amount, 'right')}>
+        <Amount
+          amount={txn.amount}
+          currency={txn.currency}
+          date={txn.date}
+          colorize={transfer ? 'none' : 'flow'}
+        />
+      </View>
+      {txn.reviewed ? (
+        <View style={styles.checkCell} />
+      ) : (
+        <Pressable
+          onPress={() => {
+            haptic('confirm');
+            setReviewed(txn.id, true);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Mark ${row.title} reviewed`}
+          style={styles.reviewCell}
+          testID={`table-review-${txn.id}`}
+        >
+          <Icon name="check" size="sm" tone="muted" />
+        </Pressable>
+      )}
+    </Pressable>
+  );
+}, sameProps);
+
 export function TransactionsTable({
   transactions,
   lookups,
@@ -75,12 +204,9 @@ export function TransactionsTable({
   const { theme } = useUnistyles();
   const display = useMoneyDisplay();
   const minWidth = theme.size.touchTarget * 1.5;
-  const [widths, setWidths] = useState<Record<ColumnKey, number>>(
+  const [widths, setWidths] = useState<Widths>(
     () =>
-      Object.fromEntries(COLUMNS.map((c) => [c.key, c.units * theme.size.touchTarget])) as Record<
-        ColumnKey,
-        number
-      >,
+      Object.fromEntries(COLUMNS.map((c) => [c.key, c.units * theme.size.touchTarget])) as Widths,
   );
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const rows = useMemo(
@@ -112,7 +238,7 @@ export function TransactionsTable({
     [rows, selected, display],
   );
 
-  const toggle = (id: string) => {
+  const toggle = useCallback((id: string) => {
     haptic('selection');
     setSelected((prev) => {
       const next = new Set(prev);
@@ -120,7 +246,7 @@ export function TransactionsTable({
       else next.add(id);
       return next;
     });
-  };
+  }, []);
   const allSelected = rows.length > 0 && selected.size === rows.length;
 
   const listRef = useRef<FlashListRef<TransactionListRow>>(null);
@@ -243,98 +369,21 @@ export function TransactionsTable({
         data={rows}
         extraData={highlight}
         keyExtractor={(r) => r.key}
-        renderItem={({ item }) => {
-          const isSel = selected.has(item.key);
-          const isLit = item.key === highlight;
-          const category = item.txn.categoryId
-            ? lookups.categoriesById.get(item.txn.categoryId)
-            : undefined;
-          return (
-            <Pressable
-              onPress={() => onOpen(item.txn)}
-              style={styles.row(isSel, isLit)}
-              accessibilityLabel={item.title}
-              accessibilityState={{ selected: isLit }}
-              testID={`txn-${item.txn.id}`}
-            >
-              <Pressable
-                onPress={() => toggle(item.key)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: isSel }}
-                accessibilityLabel={`Select ${item.title}`}
-                style={styles.checkCell}
-              >
-                <View style={styles.checkbox(isSel)}>
-                  {isSel ? <Icon name="check" size="xs" tone="onAccent" /> : null}
-                </View>
-              </Pressable>
-              <View style={styles.cell(widths.date)}>
-                <Text variant="body" tone="muted" numeric numberOfLines={1}>
-                  {formatShortDate(item.txn.date)}
-                </Text>
-              </View>
-              <View style={[styles.cell(widths.name, undefined, true), styles.nameCell]}>
-                <View style={styles.mark}>
-                  {item.transfer ? (
-                    <Icon name="link" size="xs" tone="muted" />
-                  ) : !item.txn.reviewed ? (
-                    <View style={styles.unreviewed} accessibilityLabel="Not reviewed" />
-                  ) : null}
-                </View>
-                <Text variant="bodyStrong" numberOfLines={1} style={styles.nameText}>
-                  {item.title}
-                </Text>
-              </View>
-              <View style={[styles.cell(widths.category), styles.nameCell]}>
-                {item.transfer ? null : (
-                  <Icon
-                    name={category?.icon ?? 'circle'}
-                    size="xs"
-                    color={theme.colors.category[category?.color ?? 'c12']}
-                  />
-                )}
-                <Text
-                  variant="body"
-                  tone={category || item.transfer ? 'default' : 'pending'}
-                  numberOfLines={1}
-                  style={styles.nameText}
-                >
-                  {item.transfer ? item.subtitle : (category?.name ?? 'Uncategorized')}
-                </Text>
-              </View>
-              <View style={styles.cell(widths.account)}>
-                <Text variant="body" tone="muted" numberOfLines={1}>
-                  {lookups.accountsById.get(item.txn.accountId)?.name}
-                </Text>
-              </View>
-              <View style={styles.cell(widths.amount, 'right')}>
-                <Amount
-                  amount={item.txn.amount}
-                  currency={item.txn.currency}
-                  date={item.txn.date}
-                  size="small"
-                  colorize={item.transfer ? 'none' : 'flow'}
-                />
-              </View>
-              {item.txn.reviewed ? (
-                <View style={styles.checkCell} />
-              ) : (
-                <Pressable
-                  onPress={() => {
-                    haptic('confirm');
-                    setReviewed(item.txn.id, true);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Mark ${item.title} reviewed`}
-                  style={styles.reviewCell}
-                  testID={`table-review-${item.txn.id}`}
-                >
-                  <Icon name="check" size="sm" tone="muted" />
-                </Pressable>
-              )}
-            </Pressable>
-          );
-        }}
+        renderItem={({ item }) => (
+          <TableRow
+            row={item}
+            category={
+              item.txn.categoryId ? lookups.categoriesById.get(item.txn.categoryId) : undefined
+            }
+            account={lookups.accountsById.get(item.txn.accountId)?.name}
+            widths={widths}
+            selected={selected.has(item.key)}
+            highlighted={item.key === highlight}
+            both={display.subCurrency !== null}
+            onOpen={onOpen}
+            onToggle={toggle}
+          />
+        )}
       />
       {selected.size > 0 ? (
         <View style={styles.footer}>
@@ -403,15 +452,17 @@ const styles = StyleSheet.create((theme) => ({
     borderBottomWidth: theme.size.hairline,
     borderColor: theme.colors.borderStrong,
   },
-  row: (selected: boolean, highlighted: boolean) => ({
+  row: (selected: boolean, highlighted: boolean, both: boolean) => ({
     flexDirection: 'row',
     alignItems: 'center',
-    height: theme.size.tableRowHeight,
+    height: theme.size.tableRowHeight + (both ? theme.space.md : theme.space.none),
     borderBottomWidth: theme.size.hairline,
     borderColor: theme.colors.border,
     backgroundColor: selected ? theme.colors.accentMuted : 'transparent',
     _web: {
       _hover: { backgroundColor: selected ? theme.colors.accentMuted : theme.colors.pressed },
+      // As in PressableRow: scrolling doesn't paint the other rows again.
+      contain: 'paint',
     },
     outlineStyle: 'solid',
     outlineWidth: highlighted ? theme.size.focusRing : 0,

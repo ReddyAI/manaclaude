@@ -145,12 +145,7 @@ export function EditTransactionSheet({
       onClose={onClose}
       title={TITLE[shownPart]}
       footer={
-        <SheetActions
-          note={<FieldsToFix show={tried && check.patch === null} />}
-          aside={
-            <Button label="Cancel" variant="secondary" onPress={onClose} testID="edit-cancel" />
-          }
-        >
+        <SheetActions note={<FieldsToFix show={tried && check.patch === null} />}>
           <Button
             label="Save"
             disabled={!changed && check.patch !== null}

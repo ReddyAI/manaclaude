@@ -48,6 +48,10 @@ export function PressableRow({
 const styles = StyleSheet.create((theme) => ({
   row: (pressed: boolean) => ({
     backgroundColor: pressed ? theme.colors.pressed : 'transparent',
-    _web: { _hover: { backgroundColor: theme.colors.pressed } },
+    _web: {
+      _hover: { backgroundColor: theme.colors.pressed },
+      // Each row is painted by itself, so scrolling a list doesn't paint the other rows again.
+      contain: 'paint',
+    },
   }),
 }));

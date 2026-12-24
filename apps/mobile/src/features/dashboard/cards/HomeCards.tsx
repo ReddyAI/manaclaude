@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
+import { memo } from 'react';
 import { ScrollView } from 'react-native';
 import {
   daysBetween,
   formatComingDate,
+  type Category,
   type LocalDate,
   type Transaction,
 } from '@manaclaude/shared';
@@ -16,15 +18,14 @@ import { MoneyText } from '../../../design/components/MoneyText';
 import { PressableRow } from '../../../design/components/PressableRow';
 import { Section } from '../../../design/components/Section';
 import { Text } from '../../../design/components/Text';
-import { isBalanceUnknown } from '../../../data/manualBalance';
 import type { Lookups } from '../../../data/selectors';
-import { useFinance } from '../../../data/store';
 import { usedShare } from '../../budgets/BudgetLineRow';
 import { Amount } from '../../currency/Amount';
-import { homeLeftOutText } from '../../networth/leftOut';
 import { describeTransaction } from '../../transactions/display';
 import { TransactionRow } from '../../transactions/TransactionRow';
-import type { HomeData } from '../useHome';
+import type { HomeNumbers } from '../useHome';
+
+type Categories = ReadonlyMap<string, Category>;
 
 /** "Today", "Tomorrow", "In 5 days", then the date. */
 export function dueLabel(date: LocalDate, today: LocalDate): string {
@@ -39,19 +40,19 @@ export function dueLabel(date: LocalDate, today: LocalDate): string {
  * The next two weeks of bills and paydays. A strip to flick through on a
  * phone, plain rows in the side column of a wide screen.
  */
-export function UpcomingCard({
+export const UpcomingCard = memo(function UpcomingCard({
   home,
-  lookups,
+  categories,
   wide,
 }: {
-  home: HomeData;
-  lookups: Lookups;
+  home: HomeNumbers;
+  categories: Categories;
   wide: boolean;
 }) {
   const { upcoming, upcomingTotal, currency, today } = home;
   if (upcoming.length === 0) return null;
   const look = (categoryId: string | null) => {
-    const c = categoryId ? lookups.categoriesById.get(categoryId) : undefined;
+    const c = categoryId ? categories.get(categoryId) : undefined;
     return { icon: c?.icon ?? ('repeat' as const), color: c?.color ?? ('c1' as const) };
   };
   const open = () => router.navigate('/recurring');
@@ -122,10 +123,16 @@ export function UpcomingCard({
       )}
     </Section>
   );
-}
+});
 
 /** The budgets closest to (or past) their limit, so Home shows only the ones worth a look. */
-export function BudgetCard({ home, lookups }: { home: HomeData; lookups: Lookups }) {
+export const BudgetCard = memo(function BudgetCard({
+  home,
+  categories,
+}: {
+  home: HomeNumbers;
+  categories: Categories;
+}) {
   const { budget, currency, spending, daysLeft } = home;
   const marker = spending.dayOfMonth / spending.daysInMonth;
   const closest = budget.lines
@@ -153,7 +160,7 @@ export function BudgetCard({ home, lookups }: { home: HomeData; lookups: Lookups
       ) : (
         <VStack gap="md">
           {closest.map((l) => {
-            const c = lookups.categoriesById.get(l.categoryId);
+            const c = categories.get(l.categoryId);
             return (
               <VStack key={l.categoryId} gap="xs">
                 <HStack justify="space-between">
@@ -184,16 +191,10 @@ export function BudgetCard({ home, lookups }: { home: HomeData; lookups: Lookups
       )}
     </Section>
   );
-}
+});
 
-export function NetWorthCard({ home }: { home: HomeData }) {
-  const data = useFinance();
-  const { netWorth, netWorthChange, history, currency } = home;
-  const leftOut = homeLeftOutText(
-    data.accounts.filter((a) => isBalanceUnknown(a) && !a.hidden),
-    netWorth.noRate,
-    currency,
-  );
+export const NetWorthCard = memo(function NetWorthCard({ home }: { home: HomeNumbers }) {
+  const { netWorth, netWorthChange, netWorthLeftOut, history, currency } = home;
   return (
     <Section title="Net worth" onPressTitle={() => router.navigate('/accounts')} padded>
       <VStack gap="xs">
@@ -217,9 +218,9 @@ export function NetWorthCard({ home }: { home: HomeData }) {
             in 30 days
           </Text>
         </HStack>
-        {leftOut ? (
+        {netWorthLeftOut ? (
           <Text variant="caption" tone="muted" testID="net-worth-left-out">
-            {leftOut}
+            {netWorthLeftOut}
           </Text>
         ) : null}
         {history.length >= 2 ? (
@@ -233,26 +234,26 @@ export function NetWorthCard({ home }: { home: HomeData }) {
       </VStack>
     </Section>
   );
-}
+});
 
 export function RecentCard({
-  home,
+  recent,
   lookups,
   onOpen,
 }: {
-  home: HomeData;
+  recent: readonly Transaction[];
   lookups: Lookups;
   onOpen: (t: Transaction) => void;
 }) {
-  if (home.recent.length === 0) return null;
+  if (recent.length === 0) return null;
   return (
     <Section title="Recent" action="See all" onAction={() => router.navigate('/transactions')}>
-      {home.recent.map((t) => (
+      {recent.map((t) => (
         <TransactionRow
           key={t.id}
           row={describeTransaction(t, lookups)}
           lookups={lookups}
-          onPress={() => onOpen(t)}
+          onOpen={onOpen}
         />
       ))}
     </Section>

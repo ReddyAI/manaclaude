@@ -17,10 +17,13 @@ import {
   type NetWorthBreakdown,
   type SeriesPoint,
 } from '../../data/metrics';
+import { isBalanceUnknown } from '../../data/manualBalance';
+import { useSame } from '../../data/memo';
 import { useLookups, useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { budgetForMonth } from '../budgets/useBudgetData';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
+import { homeLeftOutText } from '../networth/leftOut';
 import { isListed } from '../transactions/display';
 import { buildReviewQueue, type ReviewItem } from '../transactions/reviewQueue';
 import { useSkippedReviews } from '../transactions/reviewSkips';
@@ -34,7 +37,7 @@ export interface UpcomingCharge {
   date: LocalDate;
 }
 
-export interface HomeData {
+export interface HomeNumbers {
   today: LocalDate;
   currency: CurrencyCode;
   spending: MonthSpending;
@@ -50,14 +53,21 @@ export interface HomeData {
   history: SeriesPoint[];
   /** Change against about 30 days ago; 0 with no history that old. */
   netWorthChange: MinorUnits;
+  /** Which accounts net worth leaves out and why; null with none. */
+  netWorthLeftOut: string | null;
   upcoming: UpcomingCharge[];
   /** What `upcoming` takes out, income left aside. */
   upcomingTotal: MinorUnits;
+}
+
+export interface HomeData {
+  /** Every number Home shows, in the report currency. The same object until one of them changes. */
+  numbers: HomeNumbers;
   queue: ReviewItem[];
   recent: Transaction[];
 }
 
-/** Every number Home shows, in the report currency. */
+/** What Home shows. Checking off a transaction changes the lists and leaves the numbers alone. */
 export function useHome(): HomeData {
   const data = useFinance();
   const lookups = useLookups();
@@ -71,7 +81,12 @@ export function useHome(): HomeData {
     [data.transactions, lookups, skipped],
   );
 
-  const numbers = useMemo(() => {
+  const recent = useMemo(
+    () => data.transactions.filter((t) => isListed(t, lookups)).slice(0, RECENT_ROWS),
+    [data.transactions, lookups],
+  );
+
+  const computed = useMemo((): HomeNumbers => {
     const spending = monthSpending(data, lookups.treatment, currency, today);
     const budget = budgetForMonth(data, lookups.treatment, spending.month, currency, today);
     const netWorth = currentNetWorth(data, currency);
@@ -92,6 +107,8 @@ export function useHome(): HomeData {
     );
     const leftToSpend = budget.totalBudgeted - budget.totalSpent;
     return {
+      today,
+      currency,
       spending,
       budget,
       leftToSpend,
@@ -103,9 +120,13 @@ export function useHome(): HomeData {
       netWorthChange: monthAgo ? netWorth.netWorth - monthAgo.value : 0,
       upcoming,
       upcomingTotal: cost(upcoming),
-      recent: data.transactions.filter((t) => isListed(t, lookups)).slice(0, RECENT_ROWS),
+      netWorthLeftOut: homeLeftOutText(
+        data.accounts.filter((a) => isBalanceUnknown(a) && !a.hidden),
+        netWorth.noRate,
+        currency,
+      ),
     };
   }, [data, lookups, currency, today, display]);
 
-  return { today, currency, queue, ...numbers };
+  return { numbers: useSame(computed), queue, recent };
 }

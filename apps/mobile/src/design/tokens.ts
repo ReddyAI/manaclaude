@@ -18,7 +18,7 @@ export interface ColorTokens {
   surfaceSunken: string;
   /** Fill of controls (chips, inputs, secondary buttons). Translucent, so it shows on the page and on cards. */
   fill: string;
-  /** The sliding part of a segmented control. */
+  /** The sliding part of a segmented control. See-through in dark schemes: lighter than its track on any surface. */
   segmentThumb: string;
   /** Laid over a row while it is pressed or hovered. */
   pressed: string;
@@ -315,7 +315,7 @@ const midnight: LookTokens = {
       surfaceRaised: '#0F1E3A',
       surfaceSunken: '#030B1A',
       fill: 'rgba(255,255,255,0.08)',
-      segmentThumb: '#1B2B4A',
+      segmentThumb: 'rgba(150,180,255,0.22)',
       pressed: 'rgba(255,255,255,0.05)',
       track: 'rgba(255,255,255,0.10)',
       border: 'rgba(255,255,255,0.08)',
@@ -486,7 +486,7 @@ const warm: LookTokens = {
       surfaceRaised: '#2B241E',
       surfaceSunken: '#120F0C',
       fill: 'rgba(255,236,214,0.08)',
-      segmentThumb: '#3D332A',
+      segmentThumb: 'rgba(255,236,214,0.16)',
       pressed: 'rgba(255,236,214,0.05)',
       track: 'rgba(255,236,214,0.11)',
       border: '#362D25',
@@ -617,7 +617,7 @@ const compact: LookTokens = {
       surfaceRaised: '#1C212A',
       surfaceSunken: '#0A0D11',
       fill: 'rgba(255,255,255,0.07)',
-      segmentThumb: '#2C333F',
+      segmentThumb: 'rgba(255,255,255,0.15)',
       pressed: 'rgba(255,255,255,0.045)',
       track: 'rgba(255,255,255,0.10)',
       border: '#2A303B',
