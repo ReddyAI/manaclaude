@@ -58,6 +58,7 @@ export function AiSection() {
         <ListRow
           title="Run AI jobs now"
           subtitle="Categorizing, merchant names, bills, alerts and recaps, without waiting for tonight"
+          subtitleLines={2}
           leading={<Icon name="sparkles" tone="accent" />}
           onPress={() => setJobsOpen(true)}
           showChevron
@@ -87,6 +88,7 @@ export function AiSection() {
               key={p.value}
               title={p.label}
               subtitle={p.note}
+              subtitleLines={2}
               onPress={() => updateSettings({ aiProvider: p.value })}
               trailing={
                 settings.aiProvider === p.value ? <Icon name="check" tone="accent" /> : null

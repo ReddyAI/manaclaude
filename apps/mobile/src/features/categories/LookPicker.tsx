@@ -1,9 +1,8 @@
 import { COLOR_SLOTS, type CategoryIcon, type ColorSlot } from '@manaclaude/shared';
 import { Pressable, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { ChipSet, FormGroup } from '../../design/components/Form';
 import { Icon } from '../../design/components/Icon';
-import { HStack, VStack } from '../../design/components/Layout';
-import { Text } from '../../design/components/Text';
 import { CATEGORY_ICONS } from './categories';
 
 /** The colour and icon of a category, for a new one and for changing one. */
@@ -22,11 +21,8 @@ export function LookPicker({
 }) {
   return (
     <>
-      <VStack gap="sm">
-        <Text variant="label" tone="muted">
-          Colour
-        </Text>
-        <HStack gap="xs" wrap>
+      <FormGroup label="Colour">
+        <ChipSet>
           {COLOR_SLOTS.map((slot, i) => (
             <Pressable
               key={slot}
@@ -39,13 +35,10 @@ export function LookPicker({
               <View style={styles.swatch(slot, slot === color)} />
             </Pressable>
           ))}
-        </HStack>
-      </VStack>
-      <VStack gap="sm">
-        <Text variant="label" tone="muted">
-          Icon
-        </Text>
-        <HStack gap="xs" wrap>
+        </ChipSet>
+      </FormGroup>
+      <FormGroup label="Icon">
+        <ChipSet>
           {CATEGORY_ICONS.map((key) => (
             <Pressable
               key={key}
@@ -60,8 +53,8 @@ export function LookPicker({
               </View>
             </Pressable>
           ))}
-        </HStack>
-      </VStack>
+        </ChipSet>
+      </FormGroup>
     </>
   );
 }

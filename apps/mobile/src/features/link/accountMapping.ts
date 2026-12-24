@@ -14,7 +14,7 @@ import { isLocalDate } from '../import/importFlow';
 /** Per provider account: null keeps it a new account. */
 export interface MappingPick {
   accountId: string;
-  /** "YYYY-MM-DD" as typed. */
+  /** "YYYY-MM-DD". */
   syncFrom: string;
 }
 export type MappingPicks = Record<string, MappingPick | null>;
@@ -61,8 +61,7 @@ export function mappingProblems(preview: AccountMappingPreview, picks: MappingPi
     count += 1;
     seen.set(pick.accountId, (seen.get(pick.accountId) ?? 0) + 1);
     const c = p.candidates.find((x) => x.accountId === pick.accountId);
-    if (!isLocalDate(pick.syncFrom))
-      problems.push(`Write the start date for "${p.name}" as YYYY-MM-DD.`);
+    if (!isLocalDate(pick.syncFrom)) problems.push(`Pick the day "${p.name}" starts on.`);
     else if (c?.earliestSyncFrom && pick.syncFrom < c.earliestSyncFrom)
       problems.push(
         `"${c.name}" already has entries up to the day before ${c.earliestSyncFrom}, so "${p.name}" can start on ${c.earliestSyncFrom} at the earliest.`,

@@ -30,12 +30,14 @@ import {
 } from '../../design/components/Controls';
 import { Banner, EmptyState, IconBadge } from '../../design/components/Decor';
 import { Hero } from '../../design/components/Hero';
+import { FormGroup } from '../../design/components/Form';
 import { HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { PressableRow } from '../../design/components/PressableRow';
 import { PressableScale } from '../../design/components/PressableScale';
 import { Screen } from '../../design/components/Screen';
 import { Section } from '../../design/components/Section';
+import { SheetActions, SheetConfirm } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -404,6 +406,89 @@ export function RecurringScreen() {
   );
   const calendar = empty ? null : <DueCalendar weeks={wide ? 5 : 2} onOpen={select} />;
 
+  // The step of deleting the item on the sheet, if one was started for it.
+  const step = selected && del?.id === selected.id ? del : null;
+  const setStatus = (item: RecurringItem, status: RecurringItem['status']) => {
+    setRecurringStatus(item.id, status);
+    haptic('confirm');
+    if (status === 'cancelled') select(null);
+  };
+  const actions = !selected ? null : step?.step === 'confirm' || step?.step === 'sending' ? (
+    <SheetConfirm
+      question={`Delete "${selected.name}" for good? Its transactions stay; they stop pointing to it.`}
+      label="Delete"
+      loading={step.step === 'sending'}
+      onConfirm={() => void remove(selected)}
+      onKeep={() => setDel(null)}
+      testID="recurring-delete"
+    />
+  ) : step?.step === 'unsure' ? (
+    <SheetActions
+      note={
+        <Text variant="caption" tone="pending" testID="recurring-delete-unsure">
+          {`Your backend didn't answer, so the app doesn't know whether it was deleted. Deleting again changes nothing twice.`}
+        </Text>
+      }
+    >
+      <Button
+        label="Try deleting again"
+        variant="danger"
+        onPress={() => void remove(selected)}
+        fullWidth
+        testID="recurring-delete"
+      />
+    </SheetActions>
+  ) : selected.status === 'cancelled' ? (
+    <SheetActions>
+      <Button
+        label="Mark as active again"
+        variant="secondary"
+        onPress={() => setStatus(selected, 'active')}
+        fullWidth
+        testID="recurring-reactivate"
+      />
+    </SheetActions>
+  ) : (
+    <SheetActions
+      note={
+        step?.step === 'problem' ? (
+          <Text variant="caption" tone="danger" testID="recurring-delete-problem">
+            {`Not deleted. ${step.text}`}
+          </Text>
+        ) : null
+      }
+      aside={
+        <Button
+          label={selected.kind === 'subscription' ? 'I cancelled it' : 'Archive'}
+          variant="danger"
+          onPress={() => setStatus(selected, 'cancelled')}
+          testID={
+            selected.kind === 'subscription' ? 'recurring-mark-cancelled' : 'recurring-archive'
+          }
+        />
+      }
+    >
+      {selected.status === 'paused' ? (
+        <Button
+          label="Resume"
+          icon="refresh-cw"
+          onPress={() => setStatus(selected, 'active')}
+          fullWidth
+          testID="recurring-resume"
+        />
+      ) : (
+        <Button
+          label="Pause"
+          icon="clock"
+          variant="secondary"
+          onPress={() => setStatus(selected, 'paused')}
+          fullWidth
+          testID="recurring-pause"
+        />
+      )}
+    </SheetActions>
+  );
+
   return (
     <Screen
       title="Recurring"
@@ -495,10 +580,11 @@ export function RecurringScreen() {
         visible={selected !== null}
         onClose={() => select(null)}
         title={selected?.name ?? ''}
+        footer={actions}
         testID="recurring-sheet"
       >
         {selected ? (
-          <VStack gap="md">
+          <VStack gap="lg">
             <HStack justify="space-between">
               <VStack gap="xxs">
                 <Text variant="label" tone="muted">
@@ -528,10 +614,7 @@ export function RecurringScreen() {
               </Banner>
             ) : null}
             {selected.kind === 'subscription' ? (
-              <VStack gap="xs">
-                <Text variant="label" tone="muted">
-                  Your decision
-                </Text>
+              <FormGroup label="Your decision">
                 <SegmentedControl
                   accessibilityLabel="Decision"
                   value={selected.decision ?? 'review'}
@@ -545,103 +628,25 @@ export function RecurringScreen() {
                     { value: 'cancel', label: 'Cancel' },
                   ]}
                 />
-              </VStack>
+              </FormGroup>
             ) : null}
-            {selected.status === 'cancelled' ? (
-              <Button
-                label="Mark as active again"
-                variant="secondary"
-                onPress={() => setRecurringStatus(selected.id, 'active')}
-                testID="recurring-reactivate"
-              />
-            ) : (
-              <VStack gap="xs">
-                <Text variant="caption" tone="muted">
-                  {selected.status === 'paused'
-                    ? 'Paused: it stays here but is left out of totals and what is due. Resume it when it starts again.'
-                    : 'Pause it for a while, or archive it when it has stopped. Neither deletes it.'}
-                </Text>
-                <HStack gap="sm" wrap>
-                  {selected.status === 'paused' ? (
-                    <Button
-                      label="Resume"
-                      icon="refresh-cw"
-                      variant="secondary"
-                      onPress={() => {
-                        setRecurringStatus(selected.id, 'active');
-                        haptic('confirm');
-                      }}
-                      testID="recurring-resume"
-                    />
-                  ) : (
-                    <Button
-                      label="Pause"
-                      icon="clock"
-                      variant="secondary"
-                      onPress={() => {
-                        setRecurringStatus(selected.id, 'paused');
-                        haptic('confirm');
-                      }}
-                      testID="recurring-pause"
-                    />
-                  )}
-                  {selected.kind === 'subscription' ? (
-                    <Button
-                      label="I cancelled it"
-                      variant="danger"
-                      onPress={() => {
-                        setRecurringStatus(selected.id, 'cancelled');
-                        haptic('confirm');
-                        select(null);
-                      }}
-                      testID="recurring-mark-cancelled"
-                    />
-                  ) : (
-                    <Button
-                      label="Archive"
-                      variant="danger"
-                      onPress={() => {
-                        setRecurringStatus(selected.id, 'cancelled');
-                        haptic('confirm');
-                        select(null);
-                      }}
-                      testID="recurring-archive"
-                    />
-                  )}
-                </HStack>
-              </VStack>
-            )}
-            {selected.detectedBy === 'user' ? (
-              <VStack gap="xs">
+            <Text variant="caption" tone="muted">
+              {selected.status === 'cancelled'
+                ? 'Archived: it no longer counts anywhere. Its past charges stay.'
+                : selected.status === 'paused'
+                  ? 'Paused: it stays here but is left out of totals and what is due. Resume it when it starts again.'
+                  : 'Pause it for a while, or archive it when it has stopped. Neither deletes it.'}
+            </Text>
+            {selected.detectedBy === 'user' && (!step || step.step === 'problem') ? (
+              <HStack>
                 <Button
-                  label={
-                    del?.id === selected.id && del.step === 'confirm'
-                      ? `Delete "${selected.name}" for good`
-                      : del?.id === selected.id && del.step === 'unsure'
-                        ? 'Try deleting again'
-                        : 'Delete'
-                  }
+                  label="Delete"
                   variant="danger"
-                  loading={del?.id === selected.id && del.step === 'sending'}
+                  size="sm"
                   onPress={() => void remove(selected)}
                   testID="recurring-delete"
                 />
-                {del?.id === selected.id && del.step === 'confirm' ? (
-                  <Text variant="caption" tone="muted" testID="recurring-delete-confirm">
-                    Tap again to delete it. Its transactions stay; they stop pointing to it.
-                  </Text>
-                ) : null}
-                {del?.id === selected.id && del.step === 'unsure' ? (
-                  <Text variant="caption" tone="pending" testID="recurring-delete-unsure">
-                    {`Your backend didn't answer, so the app doesn't know whether it was deleted. Deleting again changes nothing twice.`}
-                  </Text>
-                ) : null}
-                {del?.id === selected.id && del.step === 'problem' ? (
-                  <Text variant="caption" tone="danger" testID="recurring-delete-problem">
-                    {`Not deleted. ${del.text}`}
-                  </Text>
-                ) : null}
-              </VStack>
+              </HStack>
             ) : null}
           </VStack>
         ) : null}

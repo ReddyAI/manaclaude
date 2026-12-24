@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
-import type { RecurringCreateRequest } from '@manaclaude/shared';
-import { StyleSheet } from 'react-native-unistyles';
+import type { AccountType, RecurringCreateRequest } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Chip, SegmentedControl, Switch, TextField } from '../../design/components/Controls';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
+import { AmountField, ChipSet, Form, FormGroup, SwitchRow } from '../../design/components/Form';
+import { FieldsToFix, SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -25,6 +25,14 @@ import {
   newRecurringId,
   type RecurringDraft,
 } from './recurringEdit';
+
+/** Accounts that money for a bill comes out of, and pay comes into. */
+const PAYS_BILLS: ReadonlySet<AccountType> = new Set([
+  'checking',
+  'savings',
+  'credit_card',
+  'cash',
+]);
 
 /**
  * A bill, subscription or income added by hand (POST /v1/recurring). The id
@@ -61,7 +69,7 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
   const show = (f: keyof typeof check.problems) => (tried ? check.problems[f] : undefined);
   const set = (patch: Partial<RecurringDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const locked = busy || unsure !== null;
-  const accounts = data.accounts.filter((a) => !a.hidden);
+  const accounts = data.accounts.filter((a) => !a.hidden && PAYS_BILLS.has(a.type));
 
   const send = async (body: RecurringCreateRequest) => {
     if (sending.current) return;
@@ -98,15 +106,60 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
     void send(check.body);
   };
 
+  const footer = unsure ? (
+    <SheetActions
+      note={
+        <Text variant="body" tone="pending" testID="add-recurring-unsure">
+          {`Your backend didn't answer, so the app doesn't know whether "${unsure.name}" was added. Try again sends the same; it is never added twice.`}
+        </Text>
+      }
+    >
+      <Button
+        label="Try again"
+        loading={busy}
+        onPress={() => void send(unsure)}
+        fullWidth
+        testID="add-recurring-retry"
+      />
+    </SheetActions>
+  ) : (
+    <SheetActions
+      note={
+        <>
+          <FieldsToFix show={tried && Object.values(check.problems).some(Boolean)} />
+          {problem ? (
+            <Text variant="body" tone="danger" testID="add-recurring-problem">
+              {`Not added. ${problem}`}
+            </Text>
+          ) : null}
+          {!canSaveToBackend() ? (
+            <Text variant="caption" tone="muted" testID="add-recurring-local">
+              Sample data is on screen, so this stays on this phone until your backend is set up.
+            </Text>
+          ) : null}
+        </>
+      }
+    >
+      <Button
+        label="Add"
+        loading={busy}
+        disabled={busy}
+        onPress={save}
+        fullWidth
+        testID="add-recurring-save"
+      />
+    </SheetActions>
+  );
+
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
       title="Add a bill or subscription"
-      scrollable
+      footer={footer}
       testID="add-recurring-sheet"
     >
-      <VStack gap="md">
+      <Form>
         <SegmentedControl
           accessibilityLabel="What it is"
           value={draft.kind}
@@ -123,38 +176,18 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
           editable={!locked}
           testID="add-recurring-name"
         />
-        <HStack gap="sm" align="flex-start">
-          <VStack flex={1}>
-            <TextField
-              label={draft.kind === 'income' ? 'Amount in' : 'Amount out'}
-              value={draft.amount}
-              onChangeText={(amount) => set({ amount })}
-              keyboardType="decimal-pad"
-              error={show('amount')}
-              editable={!locked}
-              testID="add-recurring-amount"
-            />
-          </VStack>
-          <VStack gap="xs">
-            <Text variant="label" tone="muted">
-              Currency
-            </Text>
-            <SegmentedControl
-              accessibilityLabel="Currency"
-              value={draft.currency}
-              onChange={(currency) => set({ currency })}
-              options={[
-                { value: 'USD', label: 'USD' },
-                { value: 'INR', label: 'INR' },
-              ]}
-            />
-          </VStack>
-        </HStack>
-        <VStack gap="xs">
-          <Text variant="label" tone="muted">
-            How often
-          </Text>
-          <View style={styles.chips}>
+        <AmountField
+          label="Amount each time"
+          value={draft.amount}
+          onChangeText={(amount) => set({ amount })}
+          currency={draft.currency}
+          onCurrency={(currency) => set({ currency })}
+          error={show('amount')}
+          editable={!locked}
+          testID="add-recurring-amount"
+        />
+        <FormGroup label="How often">
+          <ChipSet>
             {FREQUENCIES.map((f) => (
               <Chip
                 key={f}
@@ -164,23 +197,22 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
                 testID={`add-recurring-frequency-${f}`}
               />
             ))}
-          </View>
-        </VStack>
-        <TextField
-          label="Next date (YYYY-MM-DD, optional)"
+          </ChipSet>
+        </FormGroup>
+        <DateField
+          label="Next date (optional)"
           value={draft.nextDueDate}
-          onChangeText={(nextDueDate) => set({ nextDueDate })}
-          autoCapitalize="none"
-          placeholder="2027-01-15"
+          onChange={(nextDueDate) => set({ nextDueDate })}
+          optional
           error={show('nextDueDate')}
-          editable={!locked}
+          disabled={locked}
           testID="add-recurring-date"
         />
-        <VStack gap="xs">
-          <Text variant="label" tone="muted">
-            Paid from (optional)
-          </Text>
-          <View style={styles.chips}>
+        <FormGroup
+          label={draft.kind === 'income' ? 'Paid into (optional)' : 'Paid from (optional)'}
+          note={`With an account, your backend can match it to that account's transactions when every word of the name is in the bank's description.`}
+        >
+          <ChipSet>
             {accounts.map((a) => (
               <Chip
                 key={a.id}
@@ -190,67 +222,16 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
                 testID={`add-recurring-account-${a.id}`}
               />
             ))}
-          </View>
-          <Text variant="caption" tone="muted">
-            {`With an account, your backend can match it to that account's transactions when every word of the name is in the bank's description.`}
-          </Text>
-        </VStack>
-        <HStack gap="md" align="center" justify="space-between">
-          <View style={styles.flex}>
-            <Text variant="bodyStrong">The amount changes each time</Text>
-            <Text variant="caption" tone="muted">
-              {'Shown as "about" this amount, like electricity.'}
-            </Text>
-          </View>
-          <Switch
-            value={draft.isVariable}
-            onValueChange={(isVariable) => set({ isVariable })}
-            accessibilityLabel="The amount changes each time"
-            testID="add-recurring-variable"
-          />
-        </HStack>
-
-        {unsure ? (
-          <VStack gap="xs">
-            <Text variant="body" tone="pending" testID="add-recurring-unsure">
-              {`Your backend didn't answer, so the app doesn't know whether "${unsure.name}" was added. Try again sends the same; it is never added twice.`}
-            </Text>
-            <HStack>
-              <Button
-                label="Try again"
-                size="sm"
-                loading={busy}
-                onPress={() => void send(unsure)}
-                testID="add-recurring-retry"
-              />
-            </HStack>
-          </VStack>
-        ) : (
-          <Button
-            label="Add"
-            loading={busy}
-            disabled={busy}
-            onPress={save}
-            fullWidth
-            testID="add-recurring-save"
-          />
-        )}
-        {problem ? (
-          <Text variant="body" tone="danger" testID="add-recurring-problem">
-            {`Not added. ${problem}`}
-          </Text>
-        ) : null}
-        {!canSaveToBackend() ? (
-          <Text variant="caption" tone="muted" testID="add-recurring-local">
-            Sample data is on screen, so this stays on this phone until your backend is set up.
-          </Text>
-        ) : null}
-      </VStack>
+          </ChipSet>
+        </FormGroup>
+        <SwitchRow
+          title="The amount changes each time"
+          note={'Shown as "about" this amount, like electricity.'}
+          value={draft.isVariable}
+          onValueChange={(isVariable) => set({ isVariable })}
+          testID="add-recurring-variable"
+        />
+      </Form>
     </BottomSheet>
   );
 }
-
-const styles = StyleSheet.create((theme) => ({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.xs },
-  flex: { flex: 1 },
-}));

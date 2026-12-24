@@ -10,7 +10,8 @@ import { router } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
 import { View } from 'react-native';
 import { Button } from '../../design/components/Button';
-import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
+import { Chip, SegmentedControl } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
@@ -94,11 +95,10 @@ export function AccountSourceCard({
           </Text>
         ) : null}
         {a.mode === 'custom' ? (
-          <TextField
-            label="This account's first bank day (YYYY-MM-DD)"
+          <DateField
+            label="This account's first bank day"
             value={a.cutoff}
-            onChangeText={(cutoffText) => onChange({ cutoff: cutoffText })}
-            autoCapitalize="none"
+            onChange={(day) => onChange({ cutoff: day })}
             testID={`history-cutoff-${account.id}`}
           />
         ) : null}
@@ -111,7 +111,7 @@ export function AccountSourceCard({
             </Text>
             {months.length === 0 ? (
               <Text variant="caption" tone="muted">
-                Enter a cutoff first; the months before it can then be given to the bank.
+                Pick a cutoff first; the months before it can then be given to the bank.
               </Text>
             ) : (
               <View style={styles.months}>

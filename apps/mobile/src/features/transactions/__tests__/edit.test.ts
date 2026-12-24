@@ -69,7 +69,7 @@ describe('the edit form', () => {
   it('takes only real dates up to today', () => {
     expect(isRealDate('2026-02-29')).toBe(false);
     expect(isRealDate('2028-02-29')).toBe(true);
-    expect(check(txn(), { date: '2026-02-30' }).problems.date).toMatch(/real date/);
+    expect(check(txn(), { date: '2026-02-30' }).problems.date).toMatch(/^Pick a date/);
     expect(check(txn(), { date: '2026-11-15' }).problems.date).toBe('The date is after today.');
     expect(check(txn(), { date: '2026-11-14' }).patch).toEqual({ date: '2026-11-14' });
   });

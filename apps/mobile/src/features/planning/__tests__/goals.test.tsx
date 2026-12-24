@@ -10,6 +10,7 @@ import { goLive } from '../../transactions/__tests__/live';
 import { checkGoal, draftFromGoal, goalAccounts, newGoalDraft, pickColor } from '../goalEdit';
 import { PlanningScreen } from '../PlanningScreen';
 import { renderScreen } from './helpers';
+import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 jest.mock('../goalEdit', () => ({
   ...jest.requireActual('../goalEdit'),
@@ -105,7 +106,7 @@ describe('the goal form', () => {
     expect(bad.problems).toEqual({
       name: 'Give the goal a name.',
       target: 'The target has to be more than 0.',
-      targetDate: expect.stringMatching(/^Enter the date as YYYY-MM-DD/),
+      targetDate: 'Pick a date, or leave it empty.',
       progress: 'Progress cannot be below 0.',
     });
     expect(checkGoal({ ...newGoalDraft('USD', []), name: 'x', target: 'ten' }).problems).toEqual({
@@ -142,6 +143,22 @@ describe('the goal form', () => {
       order.slice(firstDebt).every((t) => ['credit_card', 'loan', 'mortgage'].includes(t)),
     ).toBe(true);
   });
+
+  it('offers the accounts that suit the kind of goal, and keeps the ones picked', () => {
+    const types = (...args: Parameters<typeof goalAccounts>) =>
+      new Set(goalAccounts(...args).map((a) => a.type));
+    const debts = types(sample.accounts, 'debt_payoff');
+    expect(debts).toContain('credit_card');
+    expect(debts).toContain('loan');
+    expect(debts).not.toContain('savings');
+    const saving = types(sample.accounts, 'savings');
+    expect(saving).toContain('savings');
+    expect(saving).toContain('brokerage');
+    expect(saving).not.toContain('credit_card');
+    expect(saving).not.toContain('vehicle');
+    const loan = sample.accounts.find((a) => a.type === 'loan')!;
+    expect(goalAccounts(sample.accounts, 'savings', [loan.id])).toContainEqual(loan);
+  });
 });
 
 describe('goals on the backend', () => {
@@ -155,7 +172,7 @@ describe('goals on the backend', () => {
     await press('goal-add');
     await type('goal-name', 'Invented car');
     await type('goal-target', '20000');
-    await type('goal-date', '2028-06-30');
+    await pickDate('goal-date', '2028-06-30');
     await type('goal-progress', '1500');
   }
 

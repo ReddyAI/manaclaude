@@ -36,7 +36,6 @@ export function LotsSheet({
       visible={open !== null}
       onClose={onClose}
       title={openSecurity ? `${openSecurity.symbol} lots` : 'Lots'}
-      scrollable
       testID="lots-sheet"
     >
       {open && openSummary ? (

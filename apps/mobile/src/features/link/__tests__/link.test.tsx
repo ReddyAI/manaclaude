@@ -164,6 +164,22 @@ describe('Add account', () => {
     expect(screen.getByText('New Zealand banks, with your Akahu tokens')).toBeTruthy();
   });
 
+  it('puts the services that still need a key last, and says why on each', async () => {
+    const reason = 'Not set up yet: add SOPHTRON_USER_ID as GitHub secrets.';
+    mocked.options.mockResolvedValue({
+      ...OPTIONS,
+      connectors: OPTIONS.connectors.map((c) =>
+        c.id === 'sophtron' ? { ...c, configured: false, blockedReason: reason } : c,
+      ),
+    });
+    await render(<LinkHomeScreen />);
+    await waitFor(() => expect(screen.getByTestId('link-bank-sophtron')).toBeTruthy());
+    const banks = screen.getAllByTestId(/^link-bank-/).map((r) => r.props.testID as string);
+    // Plaid is switched off in the app, not missing a key, so it keeps its place.
+    expect(banks).toEqual(['link-bank-simplefin', 'link-bank-plaid', 'link-bank-sophtron']);
+    expect(screen.getAllByText(reason).length).toBeGreaterThan(0);
+  });
+
   it('asks to set up the backend first when it is not set', async () => {
     setBackendConfigForTests({ token: '' });
     await render(<LinkHomeScreen />);

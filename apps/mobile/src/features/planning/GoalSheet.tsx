@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
 import type { Goal, GoalSaveRequest } from '@manaclaude/shared';
-import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
-import { HStack, VStack } from '../../design/components/Layout';
+import { DateField } from '../../design/components/DateField';
+import { AmountField, ChipSet, Form, FormGroup } from '../../design/components/Form';
+import { FieldsToFix, SheetActions, SheetConfirm } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -90,7 +90,7 @@ export function GoalSheet({
     setDraft((d) => ({ ...d, ...patch }));
     setConfirmDelete(false);
   };
-  const choices = goalAccounts(data.accounts);
+  const choices = goalAccounts(data.accounts, draft.kind, draft.accountIds);
   const locked = unsure !== null || busy !== null;
 
   const send = async (request: Unsure) => {
@@ -140,15 +140,83 @@ export function GoalSheet({
     void send({ kind: 'delete', id: goal.id });
   };
 
+  const footer = unsure ? (
+    <SheetActions
+      note={
+        <Text variant="body" tone="pending" testID="goal-unsure">
+          {unsure.kind === 'save'
+            ? "Your backend didn't answer, so the app doesn't know whether the goal was saved. Try again sends exactly the same goal; if the first try saved it, nothing is saved twice."
+            : "Your backend didn't answer, so the app doesn't know whether the goal was deleted. Try again asks once more; deleting twice changes nothing."}
+        </Text>
+      }
+    >
+      <Button
+        label="Try again"
+        loading={busy !== null}
+        onPress={() => void send(unsure)}
+        fullWidth
+        testID="goal-retry"
+      />
+    </SheetActions>
+  ) : goal && confirmDelete ? (
+    <SheetConfirm
+      question={`Delete "${goal.name}" for good? Your accounts and transactions stay as they are.`}
+      label="Delete"
+      loading={busy === 'delete'}
+      onConfirm={remove}
+      onKeep={() => setConfirmDelete(false)}
+      testID="goal-delete"
+    />
+  ) : (
+    <SheetActions
+      note={
+        <>
+          <FieldsToFix show={tried && !check.body} />
+          {problem ? (
+            <Text variant="body" tone="danger" testID="goal-problem">
+              {`Not saved. ${problem}`}
+            </Text>
+          ) : null}
+          {!canSaveToBackend() ? (
+            <Text variant="caption" tone="muted" testID="goal-local">
+              Sample data is on screen, so this change stays on this phone until your backend is set
+              up.
+            </Text>
+          ) : null}
+        </>
+      }
+      aside={
+        goal ? (
+          <Button
+            label="Delete"
+            variant="danger"
+            disabled={busy !== null}
+            onPress={remove}
+            testID="goal-delete"
+          />
+        ) : null
+      }
+    >
+      <Button
+        label={goal ? 'Save' : 'Add goal'}
+        loading={busy === 'save'}
+        disabled={busy !== null}
+        onPress={save}
+        fullWidth
+        testID="goal-save"
+      />
+    </SheetActions>
+  );
+
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
       title={goal ? 'Change goal' : 'Add a goal'}
-      scrollable
+      footer={footer}
       testID="goal-sheet"
     >
-      <VStack gap="md">
+      <Form>
         <TextField
           label="Name"
           value={draft.name}
@@ -158,91 +226,70 @@ export function GoalSheet({
           editable={!locked}
           testID="goal-name"
         />
-        <VStack gap="xs">
-          <Text variant="label" tone="muted">
-            What it is
-          </Text>
+        <FormGroup label="What it is">
           <SegmentedControl
             accessibilityLabel="What the goal is"
             value={draft.kind}
             onChange={(kind) => set({ kind })}
             options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
           />
-        </VStack>
-        <HStack gap="sm" align="flex-start">
-          <VStack flex={1}>
-            <TextField
-              label={`Target (${draft.currency})`}
-              value={draft.target}
-              onChangeText={(target) => set({ target })}
-              keyboardType="decimal-pad"
-              error={show('target')}
-              editable={!locked}
-              testID="goal-target"
-            />
-          </VStack>
-          <VStack gap="xs">
-            <Text variant="label" tone="muted">
-              Currency
-            </Text>
-            <SegmentedControl
-              accessibilityLabel="Goal currency"
-              value={draft.currency}
-              onChange={(currency) => set({ currency })}
-              options={[
-                { value: 'USD', label: 'USD' },
-                { value: 'INR', label: 'INR' },
-              ]}
-            />
-          </VStack>
-        </HStack>
-        <TextField
-          label="Target date (YYYY-MM-DD, optional)"
-          value={draft.targetDate}
-          onChangeText={(targetDate) => set({ targetDate })}
-          autoCapitalize="none"
-          placeholder="2027-12-31"
-          error={show('targetDate')}
+        </FormGroup>
+        <AmountField
+          label="Target"
+          value={draft.target}
+          onChangeText={(target) => set({ target })}
+          currency={draft.currency}
+          onCurrency={(currency) => set({ currency })}
+          currencyLabel="Goal currency"
+          error={show('target')}
           editable={!locked}
+          testID="goal-target"
+        />
+        <DateField
+          label="Target date (optional)"
+          value={draft.targetDate}
+          onChange={(targetDate) => set({ targetDate })}
+          optional
+          error={show('targetDate')}
+          disabled={locked}
           testID="goal-date"
         />
-        <VStack gap="xs">
-          <Text variant="label" tone="muted">
-            Accounts that count toward it
-          </Text>
-          {choices.length === 0 ? (
-            <Text variant="caption" tone="muted">
-              No accounts yet.
-            </Text>
-          ) : (
-            <View style={styles.chips}>
-              {choices.map((a) => {
-                const on = draft.accountIds.includes(a.id);
-                return (
-                  <Chip
-                    key={a.id}
-                    label={a.name}
-                    selected={on}
-                    onPress={() =>
-                      set({
-                        accountIds: on
-                          ? draft.accountIds.filter((x) => x !== a.id)
-                          : [...draft.accountIds, a.id],
-                      })
-                    }
-                    accessibilityLabel={`${a.name}: ${on ? 'counts toward this goal' : 'does not count'}`}
-                    testID={`goal-account-${a.id}`}
-                  />
-                );
-              })}
-            </View>
-          )}
-          <Text variant="caption" tone="muted">
-            {draft.accountIds.length > 0
-              ? "Progress is these accounts' balances today, converted to the goal's currency."
-              : 'With no account, progress is the amount you type below.'}
-          </Text>
-        </VStack>
+        <FormGroup
+          label={
+            draft.kind === 'debt_payoff' ? 'What it pays off' : 'Accounts that count toward it'
+          }
+          note={
+            choices.length === 0
+              ? draft.kind === 'debt_payoff'
+                ? 'No card or loan yet.'
+                : 'No accounts yet.'
+              : draft.accountIds.length > 0
+                ? "Progress is these accounts' balances today, converted to the goal's currency."
+                : 'With no account, progress is the amount you type below.'
+          }
+        >
+          <ChipSet>
+            {choices.map((a) => {
+              const on = draft.accountIds.includes(a.id);
+              return (
+                <Chip
+                  key={a.id}
+                  label={a.name}
+                  selected={on}
+                  onPress={() =>
+                    set({
+                      accountIds: on
+                        ? draft.accountIds.filter((x) => x !== a.id)
+                        : [...draft.accountIds, a.id],
+                    })
+                  }
+                  accessibilityLabel={`${a.name}: ${on ? 'counts toward this goal' : 'does not count'}`}
+                  testID={`goal-account-${a.id}`}
+                />
+              );
+            })}
+          </ChipSet>
+        </FormGroup>
         {draft.accountIds.length === 0 ? (
           <TextField
             label={`Saved so far (${draft.currency}, optional)`}
@@ -254,70 +301,7 @@ export function GoalSheet({
             testID="goal-progress"
           />
         ) : null}
-
-        {unsure ? (
-          <VStack gap="xs">
-            <Text variant="body" tone="pending" testID="goal-unsure">
-              {unsure.kind === 'save'
-                ? "Your backend didn't answer, so the app doesn't know whether the goal was saved. Try again sends exactly the same goal; if the first try saved it, nothing is saved twice."
-                : "Your backend didn't answer, so the app doesn't know whether the goal was deleted. Try again asks once more; deleting twice changes nothing."}
-            </Text>
-            <HStack>
-              <Button
-                label="Try again"
-                size="sm"
-                loading={busy !== null}
-                onPress={() => void send(unsure)}
-                testID="goal-retry"
-              />
-            </HStack>
-          </VStack>
-        ) : null}
-        {problem ? (
-          <Text variant="body" tone="danger" testID="goal-problem">
-            {`Not saved. ${problem}`}
-          </Text>
-        ) : null}
-
-        {!unsure ? (
-          <Button
-            label={goal ? 'Save changes' : 'Add goal'}
-            loading={busy === 'save'}
-            disabled={busy !== null}
-            onPress={save}
-            fullWidth
-            testID="goal-save"
-          />
-        ) : null}
-        {goal && !unsure ? (
-          <VStack gap="xs">
-            <Button
-              label={confirmDelete ? `Delete "${goal.name}" for good` : 'Delete goal'}
-              variant="danger"
-              loading={busy === 'delete'}
-              disabled={busy !== null}
-              onPress={remove}
-              fullWidth
-              testID="goal-delete"
-            />
-            {confirmDelete ? (
-              <Text variant="caption" tone="muted" testID="goal-delete-confirm">
-                Tap again to delete it. Your accounts and transactions stay as they are.
-              </Text>
-            ) : null}
-          </VStack>
-        ) : null}
-        {!canSaveToBackend() ? (
-          <Text variant="caption" tone="muted" testID="goal-local">
-            Sample data is on screen, so this change stays on this phone until your backend is set
-            up.
-          </Text>
-        ) : null}
-      </VStack>
+      </Form>
     </BottomSheet>
   );
 }
-
-const styles = StyleSheet.create((theme) => ({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.xs },
-}));

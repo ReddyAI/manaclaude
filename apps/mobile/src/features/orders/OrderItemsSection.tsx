@@ -12,7 +12,7 @@ export function OrderItemsSection({ transactionId }: { transactionId: string }) 
   if (!order) return null;
   return (
     <VStack gap="xs" testID="transaction-order-items">
-      <Text variant="label" tone="muted" uppercase>
+      <Text variant="label" tone="muted">
         Amazon order
       </Text>
       {order.items.map((item, i) => (

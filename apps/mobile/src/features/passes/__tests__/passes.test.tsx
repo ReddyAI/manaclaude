@@ -9,6 +9,7 @@ import { renderScreen } from '../../planning/__tests__/helpers';
 import { PassDetailScreen } from '../PassDetailScreen';
 import { PassesScreen } from '../PassesScreen';
 import { getPassesState, loadPasses, resetPassesForTests } from '../passesStore';
+import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 const mockParams = { id: 'pass_gc' };
 jest.mock('expo-router', () => ({
@@ -167,7 +168,7 @@ describe('the list of passes', () => {
     await type('pass-merchant', 'Invented Cafe');
     await type('pass-code', '778899');
     await type('pass-balance', '20');
-    await type('pass-expires', '2027-12-31');
+    await pickDate('pass-expires', '2027-12-31');
     await press('pass-save');
     expect(backend.sent(PUT('pass_test_new'))[0]!.body).toEqual({
       kind: 'gift_card',

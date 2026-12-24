@@ -12,6 +12,7 @@ import {
 import { StyleSheet } from 'react-native-unistyles';
 import { EmptyState } from '../../design/components/Decor';
 import { Hero } from '../../design/components/Hero';
+import { ListInset } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
@@ -91,46 +92,48 @@ export function CategoryTransactionsScreen() {
       width="narrow"
       testID="screen-cash-flow-category"
     >
-      <FlashList
-        data={items}
-        keyExtractor={(i) => i.key}
-        getItemType={(i) => i.type}
-        contentContainerStyle={styles.listContent}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Hero
-              label={`${side === 'income' ? 'Income' : 'Spending'}, ${txns.length} transaction${txns.length === 1 ? '' : 's'}`}
-              trailing={
-                <Text variant="label" tone="muted" numeric>
-                  {`${formatShortDate(from, today)} to ${formatShortDate(to, today)}`}
-                </Text>
-              }
-            >
-              <MoneyText
-                amount={side === 'income' ? total : -total}
-                currency={currency}
-                size="hero"
-                testID="category-total"
-              />
-            </Hero>
-          </View>
-        }
-        ListEmptyComponent={
-          <EmptyState
-            icon="list"
-            title="No transactions"
-            message="Nothing in this category counts for this period."
-            testID="category-empty"
-          />
-        }
-        renderItem={({ item }) =>
-          item.type === 'header' ? (
-            <DayHeader title={item.title} date={item.date} lookups={lookups} showTotal={false} />
-          ) : (
-            <TransactionRow row={item} lookups={lookups} onOpen={setOpen} />
-          )
-        }
-      />
+      <ListInset>
+        <FlashList
+          data={items}
+          keyExtractor={(i) => i.key}
+          getItemType={(i) => i.type}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <Hero
+                label={`${side === 'income' ? 'Income' : 'Spending'}, ${txns.length} transaction${txns.length === 1 ? '' : 's'}`}
+                trailing={
+                  <Text variant="label" tone="muted" numeric>
+                    {`${formatShortDate(from, today)} to ${formatShortDate(to, today)}`}
+                  </Text>
+                }
+              >
+                <MoneyText
+                  amount={side === 'income' ? total : -total}
+                  currency={currency}
+                  size="hero"
+                  testID="category-total"
+                />
+              </Hero>
+            </View>
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon="list"
+              title="No transactions"
+              message="Nothing in this category counts for this period."
+              testID="category-empty"
+            />
+          }
+          renderItem={({ item }) =>
+            item.type === 'header' ? (
+              <DayHeader title={item.title} date={item.date} lookups={lookups} showTotal={false} />
+            ) : (
+              <TransactionRow row={item} lookups={lookups} onOpen={setOpen} />
+            )
+          }
+        />
+      </ListInset>
       <TransactionDetailSheet txn={open} lookups={lookups} onClose={() => setOpen(null)} />
     </Screen>
   );

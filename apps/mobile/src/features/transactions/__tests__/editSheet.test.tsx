@@ -106,9 +106,9 @@ describe('editing a transaction', () => {
     await render(<Detail id={t.id} />);
     await press('edit-transaction');
     expect(screen.getByTestId('edit-save').props.accessibilityState.disabled).toBe(true);
-    await fireEvent.changeText(screen.getByTestId('edit-date'), '2026-02-30');
+    await fireEvent.changeText(screen.getByTestId('edit-amount'), 'twelve');
     await press('edit-save');
-    expect(screen.getByText('Use a real date written as YYYY-MM-DD.')).toBeTruthy();
+    expect(screen.getByText('Type the amount as a number with at most 2 decimals.')).toBeTruthy();
     await settle();
     expect(backend.sent(`PATCH /v1/transactions/${t.id}`)).toHaveLength(0);
   });
@@ -154,6 +154,81 @@ describe('editing a transaction', () => {
     expect(screen.queryByTestId('edit-date')).toBeNull();
     expect(screen.queryByTestId('edit-excluded')).toBeNull();
     expect(screen.getByTestId('edit-notes')).toBeTruthy();
+  });
+
+  it('adds a note straight from the Notes row, with nothing else on the sheet', async () => {
+    const data = createSampleData();
+    const t = pick(
+      data,
+      (x) => !x.notes && !x.transferLinkId && !x.isSplitParent && !x.splitParentId,
+    );
+    backend = await goLive(data, { [`PATCH /v1/transactions/${t.id}`]: patchHandler(data) });
+    await render(<Detail id={t.id} />);
+    expect(screen.getByText('Add a note')).toBeTruthy();
+    await press('change-notes');
+    expect(screen.queryByTestId('edit-name')).toBeNull();
+    expect(screen.queryByTestId('edit-tag-tag_reimbursable')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('edit-notes'), 'Split with a friend');
+    await press('edit-save');
+    await waitFor(() => expect(backend.sent(`PATCH /v1/transactions/${t.id}`)).toHaveLength(1));
+    expect(backend.sent(`PATCH /v1/transactions/${t.id}`)[0]!.body).toEqual({
+      notes: 'Split with a friend',
+    });
+    expect(screen.queryByText('Add a note')).toBeNull();
+  });
+
+  it('adds a tag straight from the Tags row', async () => {
+    const data = createSampleData();
+    const t = pick(
+      data,
+      (x) => x.tagIds.length === 0 && !x.transferLinkId && !x.isSplitParent && !x.splitParentId,
+    );
+    backend = await goLive(data, { [`PATCH /v1/transactions/${t.id}`]: patchHandler(data) });
+    await render(<Detail id={t.id} />);
+    expect(screen.getByText('Add a tag')).toBeTruthy();
+    await press('change-tags');
+    expect(screen.queryByTestId('edit-notes')).toBeNull();
+    await press('edit-tag-tag_reimbursable');
+    await press('edit-save');
+    await waitFor(() => expect(backend.sent(`PATCH /v1/transactions/${t.id}`)).toHaveLength(1));
+    expect(backend.sent(`PATCH /v1/transactions/${t.id}`)[0]!.body).toEqual({
+      tagIds: ['tag_reimbursable'],
+    });
+  });
+
+  it('shows the bank text only when it says more than the name', async () => {
+    const data = createSampleData();
+    const plain = (x: Transaction) => !x.transferLinkId && !x.isSplitParent && !x.splitParentId;
+    const other = pick(data, (x) => plain(x) && x.rawName.toLowerCase() !== x.name.toLowerCase());
+    const same = {
+      ...pick(data, (x) => plain(x) && x.id !== other.id),
+      name: 'Corner shop',
+      rawName: 'CORNER SHOP',
+    };
+    backend = await goLive({
+      ...data,
+      transactions: data.transactions.map((x) => (x.id === same.id ? same : x)),
+    });
+    const view = await render(<Detail id={other.id} />);
+    expect(screen.getByText('Bank text')).toBeTruthy();
+    expect(screen.getByText(other.rawName)).toBeTruthy();
+    await view.unmount();
+    await render(<Detail id={same.id} />);
+    expect(screen.queryByText('Bank text')).toBeNull();
+  });
+
+  it('says a field needs fixing next to Save, where the field may be out of view', async () => {
+    const data = createSampleData();
+    const t = pick(data, (x) => !x.transferLinkId && !x.isSplitParent && !x.splitParentId);
+    backend = await goLive(data);
+    await render(<Detail id={t.id} />);
+    await press('edit-transaction');
+    await fireEvent.changeText(screen.getByTestId('edit-amount'), 'twelve');
+    expect(screen.queryByTestId('fields-to-fix')).toBeNull();
+    await press('edit-save');
+    expect(screen.getByTestId('fields-to-fix')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('edit-amount'), '12');
+    expect(screen.queryByTestId('fields-to-fix')).toBeNull();
   });
 
   it('opens with what the transaction holds now, not a form left from before', async () => {

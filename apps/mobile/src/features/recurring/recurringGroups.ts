@@ -1,5 +1,6 @@
 import {
   daysBetween,
+  formatMonth,
   lastDayOfMonth,
   monthOf,
   type LocalDate,
@@ -9,7 +10,7 @@ import { breakpoints } from '../../design/themes';
 
 /**
  * Copilot-style grouping for the Recurring screen: active items by when they
- * are next due ("This month" or "Later"), and inside each by kind.
+ * are next due ("Rest of December" or "After December"), and inside each by kind.
  */
 
 export type DueGroupId = 'this_month' | 'later';
@@ -38,7 +39,7 @@ export function daysLeftInMonth(today: LocalDate): number {
   return daysBetween(today, lastDayOfMonth(monthOf(today)));
 }
 
-/** This month when due on or before the month's last day (overdue included); Later otherwise. */
+/** This month when due on or before the month's last day (overdue included); later otherwise. */
 export function dueGroupOf(item: RecurringItem, today: LocalDate): DueGroupId {
   const end = lastDayOfMonth(monthOf(today));
   return item.nextDueDate !== null && item.nextDueDate <= end ? 'this_month' : 'later';
@@ -54,9 +55,10 @@ const byDue = (a: RecurringItem, b: RecurringItem) =>
  */
 export function groupByDue(items: readonly RecurringItem[], today: LocalDate): DueGroup[] {
   const active = items.filter((r) => r.status === 'active');
+  const month = formatMonth(monthOf(today)).split(' ')[0];
   const groups: { id: DueGroupId; title: string }[] = [
-    { id: 'this_month', title: 'This month' },
-    { id: 'later', title: 'Later' },
+    { id: 'this_month', title: `Rest of ${month}` },
+    { id: 'later', title: `After ${month}` },
   ];
   return groups
     .map((g) => ({

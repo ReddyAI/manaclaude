@@ -7,6 +7,7 @@ import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { CodeImage } from '../../design/components/CodeImage';
 import { TextField } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
 import { Banner, EmptyState } from '../../design/components/Decor';
 import { Hero } from '../../design/components/Hero';
 import { HStack, VStack } from '../../design/components/Layout';
@@ -246,11 +247,11 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
                   error={entryTried ? entryCheck?.problems.amount : undefined}
                   testID="entry-amount"
                 />
-                <TextField
-                  label="Date (YYYY-MM-DD)"
+                <DateField
+                  label="Date"
                   value={entry.date}
-                  onChangeText={(date) => setEntry((d) => ({ ...d, date }))}
-                  autoCapitalize="none"
+                  onChange={(date) => setEntry((d) => ({ ...d, date }))}
+                  max={today}
                   error={entryTried ? entryCheck?.problems.date : undefined}
                   testID="entry-date"
                 />

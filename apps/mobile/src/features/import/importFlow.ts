@@ -67,8 +67,8 @@ export function isLocalDate(text: string): boolean {
 /** A plain sentence when the dates cannot be used; null when they are fine. */
 export function dateProblem(options: Pick<ImportOptions, 'fromDate' | 'toDate'>): string | null {
   const { fromDate, toDate } = options;
-  if (fromDate && !isLocalDate(fromDate)) return 'Write the first date as YYYY-MM-DD.';
-  if (toDate && !isLocalDate(toDate)) return 'Write the last date as YYYY-MM-DD.';
+  if (fromDate && !isLocalDate(fromDate)) return 'Pick the first date, or leave it empty.';
+  if (toDate && !isLocalDate(toDate)) return 'Pick the last date, or leave it empty.';
   if (fromDate && toDate && fromDate > toDate) return 'The first date is after the last date.';
   return null;
 }

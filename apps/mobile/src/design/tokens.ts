@@ -135,6 +135,10 @@ export interface SizeTokens {
   sheetHandleWidth: number;
   sheetHandleHeight: number;
   sheetMaxWidth: number;
+  /** The widest a month calendar gets, so its days stay close together. */
+  calendarMaxWidth: number;
+  /** The USD / INR switch at the end of an amount field. */
+  currencySwitchWidth: number;
   /** The panel a detail opens in beside a list on wide screens. */
   drawerWidth: number;
   chipHeight: number;
@@ -293,6 +297,8 @@ const baseSize: SizeTokens = {
   sheetHandleWidth: 40,
   sheetHandleHeight: 5,
   sheetMaxWidth: 560,
+  calendarMaxWidth: 400,
+  currencySwitchWidth: 124,
   drawerWidth: 440,
   chipHeight: 32,
   badgeHeight: 22,

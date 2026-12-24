@@ -6,7 +6,8 @@ import {
 } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { HStack, VStack } from '../../design/components/Layout';
+import { VStack } from '../../design/components/Layout';
+import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { isSuperseded } from '../../data/backend/client';
@@ -125,12 +126,73 @@ export function TradebookSheet({
     }
   };
 
+  const refusal = problem ? (
+    <Text variant="caption" tone="danger" testID="tradebook-problem">
+      {problem}
+    </Text>
+  ) : null;
+  const footer =
+    phase === 'pick' || phase === 'previewing' ? (
+      <SheetActions note={refusal}>
+        <Button
+          label="Choose tradebook CSV"
+          icon="file-up"
+          loading={phase === 'previewing'}
+          onPress={() => void choose()}
+          fullWidth
+          testID="tradebook-choose"
+        />
+      </SheetActions>
+    ) : phase === 'saved' ? (
+      <SheetActions note={refusal}>
+        <Button
+          label="Done"
+          variant="secondary"
+          onPress={close}
+          fullWidth
+          testID="tradebook-done"
+        />
+      </SheetActions>
+    ) : preview && preview.added > 0 ? (
+      <SheetActions
+        note={refusal}
+        aside={
+          <Button
+            label="Other file"
+            accessibilityLabel="Choose another file"
+            variant="secondary"
+            disabled={phase === 'saving'}
+            onPress={reset}
+            testID="tradebook-another"
+          />
+        }
+      >
+        <Button
+          label={preview.added === 1 ? 'Add 1 trade' : `Add ${preview.added} trades`}
+          loading={phase === 'saving'}
+          onPress={() => void save()}
+          fullWidth
+          testID="tradebook-save"
+        />
+      </SheetActions>
+    ) : (
+      <SheetActions note={refusal}>
+        <Button
+          label="Choose another file"
+          variant="secondary"
+          onPress={reset}
+          fullWidth
+          testID="tradebook-another"
+        />
+      </SheetActions>
+    );
+
   return (
     <BottomSheet
       visible={visible}
       onClose={close}
       title="Import past Zerodha trades"
-      scrollable
+      footer={footer}
       testID="tradebook-sheet"
     >
       <VStack gap="md">
@@ -144,17 +206,10 @@ export function TradebookSheet({
             <Text variant="body" testID="tradebook-intro">
               {`Kite only sends the day's trades. For days the app missed, download the equity tradebook CSV from Zerodha Console and choose it here. You see what would be added before anything is saved.`}
             </Text>
-            <Text variant="caption" tone="faint">
+            <Text variant="caption" tone="muted">
               Up to 2 MB and 5,000 rows, NSE or BSE equity only. Amounts are gross, without
               brokerage charges. Your backend does not keep the file.
             </Text>
-            <Button
-              label="Choose tradebook CSV"
-              icon="file-up"
-              loading={phase === 'previewing'}
-              onPress={() => void choose()}
-              testID="tradebook-choose"
-            />
           </>
         ) : null}
         {(phase === 'preview' || phase === 'saving') && preview ? (
@@ -181,28 +236,11 @@ export function TradebookSheet({
                 Your backend already has every trade in this file, so there is nothing to add.
               </Text>
             ) : (
-              <Text variant="caption" tone="faint">
+              <Text variant="caption" tone="muted">
                 Adding them rebuilds the cost basis of the shares they touch. Current holdings,
                 balances and the daily Kite sync stay as they are.
               </Text>
             )}
-            <HStack gap="sm">
-              {preview.added > 0 ? (
-                <Button
-                  label={preview.added === 1 ? 'Add 1 trade' : `Add ${preview.added} trades`}
-                  loading={phase === 'saving'}
-                  onPress={() => void save()}
-                  testID="tradebook-save"
-                />
-              ) : null}
-              <Button
-                label="Choose another file"
-                variant="secondary"
-                disabled={phase === 'saving'}
-                onPress={reset}
-                testID="tradebook-another"
-              />
-            </HStack>
           </>
         ) : null}
         {phase === 'saved' && result ? (
@@ -217,13 +255,7 @@ export function TradebookSheet({
                 {w}
               </Text>
             ))}
-            <Button label="Done" variant="secondary" onPress={close} testID="tradebook-done" />
           </>
-        ) : null}
-        {problem ? (
-          <Text variant="caption" tone="danger" testID="tradebook-problem">
-            {problem}
-          </Text>
         ) : null}
       </VStack>
     </BottomSheet>

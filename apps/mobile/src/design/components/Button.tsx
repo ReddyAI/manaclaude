@@ -60,7 +60,12 @@ export function Button({
         ) : icon ? (
           <Icon name={icon} size={size === 'lg' ? 'md' : 'sm'} tone={tone} />
         ) : null}
-        <Text variant={size === 'sm' ? 'label' : 'bodyStrong'} tone={tone}>
+        <Text
+          variant={size === 'sm' ? 'label' : 'bodyStrong'}
+          tone={tone}
+          numberOfLines={1}
+          style={styles.label}
+        >
           {label}
         </Text>
       </View>
@@ -113,6 +118,7 @@ export function IconButton({
 
 const styles = StyleSheet.create((theme) => ({
   full: { alignSelf: 'stretch' },
+  label: { flexShrink: 1 },
   button: (variant: ButtonVariant, size: ButtonSize, disabled: boolean) => ({
     height: { sm: theme.size.buttonSm, md: theme.size.buttonMd, lg: theme.size.buttonLg }[size],
     paddingHorizontal: size === 'sm' ? theme.space.md : theme.space.lg,

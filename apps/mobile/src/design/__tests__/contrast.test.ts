@@ -79,6 +79,14 @@ describe.each(Object.values(themes).map((t) => [t.name, t] as const))('%s', (_na
     expect(contrast(c.tabActive, bar)).toBeGreaterThanOrEqual(AA);
   });
 
+  // Chips, secondary buttons, text fields and the bill tiles on Home. "Faint" is too weak there.
+  it.each(['text', 'textMuted'] as const)('%s on the grey fill', (key) => {
+    for (const [name, bg] of Object.entries(surfaces)) {
+      const fill = over(parse(c.fill), onCanvas(bg));
+      expect([name, contrast(c[key], hex(fill)) >= AA]).toEqual([name, true]);
+    }
+  });
+
   it('text on an accent button', () => {
     expect(contrast(c.onAccent, c.accent)).toBeGreaterThanOrEqual(AA);
   });

@@ -69,6 +69,14 @@ export function Divided({ children }: { children: ReactNode }) {
   ));
 }
 
+/**
+ * Holds a page's long list. Rows carry a phone's side margin; on a wider
+ * screen this adds the rest, so they line up with the page's title.
+ */
+export function ListInset({ children }: { children: ReactNode }) {
+  return <View style={styles.listInset}>{children}</View>;
+}
+
 export function Divider({ inset = 'none' }: { inset?: Gap }) {
   return <View style={styles.divider(inset)} />;
 }
@@ -90,6 +98,10 @@ const styles = StyleSheet.create((theme) => ({
     flex,
   }),
   spacer: { flex: 1 },
+  listInset: {
+    flex: 1,
+    paddingHorizontal: { xs: 0, md: theme.space.xl - theme.space.lg },
+  },
   divider: (inset: Gap) => ({
     height: theme.size.hairline,
     backgroundColor: theme.colors.border,

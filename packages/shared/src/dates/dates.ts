@@ -71,6 +71,22 @@ export function dayOfWeek(date: LocalDate): number {
   return parse(date).getUTCDay();
 }
 
+/**
+ * The days of a month as a calendar shows them: weeks from Sunday to
+ * Saturday, with null for the days of the months around it.
+ */
+export function monthWeeks(month: YearMonth): (LocalDate | null)[][] {
+  const first = firstDayOfMonth(month);
+  const lead = dayOfWeek(first);
+  const days = daysInMonth(month);
+  return Array.from({ length: Math.ceil((lead + days) / 7) }, (_, w) =>
+    Array.from({ length: 7 }, (_, d) => {
+      const n = w * 7 + d - lead;
+      return n >= 0 && n < days ? addDays(first, n) : null;
+    }),
+  );
+}
+
 export function isBetween(date: LocalDate, from: LocalDate, to: LocalDate): boolean {
   return date >= from && date <= to;
 }
@@ -130,6 +146,12 @@ export function formatDayHeader(date: LocalDate, today: LocalDate): string {
   const d = parse(date);
   const year = date.slice(0, 4) !== today.slice(0, 4) ? `, ${d.getUTCFullYear()}` : '';
   return `${WEEKDAYS_SHORT[d.getUTCDay()]}, ${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCDate()}${year}`;
+}
+
+/** "Wed, Dec 23, 2026": a date on its own, such as in a form. */
+export function formatFullDate(date: LocalDate): string {
+  const d = parse(date);
+  return `${WEEKDAYS_SHORT[d.getUTCDay()]}, ${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
 
 /** "November 2026" */

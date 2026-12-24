@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
-import { Chip, TextField } from '../../design/components/Controls';
+import { Chip } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
 import { Divider, HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -237,18 +238,16 @@ export function AccountMappingStep({
                   </HStack>
                   {pick ? (
                     <VStack gap="xxs">
-                      <TextField
+                      <DateField
                         label="Starts filling it on"
                         value={pick.syncFrom}
-                        onChangeText={(syncFrom) =>
+                        onChange={(syncFrom) =>
                           setPicks((all) => ({
                             ...all,
                             [p.providerAccountId]: { ...pick, syncFrom },
                           }))
                         }
-                        placeholder="YYYY-MM-DD"
-                        autoCapitalize="none"
-                        autoCorrect={false}
+                        max={today}
                         testID={`mapping-${p.providerAccountId}-from`}
                       />
                       <Text variant="caption" tone="faint">

@@ -158,7 +158,7 @@ export function checkPass(draft: PassDraft, existing: Pass | null): PassCheck {
 
   const expiresOn = draft.expiresOn.trim();
   if (expiresOn !== '' && !isRealDate(expiresOn))
-    problems.expiresOn = 'Enter the date as YYYY-MM-DD, for example 2027-12-31, or leave it empty.';
+    problems.expiresOn = 'Pick a date, or leave it empty.';
 
   const notes = draft.notes.trim();
   if (notes.length > LIMITS.notes) problems.notes = `At most ${LIMITS.notes} characters.`;
@@ -215,7 +215,7 @@ export function checkEntry(draft: EntryDraft, kind: EntryKind, pass: Pass, id: s
   if (size !== null && size > 0 && kind === 'spend' && size > left)
     problems.amount = 'That is more than is left on the card.';
   const date = draft.date.trim();
-  if (!isRealDate(date)) problems.date = 'Enter the date as YYYY-MM-DD.';
+  if (!isRealDate(date)) problems.date = 'Pick a date.';
   const note = draft.note.trim();
   if (note.length > LIMITS.entryNote) problems.note = `At most ${LIMITS.entryNote} characters.`;
   if (pass.entries.length >= LIMITS.entries)

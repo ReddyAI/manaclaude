@@ -21,6 +21,7 @@ import {
 } from '../importApi';
 import { ImportScreen } from '../ImportScreen';
 import { makePreview, monefyPreview, record, row } from './fixtures';
+import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
@@ -129,14 +130,14 @@ describe('statement import', () => {
     await render(<ImportScreen />);
     await press('import-pick');
     await waitFor(() => expect(screen.getByTestId('import-from')).toBeTruthy());
-    await fireEvent.changeText(screen.getByTestId('import-from'), '2026-10-31');
-    await fireEvent.changeText(screen.getByTestId('import-to'), '2026-10-01');
+    await pickDate('import-from', '2026-10-31');
+    await pickDate('import-to', '2026-10-01');
     await press('import-preview');
     expect(screen.getByTestId('import-date-problem').props.children).toMatch(/after the last date/);
     expect(preview).not.toHaveBeenCalled();
 
-    await fireEvent.changeText(screen.getByTestId('import-from'), '2026-10-01');
-    await fireEvent.changeText(screen.getByTestId('import-to'), '2026-10-31');
+    await pickDate('import-from', '2026-10-01');
+    await pickDate('import-to', '2026-10-31');
     await press('import-preview');
     await waitFor(() => expect(screen.getByTestId('import-excluded')).toBeTruthy());
     expect(asked()).toEqual({ fromDate: '2026-10-01', toDate: '2026-10-31' });
@@ -149,7 +150,7 @@ describe('statement import', () => {
     preview.mockResolvedValue(makePreview());
     await openWithPreview();
     expect(disabled('import-confirm')).toBe(false);
-    await fireEvent.changeText(screen.getByTestId('import-to'), '2026-10-15');
+    await pickDate('import-to', '2026-10-15');
     expect(screen.getByTestId('import-stale')).toBeTruthy();
     expect(disabled('import-confirm')).toBe(true);
     await press('import-confirm');
@@ -365,7 +366,7 @@ describe('single rows left out by hand', () => {
         dateRange: { from: null, to: '2026-10-15', excluded: 1 },
       }),
     );
-    await fireEvent.changeText(screen.getByTestId('import-to'), '2026-10-15');
+    await pickDate('import-to', '2026-10-15');
     expect(disabled('import-confirm')).toBe(true);
     await press('import-preview');
     await waitFor(() => expect(screen.getByTestId('import-excluded')).toBeTruthy());
@@ -375,7 +376,8 @@ describe('single rows left out by hand', () => {
 
     // Wider again: line 3 is back in the file's rows, and still left out.
     preview.mockResolvedValue(makePreview({ importId: 'imp_3', rows: all }));
-    await fireEvent.changeText(screen.getByTestId('import-to'), '');
+    await press('import-to');
+    await press('import-to-clear');
     await press('import-preview');
     await waitFor(() => expect(screen.queryByTestId('import-excluded')).toBeNull());
     expect([ticked(2), ticked(3), ticked(4)]).toEqual([false, false, true]);
@@ -475,7 +477,7 @@ describe('single rows left out by hand', () => {
         dateRange: { from: '2026-10-01', to: null, excluded: 0 },
       }),
     );
-    await fireEvent.changeText(screen.getByTestId('import-from'), '2026-10-01');
+    await pickDate('import-from', '2026-10-01');
     await press('import-preview');
     await waitFor(() => expect(screen.getByTestId('import-notice')).toBeTruthy());
     expect(screen.getByTestId('import-notice').props.children).toMatch(
@@ -1062,15 +1064,19 @@ describe('a new account made by hand', () => {
     await press('new-account-balance-known');
     await fireEvent.changeText(screen.getByTestId('new-account-balance'), '450');
     // The date starts as today (the fixed test clock).
-    expect(screen.getByTestId('new-account-balance-date').props.value).toBe('2026-11-05');
-    await fireEvent.changeText(screen.getByTestId('new-account-balance-date'), '2026-11-01');
+    expect(screen.getByTestId('new-account-balance-date')).toHaveTextContent(/Thu, Nov 5, 2026/);
+    await pickDate('new-account-balance-date', '2026-11-01');
     await press('new-account-net-worth');
     await press('new-account-has-opening');
     await fireEvent.changeText(screen.getByTestId('new-account-opening'), '1,200.50');
-    await fireEvent.changeText(screen.getByTestId('new-account-opening-date'), '2026-12-01');
+    await pickDate('new-account-opening-date', '2026-10-31');
+    expect(disabled('new-account-create')).toBe(false);
+    // Moving the balance to a day before that is caught.
+    await pickDate('new-account-balance-date', '2026-10-01');
     expect(screen.getByTestId('new-account-problem').props.children).toMatch(/can't be after/);
     expect(disabled('new-account-create')).toBe(true);
-    await fireEvent.changeText(screen.getByTestId('new-account-opening-date'), '2025-01-01');
+    await pickDate('new-account-balance-date', '2026-11-01');
+    await pickDate('new-account-opening-date', '2025-01-01');
     await press('new-account-create');
     await waitFor(() => expect(create).toHaveBeenCalled());
     const { idempotencyKey: _key, ...rest } = create.mock.calls[0]![0] as Record<string, unknown>;

@@ -179,7 +179,7 @@ describe('what to fix before checking', () => {
 
   it('asks for a real cutoff date', () => {
     expect(draftProblems({ defaultCutoff: '2026-02-30', accounts: {} }, governed)).toEqual([
-      'Enter the cutoff as a date, for example 2025-06-01.',
+      'Pick the first day the bank owns.',
     ]);
     expect(draftProblems({ defaultCutoff: '2026-02-28', accounts: {} }, governed)).toEqual([]);
   });
@@ -197,7 +197,7 @@ describe('what to fix before checking', () => {
     );
     expect(problems).toEqual([
       '"Everyday Checking": July 2026 is not before the cutoff\'s month. Only whole months before it can go to the bank.',
-      'Enter "Card"\'s own cutoff as a date.',
+      'Pick "Card"\'s own first bank day.',
     ]);
   });
 });

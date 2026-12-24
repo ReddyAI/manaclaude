@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Pressable,
   TextInput,
@@ -308,10 +308,41 @@ export function ProgressBar({ value, color, marker, pace, accessibilityLabel }: 
 // TextField
 // ---------------------------------------------------------------------------
 
+/** A field's label, the box around what it holds, and what is wrong with it. */
+export function FieldFrame({
+  label,
+  error,
+  focused = false,
+  children,
+}: {
+  label?: string;
+  error?: string;
+  focused?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.fieldWrap}>
+      {label ? (
+        <Text variant="label" tone="muted">
+          {label}
+        </Text>
+      ) : null}
+      <View style={styles.field(focused, !!error)}>{children}</View>
+      {error ? (
+        <Text variant="caption" tone="danger">
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 export interface TextFieldProps extends Omit<TextInputProps, 'style' | 'placeholderTextColor'> {
   label?: string;
   icon?: IconName;
   error?: string;
+  /** A small control at the end of the field: a currency switch, an Add button. */
+  trailing?: ReactNode;
   /** The inner TextInput, to focus it from a keyboard shortcut. */
   inputRef?: Ref<TextInputInstance>;
 }
@@ -320,6 +351,7 @@ export function TextField({
   label,
   icon,
   error,
+  trailing,
   onFocus,
   onBlur,
   inputRef,
@@ -328,37 +360,26 @@ export function TextField({
   const { theme } = useUnistyles();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={styles.fieldWrap}>
-      {label ? (
-        <Text variant="label" tone="muted">
-          {label}
-        </Text>
-      ) : null}
-      <View style={styles.field(focused, !!error)}>
-        {icon ? <Icon name={icon} size="sm" tone="muted" /> : null}
-        <TextInput
-          {...rest}
-          ref={inputRef}
-          accessibilityLabel={rest.accessibilityLabel ?? label}
-          placeholderTextColor={theme.colors.textFaint}
-          selectionColor={theme.colors.accent}
-          onFocus={(e) => {
-            setFocused(true);
-            onFocus?.(e);
-          }}
-          onBlur={(e) => {
-            setFocused(false);
-            onBlur?.(e);
-          }}
-          style={styles.input}
-        />
-      </View>
-      {error ? (
-        <Text variant="caption" tone="danger">
-          {error}
-        </Text>
-      ) : null}
-    </View>
+    <FieldFrame label={label} error={error} focused={focused}>
+      {icon ? <Icon name={icon} size="sm" tone="muted" /> : null}
+      <TextInput
+        {...rest}
+        ref={inputRef}
+        accessibilityLabel={rest.accessibilityLabel ?? label}
+        placeholderTextColor={theme.colors.textMuted}
+        selectionColor={theme.colors.accent}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
+        style={styles.input}
+      />
+      {trailing ? <View style={styles.fieldEnd}>{trailing}</View> : null}
+    </FieldFrame>
   );
 }
 
@@ -485,6 +506,10 @@ const styles = StyleSheet.create((theme) => ({
     ...theme.type.body,
     color: theme.colors.text,
     paddingVertical: theme.space.sm,
+    // The frame shows the focus. With only the width set, browsers still draw their own ring.
+    outlineStyle: 'solid',
     outlineWidth: 0,
   },
+  // As far from the end of the box as from its top and bottom.
+  fieldEnd: { marginRight: -theme.space.xs },
 }));

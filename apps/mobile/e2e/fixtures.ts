@@ -124,3 +124,22 @@ export async function open(page: Page, route: string, screenTestId: string): Pro
 }
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+
+/**
+ * Picks a date in a date field: opens its calendar, goes to the year and the
+ * month, and taps the day.
+ */
+export async function pickDate(page: Page, testId: string, date: string): Promise<void> {
+  const at = (part: string) => page.getByTestId(`${testId}-${part}`);
+  await page.getByTestId(testId).click();
+  await at('months').click();
+  for (;;) {
+    const year = (await at('months').innerText()).trim();
+    if (year === date.slice(0, 4)) break;
+    await at(year < date.slice(0, 4) ? 'next' : 'prev').click();
+  }
+  await at(`month-${date.slice(0, 7)}`).click();
+  await at(`day-${date}`).click();
+  // The calendar slides away before the next step taps what is under it.
+  await expect(at('calendar')).toHaveCount(0);
+}

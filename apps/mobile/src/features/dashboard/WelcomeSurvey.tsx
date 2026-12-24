@@ -3,7 +3,9 @@ import type { DashboardGoal } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Chip } from '../../design/components/Controls';
-import { HStack, VStack } from '../../design/components/Layout';
+import { ChipSet } from '../../design/components/Form';
+import { VStack } from '../../design/components/Layout';
+import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { isSettingsLoaded, updateSettings, useSettings } from '../../data/settingsStore';
@@ -49,14 +51,27 @@ export function WelcomeSurveySheet({
       visible={visible}
       onClose={skip}
       title="What do you want Billionaire to help with?"
-      scrollable
+      footer={
+        <SheetActions
+          aside={
+            <Button label="Skip" variant="secondary" onPress={skip} testID="welcome-survey-skip" />
+          }
+        >
+          <Button
+            label={picked.length === 0 ? 'Use the usual order' : 'Done'}
+            onPress={done}
+            fullWidth
+            testID="welcome-survey-done"
+          />
+        </SheetActions>
+      }
       testID="welcome-survey"
     >
-      <VStack gap="md">
-        <Text variant="caption" tone="muted" align="center">
+      <VStack gap="lg">
+        <Text variant="caption" tone="muted">
           Pick any. Home puts what you pick first. You can change this in Settings.
         </Text>
-        <HStack gap="sm" wrap justify="center">
+        <ChipSet>
           {GOAL_CHOICES.map((c) => (
             <Chip
               key={c.id}
@@ -67,22 +82,7 @@ export function WelcomeSurveySheet({
               testID={`welcome-goal-${c.id}`}
             />
           ))}
-        </HStack>
-        <VStack gap="xs">
-          <Button
-            label={picked.length === 0 ? 'Use the usual order' : 'Done'}
-            onPress={done}
-            fullWidth
-            testID="welcome-survey-done"
-          />
-          <Button
-            label="Skip"
-            variant="ghost"
-            onPress={skip}
-            fullWidth
-            testID="welcome-survey-skip"
-          />
-        </VStack>
+        </ChipSet>
       </VStack>
     </BottomSheet>
   );

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { ManualAccountRequest } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { HStack, VStack } from '../../design/components/Layout';
+import { VStack } from '../../design/components/Layout';
+import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -10,7 +11,12 @@ import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { useFinanceSelector } from '../../data/store';
-import { NewAccountForm, type ManualAccountDetails } from '../import/NewAccountForm';
+import {
+  NewAccountFields,
+  NewAccountProblem,
+  useNewAccountForm,
+  type ManualAccountDetails,
+} from '../import/NewAccountForm';
 import { newCreationKey } from '../import/pendingAccount';
 import { createAccountByHand } from './actions';
 import { currencyChoices } from './cashAccount';
@@ -47,11 +53,15 @@ export function ManualAccountSheet({
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState<Stage>({ kind: 'form', problem: null });
   const [busy, setBusy] = useState(false);
+  const form = useNewAccountForm({ types: BY_HAND_TYPES });
   // Set at once on a tap, so two quick taps send one request.
   const sending = useRef(false);
   if (visible !== open) {
     setOpen(visible);
-    if (visible) setStage({ kind: 'form', problem: null });
+    if (visible) {
+      setStage({ kind: 'form', problem: null });
+      form.reset();
+    }
   }
 
   // A request whose answer was never seen, for this backend: offer the same one again.
@@ -108,12 +118,77 @@ export function ManualAccountSheet({
     setStage({ kind: 'form', problem: null });
   };
 
+  const problem =
+    stage.kind !== 'made' && stage.problem ? (
+      <Text variant="caption" tone="danger" testID="manual-account-problem">
+        {stage.problem}
+      </Text>
+    ) : null;
+  const footer = !live ? null : stage.kind === 'made' ? (
+    <SheetActions>
+      <Button label="Done" onPress={onClose} fullWidth testID="manual-account-done" />
+    </SheetActions>
+  ) : stage.kind === 'unsure' ? (
+    <SheetActions
+      note={problem}
+      aside={
+        <Button
+          label="Forget it"
+          variant="secondary"
+          disabled={busy}
+          onPress={() => void forget()}
+          testID="manual-account-forget"
+        />
+      }
+    >
+      <Button
+        label="Try again"
+        loading={busy}
+        onPress={() => void send(stage.request)}
+        fullWidth
+        testID="manual-account-retry"
+      />
+    </SheetActions>
+  ) : stage.kind === 'conflict' ? (
+    <SheetActions note={problem}>
+      <Button
+        label="Start over"
+        variant="secondary"
+        onPress={() => void forget()}
+        fullWidth
+        testID="manual-account-forget"
+      />
+    </SheetActions>
+  ) : (
+    <SheetActions
+      note={
+        <>
+          {problem}
+          <NewAccountProblem form={form} />
+        </>
+      }
+      aside={<Button label="Cancel" variant="secondary" onPress={onClose} />}
+    >
+      <Button
+        label="Make this account"
+        disabled={!form.ready}
+        loading={busy}
+        onPress={() => {
+          const details = form.details();
+          if (details) void create(details);
+        }}
+        fullWidth
+        testID="new-account-create"
+      />
+    </SheetActions>
+  );
+
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
       title="Add an account by hand"
-      scrollable
+      footer={footer}
       testID="manual-account-sheet"
     >
       {!ready ? (
@@ -127,78 +202,33 @@ export function ManualAccountSheet({
           again.
         </Text>
       ) : stage.kind === 'made' ? (
-        <VStack gap="md">
-          <Text variant="body" testID="manual-account-made">
-            {stage.replayed
-              ? `"${stage.name}" had already been made by your first try. No second account was made. It is on the Accounts tab.`
-              : `"${stage.name}" is ready. It is on the Accounts tab.`}
-          </Text>
-          <Button label="Done" onPress={onClose} testID="manual-account-done" />
-        </VStack>
+        <Text variant="body" testID="manual-account-made">
+          {stage.replayed
+            ? `"${stage.name}" had already been made by your first try. No second account was made. It is on the Accounts tab.`
+            : `"${stage.name}" is ready. It is on the Accounts tab.`}
+        </Text>
       ) : stage.kind === 'unsure' ? (
         <VStack gap="md" testID="manual-account-unsure">
           <Text variant="body">
             {`The backend didn't answer whether "${stage.request.name}" was made. It may exist already. Try again sends the same request, so the backend answers with that account if it was made, and never makes a second one.`}
           </Text>
-          {stage.problem ? (
-            <Text variant="caption" tone="danger" testID="manual-account-problem">
-              {stage.problem}
-            </Text>
-          ) : null}
-          <HStack gap="sm" wrap>
-            <Button
-              label="Try again"
-              loading={busy}
-              onPress={() => void send(stage.request)}
-              testID="manual-account-retry"
-            />
-            <Button
-              label="Forget it"
-              variant="ghost"
-              disabled={busy}
-              onPress={() => void forget()}
-              testID="manual-account-forget"
-            />
-          </HStack>
           <Text variant="caption" tone="muted">
             Forget it only after checking the Accounts tab: a new account made after that is a
             separate one.
           </Text>
         </VStack>
       ) : stage.kind === 'conflict' ? (
-        <VStack gap="md" testID="manual-account-conflict">
-          <Text variant="caption" tone="danger" testID="manual-account-problem">
-            {stage.problem}
-          </Text>
-          <Text variant="body">
-            {`Check the Accounts tab for "${stage.request.name}" before making it again. The app will not send this request again.`}
-          </Text>
-          <Button
-            label="Start over"
-            variant="secondary"
-            onPress={() => void forget()}
-            testID="manual-account-forget"
-          />
-        </VStack>
+        <Text variant="body" testID="manual-account-conflict">
+          {`Check the Accounts tab for "${stage.request.name}" before making it again. The app will not send this request again.`}
+        </Text>
       ) : (
-        <VStack gap="md">
+        <VStack gap="lg">
           <Text variant="caption" tone="muted">
             {
               "For a house, a car, a loan, an NRE or NRO account, or anything else no connector reaches. You update its balance or value yourself from the account's page."
             }
           </Text>
-          {stage.problem ? (
-            <Text variant="caption" tone="danger" testID="manual-account-problem">
-              {stage.problem}
-            </Text>
-          ) : null}
-          <NewAccountForm
-            currencies={currencyChoices(accounts)}
-            busy={busy}
-            types={BY_HAND_TYPES}
-            onCreate={(details) => void create(details)}
-            onCancel={onClose}
-          />
+          <NewAccountFields form={form} currencies={currencyChoices(accounts)} />
         </VStack>
       )}
     </BottomSheet>

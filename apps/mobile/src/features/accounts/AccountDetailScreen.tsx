@@ -6,7 +6,7 @@ import { formatMoney, type Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { Badge } from '../../design/components/Controls';
 import { EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { HStack, ListInset, VStack } from '../../design/components/Layout';
 import { Button } from '../../design/components/Button';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
@@ -100,97 +100,99 @@ export function AccountDetailScreen() {
       width="narrow"
       testID="screen-account"
     >
-      <FlashList
-        data={items}
-        keyExtractor={(i) => i.key}
-        getItemType={(i) => i.type}
-        contentContainerStyle={styles.listContent}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <BalanceHero account={account} />
-            <VStack gap="xxs">
-              <HStack gap="sm">
-                {health && connection?.status !== 'healthy' ? (
-                  <Badge label={health.label} tone={health.tone} />
+      <ListInset>
+        <FlashList
+          data={items}
+          keyExtractor={(i) => i.key}
+          getItemType={(i) => i.type}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <BalanceHero account={account} />
+              <VStack gap="xxs">
+                <HStack gap="sm">
+                  {health && connection?.status !== 'healthy' ? (
+                    <Badge label={health.label} tone={health.tone} />
+                  ) : null}
+                  <Text variant="caption" tone="muted">
+                    {connection
+                      ? lastSyncText(connection.lastSyncAt)
+                      : 'Manual account, no connector'}
+                  </Text>
+                </HStack>
+                {manual?.currentKnown ? (
+                  <Text variant="caption" tone="muted" testID="account-balance-as-of">
+                    {`Entered by hand, as of ${account.balanceAsOf.slice(0, 10)}`}
+                  </Text>
                 ) : null}
-                <Text variant="caption" tone="muted">
-                  {connection
-                    ? lastSyncText(connection.lastSyncAt)
-                    : 'Manual account, no connector'}
-                </Text>
-              </HStack>
-              {manual?.currentKnown ? (
-                <Text variant="caption" tone="muted" testID="account-balance-as-of">
-                  {`Entered by hand, as of ${account.balanceAsOf.slice(0, 10)}`}
-                </Text>
-              ) : null}
-              {manual?.openingBalance ? (
-                <Text variant="caption" tone="muted" testID="account-opening-balance">
-                  {`Opening balance ${formatMoney(manual.openingBalance.amount, account.currency)} on ${manual.openingBalance.date}`}
-                </Text>
-              ) : null}
-              {provider ? (
-                <Text variant="caption" tone="muted" testID="account-read-only">
-                  {readOnlyReason(account, data.connections)}
-                </Text>
-              ) : live ? null : (
-                <Text variant="caption" tone="muted" testID="account-edit-needs-backend">
-                  {ready
-                    ? 'To edit or remove this account, pull down on Accounts to load your data from your backend first.'
-                    : 'Accounts are edited and removed on your backend. Set it up in Settings, Backend.'}
-                </Text>
-              )}
-            </VStack>
-            {tradebook || (live && !provider) ? (
-              <HStack gap="sm" wrap>
-                {tradebook ? (
-                  <Button
-                    label="Import past trades"
-                    icon="file-up"
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => setImporting(true)}
-                    testID="account-tradebook"
-                  />
+                {manual?.openingBalance ? (
+                  <Text variant="caption" tone="muted" testID="account-opening-balance">
+                    {`Opening balance ${formatMoney(manual.openingBalance.amount, account.currency)} on ${manual.openingBalance.date}`}
+                  </Text>
                 ) : null}
-                {live && !provider ? (
-                  <>
+                {provider ? (
+                  <Text variant="caption" tone="muted" testID="account-read-only">
+                    {readOnlyReason(account, data.connections)}
+                  </Text>
+                ) : live ? null : (
+                  <Text variant="caption" tone="muted" testID="account-edit-needs-backend">
+                    {ready
+                      ? 'To edit or remove this account, pull down on Accounts to load your data from your backend first.'
+                      : 'Accounts are edited and removed on your backend. Set it up in Settings, Backend.'}
+                  </Text>
+                )}
+              </VStack>
+              {tradebook || (live && !provider) ? (
+                <HStack gap="sm" wrap>
+                  {tradebook ? (
                     <Button
-                      label="Edit"
-                      icon="sliders-horizontal"
+                      label="Import past trades"
+                      icon="file-up"
                       variant="secondary"
                       size="sm"
-                      onPress={() => setEditing(true)}
-                      testID="account-edit"
+                      onPress={() => setImporting(true)}
+                      testID="account-tradebook"
                     />
-                    <Button
-                      label="Remove"
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => setRemoving(true)}
-                      testID="account-remove"
-                    />
-                  </>
-                ) : null}
-              </HStack>
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          <EmptyState
-            icon="list"
-            title="No transactions"
-            message="Nothing has been recorded here yet."
-          />
-        }
-        renderItem={({ item }) =>
-          item.type === 'header' ? (
-            <DayHeader title={item.title} date={item.date} lookups={lookups} showTotal={false} />
-          ) : (
-            <TransactionRow row={item} lookups={lookups} onOpen={setOpen} signedTransfers />
-          )
-        }
-      />
+                  ) : null}
+                  {live && !provider ? (
+                    <>
+                      <Button
+                        label="Edit"
+                        icon="pencil"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => setEditing(true)}
+                        testID="account-edit"
+                      />
+                      <Button
+                        label="Remove"
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => setRemoving(true)}
+                        testID="account-remove"
+                      />
+                    </>
+                  ) : null}
+                </HStack>
+              ) : null}
+            </View>
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon="list"
+              title="No transactions"
+              message="Nothing has been recorded here yet."
+            />
+          }
+          renderItem={({ item }) =>
+            item.type === 'header' ? (
+              <DayHeader title={item.title} date={item.date} lookups={lookups} showTotal={false} />
+            ) : (
+              <TransactionRow row={item} lookups={lookups} onOpen={setOpen} signedTransfers />
+            )
+          }
+        />
+      </ListInset>
       <TransactionDetailSheet txn={open} lookups={lookups} onClose={() => setOpen(null)} />
       {!provider && live ? (
         <>

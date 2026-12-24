@@ -87,7 +87,7 @@ describe('the pass form', () => {
       name: 'Give it a name, for example the shop.',
       code: 'Type the number under the barcode, or pick Text only.',
       startingBalance: 'Enter a plain amount, for example 50.',
-      expiresOn: 'Enter the date as YYYY-MM-DD, for example 2027-12-31, or leave it empty.',
+      expiresOn: 'Pick a date, or leave it empty.',
     });
     expect(
       checkPass({ ...newPassDraft('USD'), name: 'x', code: 'Café 1' }, null).problems.code,
@@ -132,7 +132,7 @@ describe('spends and top-ups', () => {
       /more than 0/,
     );
     expect(checkEntry({ ...draft, date: '2026-11-31' }, 'add', card, 'e2').problems.date).toMatch(
-      /YYYY-MM-DD/,
+      /^Pick a date/,
     );
   });
 });

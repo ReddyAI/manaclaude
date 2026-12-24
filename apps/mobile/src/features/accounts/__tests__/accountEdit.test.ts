@@ -82,7 +82,7 @@ describe('the account edit form', () => {
       /2 decimals/,
     );
     expect(checkAccountEdit({ ...d, asOfDate: '2026-02-30' }, nre, ctx(nre)).problems.date).toMatch(
-      /real date/,
+      /^Pick a date/,
     );
     expect(checkAccountEdit({ ...d, asOfDate: '2026-11-15' }, nre, ctx(nre)).problems.date).toMatch(
       /after today/,

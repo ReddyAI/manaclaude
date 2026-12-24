@@ -6,7 +6,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { ChipRow } from '../../design/components/ChipRow';
 import { Chip, TextField } from '../../design/components/Controls';
 import { EmptyState } from '../../design/components/Decor';
-import { HStack } from '../../design/components/Layout';
+import { HStack, ListInset } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
@@ -221,15 +221,17 @@ export function TransactionsScreen({
           shortcuts={shortcuts && open === null}
         />
       ) : (
-        <FlashList
-          ref={list}
-          data={items}
-          refreshControl={refreshControl}
-          keyExtractor={(i) => i.key}
-          getItemType={(i) => i.type}
-          contentContainerStyle={styles.listContent}
-          renderItem={renderItem}
-        />
+        <ListInset>
+          <FlashList
+            ref={list}
+            data={items}
+            refreshControl={refreshControl}
+            keyExtractor={(i) => i.key}
+            getItemType={(i) => i.type}
+            contentContainerStyle={styles.listContent}
+            renderItem={renderItem}
+          />
+        </ListInset>
       )}
       <TransactionDetailSheet txn={open} lookups={lookups} onClose={() => setOpen(null)} />
     </Screen>

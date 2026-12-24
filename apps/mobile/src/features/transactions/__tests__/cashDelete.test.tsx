@@ -1,5 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import type { Account, AccountWithManualBalance, FinanceDataset } from '@manaclaude/shared';
+import {
+  formatShortDate,
+  type Account,
+  type AccountWithManualBalance,
+  type FinanceDataset,
+} from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { json, settle } from '../../../data/backend/__tests__/helpers';
@@ -173,7 +178,9 @@ describe('deleting a cash entry', () => {
     await render(<TransactionRoute />);
     expect(screen.getByTestId('screen-transaction')).toBeTruthy();
     expect(screen.getByPlaceholderText('Search name, category or bank text')).toBeTruthy();
-    expect(screen.getByText('Bank description')).toBeTruthy();
+    expect(screen.getByTestId('transaction-when-where')).toHaveTextContent(
+      `${formatShortDate(kirana.date)} · ${wallet.name}`,
+    );
   });
 
   it('says so when the transaction is not there', async () => {

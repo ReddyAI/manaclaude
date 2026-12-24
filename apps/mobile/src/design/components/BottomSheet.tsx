@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, memo, useEffect, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -29,8 +29,11 @@ export interface BottomSheetProps {
   onClose: () => void;
   title?: string;
   children: ReactNode;
-  /** Let the content scroll (long lists). */
-  scrollable?: boolean;
+  /**
+   * Stays in view under the content, which scrolls when it is taller than the
+   * screen or the keyboard leaves less room: `SheetActions` with what saves.
+   */
+  footer?: ReactNode;
   /**
    * 'drawer' slides in from the right on wide screens, so the list it came
    * from stays in view. Phones always get the sheet.
@@ -43,6 +46,9 @@ export interface BottomSheetProps {
 const CLOSE_DISTANCE = 120;
 const CLOSE_VELOCITY = 900;
 
+/** True for the footer of a sheet whose content is taller than the room it has. */
+export const ScrollsUnderFooter = createContext(false);
+
 // A plain style object: on web a Unistyles style handed to Gesture Handler's root view is not
 // applied, the root collapses to its content height, and the sheet sticks to the top of the screen.
 const ROOT_FILL = { flex: 1 } as const;
@@ -50,20 +56,22 @@ const ROOT_FILL = { flex: 1 } as const;
 /**
  * Sheet that slides up from the bottom; drag down or tap outside to close.
  * The drag runs on the UI thread, so it follows the finger even while the
- * screen under it is busy. Centred dialog-style on wide screens.
+ * screen under it is busy. On wide screens it is a dialog in the middle, or a
+ * drawer on the right, with a close button.
  */
 export function BottomSheet({
   visible,
   onClose,
   title,
   children,
-  scrollable = false,
+  footer,
   placement = 'sheet',
   testID,
 }: BottomSheetProps) {
   const { theme } = useUnistyles();
   const { width, height } = useWindowDimensions();
-  const drawer = placement === 'drawer' && width >= breakpoints.md;
+  const wide = width >= breakpoints.md;
+  const drawer = placement === 'drawer' && wide;
   // Far enough to be off the screen whatever the sheet's height.
   const away = drawer ? theme.size.drawerWidth : height;
   const [mounted, setMounted] = useState(visible);
@@ -105,14 +113,6 @@ export function BottomSheet({
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.get() }));
 
   if (!mounted) return null;
-  const body =
-    scrollable || drawer ? (
-      <ScrollView style={styles.scroll(drawer)} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
-    ) : (
-      children
-    );
 
   return (
     <Modal
@@ -130,28 +130,18 @@ export function BottomSheet({
         <KeyboardAvoidingView behavior="padding" style={ROOT_FILL} pointerEvents="box-none">
           <View style={drawer ? styles.anchorRight : styles.anchor} pointerEvents="box-none">
             <Animated.View style={[drawer ? styles.drawerWrap : styles.sheetWrap, sheetStyle]}>
-              <View style={drawer ? styles.drawer : styles.sheet} testID={testID}>
-                {drawer ? (
-                  <View style={styles.drawerHead}>
-                    <Text variant="headline" numberOfLines={2} style={styles.drawerTitle}>
-                      {title}
-                    </Text>
-                    <IconButton icon="x" size="sm" accessibilityLabel="Close" onPress={onClose} />
-                  </View>
-                ) : (
-                  <GestureDetector gesture={pan}>
-                    <View style={styles.handleArea}>
-                      <View style={styles.handle} />
-                      {title ? (
-                        <Text variant="headline" align="center">
-                          {title}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </GestureDetector>
-                )}
-                {body}
-              </View>
+              <SheetContent
+                open={visible}
+                wide={wide}
+                drawer={drawer}
+                pan={pan}
+                title={title}
+                footer={footer}
+                onClose={onClose}
+                testID={testID}
+              >
+                {children}
+              </SheetContent>
             </Animated.View>
           </View>
         </KeyboardAvoidingView>
@@ -159,6 +149,67 @@ export function BottomSheet({
     </Modal>
   );
 }
+
+/**
+ * What the sheet holds. It stays as it was while the sheet slides away: by
+ * then the screen has often let go of the item the sheet was about, and an
+ * emptied sheet would shrink on its way out.
+ */
+const SheetContent = memo(
+  function SheetContent({
+    wide,
+    drawer,
+    pan,
+    title,
+    footer,
+    onClose,
+    testID,
+    children,
+  }: Pick<BottomSheetProps, 'title' | 'footer' | 'onClose' | 'testID' | 'children'> & {
+    open: boolean;
+    wide: boolean;
+    drawer: boolean;
+    pan: ReturnType<typeof usePanGesture>;
+  }) {
+    const [room, setRoom] = useState(0);
+    const [needed, setNeeded] = useState(0);
+    return (
+      <View style={drawer ? styles.drawer : styles.sheet} testID={testID}>
+        {wide ? (
+          <View style={styles.wideHead}>
+            <Text variant="headline" numberOfLines={2} style={styles.wideTitle}>
+              {title}
+            </Text>
+            <IconButton icon="x" size="sm" accessibilityLabel="Close" onPress={onClose} />
+          </View>
+        ) : (
+          <GestureDetector gesture={pan}>
+            <View style={styles.handleArea}>
+              <View style={styles.handle} />
+              {title ? (
+                <Text variant="headline" align="center">
+                  {title}
+                </Text>
+              ) : null}
+            </View>
+          </GestureDetector>
+        )}
+        <ScrollView
+          style={styles.scroll(drawer)}
+          keyboardShouldPersistTaps="handled"
+          onLayout={(e) => setRoom(Math.round(e.nativeEvent.layout.height))}
+          onContentSizeChange={(_, height) => setNeeded(Math.round(height))}
+        >
+          {children}
+        </ScrollView>
+        <ScrollsUnderFooter.Provider value={room > 0 && needed > room + 1}>
+          {footer}
+        </ScrollsUnderFooter.Provider>
+      </View>
+    );
+  },
+  (_, next) => !next.open,
+);
 
 const styles = StyleSheet.create((theme, rt) => ({
   backdropWrap: { ...StyleSheet.absoluteFillObject },
@@ -185,20 +236,29 @@ const styles = StyleSheet.create((theme, rt) => ({
     paddingHorizontal: theme.space.xl,
     gap: theme.space.md,
   },
-  drawerHead: { flexDirection: 'row', alignItems: 'center', gap: theme.space.md },
-  drawerTitle: { flex: 1 },
+  wideHead: { flexDirection: 'row', alignItems: 'center', gap: theme.space.md },
+  wideTitle: { flex: 1 },
   sheet: {
+    // Gives way when the content is taller than the room there is, so the content scrolls.
+    flexShrink: 1,
     backgroundColor: theme.colors.surfaceRaised,
     borderTopLeftRadius: theme.radius.xl,
     borderTopRightRadius: theme.radius.xl,
     borderBottomLeftRadius: { xs: 0, md: theme.radius.xl },
     borderBottomRightRadius: { xs: 0, md: theme.radius.xl },
+    paddingTop: { xs: 0, md: theme.space.lg },
     paddingBottom: rt.insets.bottom + theme.space.lg,
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: { xs: theme.space.lg, md: theme.space.xl },
     gap: theme.space.md,
     boxShadow: `0px -4px 24px ${theme.colors.shadow}`,
   },
-  scroll: (drawer: boolean) => (drawer ? { flex: 1 } : { maxHeight: rt.screen.height * 0.7 }),
+  // Out to the edges of the sheet, so edge-to-edge rows and focus rings are not cut off.
+  scroll: (drawer: boolean) => ({
+    flexGrow: drawer ? 1 : 0,
+    flexShrink: 1,
+    marginHorizontal: { xs: -theme.space.lg, md: -theme.space.xl },
+    paddingHorizontal: { xs: theme.space.lg, md: theme.space.xl },
+  }),
   handleArea: {
     alignItems: 'center',
     paddingTop: theme.space.sm,

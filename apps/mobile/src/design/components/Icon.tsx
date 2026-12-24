@@ -28,6 +28,7 @@ import Coffee from 'lucide-react-native/icons/coffee';
 import Coins from 'lucide-react-native/icons/coins';
 import Copy from 'lucide-react-native/icons/copy';
 import CreditCard from 'lucide-react-native/icons/credit-card';
+import Delete from 'lucide-react-native/icons/delete';
 import Dumbbell from 'lucide-react-native/icons/dumbbell';
 import Ellipsis from 'lucide-react-native/icons/ellipsis';
 import ExternalLink from 'lucide-react-native/icons/external-link';
@@ -49,12 +50,14 @@ import LayoutDashboard from 'lucide-react-native/icons/layout-dashboard';
 import Link2 from 'lucide-react-native/icons/link-2';
 import List from 'lucide-react-native/icons/list';
 import Lock from 'lucide-react-native/icons/lock';
+import Merge from 'lucide-react-native/icons/merge';
 import Monitor from 'lucide-react-native/icons/monitor';
 import Moon from 'lucide-react-native/icons/moon';
 import Music from 'lucide-react-native/icons/music';
 import Paperclip from 'lucide-react-native/icons/paperclip';
 import Palette from 'lucide-react-native/icons/palette';
 import PawPrint from 'lucide-react-native/icons/paw-print';
+import Pencil from 'lucide-react-native/icons/pencil';
 import Percent from 'lucide-react-native/icons/percent';
 import PiggyBank from 'lucide-react-native/icons/piggy-bank';
 import Pill from 'lucide-react-native/icons/pill';
@@ -81,6 +84,7 @@ import Tag from 'lucide-react-native/icons/tag';
 import Ticket from 'lucide-react-native/icons/ticket';
 import TrendingDown from 'lucide-react-native/icons/trending-down';
 import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Trash from 'lucide-react-native/icons/trash';
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
 import Utensils from 'lucide-react-native/icons/utensils';
 import Vibrate from 'lucide-react-native/icons/vibrate';
@@ -100,6 +104,7 @@ type LucideLike = ComponentType<{ color?: string; size?: number; strokeWidth?: n
 const UI_ICONS = {
   archive: Archive,
   'arrow-left-right': ArrowLeftRight,
+  backspace: Delete,
   bell: Bell,
   bot: Bot,
   building: Building,
@@ -127,10 +132,12 @@ const UI_ICONS = {
   link: Link2,
   list: List,
   lock: Lock,
+  merge: Merge,
   monitor: Monitor,
   moon: Moon,
   palette: Palette,
   paperclip: Paperclip,
+  pencil: Pencil,
   plus: Plus,
   'refresh-cw': RefreshCw,
   scale: Scale,
@@ -143,6 +150,7 @@ const UI_ICONS = {
   sun: Sun,
   ticket: Ticket,
   'trending-down': TrendingDown,
+  trash: Trash,
   'triangle-alert': TriangleAlert,
   vibrate: Vibrate,
   wallet: Wallet,

@@ -6,6 +6,7 @@ import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { HStack, VStack } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
+import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useBackendConfig } from '../../data/backend/config';
@@ -59,6 +60,16 @@ export function useReceiptUpload() {
   return { state, start, reset };
 }
 
+/** "Done" at the foot of a sheet with `ReceiptMatches`, once there is an answer. */
+export function receiptMatchesFooter(state: ReceiptUploadState, onDone: () => void): ReactNode {
+  if (state.phase !== 'done') return null;
+  return (
+    <SheetActions>
+      <Button label="Done" onPress={onDone} fullWidth testID="receipt-upload-done" />
+    </SheetActions>
+  );
+}
+
 function purchaseTitle(p: LikelyPurchase): string {
   return p.txn?.name ?? 'A purchase not loaded on this device yet';
 }
@@ -70,11 +81,9 @@ function purchaseTitle(p: LikelyPurchase): string {
  */
 export function ReceiptMatches({
   state,
-  onDone,
   onOpenInbox,
 }: {
   state: ReceiptUploadState;
-  onDone: () => void;
   /** Opens Receipts to attach; left out where that is the screen already shown. */
   onOpenInbox?: () => void;
 }) {
@@ -94,15 +103,11 @@ export function ReceiptMatches({
       testID="receipt-upload-inbox"
     />
   ) : null;
-  const done = <Button label="Done" onPress={onDone} testID="receipt-upload-done" />;
   if (outcome.kind === 'refused')
     return (
-      <VStack gap="md">
-        <Text variant="body" tone="danger" testID="receipt-upload-refused">
-          {outcome.text}
-        </Text>
-        {done}
-      </VStack>
+      <Text variant="body" tone="danger" testID="receipt-upload-refused">
+        {outcome.text}
+      </Text>
     );
   if (outcome.kind === 'unsure')
     return (
@@ -112,7 +117,6 @@ export function ReceiptMatches({
         </Text>
         {outcome.found ? <FoundReceipt receipt={outcome.found} /> : null}
         {inbox}
-        {done}
       </VStack>
     );
   return (
@@ -121,7 +125,6 @@ export function ReceiptMatches({
       fallback={outcome.response.receipt}
       response={outcome.response}
       inbox={inbox}
-      done={done}
     />
   );
 }
@@ -146,13 +149,11 @@ function UploadedReceipt({
   fallback,
   response,
   inbox,
-  done,
 }: {
   receiptId: string;
   fallback: Receipt;
   response: Parameters<typeof matchesView>[0];
   inbox: ReactNode;
-  done: ReactNode;
 }) {
   const data = useFinance();
   const lookups = useLookups();
@@ -181,12 +182,9 @@ function UploadedReceipt({
   const attachedByYou = outcome?.result.kind === 'attached' ? outcome.txnId : null;
   if (attachedByYou)
     return (
-      <VStack gap="md">
-        <Text variant="body" tone="income" testID="receipt-match-attached">
-          {`Attached to "${nameOf(attachedByYou)}".`}
-        </Text>
-        {done}
-      </VStack>
+      <Text variant="body" tone="income" testID="receipt-match-attached">
+        {`Attached to "${nameOf(attachedByYou)}".`}
+      </Text>
     );
 
   const workerMatched =
@@ -273,7 +271,6 @@ function UploadedReceipt({
         </VStack>
       ) : null}
       {!workerMatched ? inbox : null}
-      {done}
     </VStack>
   );
 }

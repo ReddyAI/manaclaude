@@ -15,6 +15,7 @@ export function OrganizeRows() {
       <ListRow
         title="Categories"
         subtitle={needs ?? 'Add, rename, archive, reorder, leave out of budgets'}
+        subtitleLines={2}
         leading={<IconBadge icon="tag" color="c3" />}
         onPress={() => goTo('/categories')}
         showChevron
@@ -23,6 +24,7 @@ export function OrganizeRows() {
       <ListRow
         title="Rules"
         subtitle={needs ?? 'Set the category, name or kind of matching transactions'}
+        subtitleLines={2}
         leading={<IconBadge icon="funnel" color="c6" />}
         onPress={() => goTo('/rules')}
         showChevron

@@ -78,7 +78,7 @@ describe('the form', () => {
     ).toEqual({
       name: 'Give it a name, for example the company.',
       amount: 'Enter how much it usually is.',
-      nextDueDate: 'Enter the date as YYYY-MM-DD, or leave it empty.',
+      nextDueDate: 'Pick a date, or leave it empty.',
     });
     expect(
       checkRecurring('x', { ...newRecurringDraft('USD'), name: 'x', amount: '0' }).problems,

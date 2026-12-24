@@ -4,7 +4,7 @@ import { formatMonth } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
-import { TextField } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
 import { Banner } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
@@ -123,12 +123,10 @@ export function HistorySourcesScreen() {
               <Text variant="caption" tone="muted">
                 {`Before the cutoff, your Monefy entries are the history of your connected bank and card accounts. From the cutoff on, only the bank's transactions are saved for them, so the two never overlap. Cash, investment and accounts with no connection keep every source.`}
               </Text>
-              <TextField
-                label="First day the bank owns (YYYY-MM-DD)"
+              <DateField
+                label="First day the bank owns"
                 value={editor.draft.defaultCutoff}
-                onChangeText={editor.setCutoff}
-                autoCapitalize="none"
-                placeholder="2025-06-01"
+                onChange={editor.setCutoff}
                 testID="history-cutoff"
               />
               <Text variant="caption" tone="muted" testID="history-version">

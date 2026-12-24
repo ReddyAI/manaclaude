@@ -7,6 +7,7 @@ import { resetBackendForTests } from '../../../data/backend/sync';
 import { getFinance } from '../../../data/store';
 import { goLive } from '../../transactions/__tests__/live';
 import { AccountEditSheet } from '../AccountEditSheet';
+import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
@@ -67,7 +68,7 @@ describe('editing an account', () => {
       fireEvent.press(screen.getByText('Record one'));
     });
     await type('account-edit-opening-amount', '2500');
-    await type('account-edit-opening-date', '2025-04-01');
+    await pickDate('account-edit-opening-date', '2025-04-01');
     await press('account-edit-save');
     await waitFor(() => expect(screen.getByTestId('account-edit-saved')).toBeTruthy());
     expect(backend!.sent('PATCH /v1/accounts/acc_nre').map((c) => c.body)).toEqual([

@@ -5,13 +5,13 @@ import {
   type ReceiptLineItem,
   type Transaction,
 } from '@manaclaude/shared';
-import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { TextField } from '../../design/components/Controls';
 import { Divider, HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
+import { SheetActions, SheetRows } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useFinance } from '../../data/store';
@@ -85,10 +85,29 @@ export function SplitByItemsSheet({
         visible={visible}
         onClose={onClose}
         title="Split by items"
-        scrollable
+        footer={
+          <SheetActions
+            note={
+              !plan.ok || error ? (
+                <Text variant="caption" tone="danger" testID="split-problem">
+                  {error ?? (plan.ok ? '' : plan.error)}
+                </Text>
+              ) : null
+            }
+          >
+            <Button
+              label={plan.ok ? `Split into ${plan.lines.length} lines` : 'Split'}
+              icon="split"
+              onPress={confirm}
+              disabled={!plan.ok}
+              fullWidth
+              testID="split-confirm"
+            />
+          </SheetActions>
+        }
         testID="split-sheet"
       >
-        <VStack gap="md" style={styles.body}>
+        <VStack gap="lg">
           <Text variant="caption" tone="muted">
             Pick a category for each item. Tax and tip are spread over the items, so the lines add
             up to the charge exactly.
@@ -98,7 +117,7 @@ export function SplitByItemsSheet({
               This receipt has no items yet. Add them below.
             </Text>
           ) : (
-            <VStack>
+            <SheetRows>
               {items.map((item) => {
                 const category = categoriesById.get(itemCategory(item, txn, chosen) ?? '');
                 return (
@@ -119,7 +138,7 @@ export function SplitByItemsSheet({
                   />
                 );
               })}
-            </VStack>
+            </SheetRows>
           )}
 
           <HStack gap="sm" align="flex-end">
@@ -151,42 +170,27 @@ export function SplitByItemsSheet({
             />
           </HStack>
 
-          <Divider />
-          <Text variant="label" tone="muted" uppercase>
-            Result
-          </Text>
           {plan.ok ? (
-            plan.lines.map((line) => (
-              <HStack key={line.categoryId ?? 'none'} justify="space-between">
-                <VStack flex={1}>
-                  <Text variant="body">
-                    {categoriesById.get(line.categoryId ?? '')?.name ?? 'Uncategorized'}
-                  </Text>
-                  <Text variant="caption" tone="muted" numberOfLines={1}>
-                    {line.notes}
-                  </Text>
-                </VStack>
-                <MoneyText amount={line.amount} currency={txn.currency} testID="split-line" />
-              </HStack>
-            ))
-          ) : (
-            <Text variant="caption" tone="danger" testID="split-problem">
-              {plan.error}
-            </Text>
-          )}
-          {error ? (
-            <Text variant="caption" tone="danger">
-              {error}
-            </Text>
+            <VStack gap="sm">
+              <Divider />
+              <Text variant="label" tone="muted">
+                What you get
+              </Text>
+              {plan.lines.map((line) => (
+                <HStack key={line.categoryId ?? 'none'} justify="space-between">
+                  <VStack flex={1}>
+                    <Text variant="body">
+                      {categoriesById.get(line.categoryId ?? '')?.name ?? 'Uncategorized'}
+                    </Text>
+                    <Text variant="caption" tone="muted" numberOfLines={1}>
+                      {line.notes}
+                    </Text>
+                  </VStack>
+                  <MoneyText amount={line.amount} currency={txn.currency} testID="split-line" />
+                </HStack>
+              ))}
+            </VStack>
           ) : null}
-          <Button
-            label={plan.ok ? `Split into ${plan.lines.length} lines` : 'Split'}
-            icon="split"
-            onPress={confirm}
-            disabled={!plan.ok}
-            fullWidth
-            testID="split-confirm"
-          />
         </VStack>
       </BottomSheet>
       <CategoryPicker
@@ -201,7 +205,3 @@ export function SplitByItemsSheet({
     </>
   );
 }
-
-const styles = StyleSheet.create((theme) => ({
-  body: { paddingBottom: theme.space.md },
-}));

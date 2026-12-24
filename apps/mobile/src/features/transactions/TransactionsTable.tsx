@@ -394,7 +394,8 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: theme.radius.pill,
     backgroundColor: theme.colors.accent,
   },
-  wrap: { flex: 1, marginHorizontal: { xs: 0, lg: theme.space.md } },
+  // The table's lines end where the search field above it does.
+  wrap: { flex: 1, marginHorizontal: { xs: 0, md: theme.space.xl } },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',

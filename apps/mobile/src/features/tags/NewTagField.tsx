@@ -89,31 +89,31 @@ export function NewTagField({
 
   return (
     <VStack gap="xs">
-      <HStack gap="sm" align="flex-end">
-        <VStack flex={1}>
-          <TextField
-            label="New tag"
-            value={name}
-            onChangeText={(t) => {
-              setName(t);
-              setProblem(null);
-            }}
-            maxLength={TAG_NAME_MAX}
-            editable={!busy && !unsure}
-            placeholder="Trip 2027"
-            testID={`${testID}-name`}
+      <TextField
+        placeholder="New tag, such as Trip 2027"
+        accessibilityLabel="New tag"
+        value={name}
+        onChangeText={(t) => {
+          setName(t);
+          setProblem(null);
+        }}
+        onSubmitEditing={add}
+        maxLength={TAG_NAME_MAX}
+        editable={!busy && !unsure}
+        trailing={
+          <Button
+            label="Add"
+            size="sm"
+            variant="secondary"
+            loading={busy && !unsure}
+            disabled={!name.trim() || busy || unsure !== null}
+            onPress={add}
+            accessibilityLabel="Add tag"
+            testID={`${testID}-add`}
           />
-        </VStack>
-        <Button
-          label="Add tag"
-          size="sm"
-          variant="secondary"
-          loading={busy && !unsure}
-          disabled={!name.trim() || busy || unsure !== null}
-          onPress={add}
-          testID={`${testID}-add`}
-        />
-      </HStack>
+        }
+        testID={`${testID}-name`}
+      />
       {unsure ? (
         <VStack gap="xs">
           <Text variant="caption" tone="pending" testID={`${testID}-unsure`}>

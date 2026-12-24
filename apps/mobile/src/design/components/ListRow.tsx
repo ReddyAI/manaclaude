@@ -19,10 +19,12 @@ export interface ListRowProps {
   onPress?: () => void;
   onLongPress?: () => void;
   showChevron?: boolean;
-  /** Dim the row (greyed-out connectors, excluded items). */
+  /** Greys out the icon and the title (services that need a key, archived items); the text under them stays readable. */
   dimmed?: boolean;
   /** Tints the row that is open beside the list. */
   selected?: boolean;
+  /** A lower row, for a long list of short names to pick from. */
+  dense?: boolean;
   accessibilityLabel?: string;
   testID?: string;
 }
@@ -40,14 +42,15 @@ export function ListRow({
   showChevron = false,
   dimmed = false,
   selected = false,
+  dense = false,
   accessibilityLabel,
   testID,
 }: ListRowProps) {
   const content = (
-    <View style={styles.row(dimmed, selected)} testID={testID}>
-      {leading ? <View style={styles.leading}>{leading}</View> : null}
+    <View style={styles.row(selected, dense)} testID={testID}>
+      {leading ? <View style={styles.leading(dimmed)}>{leading}</View> : null}
       <View style={styles.body}>
-        <Text variant="bodyStrong" numberOfLines={1}>
+        <Text variant="bodyStrong" tone={dimmed ? 'muted' : 'default'} numberOfLines={1}>
           {title}
         </Text>
         {subtitle ? (
@@ -84,17 +87,20 @@ export function ListRow({
 }
 
 const styles = StyleSheet.create((theme) => ({
-  row: (dimmed: boolean, selected: boolean) => ({
-    minHeight: theme.size.rowHeight,
+  row: (selected: boolean, dense: boolean) => ({
+    minHeight: dense ? theme.size.touchTarget : theme.size.rowHeight,
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.space.md,
     paddingHorizontal: theme.space.lg,
-    paddingVertical: theme.space.sm,
-    opacity: dimmed ? 0.45 : 1,
+    paddingVertical: dense ? theme.space.xs : theme.space.sm,
     backgroundColor: selected ? theme.colors.accentMuted : 'transparent',
   }),
-  leading: { alignItems: 'center', justifyContent: 'center' },
+  leading: (dimmed: boolean) => ({
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: dimmed ? 0.45 : 1,
+  }),
   body: { flex: 1, gap: theme.space.xxs },
   trailing: { alignItems: 'flex-end', gap: theme.space.xxs, maxWidth: '50%' },
 }));

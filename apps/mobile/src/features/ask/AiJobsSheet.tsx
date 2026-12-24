@@ -68,13 +68,7 @@ export function AiJobsSheet({ visible, onClose }: { visible: boolean; onClose: (
   };
 
   return (
-    <BottomSheet
-      visible={visible}
-      onClose={onClose}
-      title="Run AI jobs now"
-      scrollable
-      testID="ai-jobs-sheet"
-    >
+    <BottomSheet visible={visible} onClose={onClose} title="Run AI jobs now" testID="ai-jobs-sheet">
       {!ready ? (
         <Text variant="body" tone="muted" testID="ai-jobs-no-backend">
           These run on your backend. Enter its address and your API token in Settings, Backend.

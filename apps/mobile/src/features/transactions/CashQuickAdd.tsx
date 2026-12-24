@@ -10,6 +10,7 @@ import { EmptyState, IconBadge } from '../../design/components/Decor';
 import { Icon } from '../../design/components/Icon';
 import { HStack, VStack } from '../../design/components/Layout';
 import { PressableScale } from '../../design/components/PressableScale';
+import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useSettings } from '../../data/settingsStore';
@@ -119,7 +120,20 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
       visible={visible}
       onClose={close}
       title={step === 'amount' ? 'Add cash' : 'Pick a category'}
-      scrollable
+      footer={
+        account && step === 'amount' ? (
+          <SheetActions>
+            <Button
+              label="Choose category"
+              onPress={() => setStep('category')}
+              disabled={amount <= 0}
+              fullWidth
+              size="lg"
+              testID="cash-next"
+            />
+          </SheetActions>
+        ) : null
+      }
       testID="cash-sheet"
     >
       {!account ? (
@@ -168,14 +182,6 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
                 ]}
               />
               <NumberPad onKey={press} />
-              <Button
-                label="Choose category"
-                onPress={() => setStep('category')}
-                disabled={amount <= 0}
-                fullWidth
-                size="lg"
-                testID="cash-next"
-              />
             </>
           ) : (
             <View style={styles.grid}>
@@ -220,7 +226,7 @@ function NumberPad({ onKey }: { onKey: (key: PadKey) => void }) {
             >
               <View style={styles.padKey}>
                 {key === 'back' ? (
-                  <Icon name="x" size="md" tone="muted" />
+                  <Icon name="backspace" size="md" tone="muted" />
                 ) : (
                   <Text variant="amountLarge" numeric>
                     {key}

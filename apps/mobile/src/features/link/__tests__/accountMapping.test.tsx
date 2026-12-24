@@ -7,6 +7,7 @@ import { setFinance } from '../../../data/store';
 import { carryPicks, mappingProblems, mappingsOf } from '../accountMapping';
 import { ConnectionsCard } from '../ConnectionsCard';
 import { ConnectorLinkScreen } from '../ConnectorLinkScreen';
+import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 /**
  * Attaching a SimpleFIN login to accounts you already have (Codex's #56).
@@ -84,7 +85,7 @@ describe('account mapping rules', () => {
       '"Checking by hand" already has entries up to the day before 2026-10-16, so "Bank p1" can start on 2026-10-16 at the earliest.',
     ]);
     expect(mappingProblems(p, { p1: { accountId: 'acc_hand', syncFrom: '16/10/2026' } })).toEqual([
-      'Write the start date for "Bank p1" as YYYY-MM-DD.',
+      'Pick the day "Bank p1" starts on.',
     ]);
     const ok = { p1: { accountId: 'acc_hand', syncFrom: '2026-10-16' } };
     expect(mappingProblems(p, ok)).toEqual([]);
@@ -168,8 +169,8 @@ describe('the review step', () => {
     expect(screen.getByText(/replaced at the bank/)).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('mapping-p1-acc_hand'));
-    expect(screen.getByTestId('mapping-p1-from').props.value).toBe('2026-10-16');
-    await fireEvent.changeText(screen.getByTestId('mapping-p1-from'), '2026-10-20');
+    expect(screen.getByTestId('mapping-p1-from')).toHaveTextContent(/Fri, Oct 16, 2026/);
+    await pickDate('mapping-p1-from', '2026-10-20');
     await fireEvent.press(screen.getByTestId('mapping-confirm'));
     await waitFor(() =>
       expect(backend.sent('POST /v1/connections/conn_sf_new/sync')).toHaveLength(1),

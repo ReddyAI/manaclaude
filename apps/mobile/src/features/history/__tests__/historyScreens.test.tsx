@@ -18,6 +18,7 @@ import { bankReviewsStore, historyStore } from '../historyApi';
 import { HistorySourcesScreen } from '../HistorySourcesScreen';
 import { ReviewsBanner } from '../ReviewsBanner';
 import { PolicyExcludedSection } from '../../import/PolicyExcludedSection';
+import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => true },
@@ -96,12 +97,9 @@ const press = async (id: string) => {
   await fireEvent.press(screen.getByTestId(id));
   await act(() => settle());
 };
-const type = async (id: string, text: string) => {
-  await fireEvent.changeText(screen.getByTestId(id), text);
-};
 
 describe('History sources', () => {
-  it('says when no cutoff is saved, and refuses to ask the backend without a real date', async () => {
+  it('says when no cutoff is saved, and refuses to ask the backend without a date', async () => {
     backend = fakeBackend({
       'GET /v1/history-policy': () => json(200, read(0, EMPTY)),
       'GET /v1/history-policy/bank-reviews': () => json(200, { reviews: [] }),
@@ -109,9 +107,11 @@ describe('History sources', () => {
     await render(inRoot(<HistorySourcesScreen />));
     await waitFor(() => expect(screen.getByTestId('history-version')).toBeTruthy());
     expect(screen.getByTestId('history-version')).toHaveTextContent(/No cutoff is saved yet/);
-    await type('history-cutoff', '2026-13-01');
+    expect(screen.getByTestId('history-cutoff')).toHaveTextContent(/Pick a date/);
     await press('history-check-button');
-    expect(screen.getByTestId('history-problem')).toHaveTextContent(/Enter the cutoff as a date/);
+    expect(screen.getByTestId('history-problem')).toHaveTextContent(
+      'Pick the first day the bank owns.',
+    );
     expect(backend.sent('POST /v1/history-policy/preview')).toHaveLength(0);
   });
 
@@ -163,7 +163,7 @@ describe('History sources', () => {
     });
     await render(inRoot(<HistorySourcesScreen />));
     await waitFor(() => expect(screen.getByTestId('history-cutoff')).toBeTruthy());
-    await type('history-cutoff', '2026-07-01');
+    await pickDate('history-cutoff', '2026-07-01');
     await press('history-check-button');
     await waitFor(() => expect(screen.getByTestId('history-check')).toBeTruthy());
     expect(backend.sent('POST /v1/history-policy/preview')[0]!.body).toEqual({
@@ -214,7 +214,7 @@ describe('History sources', () => {
     });
     await render(inRoot(<HistorySourcesScreen />));
     await waitFor(() => expect(screen.getByTestId('history-cutoff')).toBeTruthy());
-    await type('history-cutoff', '2026-07-01');
+    await pickDate('history-cutoff', '2026-07-01');
     await press('history-month-acc_checking-2026-05');
     await press('history-check-button');
     expect(backend.sent('POST /v1/history-policy/preview')[0]!.body).toEqual({ policy: sent });
@@ -249,7 +249,7 @@ describe('History sources', () => {
     });
     await render(inRoot(<HistorySourcesScreen />));
     await waitFor(() => expect(screen.getByTestId('history-cutoff')).toBeTruthy());
-    await type('history-cutoff', '2026-07-01');
+    await pickDate('history-cutoff', '2026-07-01');
     await press('history-check-button');
     await press('history-save');
     expect(screen.getByTestId('history-changed')).toHaveTextContent(/nothing was saved/);
@@ -283,7 +283,7 @@ describe('History sources', () => {
     });
     await render(inRoot(<HistorySourcesScreen />));
     await waitFor(() => expect(screen.getByTestId('history-cutoff')).toBeTruthy());
-    await type('history-cutoff', '2026-07-01');
+    await pickDate('history-cutoff', '2026-07-01');
     await press('history-check-button');
     await press('history-save');
     await waitFor(() => expect(screen.getByTestId('history-boundary')).toBeTruthy());
@@ -307,7 +307,7 @@ describe('History sources', () => {
     });
     await render(inRoot(<HistorySourcesScreen />));
     await waitFor(() => expect(screen.getByTestId('history-cutoff')).toBeTruthy());
-    await type('history-cutoff', '2026-07-01');
+    await pickDate('history-cutoff', '2026-07-01');
     await press('history-check-button');
     await press('history-save');
     expect(screen.getByTestId('history-unsure')).toBeTruthy();
