@@ -154,11 +154,12 @@ describe('Ask with look-ups', () => {
         { answer: null, look: [{ kind: 'send_money' }, 'what', { kind: 'goals' }] },
         { answer: null, look: [{ kind: 'send_money' }] },
         { look: null },
-        'not even an object',
+        '"only words"',
+        'I would look at the shops first.',
       ],
     });
     expect((await ask({ looked: [] })).looked!.map((l) => l.label)).toEqual(['Goals']);
-    for (let i = 0; i < 3; i += 1) expect(await ask({ looked: [] })).toEqual({ answer: 'Plain.' });
+    for (let i = 0; i < 4; i += 1) expect(await ask({ looked: [] })).toEqual({ answer: 'Plain.' });
   });
 
   it('stops looking things up after eight and answers with what there is', async () => {

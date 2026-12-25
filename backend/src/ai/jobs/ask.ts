@@ -28,7 +28,14 @@ import {
   openBooks,
   type Books,
 } from '../lookups';
-import { completeJson, getAi, type AiClient, type AiDeps, type JsonSchema } from '../provider';
+import {
+  AiGarbledError,
+  completeJson,
+  getAi,
+  type AiClient,
+  type AiDeps,
+  type JsonSchema,
+} from '../provider';
 import { planAnswer } from './plan-answer';
 
 /** After this many look-ups the AI answers with what it has. */
@@ -185,6 +192,10 @@ async function answerOrLook(
       maxTokens: 1000,
       asked: true,
       repeats: true,
+    }).catch((e: unknown) => {
+      // A small model can fail to answer in the shape it is asked for.
+      if (e instanceof AiGarbledError) return null;
+      throw e;
     }),
   );
   if (!reply.success) return null;

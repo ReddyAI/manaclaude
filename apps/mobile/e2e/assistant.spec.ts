@@ -136,6 +136,34 @@ test('leaves a delete to you', async ({ page, api }) => {
   }
 });
 
+test('looks up what a question needs, answers it, and opens what it found', async ({
+  page,
+  api,
+}) => {
+  await useStandIn(api);
+  const ai = await startFakeAi(
+    () => ({}),
+    ({ facts, found }) => {
+      // Single purchases are not in what every question starts with.
+      expect(facts).not.toContain('E2E Bean Bar');
+      if (found.length === 0) return { look: [{ kind: 'transactions', text: 'bean bar' }] };
+      return `Your last coffee there: ${/\$[\d.]+/.exec(found[0]!)![0]}.`;
+    },
+  );
+  try {
+    await open(page, '/', 'screen-dashboard');
+    await page.getByTestId('ask-entry').first().click();
+    await page.getByTestId('assistant-text').fill('What did I pay at the bean bar?');
+    await page.getByTestId('assistant-ask').click();
+    await expect(page.getByTestId('ask-answer-1')).toHaveText('Your last coffee there: $12.34.');
+    await page.getByTestId('ask-looked').click();
+    await expect(page.getByTestId('screen-transactions')).toBeVisible();
+    await expect(page.getByText('E2E Bean Bar').last()).toBeVisible();
+  } finally {
+    await ai.close();
+  }
+});
+
 test('uses the key, the model and the thinking picked in Settings', async ({ page, api }) => {
   await useStandIn(api);
   const ai = await startFakeAi((look) => ({ say: 'Saving', steps: [look.tap('Save')] }));

@@ -1,5 +1,5 @@
 import { AI_SERVICE_NAMES, type AiProvider } from '@manaclaude/shared';
-import { AiUnavailableError } from './types';
+import { AiGarbledError, AiUnavailableError } from './types';
 
 /**
  * Why an AI service gave no answer, in words that say what to do about it.
@@ -50,8 +50,11 @@ export const ranOut = (provider: AiProvider) =>
 export const noText = (provider: AiProvider) =>
   new AiUnavailableError(`${name(provider)} returned no text.`);
 
-export const noAnswer = (provider: AiProvider) =>
-  new AiUnavailableError(`${name(provider)} could not answer. Try again later.`);
+const tryLater = (provider: AiProvider) => `${name(provider)} could not answer. Try again later.`;
+
+export const noAnswer = (provider: AiProvider) => new AiUnavailableError(tryLater(provider));
+
+export const garbled = (provider: AiProvider) => new AiGarbledError(tryLater(provider));
 
 export const noKey = (provider: AiProvider) =>
   new AiUnavailableError(

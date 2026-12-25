@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import type { AiStatusResponse } from '@manaclaude/shared';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { fakeBackend, held, json, settle } from '../../../data/backend/__tests__/helpers';
+import { goTo } from '../../../navigation/navigate';
 import { aiStatusStore } from '../aiStatus';
 import { AskScreen } from '../AskScreen';
 import { setPendingQuestion } from '../pending';
@@ -15,6 +16,8 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: jest.fn(async () => {}),
   deleteItemAsync: jest.fn(async () => {}),
 }));
+
+jest.mock('../../../navigation/navigate', () => ({ goTo: jest.fn(), goToScreen: jest.fn() }));
 
 const STATUS: AiStatusResponse = {
   enabled: true,
@@ -260,6 +263,103 @@ describe('Ask AI', () => {
       question: 'What about groceries?',
       looked: [],
     });
+  });
+});
+
+describe('looking things up', () => {
+  const COFFEE = {
+    label: 'Purchases in Coffee, October 2026',
+    found: '9 found. Spending $84.20, income $0.00.',
+    filter: { categoryIds: ['cat_coffee'], from: '2026-10-01', to: '2026-10-31' },
+  };
+  const GOALS = { label: 'Goals', found: 'No goals yet.' };
+
+  /** Looks both up first, then waits with its answer until it is let go. */
+  async function lookingUp() {
+    const answer = held();
+    let round = 0;
+    worker(() => {
+      round += 1;
+      if (round === 1) return json(200, { answer: '', looked: [COFFEE] });
+      if (round === 2) return json(200, { answer: '', looked: [GOALS] });
+      return answer.promise;
+    });
+    await render(<AskScreen />);
+    await type(QUESTION);
+    await press('ask-send');
+    await waitFor(() => expect(screen.getByText('Goals')).toBeTruthy());
+    return answer;
+  }
+
+  it('shows each look-up as it goes, and answers from all of them', async () => {
+    const answer = await lookingUp();
+    expect(screen.getByTestId('ask-waiting')).toBeTruthy();
+    expect(screen.getByText('Reading what was found...')).toBeTruthy();
+    const sent = ({ label, found }: { label: string; found: string }) => ({ label, found });
+    expect(backend.sent(ASK).map((c) => (c.body as { looked: unknown }).looked)).toEqual([
+      [],
+      [sent(COFFEE)],
+      [sent(COFFEE), sent(GOALS)],
+    ]);
+    await act(async () => {
+      answer.release(200, { answer: ANSWER });
+      await settle();
+    });
+    expect(screen.getByText(ANSWER)).toBeTruthy();
+    expect(screen.queryByTestId('ask-waiting')).toBeNull();
+    expect(screen.getByText('Looked up')).toBeTruthy();
+    expect(screen.getByText(COFFEE.label)).toBeTruthy();
+  });
+
+  it('opens what it found in Transactions, to check the answer against', async () => {
+    const answer = await lookingUp();
+    // Only a look-up of transactions has a list to open.
+    expect(screen.getAllByTestId('ask-looked')).toHaveLength(1);
+    await press('ask-looked');
+    const path = String((goTo as jest.Mock).mock.calls[0]![0]);
+    expect(path).toContain('cat_coffee');
+    expect(path).toContain('2026-10-31');
+    await act(async () => {
+      answer.release(200, { answer: ANSWER });
+      await settle();
+    });
+  });
+
+  it('stops when told to, and keeps the question to ask it another way', async () => {
+    const answer = await lookingUp();
+    await press('ask-stop');
+    expect(screen.queryByTestId('ask-waiting')).toBeNull();
+    expect(screen.getByTestId('ask-question').props.value).toBe(QUESTION);
+    await act(async () => {
+      answer.release(200, { answer: '', looked: [GOALS] });
+      await settle();
+    });
+    expect(backend.sent(ASK)).toHaveLength(3);
+    expect(screen.queryByTestId('ask-answers')).toBeNull();
+    expect(screen.queryByText('Goals')).toBeNull();
+  });
+
+  it('gives up on an AI that only ever looks things up', async () => {
+    let n = 0;
+    worker(() => {
+      n += 1;
+      return json(200, { answer: '', looked: [{ label: `Thing ${n}`, found: 'None found.' }] });
+    });
+    await render(<AskScreen />);
+    await type(QUESTION);
+    await press('ask-send');
+    await waitFor(() => expect(screen.getByTestId('ask-failure-other')).toBeTruthy());
+    expect(backend.sent(ASK)).toHaveLength(12);
+    expect(screen.getByTestId('ask-question').props.value).toBe(QUESTION);
+  });
+
+  it('offers questions this backend can answer, and says what is sent', async () => {
+    worker(() => json(200, { answer: ANSWER }), { ...STATUS, keys: {} });
+    await render(<AskScreen />);
+    await waitFor(() =>
+      expect(screen.getByText('What were my biggest purchases last month?')).toBeTruthy(),
+    );
+    expect(screen.getByText(/the AI looks up the transactions, bills, holdings/)).toBeTruthy();
   });
 });
 

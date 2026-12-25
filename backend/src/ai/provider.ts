@@ -9,7 +9,7 @@ import { anthropic, anthropicModels } from './anthropic';
 import { toBase64 } from './base64';
 import { withSavedKey } from './keys';
 import { GEMINI_URL, OPENAI_URL, openAi, openAiModels, type Service } from './openai';
-import { noAnswer, noKey, noText } from './trouble';
+import { garbled, noAnswer, noKey, noText } from './trouble';
 import {
   AiDisabledError,
   AiUnavailableError,
@@ -84,7 +84,21 @@ export function parseJsonReply<T>(text: string): T {
 }
 
 export async function completeJson<T>(ai: AiClient, req: AiRequest): Promise<T> {
-  return parseJsonReply<T>(await ai.complete(req));
+  const text = await ai.complete(req);
+  try {
+    return parseJsonReply<T>(text);
+  } catch {
+    throw garbled(ai.provider);
+  }
+}
+
+function isJsonObject(text: string): boolean {
+  try {
+    const value = parseJsonReply<unknown>(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -186,11 +200,7 @@ export async function getAi(env: Env, settings: Settings, deps: AiDeps = {}): Pr
       try {
         const text = await complete(req);
         if (typeof text !== 'string' || !text.trim()) throw noText(provider);
-        if (req.schema) {
-          const result = parseJsonReply<unknown>(text);
-          if (!result || typeof result !== 'object' || Array.isArray(result))
-            throw noAnswer(provider);
-        }
+        if (req.schema && !isJsonObject(text)) throw garbled(provider);
         return text;
       } catch (error) {
         if (day !== null) {

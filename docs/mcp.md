@@ -17,7 +17,14 @@ Read tools are always on:
 | `holdings_with_lots`  | Positions with value, cost basis, unrealized gain and every open lot                   |
 | `net_worth_history`   | Net worth by date, converted with each date's rate                                     |
 | `list_recurring`      | Bills, subscriptions and income with next due date and price history                   |
+| `recurring_forecast`  | What is due and what comes in over the next days, and what is due before payday        |
+| `spending_plan`       | What is left to spend this month after bills and savings                               |
 | `search_receipts`     | Receipts by merchant or line item, with totals and the matched transaction             |
+| `search_items`        | Single items on receipts and in online orders                                          |
+| `investment_activity` | Trades, dividends and fees, with the gains from sales                                  |
+| `shared_costs`        | Who owes what for costs shared with others, and every purchase and payment with them   |
+| `savings_goals`       | How far each goal is and what it needs each month                                      |
+| `gift_cards`          | What is left on gift cards and when cards and passes run out, never their codes        |
 
 Write tools are a separate group and are off by default:
 
@@ -28,7 +35,7 @@ Write tools are a separate group and are off by default:
 | `tag_transaction`        | Adds a tag                                                        |
 | `link_transfer`          | Links two transactions as a transfer between your accounts        |
 
-An assistant only sees the write tools when both of these are true: Settings > AI > "Let AI assistants make changes" is on, and the connection was approved with the `write` scope (the default when the assistant doesn't ask for a narrower scope). Write tools are marked as not read-only, so Claude asks you before each call. Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents.
+An assistant only sees the write tools when both of these are true: Settings > AI > "Let AI assistants make changes" is on, and the connection was approved with the `write` scope (the default when the assistant doesn't ask for a narrower scope). Write tools are marked as not read-only, so Claude asks you before each call. Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents. The last five read tools answer in short lines, the same ones the app's own Ask page gives its AI.
 
 ## Before you connect
 

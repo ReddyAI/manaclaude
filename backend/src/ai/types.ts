@@ -14,6 +14,9 @@ export class AiUnavailableError extends Error {
   }
 }
 
+/** It did answer, with something other than the JSON it was asked for. */
+export class AiGarbledError extends AiUnavailableError {}
+
 export interface JsonSchema {
   type: 'object';
   properties: Record<string, unknown>;

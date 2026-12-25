@@ -13,6 +13,7 @@ import {
   todayLocal,
   type Settings,
 } from '@manaclaude/shared';
+import { lookUp, lookupSchema, openBooks, type Lookup } from '../ai/lookups';
 import type { Env } from '../env';
 import { selectAll, selectOne } from '../db/table';
 import {
@@ -50,6 +51,11 @@ export const READ_TOOLS = [
   'recurring_forecast',
   'spending_plan',
   'search_receipts',
+  'search_items',
+  'investment_activity',
+  'shared_costs',
+  'savings_goals',
+  'gift_cards',
 ] as const;
 
 export const WRITE_TOOLS = [
@@ -112,7 +118,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
   const db = env.DB;
   const settings: Settings = await getSettings(db);
   const server = new McpServer(
-    { name: 'mana-finance', version: '0.1.0' },
+    { name: 'passbook', version: '0.1.0' },
     {
       instructions:
         'Personal finance data for one person. Amounts come with minor units and a formatted string. Transfers between their own accounts and card payments are already left out of spending.',
@@ -505,6 +511,76 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
         })),
       });
     },
+  );
+
+  /** The rest answers as the app's own Ask page does: short lines, added up by the same code. */
+  const look = async (asked: Partial<Lookup> & Pick<Lookup, 'kind'>) => {
+    const books = await openBooks(db, settings, todayLocal());
+    const { label, found } = await lookUp(books, lookupSchema.parse(asked));
+    return {
+      content: [{ type: 'text' as const, text: `${label}\n${found}` }],
+      structuredContent: { label, found },
+    };
+  };
+  const during = { from: ymd.optional(), to: ymd.optional() };
+
+  server.registerTool(
+    'search_items',
+    {
+      title: 'Search single items bought',
+      description:
+        'Single items on receipts and in online orders, by shop or by words in the item, newest first.',
+      inputSchema: { query: z.string().max(100).optional(), ...during },
+      annotations: READ,
+    },
+    ({ query, from, to }) => look({ kind: 'receipts', text: query, from, to }),
+  );
+
+  server.registerTool(
+    'investment_activity',
+    {
+      title: 'Trades, dividends and gains',
+      description:
+        'Buys, sells, dividends, interest and fees in a date range (this year when none is given), with the gains from sales, first bought is first sold. The query is a symbol or a name.',
+      inputSchema: { query: z.string().max(100).optional(), ...during },
+      annotations: READ,
+    },
+    ({ query, from, to }) => look({ kind: 'trades', text: query, from, to }),
+  );
+
+  server.registerTool(
+    'shared_costs',
+    {
+      title: 'Costs shared with others',
+      description:
+        "Who owes what for costs shared with other people, such as roommates. With a person's name, every purchase and payment with them.",
+      inputSchema: { person: z.string().max(100).optional() },
+      annotations: READ,
+    },
+    ({ person }) => look({ kind: 'shared', text: person }),
+  );
+
+  server.registerTool(
+    'savings_goals',
+    {
+      title: 'Savings goals',
+      description: 'How far each goal is, and what it needs each month.',
+      inputSchema: {},
+      annotations: READ,
+    },
+    () => look({ kind: 'goals' }),
+  );
+
+  server.registerTool(
+    'gift_cards',
+    {
+      title: 'Gift cards and passes',
+      description:
+        'What is left on gift cards and when cards, memberships and tickets run out. Their codes are never included.',
+      inputSchema: {},
+      annotations: READ,
+    },
+    () => look({ kind: 'cards' }),
   );
 
   // ---- Write tools: off by default, separate group --------------------------

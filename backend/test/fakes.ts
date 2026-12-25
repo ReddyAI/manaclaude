@@ -7,7 +7,7 @@ export interface FakeAiReplies {
   receipt?: unknown;
   statement?: AiStatementJson;
   text?: string;
-  /** What Ask gets, one for each time it may look things up. */
+  /** What Ask gets, one for each time it may look things up. Text goes back as it is. */
   ask?: unknown[];
 }
 
@@ -26,8 +26,10 @@ export function fakeAi(replies: FakeAiReplies = {}): {
     async complete(req) {
       calls.push(req);
       const props = req.schema?.properties ?? {};
-      if ('look' in props)
-        return JSON.stringify(replies.ask?.shift() ?? { answer: replies.text ?? 'ok', look: [] });
+      if ('look' in props) {
+        const next = replies.ask?.shift() ?? { answer: replies.text ?? 'ok', look: [] };
+        return typeof next === 'string' ? next : JSON.stringify(next);
+      }
       if ('lineItems' in props) return JSON.stringify(replies.receipt ?? {});
       if ('transactions' in props) return JSON.stringify(replies.statement ?? { transactions: [] });
       if ('results' in props) {

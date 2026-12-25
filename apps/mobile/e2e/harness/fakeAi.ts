@@ -45,6 +45,25 @@ export class Look {
 
 export const openPage = (id: string): AssistantStep => ({ do: 'open', on: null, text: id });
 
+/** A question from the Ask page, taken apart again. */
+export interface Asked {
+  question: string;
+  /** What is the same for every round: the rules, the accounts and the totals. */
+  facts: string;
+  /** What it looked up so far. */
+  found: string[];
+}
+
+/** What a model answers it with: text, or what to look up first. */
+export type AskReply = string | { look: Record<string, string>[] };
+
+function askedIn(system: string, prompt: string): Asked | null {
+  const question = /^Question: (.*)$/m.exec(prompt)?.[1];
+  if (!question || !system.startsWith('You answer questions')) return null;
+  const found = [...prompt.matchAll(/<found>\n([\s\S]*?)\n<\/found>/g)].map((m) => m[1]!);
+  return { question, facts: system, found };
+}
+
 /** What it says it has. */
 export const FAKE_MODELS = ['demo-large', 'demo-small'];
 
@@ -57,6 +76,7 @@ export interface FakeAi {
 
 export async function startFakeAi(
   answer: (look: Look, turn: number) => Partial<AssistantStepResponse>,
+  ask: (asked: Asked) => AskReply = () => 'The test did not expect a question.',
 ): Promise<FakeAi> {
   const looks: Look[] = [];
   const problems: string[] = [];
@@ -74,7 +94,18 @@ export async function startFakeAi(
         reasoning_effort?: string;
         messages: { role: string; content: string }[];
       };
-      const look = new Look(body.messages.find((m) => m.role === 'user')?.content ?? '', {
+      const said = (role: string) => body.messages.find((m) => m.role === role)?.content ?? '';
+      const asked = askedIn(said('system'), said('user'));
+      if (asked) {
+        const reply = ask(asked);
+        const text = typeof reply === 'string';
+        const content = JSON.stringify({
+          answer: text ? reply : null,
+          look: text ? [] : reply.look,
+        });
+        return send({ choices: [{ message: { role: 'assistant', content } }] });
+      }
+      const look = new Look(said('user'), {
         model: body.model,
         thinking: body.reasoning_effort,
         key: req.headers.authorization?.replace('Bearer ', ''),
