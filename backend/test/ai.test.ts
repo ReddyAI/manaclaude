@@ -306,8 +306,8 @@ describe('OpenAI (own API key)', () => {
     });
     expect(res.status).toBe(200);
     expect(res.body.answer).toBe('You spent $412.80 on restaurants in October.');
-    const [sent] = bodies as [{ input: { content: { text: string }[] }[]; store: boolean }];
-    expect(sent.input[0]!.content[0]!.text).toContain('Restaurants $412.80');
+    const [sent] = bodies as [{ instructions: string; store: boolean }];
+    expect(sent.instructions).toContain('Restaurants $412.80');
     // OpenAI keeps no copy in the account.
     expect(sent.store).toBe(false);
   });

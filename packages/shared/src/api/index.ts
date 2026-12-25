@@ -32,6 +32,7 @@ import type {
   TransferLink,
 } from '../model/transaction';
 import type { Account } from '../model/account';
+import type { TransactionFilter } from '../model/view';
 import type { InvestmentActivityType } from '../model/investment';
 import type { Goal } from '../model/budget';
 import type { Category, CategoryGroup, CategoryIcon, CategoryKind, Tag } from '../model/category';
@@ -985,17 +986,34 @@ export interface AskHistoryTurn {
   answer: string;
 }
 
+/** One thing the AI had the backend look up to answer a question. */
+export interface AskLookup {
+  /** For people: 'Transactions with "costco", 2026'. */
+  label: string;
+  /** What was found, as the AI reads it. */
+  found: string;
+  /** The transactions behind it, to open them in the list. */
+  filter?: Partial<TransactionFilter>;
+}
+
 /**
  * POST /v1/ai/ask. `history` holds up to 5 earlier turns, oldest first, with
  * at most 8000 characters in all, so the AI can answer a follow-up.
+ *
+ * With `looked`, empty the first time, the AI may look things up before it
+ * answers. Every round is a request of its own: when the answer brings new
+ * look-ups, send the question again with all of them so far.
  */
 export interface AskRequest {
   question: string;
   history?: AskHistoryTurn[];
+  looked?: Pick<AskLookup, 'label' | 'found'>[];
 }
 
 export interface AskResponse {
+  /** Empty when `looked` has something: the answer comes once that is sent back. */
   answer: string;
+  looked?: AskLookup[];
 }
 
 /** One thing the assistant does on the page in front of you. */

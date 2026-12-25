@@ -85,7 +85,7 @@ describe('Ask AI', () => {
     await press('ask-send');
     await waitFor(() => expect(screen.getByText(ANSWER)).toBeTruthy());
     expect(backend.sent(ASK)).toHaveLength(1);
-    expect(backend.sent(ASK)[0]!.body).toEqual({ question: QUESTION });
+    expect(backend.sent(ASK)[0]!.body).toEqual({ question: QUESTION, looked: [] });
     expect(screen.getByText(QUESTION)).toBeTruthy();
     expect(screen.getByTestId('ask-question').props.value).toBe('');
     await waitFor(() => expect(screen.getByText(/^Today: 13 of 300/)).toBeTruthy());
@@ -241,6 +241,7 @@ describe('Ask AI', () => {
     expect(backend.sent(ASK)[1]!.body).toEqual({
       question: 'And in September?',
       history: [{ question: QUESTION, answer: ANSWER }],
+      looked: [],
     });
   });
 
@@ -255,7 +256,10 @@ describe('Ask AI', () => {
     await type('What about groceries?');
     await press('ask-send');
     await waitFor(() => expect(backend.sent(ASK)).toHaveLength(2));
-    expect(backend.sent(ASK)[1]!.body).toEqual({ question: 'What about groceries?' });
+    expect(backend.sent(ASK)[1]!.body).toEqual({
+      question: 'What about groceries?',
+      looked: [],
+    });
   });
 });
 
@@ -266,7 +270,7 @@ describe('a question typed on another page', () => {
     await render(<AskScreen />);
     await waitFor(() => expect(screen.getByText(ANSWER)).toBeTruthy());
     expect(backend.sent(ASK)).toHaveLength(1);
-    expect(backend.sent(ASK)[0]!.body).toEqual({ question: QUESTION });
+    expect(backend.sent(ASK)[0]!.body).toEqual({ question: QUESTION, looked: [] });
   });
 
   it('is sent from a page that is already open', async () => {

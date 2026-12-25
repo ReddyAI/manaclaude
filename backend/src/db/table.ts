@@ -42,10 +42,26 @@ export function toSqlValue(type: ColumnType, value: unknown): SqlValue {
   }
 }
 
+/** Each table's fields with their column names, worked out once: reading rows is most of the Worker's CPU time. */
+const readings = new WeakMap<object, [field: string, column: string, type: ColumnType][]>();
+
+function reading<T>(spec: TableSpec<T>) {
+  let columns = readings.get(spec);
+  if (!columns) {
+    columns = (Object.entries(spec.columns) as [string, ColumnType][]).map(([field, type]) => [
+      field,
+      snake(field),
+      type,
+    ]);
+    readings.set(spec, columns);
+  }
+  return columns;
+}
+
 export function fromRow<T>(spec: TableSpec<T>, row: Record<string, unknown>): T {
   const out: Record<string, unknown> = {};
-  for (const [field, type] of Object.entries(spec.columns) as [string, ColumnType][]) {
-    const v = row[snake(field)];
+  for (const [field, column, type] of reading(spec)) {
+    const v = row[column];
     if (v === null || v === undefined) {
       out[field] = type === 'json' ? [] : type === 'bool' ? false : null;
       continue;
@@ -55,7 +71,8 @@ export function fromRow<T>(spec: TableSpec<T>, row: Record<string, unknown>): T 
         out[field] = v === 1 || v === true || v === '1';
         break;
       case 'json':
-        out[field] = typeof v === 'string' ? JSON.parse(v) : v;
+        // Most lists are empty, and a parse costs more than all the other fields of a row.
+        out[field] = v === '[]' ? [] : typeof v === 'string' ? JSON.parse(v) : v;
         break;
       case 'int':
       case 'real':

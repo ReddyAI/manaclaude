@@ -8,6 +8,26 @@ import {
 import { BackendError, errorText } from '../../data/backend/client';
 import { AI_TOO_SLOW } from './askApi';
 
+/** A backend this new looks things up by itself; an older one answers from the totals alone. */
+export const looksThingsUp = (status: AiStatusResponse | null | undefined): boolean =>
+  status?.keys !== undefined;
+
+const FROM_TOTALS = [
+  'How much did I spend on restaurants last month?',
+  'Which category grew the most since summer?',
+  'What were my total expenses in October?',
+];
+const FROM_ANYTHING = [
+  'What were my biggest purchases last month?',
+  'Which subscriptions got more expensive?',
+  'How much did I spend on groceries each month this year?',
+  'What do my investments earn in dividends?',
+  'How far am I from my goals?',
+];
+
+export const examplesFor = (status: AiStatusResponse | null | undefined): string[] =>
+  looksThingsUp(status) ? FROM_ANYTHING : FROM_TOTALS;
+
 /** The Worker takes questions of 3 to 500 characters. */
 export const QUESTION_MIN = 3;
 export const QUESTION_MAX = 500;
@@ -54,7 +74,7 @@ export function questionProblem(text: string): string | null {
   return null;
 }
 
-/** What answers: "Claude Opus 5.6, max thinking". A backend from before models could be picked only says whose it is. */
+/** What answers: the model and how hard it thinks. A backend from before models could be picked only says whose it is. */
 function answering({ provider, model, thinking }: AiStatusResponse): string {
   const name = model
     ? aiModelName(model)

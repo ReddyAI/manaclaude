@@ -206,8 +206,8 @@ describe('Ask AI context', () => {
     const ai = fakeAi({ text: 'One rate missing.' });
     const caller = client({ ...ai.deps, now });
     expect((await caller.api('POST', ask, { question })).status).toBe(200);
-    expect(ai.calls[0]!.prompt).toContain('1 transaction omitted for missing exchange rates');
-    expect(ai.calls[0]!.prompt).not.toContain('$87.65');
+    expect(ai.calls[0]!.system).toContain('1 transaction omitted for missing exchange rates');
+    expect(ai.calls[0]!.system).not.toContain('$87.65');
   });
   const turn = {
     question: 'What did I spend at restaurants?',
@@ -237,10 +237,10 @@ describe('Ask AI context', () => {
     });
     const req = ai.calls[0]!;
     expect(req.prompt).toContain(JSON.stringify(history));
-    expect(req.prompt).toContain('Restaurants $43.21');
-    expect(req.prompt).toContain('unknown balance');
-    expect(req.prompt).not.toContain('Hidden wallet');
-    expect(req.prompt).not.toContain('Private transaction text');
+    expect(req.system).toContain('Restaurants $43.21');
+    expect(req.system).toContain('unknown balance');
+    expect(req.system).not.toContain('Hidden wallet');
+    expect(req.system + req.prompt).not.toContain('Private transaction text');
     expect(req.system).not.toContain(turn.answer);
     expect(req.prompt.endsWith(question)).toBe(true);
     await caller.api('POST', ask, { question: 'What are my balances?' });

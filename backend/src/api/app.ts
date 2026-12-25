@@ -905,15 +905,7 @@ export function createApp(deps: AppDeps = {}) {
   app.post('/v1/ai/ask', async (c) => {
     const b = await body(c, askSchema);
     const deps = c.get('deps');
-    return c.json({
-      answer: await answerQuestion(
-        c.env,
-        b.question,
-        deps,
-        nowIso(deps.now?.()).slice(0, 10),
-        b.history,
-      ),
-    });
+    return c.json(await answerQuestion(c.env, b, deps, nowIso(deps.now?.()).slice(0, 10)));
   });
   app.post('/v1/assistant/step', async (c) =>
     c.json(await nextAssistantStep(c.env, await body(c, assistantStepSchema), c.get('deps'))),
