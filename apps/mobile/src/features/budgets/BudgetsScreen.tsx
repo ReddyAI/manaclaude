@@ -29,23 +29,24 @@ import { useLookups, useToday } from '../../data/selectors';
 import { updateSettings, useSettings } from '../../data/settingsStore';
 import { haptic } from '../../design/haptics';
 import { useFinance } from '../../data/store';
-import { DualAmount } from '../currency/Amount';
+import { Amount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { budgetsNoRateText, skippedTransactionsText } from '../currency/missingRates';
-import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
+import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { goTo } from '../../navigation/navigate';
 import { categoryPath } from '../reports/category';
 import { copyBudgetsFromPreviousMonth } from './actions';
 import { BudgetEditSheet } from './BudgetEditSheet';
 import { BudgetLineRow, isOver } from './BudgetLineRow';
 import { allCollapsed, budgetGroupKey, setAllCollapsed, toggleCollapsed } from './collapse';
-import { spendingPace } from './pace';
+import { headline } from './headline';
+import { flexPace, spendingPace } from './pace';
 import { SpendingPlanView } from './SpendingPlanView';
 import { useBudgetData } from './useBudgetData';
 
 const FLEX_GROUPS: { type: BudgetFlexType; title: string; hint: string }[] = [
-  { type: 'fixed', title: 'Fixed', hint: 'Bills that are the same every month' },
   { type: 'flexible', title: 'Flexible', hint: 'Everyday spending you can adjust' },
+  { type: 'fixed', title: 'Fixed', hint: 'Bills that are the same every month' },
   { type: 'non_monthly', title: 'Non-monthly', hint: 'Costs that come a few times a year' },
 ];
 
@@ -53,8 +54,9 @@ type View_ = 'budget' | 'plan';
 
 /**
  * Budgets for a month: what is left at the top, then every category by group
- * with a bar coloured by pace. Rollover, Flex grouping and the Spending Plan
- * (income minus bills and savings) are all here.
+ * with a bar coloured by pace. In Flex mode the number is what is left of the
+ * flexible money, with fixed and non-monthly costs apart. The second view is
+ * the spending plan: income less bills, savings and planned costs.
  */
 export function BudgetsScreen() {
   const data = useFinance();
@@ -78,7 +80,7 @@ export function BudgetsScreen() {
   const last = months[months.length - 1] ?? thisMonth;
   const lastAllowed = addMonthsToMonth(thisMonth > last ? thisMonth : last, 1);
 
-  const result = useBudgetData(month);
+  const { budget, flex } = useBudgetData(month, flexMode);
   const noRate = useMemo(() => {
     const cur = display.reportCurrency;
     const end = lastDayOfMonth(month) < today ? lastDayOfMonth(month) : today;
@@ -96,15 +98,19 @@ export function BudgetsScreen() {
       budgets: budgetsNoRateText(budgets, cur),
     };
   }, [data, lookups, month, today, display.reportCurrency]);
-  const budget = result.main;
   const progressThroughMonth =
     month < thisMonth ? 1 : month > thisMonth ? 0 : Number(today.slice(8, 10)) / daysInMonth(month);
-  const left = budget.totalBudgeted - budget.totalSpent;
-  const used = budget.totalSpent / Math.max(1, budget.totalBudgeted);
-  const pace =
-    month === thisMonth
+  const daysLeft = month === thisMonth ? daysInMonth(month) - Number(today.slice(8, 10)) + 1 : 0;
+  const head = headline(budget, flex, month, daysLeft, currency);
+  const over = head.left < 0;
+  const used = flex
+    ? flex.spent / Math.max(1, flex.budgeted)
+    : budget.totalSpent / Math.max(1, budget.totalBudgeted);
+  const pace = flex
+    ? flexPace(flex, progressThroughMonth)
+    : month === thisMonth
       ? spendingPace(monthSpending(data, lookups.treatment, currency, today), budget)
-      : left < 0
+      : over
         ? 'over'
         : 'under';
 
@@ -155,8 +161,6 @@ export function BudgetsScreen() {
   const categoryName = (id: string) => lookups.categoriesById.get(id)?.name ?? id;
   const hasLater = months.some((m) => m > month);
 
-  const monthName = formatMonth(month).split(' ')[0];
-  const daysLeft = month === thisMonth ? daysInMonth(month) - Number(today.slice(8, 10)) + 1 : 0;
   const money = (v: number) => formatMoney(v, currency, { cents: 'never' });
   const switcher = (
     <PeriodSwitcher
@@ -272,28 +276,32 @@ export function BudgetsScreen() {
       ) : (
         <>
           <Hero
-            label={left >= 0 ? `Left to spend in ${monthName}` : `Over budget in ${monthName}`}
+            label={head.label}
             trailing={switcher}
-            caption={`${money(budget.totalSpent)} of ${money(budget.totalBudgeted)} spent${
-              daysLeft === 0 ? '' : daysLeft === 1 ? ', last day' : `, ${daysLeft} days to go`
-            }`}
+            caption={head.caption}
             footer={
               <>
                 <ProgressBar
                   value={used}
                   marker={progressThroughMonth}
                   pace={pace}
-                  accessibilityLabel="Total budget used"
+                  accessibilityLabel={flex ? 'Flexible money used' : 'Total budget used'}
                 />
+                {flex && flex.unbudgeted !== 0 ? (
+                  <Text variant="caption" tone="muted" testID="flex-unbudgeted">
+                    {`${money(flex.unbudgeted)} of it was spent in categories without a budget.`}
+                  </Text>
+                ) : null}
                 {noRateNotes}
               </>
             }
           >
-            <DualAmount
-              {...pickDual(display, result, (r) => Math.abs(r.totalBudgeted - r.totalSpent))}
+            <Amount
+              amount={Math.abs(head.left)}
+              currency={currency}
               size="hero"
               align="left"
-              tone={left >= 0 ? 'default' : 'danger'}
+              tone={over ? 'danger' : 'default'}
               format={{ cents: 'never' }}
               testID="budget-left"
             />
@@ -307,7 +315,7 @@ export function BudgetsScreen() {
 
           <HStack justify="space-between" gap="md">
             <Text variant="caption" tone="muted" style={styles.shrink}>
-              {budget.unbudgetedSpent !== 0
+              {!flex && budget.unbudgetedSpent !== 0
                 ? `${money(budget.unbudgetedSpent)} spent in categories without a budget`
                 : ''}
             </Text>
@@ -370,6 +378,7 @@ export function BudgetsScreen() {
           choices={choices}
           currency={settings.primaryCurrency}
           flexMode={flexMode}
+          likelyType={budget.lines.find((l) => l.categoryId === editing.categoryId)?.flexType}
           defaultRollover={settings.defaultRollover ?? false}
           hasLaterMonths={hasLater}
           categoryName={categoryName}

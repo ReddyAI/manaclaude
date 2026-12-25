@@ -28,6 +28,8 @@ export interface BudgetEditSheetProps {
   forCategory?: string;
   currency: CurrencyCode;
   flexMode: boolean;
+  /** Its kind while nobody has said. */
+  likelyType?: BudgetFlexType | null;
   defaultRollover: boolean;
   hasLaterMonths: boolean;
   categoryName: (id: string) => string;
@@ -43,6 +45,7 @@ export function BudgetEditSheet({
   forCategory,
   currency,
   flexMode,
+  likelyType,
   defaultRollover,
   hasLaterMonths,
   categoryName,
@@ -53,7 +56,9 @@ export function BudgetEditSheet({
   );
   const [text, setText] = useState(existing ? String(toMajor(existing.amount, cur)) : '');
   const [rollover, setRollover] = useState(existing?.rollover ?? defaultRollover);
-  const [flexType, setFlexType] = useState<BudgetFlexType>(existing?.flexType ?? 'flexible');
+  const [flexType, setFlexType] = useState<BudgetFlexType>(
+    existing?.flexType ?? likelyType ?? 'flexible',
+  );
   const [later, setLater] = useState(false);
 
   const parsed = useMemo(

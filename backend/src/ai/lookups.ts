@@ -624,11 +624,12 @@ async function plan(b: Books): Promise<Found> {
     return { lines: ['An exchange rate is missing, so this month cannot be worked out.'] };
   return {
     lines: [
-      `Expected income ${p.income!.formatted}, bills and subscriptions ${p.bills!.formatted}, savings ${p.savings!.formatted}${p.savingsSource === 'default' ? ' (a default nobody has set)' : ''}${p.leftAfterBillsAndSavings ? `, which leaves ${p.leftAfterBillsAndSavings.formatted}` : ''}.`,
-      `Spent so far outside bills: ${p.flexibleSpent!.formatted}.`,
+      `Income ${p.income!.formatted} (${p.incomeFrom}): ${p.received!.formatted} came in so far, ${p.payToCome!.formatted} of pay still to come.`,
+      `Bills and subscriptions ${p.bills!.formatted}, of which ${p.billsPaid!.formatted} is paid. Set aside for bills that come less often: ${p.setAsideForRareBills!.formatted}. Planned costs not paid yet: ${p.plannedCosts!.formatted}. Savings: ${p.savingsSet ? p.savings!.formatted : 'not set'}.`,
+      `Spent so far outside bills: ${p.spentOutsideBills!.formatted}.`,
       p.remaining
-        ? `Left to spend this month: ${p.remaining.formatted}.`
-        : 'No regular income is set up, so what is left cannot be worked out.',
+        ? `That leaves ${p.canSpend!.formatted} to spend this month, and ${p.remaining.formatted} of it is left.`
+        : 'No income is known for this month, so what is left cannot be worked out.',
     ],
   };
 }

@@ -104,7 +104,7 @@ export function FieldsToFix({ show }: { show: boolean }) {
   if (!show) return null;
   return (
     <Text variant="caption" tone="danger" testID="fields-to-fix">
-      Fix the field marked in red first.
+      Fix what is marked in red first.
     </Text>
   );
 }

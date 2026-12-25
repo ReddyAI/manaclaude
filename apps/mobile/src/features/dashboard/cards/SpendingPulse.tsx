@@ -16,7 +16,7 @@ import { Hero } from '../../../design/components/Hero';
 import { Icon } from '../../../design/components/Icon';
 import { HStack } from '../../../design/components/Layout';
 import { Text } from '../../../design/components/Text';
-import { spendingPace } from '../../budgets/pace';
+import { flexPace, spendingPace } from '../../budgets/pace';
 import { Amount } from '../../currency/Amount';
 import { skippedTransactionsText } from '../../currency/missingRates';
 import type { HomeNumbers } from '../useHome';
@@ -31,8 +31,8 @@ const PACE_ROLE: Record<Pace, ChartRole> = {
  * This month's spending as one number and one line. The scrubbed day lives in
  * here, so dragging along the chart redraws this block and nothing else on Home.
  *
- * `show="left"` is the top of the widgets layout: what is left of the budgets
- * (what was spent, with no budgets). `show="spent"` is the card in the
+ * `show="left"` is the top of the widgets layout: what is left of the budgets,
+ * of the flexible ones in Flex mode (what was spent, with no budgets). `show="spent"` is the card in the
  * safe-to-spend layout, which has its own big number.
  */
 export const SpendingPulse = memo(function SpendingPulse({
@@ -42,7 +42,7 @@ export const SpendingPulse = memo(function SpendingPulse({
   home: HomeNumbers;
   show: 'left' | 'spent';
 }) {
-  const { spending, budget, currency, daysLeft } = home;
+  const { spending, budget, flex, head, currency } = home;
   const [scrub, setScrub] = useState<number | null>(null);
   const day = scrub ?? spending.cumulative.length - 1;
   const spent = spending.cumulative[day] ?? 0;
@@ -50,7 +50,10 @@ export const SpendingPulse = memo(function SpendingPulse({
   const first = firstDayOfMonth(spending.month);
   const monthName = formatMonth(spending.month).split(' ')[0];
   const left = show === 'left' && budget.totalBudgeted > 0 && scrub === null;
-  const over = left && home.leftToSpend < 0;
+  const over = left && head.left < 0;
+  const pace = flex
+    ? flexPace(flex, spending.dayOfMonth / spending.daysInMonth)
+    : spendingPace(spending, budget);
   const noRate = skippedTransactionsText(spending.noRate, currency);
   const money = (v: number) => formatMoney(v, currency, { cents: 'never' });
 
@@ -58,9 +61,7 @@ export const SpendingPulse = memo(function SpendingPulse({
     scrub !== null
       ? `Spent by ${formatShortDate(addDays(first, day))}`
       : left
-        ? over
-          ? `Over budget in ${monthName}`
-          : `Left to spend in ${monthName}`
+        ? head.label
         : `Spent in ${monthName}`;
 
   const body = (
@@ -70,9 +71,7 @@ export const SpendingPulse = memo(function SpendingPulse({
         <View style={styles.captions}>
           {left ? (
             <Text variant="label" tone="muted" numeric>
-              {`${money(budget.totalSpent)} of ${money(budget.totalBudgeted)} spent, ${
-                daysLeft === 1 ? 'last day' : `${daysLeft} days to go`
-              }`}
+              {head.caption}
             </Text>
           ) : null}
           <HStack gap="xs">
@@ -103,7 +102,7 @@ export const SpendingPulse = memo(function SpendingPulse({
           values={spending.cumulative}
           compare={spending.lastMonthCumulative}
           slots={Math.max(spending.daysInMonth, spending.lastMonthCumulative.length)}
-          role={PACE_ROLE[spendingPace(spending, budget)]}
+          role={PACE_ROLE[pace]}
           baseline="zero"
           onScrub={setScrub}
           labels={[
@@ -117,7 +116,7 @@ export const SpendingPulse = memo(function SpendingPulse({
       }
     >
       <Amount
-        amount={left ? Math.abs(home.leftToSpend) : spent}
+        amount={left ? Math.abs(head.left) : spent}
         currency={currency}
         size={show === 'left' ? 'hero' : 'large'}
         align="left"

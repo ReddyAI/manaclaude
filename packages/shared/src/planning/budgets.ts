@@ -2,10 +2,10 @@ import type { BudgetFlexType, CategoryBudget, Goal } from '../model/budget';
 import type { CurrencyCode, Id, MinorUnits, YearMonth } from '../model/common';
 import type { RecurringItem } from '../model/recurring';
 import { addMonthsToMonth } from '../dates/dates';
-import { monthlyEquivalent } from './recurring';
+import { monthlyEquivalent, PER_YEAR } from './recurring';
 
 /**
- * Budget maths: monthly lines with rollover, Flex groups and the Spending Plan.
+ * Budget maths: monthly lines with rollover, Flex groups and goals.
  * Pure; the caller supplies spending per category already converted into the
  * report currency (with each transaction's own-day rate) and a converter for
  * the budget amounts themselves.
@@ -135,58 +135,57 @@ export function computeBudgetMonth(input: BudgetMonthInput): BudgetMonthResult {
   };
 }
 
-export interface SpendingPlanInput {
-  recurring: readonly RecurringItem[];
-  /** Planned saving per month, positive. */
-  savings: MinorUnits;
-  /** Spending this month per category, report currency. */
-  spentByCategory: Record<Id, MinorUnits>;
-  /** Recurring amount in report currency (positive = per-month cost or income). */
-  convert: (amount: MinorUnits, currency: CurrencyCode) => MinorUnits;
+/**
+ * What kind of cost a budget is until you say so yourself. Fixed when bills
+ * take most of it, non-monthly when those all come less often than that.
+ */
+export function likelyFlexType(
+  budget: Pick<CategoryBudget, 'categoryId' | 'amount' | 'currency'>,
+  items: readonly RecurringItem[],
+): BudgetFlexType {
+  const bills = items.filter(
+    (r) =>
+      r.status === 'active' &&
+      (r.kind === 'bill' || r.kind === 'subscription') &&
+      r.categoryId === budget.categoryId &&
+      r.currency === budget.currency,
+  );
+  const perMonth = bills.reduce((sum, r) => sum - monthlyEquivalent(r), 0);
+  if (perMonth === 0 || perMonth * 2 < budget.amount) return 'flexible';
+  return bills.every((r) => PER_YEAR[r.frequency] < 12) ? 'non_monthly' : 'fixed';
 }
 
-export interface SpendingPlan {
-  /** Expected monthly income from recurring income. */
-  income: MinorUnits;
-  /** Bills and subscriptions per month. */
-  bills: MinorUnits;
-  savings: MinorUnits;
-  /** income - bills - savings: the money left for everything else. */
-  leftToSpend: MinorUnits;
-  /** Spent this month outside the bill categories. */
-  flexibleSpent: MinorUnits;
-  /** leftToSpend - flexibleSpent. Negative means over plan. */
-  remaining: MinorUnits;
-  /** Category ids that bills and subscriptions are filed under. */
-  billCategoryIds: Id[];
+/** Flex mode's one number: what is left of the money you can adjust. */
+export interface FlexMoney {
+  /** The flexible budgets with what they carried in. */
+  budgeted: MinorUnits;
+  /** Spent from them, and wherever there is no budget at all. */
+  spent: MinorUnits;
+  left: MinorUnits;
+  /** The part of `spent` in categories without a budget. */
+  unbudgeted: MinorUnits;
 }
 
-/** Spending Plan: income minus bills and savings is what you can spend. */
-export function spendingPlan(input: SpendingPlanInput): SpendingPlan {
-  let income = 0;
-  let bills = 0;
-  const billCategories = new Set<Id>();
-  for (const r of input.recurring) {
-    if (r.status !== 'active') continue;
-    const perMonth = input.convert(monthlyEquivalent(r), r.currency);
-    if (r.kind === 'income') income += Math.max(0, perMonth);
-    else if (r.kind === 'bill' || r.kind === 'subscription') {
-      bills += Math.max(0, -perMonth);
-      if (r.categoryId) billCategories.add(r.categoryId);
-    }
-  }
-  const flexibleSpent = Object.entries(input.spentByCategory)
-    .filter(([id]) => !billCategories.has(id))
-    .reduce((s, [, v]) => s + v, 0);
-  const leftToSpend = income - bills - input.savings;
+/**
+ * Spending in a category without a budget comes out of the flexible money,
+ * or it would be in no number at all. Bills there are left out: they are fixed.
+ */
+export function flexMoney(
+  budget: BudgetMonthResult,
+  /** The month's spending per category without the charges of bills. */
+  spentOutsideBills: Readonly<Record<Id, MinorUnits>>,
+): FlexMoney {
+  const { spent, available } = budget.flex.flexible;
+  const have = new Set(budget.lines.map((l) => l.categoryId));
+  const unbudgeted = Object.entries(spentOutsideBills).reduce(
+    (sum, [id, amount]) => (have.has(id) ? sum : sum + amount),
+    0,
+  );
   return {
-    income,
-    bills,
-    savings: input.savings,
-    leftToSpend,
-    flexibleSpent,
-    remaining: leftToSpend - flexibleSpent,
-    billCategoryIds: [...billCategories],
+    budgeted: available + spent,
+    spent: spent + unbudgeted,
+    left: available - unbudgeted,
+    unbudgeted,
   };
 }
 

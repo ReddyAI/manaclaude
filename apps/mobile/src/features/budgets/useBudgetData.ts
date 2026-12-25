@@ -3,15 +3,21 @@ import {
   computeBudgetMonth,
   convertAmount,
   firstDayOfMonth,
+  flexMoney,
   lastDayOfMonth,
+  likelyFlexType,
   summarizeSpending,
+  withoutBills,
   type BudgetMonthResult,
   type CurrencyCode,
   type FinanceDataset,
+  type FlexMoney,
   type LocalDate,
+  type Transaction,
   type TreatmentContext,
   type YearMonth,
 } from '@manaclaude/shared';
+import { billsOf } from '../../data/bills';
 import { memoOn } from '../../data/memo';
 import { useLookups, useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
@@ -24,9 +30,10 @@ export function spentByCategory(
   month: YearMonth,
   currency: CurrencyCode,
   today: LocalDate,
+  transactions: readonly Transaction[] = data.transactions,
 ) {
   const end = lastDayOfMonth(month) < today ? lastDayOfMonth(month) : today;
-  return summarizeSpending(data.transactions, ctx, {
+  return summarizeSpending(transactions, ctx, {
     from: firstDayOfMonth(month),
     to: end,
     currency,
@@ -44,7 +51,9 @@ export function budgetForMonth(
   return memoOn(data, `budget|${month}|${currency}|${today}`, ctx, () =>
     computeBudgetMonth({
       month,
-      budgets: data.budgets,
+      budgets: data.budgets.map((b) =>
+        b.flexType ? b : { ...b, flexType: likelyFlexType(b, data.recurring) },
+      ),
       currency,
       spentByCategory: (m) => spentByCategory(data, ctx, m, currency, today),
       budgetAmount: (b) => convertAmount(b.amount, b.currency, currency, data.fxRates) ?? 0,
@@ -52,14 +61,41 @@ export function budgetForMonth(
   );
 }
 
-/** Budget numbers for a month in the report currency, and in the second currency in Both mode. */
-export function useBudgetData(month: YearMonth) {
+/** Flex mode's one number for a month. */
+export function flexForMonth(
+  data: FinanceDataset,
+  ctx: TreatmentContext,
+  month: YearMonth,
+  currency: CurrencyCode,
+  today: LocalDate,
+): FlexMoney {
+  return memoOn(data, `flex|${month}|${currency}|${today}`, ctx, () => {
+    const { items, charges } = billsOf(data);
+    return flexMoney(
+      budgetForMonth(data, ctx, month, currency, today),
+      spentByCategory(
+        data,
+        ctx,
+        month,
+        currency,
+        today,
+        withoutBills(data.transactions, items, charges),
+      ),
+    );
+  });
+}
+
+/** Budget numbers for a month in the report currency. */
+export function useBudgetData(month: YearMonth, flexMode: boolean) {
   const data = useFinance();
-  const lookups = useLookups();
+  const { treatment } = useLookups();
   const today = useToday();
-  const display = useMoneyDisplay();
+  const { reportCurrency } = useMoneyDisplay();
   return useMemo(
-    () => display.dual((cur) => budgetForMonth(data, lookups.treatment, month, cur, today)),
-    [data, lookups, month, today, display],
+    () => ({
+      budget: budgetForMonth(data, treatment, month, reportCurrency, today),
+      flex: flexMode ? flexForMonth(data, treatment, month, reportCurrency, today) : null,
+    }),
+    [data, treatment, month, today, reportCurrency, flexMode],
   );
 }

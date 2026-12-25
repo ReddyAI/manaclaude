@@ -297,9 +297,10 @@ describe('MCP server at /mcp', () => {
       json(await mcp.callTool({ name: 'spending_plan', arguments: { currency: 'usd' } })),
     ).toMatchObject({
       currency: 'USD',
+      // None of these fall in the month the test runs in.
+      income: { minor: 0 },
       remaining: null,
-      missingPlanningRates: ['INR'],
-      savingsSource: 'default',
+      savingsSet: false,
     });
     await mcp.close();
   });

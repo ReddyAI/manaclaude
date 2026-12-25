@@ -81,7 +81,7 @@ export const PLACES: readonly Place[] = [
     'budgets',
     '/budgets',
     ['Budgets', 'budget', 'spending plan'],
-    'a budget for each category and the spending plan',
+    'a budget for each category; its second view, Spending plan, has the income and savings of a month and planned one-off costs, each with a plus or a row to change it',
     { via: 'tab-budgets' },
   ),
   page(

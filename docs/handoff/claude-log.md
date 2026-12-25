@@ -1918,3 +1918,13 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - A bill counts as late, and stays in what is left to pay, for 15 days (6 for weekly ones, 10 for every two weeks, 30 for quarterly and longer).
 - A trial's or a plan's last day can be noted, and Insights says so a week before.
 - The backend has two new columns (`0023_recurring_edits.sql`) and routes for tying charges. Until its next release the app says that it can't keep these changes, and undoes them.
+
+### The spending plan, planned costs and Flex mode's one number
+
+- The spending plan takes the pay and the bills that fall in the month (three paydays count as three), then savings and planned costs, and what is left is what he can spend. The app, Ask and the connector use the same sum (`packages/shared/src/planning/plan.ts`).
+- A tap on the income sets an amount of his own for that month. It holds for later months too while no regular pay is known. "Count it" goes back to what comes in.
+- Bills that come less often than monthly take a month's share each month, with a line of their own.
+- Savings are 0 until he sets them. The backend used to assume $2,500 a month that nobody had set.
+- A planned cost (a trip, a present, a repair) is set aside until it is ticked as paid. An unpaid one of an earlier month comes along to this one. A purchase within ten days and a tenth of the amount shows as "Paid already?".
+- In Flex mode Budgets and Home lead with one number: what is left of the flexible budgets, and about how much a day. Fixed and non-monthly budgets are apart. Spending without a budget counts as flexible, bills left out.
+- A budget nobody gave a kind counts as fixed or non-monthly when bills take most of it (`likelyFlexType`).

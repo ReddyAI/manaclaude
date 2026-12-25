@@ -116,7 +116,7 @@ export function DashboardScreen() {
   const hero = safe ? (
     <Hero
       label="Safe to spend this month"
-      caption={`Budget left after bills still due. About ${formatMoney(
+      caption={`${home.flex ? 'What is left of your flexible money' : 'Budget left after bills still due'}. About ${formatMoney(
         Math.round(Math.max(0, home.safeToSpend) / home.daysLeft),
         currency,
         { cents: 'never' },

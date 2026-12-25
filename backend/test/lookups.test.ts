@@ -348,7 +348,7 @@ describe('bills', () => {
 it('says what is left to spend this month', async () => {
   const card = await addAccount({ type: 'credit_card' });
   await purchase(card, '2026-11-02', 'Market', -4_000, { categoryId: 'cat_groceries' });
-  expect((await look({ kind: 'plan' })).found).toContain('No regular income is set up');
+  expect((await look({ kind: 'plan' })).found).toContain('No income is known for this month');
   await insertStatement(db, recurringTable, {
     id: 'salary',
     name: 'Salary',
@@ -370,9 +370,10 @@ it('says what is left to spend this month', async () => {
   }).run();
   const { label, found } = await look({ kind: 'plan' });
   expect(label).toBe('Spending plan for November 2026');
-  expect(found).toMatch(/Expected income \$1,000\.00, .*, which leaves -\$1,500\.00\./);
-  expect(found).toMatch(/Spent so far outside bills: \$40\.00/);
-  expect(found).toMatch(/Left to spend this month: -\$1,540\.00\./);
+  expect(found).toContain('$0.00 came in so far, $1,000.00 of pay still to come');
+  expect(found).toContain('Savings: not set');
+  expect(found).toContain('Spent so far outside bills: $40.00');
+  expect(found).toContain('leaves $1,000.00 to spend this month, and $960.00 of it is left');
 });
 
 it('has net worth by kind and for each month, with the last balance known by then', async () => {

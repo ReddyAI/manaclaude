@@ -26,6 +26,7 @@ import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import ChevronUp from 'lucide-react-native/icons/chevron-up';
 import Circle from 'lucide-react-native/icons/circle';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
 import Clock from 'lucide-react-native/icons/clock';
 import CloudOff from 'lucide-react-native/icons/cloud-off';
 import Coffee from 'lucide-react-native/icons/coffee';
@@ -137,6 +138,7 @@ const UI_ICONS = {
   'chevron-right': ChevronRight,
   'chevron-up': ChevronUp,
   clock: Clock,
+  'circle-check': CircleCheck,
   'cloud-off': CloudOff,
   coins: Coins,
   copy: Copy,

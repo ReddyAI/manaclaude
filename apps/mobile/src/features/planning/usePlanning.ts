@@ -3,10 +3,9 @@ import { updateSettings, useSettings } from '../../data/settingsStore';
 import { DEFAULT_VOLATILITY } from './monteCarlo';
 
 /**
- * Retirement / FIRE assumptions, saved with the other settings on this
- * device. `volatility` is kept next to them in the same saved object; the
- * shared PlanningAssumptions type does not have it, and planning is not sent
- * to the Worker.
+ * Retirement / FIRE assumptions, saved with the other settings.
+ * `volatility` is kept next to them in the same saved object; the shared
+ * PlanningAssumptions type does not have it.
  */
 export type Planning = PlanningAssumptions & {
   /** Yearly standard deviation of returns for the range of outcomes (0.15 = 15%). */

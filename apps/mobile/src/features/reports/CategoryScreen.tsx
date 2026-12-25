@@ -408,6 +408,7 @@ export function CategoryScreen() {
           forCategory={categoryId}
           currency={settings.primaryCurrency}
           flexMode={settings.flexBudgeting ?? false}
+          likelyType={line?.flexType}
           defaultRollover={settings.defaultRollover ?? false}
           hasLaterMonths={data.budgets.some((b) => b.month > month)}
           categoryName={() => name}

@@ -18,11 +18,17 @@ export async function planAnswer(
     if (plan.missingPlanningRates.length || plan.transactionsWithoutRate)
       return 'Exchange rates are missing for part of your plan or spending. I can’t calculate a reliable amount remaining.';
     if (!plan.remaining)
-      return 'Add a recurring income in Recurring to estimate what’s left in your monthly spending plan.';
+      return 'No income is known for this month. Set one on Spending plan, under Budgets, to see what is left.';
     const label = plan.remaining.minor < 0 ? 'over plan' : 'left';
-    const savings =
-      plan.savingsSource === 'default' ? 'the default savings target' : 'planned savings';
-    return `Through ${today}, you have ${formatMoney(Math.abs(plan.remaining.minor), plan.currency)} ${label} in your monthly plan (${plan.currency}). Expected income is ${plan.income!.formatted}. The plan subtracts ${plan.bills!.formatted} for bills and subscriptions, ${plan.savings!.formatted} for ${savings}, and ${plan.flexibleSpent!.formatted} spent outside bill categories. Hidden accounts are excluded.`;
+    const less = [
+      `${plan.bills!.formatted} for bills and subscriptions`,
+      ...(plan.setAsideForRareBills!.minor
+        ? [`${plan.setAsideForRareBills!.formatted} set aside for bills that come less often`]
+        : []),
+      ...(plan.plannedCosts!.minor ? [`${plan.plannedCosts!.formatted} for planned costs`] : []),
+      ...(plan.savings!.minor ? [`${plan.savings!.formatted} for savings`] : []),
+    ];
+    return `Through ${today}, you have ${formatMoney(Math.abs(plan.remaining.minor), plan.currency)} ${label} in your monthly plan (${plan.currency}). Income is ${plan.income!.formatted}, ${plan.incomeFrom}. The plan subtracts ${less.join(', ')} and the ${plan.spentOutsideBills!.formatted} you spent on everything else. Hidden accounts are excluded.`;
   }
   const payday =
     /\b(?:due|bills?|charges?|payments?|subscriptions?|owe)\b/i.test(question) &&

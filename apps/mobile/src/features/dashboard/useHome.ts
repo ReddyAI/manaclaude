@@ -6,6 +6,7 @@ import {
   NO_SHARING,
   type BudgetMonthResult,
   type CurrencyCode,
+  type FlexMoney,
   type LocalDate,
   type MinorUnits,
   type RecurringItem,
@@ -25,7 +26,8 @@ import { useSame } from '../../data/memo';
 import { useLookups, useToday } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
-import { budgetForMonth } from '../budgets/useBudgetData';
+import { headline, type Headline } from '../budgets/headline';
+import { budgetForMonth, flexForMonth } from '../budgets/useBudgetData';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { homeLeftOutText } from '../networth/leftOut';
 import { isListed } from '../transactions/display';
@@ -48,8 +50,10 @@ export interface HomeNumbers {
   currency: CurrencyCode;
   spending: MonthSpending;
   budget: BudgetMonthResult;
-  /** Budgets minus spending, before bills still due. */
-  leftToSpend: MinorUnits;
+  /** Flex mode's one number; null when it is off or no budget is flexible. */
+  flex: FlexMoney | null;
+  /** What is left of the budgets, or of the flexible money in Flex mode. */
+  head: Headline;
   /** Bills and subscriptions that still fall due this month. */
   billsLeft: MinorUnits;
   safeToSpend: MinorUnits;
@@ -80,7 +84,7 @@ export function useHome(): HomeData {
   const today = useToday();
   const display = useMoneyDisplay();
   const skipped = useSkippedReviews();
-  const { sharing = NO_SHARING } = useSettings();
+  const { sharing = NO_SHARING, flexBudgeting = false } = useSettings();
   const currency = display.reportCurrency;
 
   const queue = useMemo(
@@ -118,16 +122,23 @@ export function useHome(): HomeData {
       );
     const upcoming = due(UPCOMING_DAYS);
     const billsLeft = cost(due(spending.daysInMonth - spending.dayOfMonth));
-    const leftToSpend = budget.totalBudgeted - budget.totalSpent;
+    const daysLeft = spending.daysInMonth - spending.dayOfMonth + 1;
+    const flex =
+      flexBudgeting && budget.lines.length > 0
+        ? flexForMonth(data, lookups.treatment, spending.month, currency, today)
+        : null;
+    const head = headline(budget, flex, spending.month, daysLeft, currency);
     return {
       today,
       currency,
       spending,
       budget,
-      leftToSpend,
+      flex,
+      head,
       billsLeft,
-      safeToSpend: leftToSpend - billsLeft,
-      daysLeft: spending.daysInMonth - spending.dayOfMonth + 1,
+      // Bills are not part of the flexible money, so there they take nothing from it.
+      safeToSpend: flex ? flex.left : head.left - billsLeft,
+      daysLeft,
       netWorth,
       history,
       netWorthChange: monthAgo ? netWorth.netWorth - monthAgo.value : 0,
@@ -139,7 +150,7 @@ export function useHome(): HomeData {
         currency,
       ),
     };
-  }, [data, lookups, sharing.rules, currency, today, display]);
+  }, [data, lookups, sharing.rules, flexBudgeting, currency, today, display]);
 
   return { numbers: useSame(computed), queue, recent };
 }

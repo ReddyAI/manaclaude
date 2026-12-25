@@ -399,7 +399,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     {
       title: 'Current monthly spending plan',
       description:
-        'Expected monthly income less bills, subscriptions, planned savings and spending outside bill categories through today. Hidden accounts are excluded. Identify default savings as an assumption. A null remaining amount means missing rates or no scheduled income.',
+        'What is left to spend this month: income (set by hand, or what came in and the pay still to come) less bills and subscriptions, a share of bills that come less often than monthly, planned one-off costs, savings, and everything spent outside bills through today. Hidden accounts are excluded. savingsSet false means no savings amount was given. A null remaining amount means an exchange rate is missing or no income is known.',
       inputSchema: {
         currency: z
           .string()

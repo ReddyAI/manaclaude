@@ -1,7 +1,17 @@
-import type { BudgetFlexType, CurrencyCode, MinorUnits, YearMonth } from '@manaclaude/shared';
-import { addMonthsToMonth } from '@manaclaude/shared';
+import {
+  addMonthsToMonth,
+  SETTINGS_LIMITS,
+  type BudgetFlexType,
+  type CurrencyCode,
+  type Id,
+  type MinorUnits,
+  type Money,
+  type PlannedCost,
+  type YearMonth,
+} from '@manaclaude/shared';
 import { api } from '../../data/backend/client';
 import { persist } from '../../data/backend/sync';
+import { getSettings, updateSettings } from '../../data/settingsStore';
 import { getFinance, updateFinance } from '../../data/store';
 
 /**
@@ -69,4 +79,30 @@ export function copyBudgetsFromPreviousMonth(month: YearMonth): number {
     void persist('budgets', before, () => api('POST', '/v1/budgets/copy-previous', { month }));
   }
   return copied;
+}
+
+/** Adds a planned cost, or changes the one with its id. */
+export function savePlannedCost(cost: PlannedCost): void {
+  const saved = getSettings().plannedCosts ?? [];
+  const costs = saved.some((c) => c.id === cost.id)
+    ? saved.map((c) => (c.id === cost.id ? cost : c))
+    : [...saved, cost];
+  // Past the limit the oldest ones you paid make room.
+  const settled = costs
+    .filter((c) => c.paid && c.id !== cost.id)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, Math.max(0, costs.length - SETTINGS_LIMITS.plannedCosts));
+  updateSettings({ plannedCosts: costs.filter((c) => !settled.includes(c)) });
+}
+
+export function removePlannedCost(id: Id): void {
+  updateSettings({
+    plannedCosts: (getSettings().plannedCosts ?? []).filter((c) => c.id !== id),
+  });
+}
+
+/** The income to plan a month with; null goes back to what comes in. */
+export function setPlannedIncome(month: YearMonth, amount: Money | null): void {
+  const { [month]: _, ...others } = getSettings().plannedIncome ?? {};
+  updateSettings({ plannedIncome: amount ? { ...others, [month]: amount } : others });
 }

@@ -34,7 +34,8 @@ jest.mock('../../../design/haptics', () => ({
  */
 
 const base = createSampleData();
-const someBill = base.recurring.find((r) => r.status === 'active' && r.kind === 'bill')!;
+/** Still to come this month. */
+const someBill = base.recurring.find((r) => r.id === 'rec_internet')!;
 const chfBill: RecurringItem = {
   ...someBill,
   id: 'rec_chf_gym',

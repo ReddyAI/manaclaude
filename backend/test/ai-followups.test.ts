@@ -174,7 +174,13 @@ describe('Ask AI context', () => {
       });
       expect(response.status).toBe(201);
     }
-    await addTxn(account, { date: '2026-11-01', amount: -1000, categoryId: 'cat_dining' });
+    // The bill's own charge, in a category other money is spent from too, counts once.
+    await addTxn(account, {
+      date: '2026-11-01',
+      amount: -1000,
+      categoryId: 'cat_dining',
+      recurringId: 'bill',
+    });
     await addTxn(account, { date: '2026-11-02', amount: -2200, categoryId: 'cat_gifts' });
     await addTxn(account, { date: '2026-11-01', amount: -700, kind: 'card_payment' });
     await addTxn(account, { date: '2026-11-03', amount: -1500 });
@@ -186,6 +192,20 @@ describe('Ask AI context', () => {
         })
       ).body.answer;
     expect(await readPlan()).toContain('$218.00 left');
+    await updateSettings(db, {
+      plannedCosts: [
+        { id: 'pc_1', name: 'Fixture', amount: 1800, currency: 'USD', date: '2026-11-20' },
+      ],
+    });
+    expect(await readPlan()).toContain('$18.00 for planned costs');
+    expect(await readPlan()).toContain('$200.00 left');
+    await updateSettings(db, {
+      plannedCosts: [],
+      plannedIncome: { '2026-11': { amount: 50000, currency: 'USD' } },
+    });
+    expect(await readPlan()).toContain('$418.00 left');
+    expect(await readPlan()).toContain('Income is $500.00, set by hand');
+    await updateSettings(db, { plannedIncome: {} });
     const foreign = await addAccount({ type: 'checking', currency: 'INR' });
     await addTxn(foreign, { date: '2026-11-01', amount: -8500 });
     expect(await readPlan()).toContain('Exchange rates are missing');
