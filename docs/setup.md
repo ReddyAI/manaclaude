@@ -103,7 +103,7 @@ The workflow is called "Deploy to Cloudflare" (file .github/workflows/deploy-wor
 ### Once: the approval and the first release
 
 1. Add the secret BACKUP_PASSPHRASE (step 3) if you haven't yet.
-2. In GitHub open Settings, then Environments, then New environment. Name it exactly production-migrations and press Configure environment. Tick Required reviewers, add yourself (ReddyAI), leave "Prevent self-review" unticked, and press Save protection rules. A release refuses to run without this rule.
+2. In GitHub open Settings, then Environments, then New environment. Name it exactly production-migrations and press Configure environment. Tick Required reviewers, add yourself (ReddyAI), leave "Prevent self-review" unticked, and press Save protection rules. A release refuses to run without this rule. GitHub's Free, Pro and Team plans offer Required reviewers only while the repository is public; in a private one the box is missing and a release can't run.
 3. Open the Actions tab, choose "Deploy to Cloudflare" in the left list, press Run workflow, keep the branch on main, tick install_maintenance and press the green Run workflow button.
 4. Open the run. When it shows "Review deployments" (or "Waiting for review"), press it, tick production-migrations and press Approve and deploy.
 5. It installs the switch that pauses writes, with writes paused, and applies no database change. If main has database changes your Worker doesn't have yet (migrations merged since your last release), it installs the switch on the newest version of main that matches your database and lists the changes that wait; otherwise it deploys main. It ends green with maintenance on: the app can read but can't save anything until the next step finishes.

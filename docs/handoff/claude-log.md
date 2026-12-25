@@ -1994,5 +1994,5 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 ### What waits
 
 - A release of the backend. Until then these don't work: the assistant's AI part, the choice of model, look-ups in Ask, edits of bills, daily prices, card due dates from the bank, new barcode kinds, the extension's code with Target orders, and Venmo statements. The release adds migrations 0023 to 0026.
-- That release can't run while the repository is private: `deploy-worker.yml` asks for Sankar's approval through a GitHub environment with a required reviewer, which GitHub offers private repositories only on paid plans. He decides: make the repository public again, or have the release ask for his approval another way.
+- That release can't run while the repository is private: `deploy-worker.yml` asks for Sankar's approval through a GitHub environment with a required reviewer, and GitHub's Free, Pro and Team plans offer that only to public repositories. He decides: make the repository public again, or have the release ask for his approval another way.
 - Never tried for real: a real AI service, his real Amazon and Target accounts, a real Venmo file, prices from Yahoo, and "Save to this phone" on a phone.
