@@ -32,7 +32,7 @@
       "shortName": "Passbook"
     },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "asyncRoutes": false }],
       "expo-font",
       [
         "expo-splash-screen",

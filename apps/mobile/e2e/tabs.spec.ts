@@ -18,6 +18,40 @@ const firstRow = (page: Page) =>
       .at(0),
   );
 
+test('a page opened from a tab is there at once, and the tabs under it keep still', async ({
+  page,
+}) => {
+  await open(page, '/budgets', 'screen-budgets');
+  const list = page.getByTestId('screen-transactions');
+  await expect(list).toBeAttached();
+  const rows = () => list.locator('[data-testid^=txn-]').count();
+  await expect.poll(rows).toBeGreaterThan(5);
+  await page.waitForTimeout(500);
+  const before = await rows();
+
+  // Counts the frames that show no page at all.
+  await page.evaluate(() => {
+    const counted = window as unknown as { empty: number };
+    counted.empty = 0;
+    const frame = () => {
+      const pages = [...document.querySelectorAll('[data-testid^=screen-]')];
+      if (!pages.some((p) => p.checkVisibility({ visibilityProperty: true }))) counted.empty += 1;
+      requestAnimationFrame(frame);
+    };
+    frame();
+  });
+  await page.getByTestId('screen-budgets').getByText('Restaurants', { exact: true }).click();
+  await expect(page.getByTestId('screen-category')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { empty: number }).empty)).toBe(0);
+
+  // Out of sight every row measured nothing, so the list went on until it had drawn them all.
+  await page.waitForTimeout(1000);
+  expect(await rows()).toBe(before);
+  await page.goBack();
+  await expect(page.getByTestId('screen-budgets')).toBeVisible();
+  expect(await rows()).toBe(before);
+});
+
 test('a tab you are not on is out of reach, and is as you left it when you return', async ({
   page,
 }) => {

@@ -99,6 +99,8 @@ What keeps it smooth:
 
 - A tab's route wraps its screen in `tabScreen` (`navigation/tabScreen.tsx`). The other tabs are built in the background after the first one shows, and a tab out of sight waits with its redraw until nothing has changed for a moment, or until it is opened (`data/HoldWhileHidden.tsx`).
 - In a browser a tab out of sight is also left out of layout and painting, and out of reach of the Tab key (`tabScreen`). On the phone the system does that.
+- A page under the one in front keeps its size in a browser (the rule for it is in `public/index.html`). The router's own way of hiding it makes every row in it measure nothing, and a list then draws all the rows it has.
+- The website is one file (`asyncRoutes: false` in `app.json`), so no page has to be fetched or waited for when it is opened. What is big and rarely used, such as the barcode drawing, is still fetched when it is needed.
 - `PressableRow` paints each row by itself in a browser (`contain: paint`), so scrolling a list doesn't paint the other rows again.
 - State that changes while a finger moves (the scrubbed day of a chart) lives in the smallest component that shows it.
 - Rows and Home's cards are wrapped in `memo`. `useSame` (`data/memo.ts`) keeps a derived object the same one while it says the same, and the id maps in `useLookups` last as long as the list they were made from.
