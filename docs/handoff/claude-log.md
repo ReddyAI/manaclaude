@@ -1861,8 +1861,9 @@ Sankar asked for an assistant that presses the buttons in front of him, stops to
 
 ### The app is called Passbook
 
-Sankar asked for a new name in place of Billionaire, visible nowhere except in GitHub's history. A new logo waits for his pick, so the icon files are still the old ones.
+Sankar asked for a new name in place of Billionaire, visible nowhere except in GitHub's history. He picked the logo from four drawings of seven glass pages: three on each side of one that faces you, with a dollar sign on it.
 
+- The logo is drawn once in 3D and cut into the icon files: `assets/images/` for the phone (the book, the backdrop and a one-colour shape apart, so Android can move and tint them), `public/` for the web version, and `logo.png` for the sidebar (`design/components/Logo.tsx`).
 - Renamed: the app, the web version, the sign-in pages the backend shows, the name sent to banks' services, the guides, and the files GitHub builds (`passbook-<commit>.apk` in `passbook-android-apk`, `passbook-web`, `passbook-backup-encrypted`).
 - The first start after the update moves what the app kept on the device to the new name (`data/backend/oldName.ts`), so the connection, unsaved changes and the saved copy stay.
 - The package id, the Worker, the Pages project and the repository keep their names. The new app installs over the old one.
@@ -1882,3 +1883,11 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - ChatGPT is asked through OpenAI's Responses API with `store: false`. Gemini and other services go through chat completions.
 - The app waits longer for more thinking: a minute and a half at low and medium, ten minutes at max.
 - No real model has been tried from here: tests and browser tests use stand-ins, and need a release of the backend plus his key for the real thing.
+
+### Ask looks things up
+
+- Ask answered from six months of totals only. Now the AI looks up single purchases, bills, holdings, trades, receipts, orders, shared costs, goals and gift cards when a question needs them, and the answer lists what it looked up. A look-up of transactions opens the list, to check the answer against.
+- One request is one round, so a long answer never runs into the free plan's limits, and Stop works between rounds.
+- The connector for his Claude and Perplexity apps got five more read tools on the same code: single items bought, trades and dividends, shared costs, goals, gift cards (`docs/mcp.md`).
+- A small model that doesn't manage the asked-for format gets one try in plain words.
+- Reading rows from D1 takes about a quarter of the time it did (`backend/src/db/table.ts`): 5,000 transactions went from 75 to about 17 ms of processor time.
