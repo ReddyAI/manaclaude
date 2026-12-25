@@ -71,7 +71,7 @@ export function OrderItemsSection({
                 {line.name}
               </Text>
               {lines.length > 1 ? (
-                <MoneyText amount={line.amount} currency={txn.currency} size="small" />
+                <MoneyText amount={line.amount} currency={txn.currency} size="medium" />
               ) : null}
             </HStack>
           ))

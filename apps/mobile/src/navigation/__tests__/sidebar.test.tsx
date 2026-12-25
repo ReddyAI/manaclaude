@@ -38,7 +38,8 @@ describe('sidebar beside screens opened from a tab', () => {
     expect(tabFor(['transactions', '[id]'])).toBe('transactions');
     expect(tabFor(['link'])).toBe('accounts');
     expect(tabFor(['history', 'reviews'])).toBe('settings');
-    expect(tabFor(['ask'])).toBeNull();
+    expect(tabFor(['ask'])).toBe('index');
+    expect(tabFor(['+not-found'])).toBeNull();
     expect(tabFor([])).toBeNull();
   });
 

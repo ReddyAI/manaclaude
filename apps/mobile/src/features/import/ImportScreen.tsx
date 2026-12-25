@@ -403,7 +403,7 @@ export function ImportScreen() {
           <Section>
             <ListRow
               title="Venmo"
-              subtitle="See who each payment went to and what it was for"
+              subtitle="Who each payment went to, and what for"
               leading={<IconBadge icon="users" color="c2" />}
               onPress={() => setVenmoOpen(true)}
               showChevron

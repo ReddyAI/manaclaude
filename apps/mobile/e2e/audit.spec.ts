@@ -4,6 +4,7 @@ import path from 'node:path';
 import { looksLikeAmazon, type FinanceDataset } from '@manaclaude/shared';
 import type { Page } from '@playwright/test';
 import { auditPage, type Finding } from './harness/audit';
+import { startFakeAi } from './harness/fakeAi';
 import { expect, open, test, type WorkerApi } from './fixtures';
 
 /**
@@ -413,7 +414,10 @@ for (const look of LOOKS) {
     test(`audit ${look} ${scheme}`, async ({ page, api, errors }, info) => {
       // A button that isn't there is noted as "not opened" and the audit goes on.
       page.setDefaultTimeout(10_000);
-      await api.send('PATCH', '/v1/settings', { look, colorScheme: scheme });
+      // A service with models to pick from, played by the stand-in.
+      const ai = await startFakeAi(() => ({ status: 'done' }));
+      const aiProvider = 'openai_compatible';
+      await api.send('PATCH', '/v1/settings', { look, colorScheme: scheme, aiProvider });
       await page.emulateMedia({ colorScheme: scheme });
       const planted = await plant(api, await api.dataset());
       const data = await api.dataset();
@@ -448,6 +452,7 @@ for (const look of LOOKS) {
           results.push({ page: `sheet ${s.name}`, findings: 'not opened' });
         }
       }
+      await ai.close();
       fs.writeFileSync(path.join(dir, 'audit.json'), JSON.stringify(results, null, 2));
       // A broken page is still worth knowing about, but not as a failed audit.
       if (errors.length) fs.writeFileSync(path.join(dir, 'errors.json'), JSON.stringify(errors));

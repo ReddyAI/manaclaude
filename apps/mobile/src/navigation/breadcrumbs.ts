@@ -1,9 +1,10 @@
-import { TABS } from './tabs';
+import { SIDEBAR_LINKS, TABS } from './tabs';
 
 /**
  * The breadcrumb trail for screens opened from a tab, shown at desktop width
  * ("Transactions / Review"). Each screen names its label and the screen or
- * tab it opens from; the trail follows those links back to a tab.
+ * tab it opens from; the trail follows those links back to a tab, or to a
+ * page the sidebar lists ("Shared costs / Person").
  */
 
 export interface Crumb {
@@ -75,8 +76,8 @@ const tabCrumb = (name: string): Crumb | null => {
 };
 
 /**
- * The trail for a route, from its tab to the screen itself (the last crumb,
- * with no link). Empty inside the tabs and for routes with no trail.
+ * The trail for a route, from the sidebar's item to the screen itself (the last
+ * crumb, with no link). Empty inside the tabs and for routes with no trail.
  */
 export function crumbsFor(segments: readonly string[]): Crumb[] {
   if (segments.length === 0 || segments[0] === '(tabs)') return [];
@@ -95,6 +96,7 @@ export function crumbsFor(segments: readonly string[]): Crumb[] {
     const up = PAGES[parent];
     if (!up) break;
     trail.unshift({ label: up.label, href: `/${parent}` });
+    if (SIDEBAR_LINKS.some((l) => l.id === parent)) break;
     parent = up.parent;
   }
   return trail;

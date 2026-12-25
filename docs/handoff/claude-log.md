@@ -1982,3 +1982,12 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - A payment to a person teaches the AI nothing about that person: the note decides the category.
 - The closing balance of a statement (Venmo, OFX, PDF) now becomes the balance of an account kept by hand, when the rows add up to it.
 - Tested with invented statements. Venmo's help page confirms where the file is, but no real one was tried.
+
+### Paused before the pull request
+
+Sankar asked for a pause on December 25. All of the planned features are built on this branch. No pull request is open yet.
+
+- The new app was opened against the backend that is live now (built from `940c195`): every page, phone and desktop, one look. Nothing broke. Pages that need a newer backend say so.
+- The browser tests against that older backend were stopped part way. The one failure up to then is expected: the assistant's AI part needs the next backend release.
+- Still to do: browser tests for sharing, bills, the spending plan and the export; the whole browser suite on the present code; then the pull request, the merge and the Android build from main.
+- Still open for Sankar: how a release to Cloudflare asks for his approval while the repository is private. Everything that needs new backend code waits for that.
