@@ -37,33 +37,59 @@ export const SERVER_SETTINGS = [
   'flexBudgeting',
   'defaultRollover',
   'planning',
+  'savedViews',
+  'homeCards',
+  'dismissedInsights',
+  'lowBalances',
+  'plannedCosts',
+  'plannedIncome',
+  'billingNotes',
+  'debtTerms',
+  'giftCardsInNetWorth',
 ] as const;
 
 type ServerKey = (typeof SERVER_SETTINGS)[number];
 type PlainKey = Exclude<ServerKey, 'moneyPolicies'>;
 
 /**
- * Fields a Worker from before December 2026 does not take. Such a Worker
- * refuses the whole save ("Unrecognized key"); these then stay on this device
- * for that backend until the app restarts, and the rest is sent again.
+ * Fields that were added after the first Workers were deployed. A Worker that
+ * doesn't know one refuses the whole save and names it ("Unrecognized key").
+ * The named fields then stay on this device for that backend until the app
+ * restarts, and the rest is sent again.
  */
-const NEWER_SETTINGS: readonly ServerKey[] = ['flexBudgeting', 'defaultRollover', 'planning'];
-/** Backends (by scope) that refused the newer fields in this session. */
-const olderWorkers = new Set<string>();
+const NEWER_SETTINGS: readonly ServerKey[] = [
+  'flexBudgeting',
+  'defaultRollover',
+  'planning',
+  'savedViews',
+  'homeCards',
+  'dismissedInsights',
+  'lowBalances',
+  'plannedCosts',
+  'plannedIncome',
+  'billingNotes',
+  'debtTerms',
+  'giftCardsInNetWorth',
+];
+/** The fields each backend (by scope) refused in this session. */
+const refusedBy = new Map<string, Set<ServerKey>>();
 
-function withoutNewer(patch: SettingsPatch): SettingsPatch {
+function withoutRefused(patch: SettingsPatch, scope: string): SettingsPatch {
   const out: Record<string, unknown> = { ...patch };
-  for (const key of NEWER_SETTINGS) delete out[key];
+  for (const key of refusedBy.get(scope) ?? []) delete out[key];
   return out as SettingsPatch;
 }
 
-function refusesNewer(e: unknown, patch: SettingsPatch): boolean {
-  return (
-    e instanceof BackendError &&
-    e.status === 400 &&
-    /unrecognized key/i.test(e.message) &&
-    NEWER_SETTINGS.some((k) => k in patch)
-  );
+/** Which of the newer fields in a save this Worker does not take; none when that wasn't the trouble. */
+function refusedKeys(e: unknown, patch: SettingsPatch): ServerKey[] {
+  if (!(e instanceof BackendError) || e.status !== 400 || !/unrecognized key/i.test(e.message))
+    return [];
+  const sent = NEWER_SETTINGS.filter((k) => k in patch);
+  // `body: Unrecognized keys: "a", "b"`, or `a.b: Unrecognized key: "c"` for something inside a field.
+  const inside = /^(\w+)[.:]/.exec(e.message)?.[1];
+  const named = [...e.message.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const match = sent.filter((k) => k === inside || named.includes(k));
+  return match.length > 0 ? match : sent;
 }
 
 /** Changed fields only; `moneyPolicies` holds just the policies that changed. */
@@ -217,7 +243,7 @@ async function send(): Promise<void> {
   const scope = getBackendConfig().scope;
   if (sending || !waiting || waiting.scope !== scope || isEmpty(waiting.patch)) return;
   if (!isBackendReady() || loadedScope !== scope) return;
-  const patch = olderWorkers.has(scope) ? withoutNewer(waiting.patch) : waiting.patch;
+  const patch = withoutRefused(waiting.patch, scope);
   if (isEmpty(patch)) return;
   sending = true;
   try {
@@ -232,9 +258,10 @@ async function send(): Promise<void> {
     if (saved) show(saved, scope);
   } catch (e) {
     if (isSuperseded(e) || getBackendConfig().scope !== scope) return;
-    if (refusesNewer(e, patch)) {
+    const refused = refusedKeys(e, patch);
+    if (refused.length > 0) {
       // An older Worker: keep these fields here and send the rest at once.
-      olderWorkers.add(scope);
+      refusedBy.set(scope, new Set([...(refusedBy.get(scope) ?? []), ...refused]));
       sending = false;
       schedule(0);
       return;
@@ -246,7 +273,8 @@ async function send(): Promise<void> {
   } finally {
     sending = false;
   }
-  if (waiting && waiting.scope === scope && !isEmpty(waiting.patch)) schedule(SEND_DELAY_MS);
+  if (waiting && waiting.scope === scope && !isEmpty(withoutRefused(waiting.patch, scope)))
+    schedule(SEND_DELAY_MS);
 }
 
 /** Start listening for changes made in the app. Safe to call more than once. */
@@ -284,5 +312,5 @@ export function resetSettingsSyncForTests(): void {
   waiting = null;
   loadedScope = null;
   sending = false;
-  olderWorkers.clear();
+  refusedBy.clear();
 }

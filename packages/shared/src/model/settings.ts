@@ -1,4 +1,5 @@
-import type { CurrencyCode, MinorUnits } from './common';
+import type { CurrencyCode, Id, LocalDate, MinorUnits, Money, YearMonth } from './common';
+import type { SavedView } from './view';
 
 /** Header currency chip: USD only, INR only, both, or each account's own currency. */
 export type DisplayCurrencyMode = 'USD' | 'INR' | 'BOTH' | 'NATIVE';
@@ -95,6 +96,61 @@ export type DashboardGoal =
 /** How the Recurring screen shows bills and subscriptions: rows, or a grid of small cards. */
 export type RecurringView = 'list' | 'grid';
 
+/** Home's cards as you arranged them. Cards named in neither list keep their usual place. */
+export interface HomeCards {
+  /** Card ids from top to bottom. */
+  order: string[];
+  hidden: string[];
+}
+
+/**
+ * One cost you know is coming and that no bill covers: a flight, car
+ * insurance, a birthday present. The spending plan sets it aside in its month.
+ */
+export interface PlannedCost {
+  id: Id;
+  name: string;
+  /** Positive amount. */
+  amount: MinorUnits;
+  currency: CurrencyCode;
+  /** The day you expect to pay it. */
+  date: LocalDate;
+  /** Paid already, so it is no longer set aside: the purchase itself counts now. */
+  paid?: boolean;
+}
+
+/** Who takes the money for a subscription, which is where you cancel it. */
+export const BILLED_BY = [
+  'company',
+  'apple',
+  'google_play',
+  'amazon',
+  'paypal',
+  'phone_company',
+] as const;
+
+export type BilledBy = (typeof BILLED_BY)[number];
+
+/** What you noted about one bill or subscription. */
+export interface BillingNote {
+  billedBy?: BilledBy;
+  /** The page where the plan is changed or cancelled. */
+  link?: string;
+  note?: string;
+  /** The day a free trial or a yearly plan ends, so there is time to cancel. */
+  endsOn?: LocalDate;
+}
+
+/** When a card or loan has to be paid and the least it takes. */
+export interface DebtTerms {
+  /** Day of the month, 1 to 31. The last day stands in for one the month doesn't have. */
+  dueDay?: number;
+  /** Smallest payment, in the account's currency. */
+  minimum?: MinorUnits;
+  /** Yearly interest in percent ("24.99"), when the account has none of its own. */
+  interestRate?: string;
+}
+
 export interface Settings {
   displayCurrencyMode: DisplayCurrencyMode;
   /** The large currency in BOTH mode. */
@@ -127,7 +183,32 @@ export interface Settings {
   collapsedBudgetGroups?: string[];
   /** Recurring screen as a list or a grid on this device. Missing means list. */
   recurringView?: RecurringView;
+  /** Named filters kept above the Transactions list. */
+  savedViews?: SavedView[];
+  /** Missing means the usual cards in their usual order. */
+  homeCards?: HomeCards;
+  /** Insights put away, by id. */
+  dismissedInsights?: string[];
+  /** Say so when an account holds less than this, by account id, in the account's currency. */
+  lowBalances?: Record<Id, MinorUnits>;
+  plannedCosts?: PlannedCost[];
+  /** Income to plan a month with, in place of what the recurring income adds up to. */
+  plannedIncome?: Record<YearMonth, Money>;
+  /** By recurring item id. */
+  billingNotes?: Record<Id, BillingNote>;
+  /** By account id. */
+  debtTerms?: Record<Id, DebtTerms>;
+  /** Add what is left on gift cards to net worth. Off by default. */
+  giftCardsInNetWorth?: boolean;
 }
+
+/** How much of each the Worker stores, so one setting never grows without end. */
+export const SETTINGS_LIMITS = {
+  savedViews: 50,
+  dismissedInsights: 500,
+  plannedCosts: 200,
+  perItem: 500,
+} as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   displayCurrencyMode: 'USD',

@@ -2,11 +2,14 @@ import type { ComponentType } from 'react';
 import type { CategoryIcon } from '@manaclaude/shared';
 import { useUnistyles } from 'react-native-unistyles';
 import Archive from 'lucide-react-native/icons/archive';
+import ArrowDown from 'lucide-react-native/icons/arrow-down';
 import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
+import ArrowUp from 'lucide-react-native/icons/arrow-up';
 import Baby from 'lucide-react-native/icons/baby';
 import Banknote from 'lucide-react-native/icons/banknote';
 import Bell from 'lucide-react-native/icons/bell';
 import Book from 'lucide-react-native/icons/book';
+import Bookmark from 'lucide-react-native/icons/bookmark';
 import Bot from 'lucide-react-native/icons/bot';
 import Briefcase from 'lucide-react-native/icons/briefcase';
 import Building from 'lucide-react-native/icons/building';
@@ -14,6 +17,7 @@ import Bus from 'lucide-react-native/icons/bus';
 import Calendar from 'lucide-react-native/icons/calendar';
 import Camera from 'lucide-react-native/icons/camera';
 import Car from 'lucide-react-native/icons/car';
+import ChartColumn from 'lucide-react-native/icons/chart-column';
 import ChartLine from 'lucide-react-native/icons/chart-line';
 import ChartPie from 'lucide-react-native/icons/chart-pie';
 import Check from 'lucide-react-native/icons/check';
@@ -29,9 +33,12 @@ import Coins from 'lucide-react-native/icons/coins';
 import Copy from 'lucide-react-native/icons/copy';
 import CreditCard from 'lucide-react-native/icons/credit-card';
 import Delete from 'lucide-react-native/icons/delete';
+import Download from 'lucide-react-native/icons/download';
 import Dumbbell from 'lucide-react-native/icons/dumbbell';
 import Ellipsis from 'lucide-react-native/icons/ellipsis';
 import ExternalLink from 'lucide-react-native/icons/external-link';
+import Eye from 'lucide-react-native/icons/eye';
+import EyeOff from 'lucide-react-native/icons/eye-off';
 import FileUp from 'lucide-react-native/icons/file-up';
 import Film from 'lucide-react-native/icons/film';
 import Fuel from 'lucide-react-native/icons/fuel';
@@ -40,6 +47,7 @@ import Gamepad from 'lucide-react-native/icons/gamepad-2';
 import Gift from 'lucide-react-native/icons/gift';
 import Globe from 'lucide-react-native/icons/globe';
 import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
 import HeartPulse from 'lucide-react-native/icons/heart-pulse';
 import House from 'lucide-react-native/icons/house';
 import Info from 'lucide-react-native/icons/info';
@@ -47,15 +55,17 @@ import Keyboard from 'lucide-react-native/icons/keyboard';
 import KeyRound from 'lucide-react-native/icons/key-round';
 import Landmark from 'lucide-react-native/icons/landmark';
 import LayoutDashboard from 'lucide-react-native/icons/layout-dashboard';
+import Lightbulb from 'lucide-react-native/icons/lightbulb';
 import Link2 from 'lucide-react-native/icons/link-2';
 import List from 'lucide-react-native/icons/list';
 import Lock from 'lucide-react-native/icons/lock';
 import Merge from 'lucide-react-native/icons/merge';
+import Minus from 'lucide-react-native/icons/minus';
 import Monitor from 'lucide-react-native/icons/monitor';
 import Moon from 'lucide-react-native/icons/moon';
 import Music from 'lucide-react-native/icons/music';
-import Paperclip from 'lucide-react-native/icons/paperclip';
 import Palette from 'lucide-react-native/icons/palette';
+import Paperclip from 'lucide-react-native/icons/paperclip';
 import PawPrint from 'lucide-react-native/icons/paw-print';
 import Pencil from 'lucide-react-native/icons/pencil';
 import Percent from 'lucide-react-native/icons/percent';
@@ -71,6 +81,7 @@ import Scissors from 'lucide-react-native/icons/scissors';
 import Search from 'lucide-react-native/icons/search';
 import Server from 'lucide-react-native/icons/server';
 import Settings from 'lucide-react-native/icons/settings';
+import Share2 from 'lucide-react-native/icons/share-2';
 import Shield from 'lucide-react-native/icons/shield';
 import Shirt from 'lucide-react-native/icons/shirt';
 import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
@@ -82,10 +93,13 @@ import Split from 'lucide-react-native/icons/split';
 import Sun from 'lucide-react-native/icons/sun';
 import Tag from 'lucide-react-native/icons/tag';
 import Ticket from 'lucide-react-native/icons/ticket';
+import Trash from 'lucide-react-native/icons/trash';
 import TrendingDown from 'lucide-react-native/icons/trending-down';
 import TrendingUp from 'lucide-react-native/icons/trending-up';
-import Trash from 'lucide-react-native/icons/trash';
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Undo2 from 'lucide-react-native/icons/undo-2';
+import Users from 'lucide-react-native/icons/users';
 import Utensils from 'lucide-react-native/icons/utensils';
 import Vibrate from 'lucide-react-native/icons/vibrate';
 import Wallet from 'lucide-react-native/icons/wallet';
@@ -103,13 +117,17 @@ type LucideLike = ComponentType<{ color?: string; size?: number; strokeWidth?: n
 
 const UI_ICONS = {
   archive: Archive,
+  'arrow-down': ArrowDown,
   'arrow-left-right': ArrowLeftRight,
+  'arrow-up': ArrowUp,
   backspace: Delete,
   bell: Bell,
+  bookmark: Bookmark,
   bot: Bot,
   building: Building,
   calendar: Calendar,
   camera: Camera,
+  'chart-column': ChartColumn,
   'chart-line': ChartLine,
   'chart-pie': ChartPie,
   check: Check,
@@ -121,18 +139,24 @@ const UI_ICONS = {
   'cloud-off': CloudOff,
   coins: Coins,
   copy: Copy,
+  download: Download,
   ellipsis: Ellipsis,
   'external-link': ExternalLink,
+  eye: Eye,
+  'eye-off': EyeOff,
   'file-up': FileUp,
   funnel: Funnel,
+  'hand-coins': HandCoins,
   info: Info,
-  keyboard: Keyboard,
   'key-round': KeyRound,
+  keyboard: Keyboard,
   'layout-dashboard': LayoutDashboard,
+  lightbulb: Lightbulb,
   link: Link2,
   list: List,
   lock: Lock,
   merge: Merge,
+  minus: Minus,
   monitor: Monitor,
   moon: Moon,
   palette: Palette,
@@ -144,14 +168,18 @@ const UI_ICONS = {
   search: Search,
   server: Server,
   settings: Settings,
+  'share-2': Share2,
   'sliders-horizontal': SlidersHorizontal,
   smartphone: Smartphone,
   split: Split,
   sun: Sun,
   ticket: Ticket,
-  'trending-down': TrendingDown,
   trash: Trash,
+  'trending-down': TrendingDown,
   'triangle-alert': TriangleAlert,
+  trophy: Trophy,
+  'undo-2': Undo2,
+  users: Users,
   vibrate: Vibrate,
   wallet: Wallet,
   x: X,

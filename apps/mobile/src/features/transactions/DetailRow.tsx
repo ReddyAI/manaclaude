@@ -17,6 +17,7 @@ export function DetailRow({
   tone = 'default',
   leading,
   onPress,
+  action = 'Change',
   testID,
 }: {
   label: string;
@@ -27,10 +28,12 @@ export function DetailRow({
   /** Beside the value: a category's icon. */
   leading?: ReactNode;
   onPress?: () => void;
+  /** What a tap does, for a screen reader. */
+  action?: 'Change' | 'Open';
   testID?: string;
 }) {
   const row = (
-    <HStack gap="lg" style={styles.row}>
+    <HStack gap="lg" style={styles.row} testID={onPress ? undefined : testID}>
       <Text variant="body" tone="muted">
         {label}
       </Text>
@@ -54,7 +57,7 @@ export function DetailRow({
     <PressableRow
       onPress={onPress}
       pressHaptic="tap"
-      accessibilityLabel={value ? `${label}: ${value}. Change.` : `${label}. ${empty}.`}
+      accessibilityLabel={value ? `${label}: ${value}. ${action}.` : `${label}. ${empty}.`}
       testID={testID}
     >
       {row}

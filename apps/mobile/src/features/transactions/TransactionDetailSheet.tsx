@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatShortDate, type Transaction } from '@manaclaude/shared';
+import { formatMoney, formatShortDate, type Transaction } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Badge } from '../../design/components/Controls';
@@ -14,14 +14,18 @@ import { useFinance } from '../../data/store';
 import type { Lookups } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
 import { goTo } from '../../navigation/navigate';
-import { setCategory, setReviewed, undoSplit } from './actions';
+import { addCashTransaction, setCategory, setReviewed, undoSplit } from './actions';
+import { isHandEnteredCash } from './cashDelete';
 import { CategoryPicker } from './CategoryPicker';
 import { DetailRow } from './DetailRow';
+import { ListRow } from '../../design/components/ListRow';
 import { activeLink, suggestedLink, transferTitle } from './display';
-import { kindLabel } from './edit';
+import { editedText, kindLabel } from './edit';
 import { EditTransactionSheet, type EditPart } from './EditTransactionSheet';
+import { whyNoSplit } from './handSplit';
 import { LOW_CONFIDENCE } from './reviewQueue';
 import { ReceiptSection } from './ReceiptSection';
+import { SplitSheet } from './SplitSheet';
 import { OrderItemsSection } from '../orders/OrderItemsSection';
 import { LinkTransferButton, TransferSection } from './TransferSection';
 import { useCashDelete, type CashDeleted } from './useCashDelete';
@@ -49,21 +53,39 @@ export function TransactionDetailSheet({
   const data = useFinance();
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<EditPart | null>(null);
+  const [splitting, setSplitting] = useState(false);
   const pickOpened = useOpened(picking);
   const editOpened = useOpened(editing !== null);
+  const splitOpened = useOpened(splitting);
   const [deleted, setDeleted] = useState<{ id: string; outcome: CashDeleted } | null>(null);
+  const [again, setAgain] = useState<string | null>(null);
+  /** The part, or the whole, that was opened from the transaction this sheet is about. */
+  const [step, setStep] = useState<{ from: string; to: string } | null>(null);
+  if (!txn && step) setStep(null);
+  if (!txn && again) setAgain(null);
+  const stepped = txn && step?.from === txn.id ? lookups.transactionsById.get(step.to) : undefined;
   const gone = deleted && txn && deleted.id === txn.id ? deleted.outcome : null;
-  const current = txn ? (lookups.transactionsById.get(txn.id) ?? txn) : null;
+  const current = txn ? (stepped ?? lookups.transactionsById.get(txn.id) ?? txn) : null;
+  const go = (to: string) => {
+    if (!txn) return;
+    haptic('selection');
+    setAgain(null);
+    setStep(to === txn.id ? null : { from: txn.id, to });
+  };
   // The edit form belongs to the transaction it was opened on.
   if ((!current || gone) && editing) setEditing(null);
   if ((!current || gone) && picking) setPicking(false);
+  if ((!current || gone) && splitting) setSplitting(false);
   const cash = useCashDelete(current, (outcome) => {
     if (current) setDeleted({ id: current.id, outcome });
   });
   const link = current ? activeLink(current, lookups) : null;
   const suggestion = current ? suggestedLink(current, lookups) : null;
   const children = current?.isSplitParent
-    ? data.transactions.filter((t) => t.splitParentId === current.id)
+    ? data.transactions
+        .filter((t) => t.splitParentId === current.id)
+        // Their ids end in 1, 2, 3; the list itself runs newest first.
+        .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }))
     : [];
   const receipt = current?.receiptId
     ? data.receipts.find((r) => r.id === current.receiptId)
@@ -71,6 +93,28 @@ export function TransactionDetailSheet({
   const category = current?.categoryId ? lookups.categoriesById.get(current.categoryId) : undefined;
   const account = current ? lookups.accountsById.get(current.accountId) : undefined;
   const bank = current ? bankText(current) : null;
+  const whole = current?.splitParentId
+    ? lookups.transactionsById.get(current.splitParentId)
+    : undefined;
+  const edited = current ? editedText(current) : null;
+  const canRepeat =
+    current !== null &&
+    current.categoryId !== null &&
+    !current.isSplitParent &&
+    !current.splitParentId &&
+    isHandEnteredCash(current, data);
+  const repeat = () => {
+    if (!current?.categoryId) return;
+    haptic('confirm');
+    addCashTransaction({
+      accountId: current.accountId,
+      amount: Math.abs(current.amount),
+      direction: current.amount < 0 ? 'expense' : 'income',
+      categoryId: current.categoryId,
+      note: current.name,
+    });
+    setAgain(current.id);
+  };
   const tags = current?.tagIds
     .map((id) => data.tags.find((t) => t.id === id)?.name ?? 'A tag not on this device')
     .join(', ');
@@ -253,7 +297,19 @@ export function TransactionDetailSheet({
               {current.kind === 'regular' ? null : (
                 <DetailRow label="Kind" value={kindLabel(current.kind)} />
               )}
+              {whole ? (
+                <DetailRow
+                  label="Part of"
+                  value={`${whole.name}, ${formatMoney(Math.abs(whole.amount), whole.currency)}`}
+                  onPress={() => go(whole.id)}
+                  action="Open"
+                  testID="open-whole"
+                />
+              ) : null}
               {bank ? <DetailRow label="Bank text" value={bank} /> : null}
+              {edited ? (
+                <DetailRow label="Changed by you" value={edited} testID="changed-by-you" />
+              ) : null}
             </SheetRows>
 
             <TransferSection txn={current} link={link} suggestion={suggestion} lookups={lookups} />
@@ -263,21 +319,30 @@ export function TransactionDetailSheet({
                 <Text variant="label" tone="muted">
                   Split into
                 </Text>
-                {children.map((c) => (
-                  <HStack key={c.id} justify="space-between">
-                    <VStack flex={1}>
-                      <Text variant="body">
-                        {lookups.categoriesById.get(c.categoryId ?? '')?.name ?? c.name}
-                      </Text>
-                      {c.notes ? (
-                        <Text variant="caption" tone="muted" numberOfLines={1}>
-                          {c.notes}
-                        </Text>
-                      ) : null}
-                    </VStack>
-                    <MoneyText amount={c.amount} currency={c.currency} />
-                  </HStack>
-                ))}
+                <SheetRows>
+                  {children.map((c) => {
+                    const own = c.categoryId ? lookups.categoriesById.get(c.categoryId) : undefined;
+                    return (
+                      <ListRow
+                        key={c.id}
+                        title={own?.name ?? 'Uncategorized'}
+                        subtitle={c.notes ?? undefined}
+                        leading={
+                          <IconBadge
+                            icon={own?.icon ?? 'circle'}
+                            color={own?.color ?? 'c12'}
+                            size="sm"
+                          />
+                        }
+                        trailing={<MoneyText amount={c.amount} currency={c.currency} />}
+                        showChevron
+                        dense
+                        onPress={() => go(c.id)}
+                        testID={`split-part-${c.id}`}
+                      />
+                    );
+                  })}
+                </SheetRows>
                 <HStack>
                   <Button
                     label="Undo split"
@@ -310,7 +375,28 @@ export function TransactionDetailSheet({
                   onPress={() => setEditing('all')}
                   testID="edit-transaction"
                 />
+                {whyNoSplit(current) === null ? (
+                  <Button
+                    label="Split"
+                    icon="split"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => setSplitting(true)}
+                    testID="split-transaction"
+                  />
+                ) : null}
                 <LinkTransferButton txn={current} link={link} suggestion={suggestion} />
+                {canRepeat ? (
+                  <Button
+                    label="Add again"
+                    icon="copy"
+                    variant="secondary"
+                    size="sm"
+                    accessibilityLabel="Add the same cash entry again, dated today"
+                    onPress={repeat}
+                    testID="cash-again"
+                  />
+                ) : null}
                 {cash.offer && !cash.asking ? (
                   <Button
                     label="Delete"
@@ -324,6 +410,11 @@ export function TransactionDetailSheet({
                   />
                 ) : null}
               </HStack>
+              {again === current.id ? (
+                <Text variant="caption" tone="muted" testID="cash-added-again">
+                  Added again, dated today.
+                </Text>
+              ) : null}
               {cash.todo ? (
                 <Text variant="caption" tone="muted" testID="cash-delete-todo">
                   {cash.todo}
@@ -335,6 +426,9 @@ export function TransactionDetailSheet({
       </BottomSheet>
       {current && !gone && editOpened ? (
         <EditTransactionSheet txn={current} part={editing} onClose={() => setEditing(null)} />
+      ) : null}
+      {current && !gone && splitOpened ? (
+        <SplitSheet txn={current} visible={splitting} onClose={() => setSplitting(false)} />
       ) : null}
       {current && !gone && pickOpened ? (
         <CategoryPicker

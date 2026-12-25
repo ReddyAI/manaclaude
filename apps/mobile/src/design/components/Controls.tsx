@@ -160,6 +160,8 @@ export interface ChipProps {
   onPress?: () => void;
   onLongPress?: () => void;
   icon?: IconName;
+  /** After the label: an x on a chip that a tap takes away. */
+  trailingIcon?: IconName;
   accessibilityLabel?: string;
   /** Extra actions for screen readers, such as one that does what a long press does. */
   accessibilityActions?: PressableProps['accessibilityActions'];
@@ -173,6 +175,7 @@ export function Chip({
   onPress,
   onLongPress,
   icon,
+  trailingIcon,
   accessibilityLabel,
   accessibilityActions,
   onAccessibilityAction,
@@ -194,6 +197,9 @@ export function Chip({
         <Text variant="label" tone={selected ? 'onAccent' : 'default'} numeric>
           {label}
         </Text>
+        {trailingIcon ? (
+          <Icon name={trailingIcon} size="xs" tone={selected ? 'onAccent' : 'muted'} />
+        ) : null}
       </View>
     </PressableScale>
   );

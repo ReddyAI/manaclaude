@@ -61,10 +61,12 @@ export async function splitTransaction(db: D1Database, req: SplitRequest): Promi
   const check = validateSplit(parent, req.lines);
   if (!check.ok) throw badRequest(check.error, 'invalid_split');
   const now = nowIso();
+  // One stem and a number: sorted by id, the parts are in the order they were sent.
+  const stem = newId('txn');
   const { parent: updated, children } = buildSplitChildren(
     parent,
     req.lines,
-    () => newId('txn'),
+    (index) => `${stem}_${index + 1}`,
     now,
   );
   const tags = await tagChecks(

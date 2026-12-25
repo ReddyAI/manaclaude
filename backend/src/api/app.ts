@@ -111,6 +111,7 @@ import {
 import { registerEditRoutes } from './edits';
 import { registerOrderRoutes } from './orders';
 import { registerPassRoutes } from './passes';
+import { personalSettings } from './personal-settings';
 import { isPublicLinkCallback, registerLinkRoutes } from './link';
 import { ApiError, badRequest, notFound } from '../util/errors';
 import { nowIso, safeEqual } from '../util/ids';
@@ -278,6 +279,7 @@ const settingsSchema = z
         volatility: z.number().min(0).max(1).optional(),
       })
       .strict(),
+    ...personalSettings,
   })
   .partial()
   .strict();

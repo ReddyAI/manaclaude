@@ -30,6 +30,7 @@ import { newRetryKey, sendKeyed } from '../../data/backend/retryKey';
 import { reportBackendError } from '../../data/backend/status';
 import { fileForm, imageTypeOf } from '../../data/backend/upload';
 import { getFinance, updateFinance } from '../../data/store';
+import type { BulkChange, BulkPlan } from './bulk';
 import { applyAddCash, type CashEntry } from './cash';
 import {
   applyCashDelete,
@@ -96,38 +97,40 @@ export function setReviewed(transactionId: string, reviewed: boolean): void {
   );
 }
 
-/** How many review saves run at once when many transactions are marked together. */
-const REVIEW_ALL_AT_ONCE = 4;
+/** How many saves run at once when many transactions change together. */
+const SAVES_AT_ONCE = 4;
 
-export interface MarkAllResult {
-  /** Marked reviewed (and saved, when a backend is set up). */
+export interface SaveManyResult {
+  /** Changed (and saved, when a backend is set up). */
   saved: number;
   /** Not saved: put back as they were, when nothing else changed them since. */
   failed: number;
 }
 
 /**
- * Marks many transactions reviewed at once (the "Mark all reviewed" button in
- * the review queue). The screen shows them all reviewed at once. With a
- * backend, each one goes to POST /v1/transactions/:id/review (there is no
- * bulk route), a few at a time. A failed save puts back only that
- * transaction, if nothing else changed it since, so one failure never undoes
- * the others. The banner then says how many were not saved.
+ * Changes many transactions together. The screen shows them all changed at
+ * once. With a backend each one is its own request (there is no bulk route),
+ * a few at a time. A failed save puts back only that transaction, if nothing
+ * else changed it since, so one failure never undoes the others. The banner
+ * then says how many were not saved. `what` names the change there.
  */
-export async function markAllReviewed(ids: readonly string[]): Promise<MarkAllResult> {
+async function saveMany(
+  what: string,
+  ids: Iterable<string>,
+  change: (txn: Transaction, now: string) => Transaction,
+  send: (id: string) => Promise<TxnResponse>,
+): Promise<SaveManyResult> {
   const wanted = new Set(ids);
   const previous = new Map(
     getFinance()
-      .transactions.filter((t) => wanted.has(t.id) && !t.reviewed)
+      .transactions.filter((t) => wanted.has(t.id))
       .map((t) => [t.id, t]),
   );
   if (previous.size === 0) return { saved: 0, failed: 0 };
   const now = nowIso();
   updateFinance((d) => ({
     ...d,
-    transactions: d.transactions.map((t) =>
-      previous.has(t.id) ? { ...t, reviewed: true, reviewedAt: now, updatedAt: now } : t,
-    ),
+    transactions: d.transactions.map((t) => (previous.has(t.id) ? change(t, now) : t)),
   }));
   if (!canSaveToBackend()) return { saved: previous.size, failed: 0 };
 
@@ -141,10 +144,7 @@ export async function markAllReviewed(ids: readonly string[]): Promise<MarkAllRe
     for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
       if (superseded) return;
       try {
-        const r = await api<TxnResponse>('POST', `/v1/transactions/${id}/review`, {
-          reviewed: true,
-        });
-        saved.push(r.transaction);
+        saved.push((await send(id)).transaction);
       } catch (e) {
         if (isSuperseded(e)) {
           superseded = true;
@@ -155,9 +155,7 @@ export async function markAllReviewed(ids: readonly string[]): Promise<MarkAllRe
       }
     }
   };
-  await Promise.all(
-    Array.from({ length: Math.min(REVIEW_ALL_AT_ONCE, waiting.length) }, () => work()),
-  );
+  await Promise.all(Array.from({ length: Math.min(SAVES_AT_ONCE, waiting.length) }, () => work()));
   // The data on screen is no longer this backend's: nothing to merge, undo or report.
   if (superseded || getBackendConfig().scope !== scope) return { saved: 0, failed: 0 };
   mergeTransactions(saved);
@@ -170,42 +168,80 @@ export async function markAllReviewed(ids: readonly string[]): Promise<MarkAllRe
       ),
     }));
     const count = failed.length === 1 ? '1 transaction' : `${failed.length} transactions`;
-    reportBackendError(`Not saved (review ${count}). ${errorText(reason)}`);
+    reportBackendError(`Not saved (${what} ${count}). ${errorText(reason)}`);
   }
   return { saved: saved.length, failed: failed.length };
+}
+
+/** "Mark all reviewed" in the review queue, and r with a selection in the table. */
+export function markAllReviewed(ids: readonly string[]): Promise<SaveManyResult> {
+  const left = new Set(
+    getFinance()
+      .transactions.filter((t) => !t.reviewed)
+      .map((t) => t.id),
+  );
+  return saveMany(
+    'review',
+    ids.filter((id) => left.has(id)),
+    (t, now) => ({ ...t, reviewed: true, reviewedAt: now, updatedAt: now }),
+    (id) => api<TxnResponse>('POST', `/v1/transactions/${id}/review`, { reviewed: true }),
+  );
+}
+
+const BULK_LABEL: Record<BulkChange['type'], string> = {
+  category: 'category of',
+  tags: 'tags of',
+  excluded: 'edit',
+  kind: 'kind of',
+  reviewed: 'review',
+};
+
+/** Stores one change for many transactions, as worked out by `planBulk`. */
+export function editMany(plan: BulkPlan, change: BulkChange): Promise<SaveManyResult> {
+  if (change.type === 'reviewed') return markAllReviewed([...plan.patches.keys()]);
+  return saveMany(
+    BULK_LABEL[change.type],
+    plan.patches.keys(),
+    (t, now) => applyPatch(t, plan.patches.get(t.id) ?? {}, now),
+    (id) => api<TxnResponse>('PATCH', `/v1/transactions/${id}`, plan.patches.get(id)),
+  );
+}
+
+/** An edit as it will look once saved, a picked category and "reviewed" included. */
+function applyPatch(t: Transaction, patch: TransactionPatchRequest, now: string): Transaction {
+  const { reviewed, ...fields } = patch;
+  const next = { ...applyEdit(t, fields, now), updatedAt: now };
+  if (reviewed !== undefined) {
+    next.reviewed = reviewed;
+    next.reviewedAt = reviewed ? now : null;
+  }
+  if (patch.categoryId !== undefined) {
+    next.categorySource = 'user';
+    next.aiCategoryConfidence = null;
+  }
+  return next;
 }
 
 /**
  * The person picked a category: it counts as a correction. The AI score no
  * longer applies, the field is marked as theirs so sync and AI leave it
- * alone, and the transaction counts as reviewed.
+ * alone, and the transaction counts as reviewed. Both go in one save; with
+ * the category alone the Worker's answer would put it back in the queue.
  */
 export function setCategory(transactionId: string, categoryId: string): void {
   const now = nowIso();
   const before = getFinance();
+  const patch: TransactionPatchRequest = { categoryId, reviewed: true };
   updateFinance((d) => ({
     ...d,
     transactions: d.transactions.map((t) =>
-      t.id === transactionId
-        ? {
-            ...t,
-            categoryId,
-            categorySource: 'user',
-            aiCategoryConfidence: null,
-            reviewed: true,
-            reviewedAt: now,
-            userEditedFields: t.userEditedFields.includes('categoryId')
-              ? t.userEditedFields
-              : [...t.userEditedFields, 'categoryId'],
-            updatedAt: now,
-          }
-        : t,
+      t.id === transactionId ? applyPatch(t, patch, now) : t,
     ),
   }));
   void persist(
     'category',
     before,
-    () => api<TxnResponse>('POST', `/v1/transactions/${transactionId}/category`, { categoryId }),
+    () => api<TxnResponse>('PATCH', `/v1/transactions/${transactionId}`, patch),
     { onSaved: savedTxn },
   );
 }
@@ -224,7 +260,7 @@ export function editTransaction(transactionId: string, patch: TransactionPatchRe
   updateFinance((d) => ({
     ...d,
     transactions: d.transactions.map((t) =>
-      t.id === transactionId ? applyEdit(t, patch, now) : t,
+      t.id === transactionId ? applyPatch(t, patch, now) : t,
     ),
   }));
   const txn = before.transactions.find((t) => t.id === transactionId);

@@ -176,6 +176,33 @@ describe('settings the backend keeps', () => {
     expect(server.hapticsEnabled).toBe(true);
   });
 
+  it('only the field an older Worker names stays on the phone', async () => {
+    const savedViews = [{ id: 'view_1', name: 'Pizza', filter: { text: 'pizza' } }];
+    backend = settingsBackend({
+      'PATCH /v1/settings': (call) => {
+        const patch = call.body as Partial<Settings>;
+        if ('savedViews' in patch)
+          return json(400, {
+            error: 'invalid_body',
+            message: 'body: Unrecognized key: "savedViews"',
+          });
+        server = { ...server, ...patch, moneyPolicies: { ...server.moneyPolicies } };
+        return json(200, server);
+      },
+    });
+    await open();
+    // `planning` is one of the newer fields too, and this Worker does take it.
+    const planning = { ...DEFAULT_PLANNING, currentAge: 43 };
+    await change({ savedViews, planning });
+    await act(async () => {
+      await sendWaitingSettingsForTests();
+      await settle();
+    });
+    expect(patches()).toEqual([{ savedViews, planning }, { planning }]);
+    expect(server.planning).toEqual(planning);
+    expect(getSettings().savedViews).toEqual(savedViews);
+  });
+
   it('sends nothing in sample mode, and nothing saved up when a backend is added later', async () => {
     backend = settingsBackend();
     await act(async () => {

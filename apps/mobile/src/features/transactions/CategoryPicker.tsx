@@ -10,6 +10,7 @@ import { ListRow } from '../../design/components/ListRow';
 import { SheetRows } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { useFinanceSelector } from '../../data/store';
+import { sortCategories } from './sortCategories';
 
 /** A list longer than this gets a search field, and headings. */
 const SEARCH_FROM = 8;
@@ -49,19 +50,11 @@ export function CategoryPicker({
     if (visible) setQuery('');
   }
   const { sorted, headings } = useMemo(() => {
-    const rank = { expense: 0, income: 1, transfer: 2 } as const;
     const groupOf = new Map(groups.map((g) => [g.id, g]));
-    const place = (c: Category) => groupOf.get(c.groupId)?.order ?? Number.MAX_SAFE_INTEGER;
-    const list = all
-      .filter((c) => !c.archived && (!kinds || kinds.includes(c.kind)))
-      .sort(
-        (a, b) =>
-          rank[a.kind] - rank[b.kind] ||
-          place(a) - place(b) ||
-          a.groupId.localeCompare(b.groupId) ||
-          a.order - b.order ||
-          a.name.localeCompare(b.name),
-      );
+    const list = sortCategories(
+      all.filter((c) => !c.archived && (!kinds || kinds.includes(c.kind))),
+      groups,
+    );
     // The group's name above its first category.
     const first = new Map<string, string>();
     list.forEach((c, i) => {

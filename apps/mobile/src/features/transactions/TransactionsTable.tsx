@@ -2,20 +2,31 @@ import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { formatShortDate, type Category, type Transaction } from '@manaclaude/shared';
+import {
+  formatMoney,
+  formatShortDate,
+  type Category,
+  type Id,
+  type Transaction,
+} from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Icon } from '../../design/components/Icon';
-import { MoneyText } from '../../design/components/MoneyText';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import type { Lookups } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
-import { selectedNoRateText } from '../currency/missingRates';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { markAllReviewed, setCategory, setReviewed } from './actions';
+import { BulkBar } from './BulkBar';
 import { CategoryPicker } from './CategoryPicker';
-import { describeTransaction, isListed, sameRow, type TransactionListRow } from './display';
+import {
+  describeTransaction,
+  isListed,
+  sameRow,
+  type MatchedPart,
+  type TransactionListRow,
+} from './display';
 import { moveHighlight, TABLE_SHORTCUTS, type TableKeyAction } from './tableKeys';
 import { useTableKeys } from './useTableKeys';
 
@@ -99,7 +110,7 @@ const TableRow = memo(function TableRow({
   onToggle,
 }: TableRowProps) {
   const { theme } = useUnistyles();
-  const { txn, transfer } = row;
+  const { txn, transfer, part } = row;
   return (
     <Pressable
       onPress={() => onOpen(txn)}
@@ -135,6 +146,11 @@ const TableRow = memo(function TableRow({
         <Text variant="bodyStrong" numberOfLines={1} style={styles.nameText}>
           {row.title}
         </Text>
+        {part ? (
+          <Text variant="caption" tone="muted" numeric numberOfLines={1}>
+            {`Part of ${formatMoney(Math.abs(txn.amount), txn.currency)}`}
+          </Text>
+        ) : null}
       </View>
       <View style={[styles.cell(widths.category), styles.nameCell]}>
         {transfer ? null : (
@@ -160,7 +176,7 @@ const TableRow = memo(function TableRow({
       </View>
       <View style={styles.cell(widths.amount, 'right')}>
         <Amount
-          amount={txn.amount}
+          amount={part ? part.amount : txn.amount}
           currency={txn.currency}
           date={txn.date}
           colorize={transfer ? 'none' : 'flow'}
@@ -188,18 +204,26 @@ const TableRow = memo(function TableRow({
 
 export function TransactionsTable({
   transactions,
+  counted = transactions,
+  partial,
   lookups,
   onOpen,
   onFocusSearch,
   shortcuts = true,
+  selectAll = 0,
 }: {
   transactions: readonly Transaction[];
+  /** What the totals are made of, and the splits only partly in it (see findTransactions). */
+  counted?: readonly Transaction[];
+  partial?: ReadonlyMap<Id, MatchedPart>;
   lookups: Lookups;
   onOpen: (t: Transaction) => void;
   /** Puts the cursor in the screen's search box (the / shortcut). */
   onFocusSearch?: () => void;
   /** false while something covers the table, such as the detail sheet. */
   shortcuts?: boolean;
+  /** Goes up by one each time every row should be selected. */
+  selectAll?: number;
 }) {
   const { theme } = useUnistyles();
   const display = useMoneyDisplay();
@@ -211,32 +235,22 @@ export function TransactionsTable({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const rows = useMemo(
     () =>
-      transactions.filter((t) => isListed(t, lookups)).map((t) => describeTransaction(t, lookups)),
-    [transactions, lookups],
+      transactions
+        .filter((t) => isListed(t, lookups))
+        .map((t) => describeTransaction(t, lookups, false, partial?.get(t.id))),
+    [transactions, lookups, partial],
   );
-  const selectedTotal = useMemo(
-    () =>
-      display.total(
-        rows
-          .filter((r) => selected.has(r.key))
-          .map((r) => ({ amount: r.txn.amount, currency: r.txn.currency, date: r.txn.date })),
-      ),
-    [rows, selected, display],
+  // Rows a new filter hides are no longer part of the selection.
+  const chosen = useMemo(
+    () => (selected.size === 0 ? [] : rows.filter((r) => selected.has(r.key)).map((r) => r.txn)),
+    [rows, selected],
   );
 
-  const selectedNoRate = useMemo(
-    () =>
-      selectedNoRateText(
-        rows.filter(
-          (r) =>
-            selected.has(r.key) &&
-            display.convert(r.txn.amount, r.txn.currency, display.reportCurrency, r.txn.date) ===
-              null,
-        ).length,
-        display.reportCurrency,
-      ),
-    [rows, selected, display],
-  );
+  const [askedAll, setAskedAll] = useState(selectAll);
+  if (selectAll !== askedAll) {
+    setAskedAll(selectAll);
+    setSelected(new Set(rows.map((r) => r.key)));
+  }
 
   const toggle = useCallback((id: string) => {
     haptic('selection');
@@ -247,7 +261,7 @@ export function TransactionsTable({
       return next;
     });
   }, []);
-  const allSelected = rows.length > 0 && selected.size === rows.length;
+  const allSelected = rows.length > 0 && chosen.length === rows.length;
 
   const listRef = useRef<FlashListRef<TransactionListRow>>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -291,10 +305,9 @@ export function TransactionsTable({
         toggle(highlighted.key);
         return true;
       case 'review': {
-        if (selected.size > 0) {
-          const ids = rows.filter((r) => selected.has(r.key)).map((r) => r.txn.id);
+        if (chosen.length > 0) {
           haptic('confirm');
-          void markAllReviewed(ids);
+          void markAllReviewed(chosen.map((t) => t.id));
           return true;
         }
         if (!highlighted) return false;
@@ -312,7 +325,7 @@ export function TransactionsTable({
         onFocusSearch();
         return true;
       case 'escape':
-        if (selected.size > 0) setSelected(new Set());
+        if (chosen.length > 0) setSelected(new Set());
         else if (highlight !== null) setHighlight(null);
         else return false;
         return true;
@@ -385,20 +398,13 @@ export function TransactionsTable({
           />
         )}
       />
-      {selected.size > 0 ? (
-        <View style={styles.footer}>
-          <Text variant="label" testID="table-selected">
-            {selectedNoRate
-              ? `${selected.size} selected. ${selectedNoRate}`
-              : `${selected.size} selected`}
-          </Text>
-          <MoneyText
-            amount={selectedTotal.amount}
-            currency={selectedTotal.currency}
-            size="small"
-            colorize="flow"
-          />
-        </View>
+      {chosen.length > 0 ? (
+        <BulkBar
+          transactions={chosen}
+          counted={counted}
+          lookups={lookups}
+          onClear={() => setSelected(new Set())}
+        />
       ) : null}
       <CategoryPicker
         visible={picking !== null}
@@ -529,15 +535,5 @@ const styles = StyleSheet.create((theme) => ({
     borderRightWidth: theme.size.hairline,
     borderColor: theme.colors.borderStrong,
     cursor: 'col-resize',
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: theme.space.lg,
-    height: theme.size.tableRowHeight,
-    backgroundColor: theme.colors.surfaceRaised,
-    borderTopWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
 }));
