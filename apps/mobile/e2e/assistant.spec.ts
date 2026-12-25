@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Transaction } from '@manaclaude/shared';
 import { expect, open, test, type WorkerApi } from './fixtures';
 import { openPage, startFakeAi } from './harness/fakeAi';
+import { AI_PORT } from './harness/worker';
 
 /**
  * The assistant that works the app itself, against the real Worker: what it
@@ -132,6 +133,50 @@ test('leaves a delete to you', async ({ page, api }) => {
     expect(await saved()).toBe(1);
   } finally {
     await ai.close();
+  }
+});
+
+test('uses the key, the model and the thinking picked in Settings', async ({ page, api }) => {
+  await useStandIn(api);
+  const ai = await startFakeAi((look) => ({ say: 'Saving', steps: [look.tap('Save')] }));
+  const row = (id: string) => page.getByTestId(id).last();
+  try {
+    await open(page, '/settings/ai', 'screen-settings-ai');
+    await expect(row('ai-key')).toContainText('Set on your backend');
+    await row('ai-key').click();
+    await row('ai-key-address').fill(`http://127.0.0.1:${AI_PORT}/`);
+    await row('ai-key-value').fill('e2e-invented-ai-key-0002');
+    await row('ai-key-save').click();
+    await expect(page.getByTestId('ai-key-sheet')).toBeHidden();
+    await expect(row('ai-key')).toContainText('Saved');
+
+    await row('ai-model').click();
+    await row('ai-model-demo-large').click();
+    await expect(row('ai-model')).toContainText('demo-large');
+    await row('ai-thinking').click();
+    await row('ai-thinking-max').click();
+    await expect(row('ai-thinking')).toContainText('Max');
+    await row('ai-try').click();
+    await expect(row('ai-try-result')).toContainText('and pressed the right button');
+    await expect(row('ai-try-result')).toContainText('demo-large');
+    expect(ai.problems).toEqual([]);
+    expect(ai.looks.at(-1)!.asked).toEqual({
+      model: 'demo-large',
+      thinking: 'max',
+      key: 'e2e-invented-ai-key-0002',
+    });
+    await expect
+      .poll(async () => (await api.dataset()).settings.aiChoices)
+      .toEqual({ openai_compatible: { model: 'demo-large', thinking: 'max' } });
+
+    // Without it, the key the backend was released with is used again.
+    await row('ai-key').click();
+    await row('ai-key-remove').click();
+    await row('ai-key-remove-confirm').click();
+    await expect(row('ai-key')).toContainText('Set on your backend');
+  } finally {
+    await ai.close();
+    await api.send('PATCH', '/v1/settings', { aiChoices: {} });
   }
 });
 

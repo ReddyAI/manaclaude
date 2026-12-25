@@ -11,7 +11,11 @@ import { AI_PORT } from './worker';
 export class Look {
   readonly title: string;
   readonly page: string;
-  constructor(readonly prompt: string) {
+  constructor(
+    readonly prompt: string,
+    /** Which model was asked, how hard to think, and with what key. */
+    readonly asked: { model?: string; thinking?: string; key?: string },
+  ) {
     this.title = /^(?:Page|Form) in front: (.*)$/m.exec(prompt)?.[1] ?? '';
     this.page = /<page>\n([\s\S]*)\n<\/page>/.exec(prompt)?.[1] ?? '';
   }
@@ -41,6 +45,9 @@ export class Look {
 
 export const openPage = (id: string): AssistantStep => ({ do: 'open', on: null, text: id });
 
+/** What it says it has. */
+export const FAKE_MODELS = ['demo-large', 'demo-small'];
+
 export interface FakeAi {
   looks: Look[];
   /** What went wrong while answering, for the test to fail on. */
@@ -54,11 +61,24 @@ export async function startFakeAi(
   const looks: Look[] = [];
   const problems: string[] = [];
   const server = http.createServer((req, res) => {
+    const send = (body: object) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (req.method === 'GET') return send({ data: FAKE_MODELS.map((id) => ({ id })) });
     let raw = '';
     req.on('data', (part: Buffer) => (raw += part.toString()));
     req.on('end', () => {
-      const body = JSON.parse(raw) as { messages: { role: string; content: string }[] };
-      const look = new Look(body.messages.find((m) => m.role === 'user')?.content ?? '');
+      const body = JSON.parse(raw) as {
+        model?: string;
+        reasoning_effort?: string;
+        messages: { role: string; content: string }[];
+      };
+      const look = new Look(body.messages.find((m) => m.role === 'user')?.content ?? '', {
+        model: body.model,
+        thinking: body.reasoning_effort,
+        key: req.headers.authorization?.replace('Bearer ', ''),
+      });
       looks.push(look);
       let reply: Partial<AssistantStepResponse>;
       try {
@@ -74,8 +94,7 @@ export async function startFakeAi(
         steps: [],
         ...reply,
       });
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }));
+      send({ choices: [{ message: { role: 'assistant', content } }] });
     });
   });
   await new Promise<void>((resolve) => server.listen(AI_PORT, '127.0.0.1', resolve));

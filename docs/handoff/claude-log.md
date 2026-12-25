@@ -1868,3 +1868,17 @@ Sankar asked for a new name in place of Billionaire, visible nowhere except in G
 - The package id, the Worker, the Pages project and the repository keep their names. The new app installs over the old one.
 - The old name stays in four places, none of them on a screen: the code that moves the stored things; the app's second link name, which a Worker from before the rename sends the browser back to; the Worker accepting that link from an older app; and the label behind the token that lets a release pause the running Worker.
 - The connector in his Claude and Perplexity apps has the name he typed there, so he renames that himself.
+
+### Which AI answers
+
+Sankar wants the best model as the brain, at the thinking level he picks, for Claude and for ChatGPT.
+
+- Settings, AI has the key, the model and the thinking of each service. The list of models comes from the service itself, so new ones appear without a new version of the app, and an id can be typed by hand. Nothing picked means the usual model with medium thinking.
+- What he asks (Ask, the assistant, Try it) gets the level he picked. Sorting purchases, receipts, statements and the night jobs always get low, because they are many and simple.
+- A model that doesn't take the picked level gets the next lower one it does take, and the page shows that one.
+- A key is tried on its service before it is kept. It is stored encrypted beside the banks' logins (`ai-key:<provider>` in `connection_credentials`), is used in place of the one set in GitHub, and no answer of the backend contains it.
+- Try it gives the model a practice page with one right button, and shows how long it took and whether it pressed that one.
+- The assistant sends the last five requests and how they ended, so "make that 350" works. They are in memory only, and belong to one backend.
+- ChatGPT is asked through OpenAI's Responses API with `store: false`. Gemini and other services go through chat completions.
+- The app waits longer for more thinking: a minute and a half at low and medium, ten minutes at max.
+- No real model has been tried from here: tests and browser tests use stand-ins, and need a release of the backend plus his key for the real thing.

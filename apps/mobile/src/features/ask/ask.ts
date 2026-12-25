@@ -1,25 +1,16 @@
-import type { AiProvider, AiStatusResponse, AskHistoryTurn } from '@manaclaude/shared';
+import {
+  AI_SERVICE_NAMES,
+  THINKING_NAMES,
+  aiModelName,
+  type AiStatusResponse,
+  type AskHistoryTurn,
+} from '@manaclaude/shared';
 import { BackendError, errorText } from '../../data/backend/client';
+import { AI_TOO_SLOW } from './askApi';
 
 /** The Worker takes questions of 3 to 500 characters. */
 export const QUESTION_MIN = 3;
 export const QUESTION_MAX = 500;
-
-export const PROVIDER_LABEL: Record<AiProvider, string> = {
-  workers_ai: 'Workers AI',
-  anthropic: 'Anthropic',
-  openai: 'OpenAI',
-  openai_compatible: 'an OpenAI-compatible service',
-  gemini_paid: 'Gemini (paid tier)',
-};
-
-const MISSING: Record<AiProvider, string> = {
-  workers_ai: 'Workers AI is not connected to this backend.',
-  anthropic: 'No Anthropic key is set on the backend.',
-  openai: 'No OpenAI key is set on the backend.',
-  openai_compatible: 'The OpenAI-compatible address or key is not set on the backend.',
-  gemini_paid: 'No Gemini key is set on the backend.',
-};
 
 /** What the Worker takes as conversation history with a question (Codex's #73). */
 export const HISTORY_TURNS = 5;
@@ -63,6 +54,16 @@ export function questionProblem(text: string): string | null {
   return null;
 }
 
+/** What answers: "Claude Opus 5.6, max thinking". A backend from before models could be picked only says whose it is. */
+function answering({ provider, model, thinking }: AiStatusResponse): string {
+  const name = model
+    ? aiModelName(model)
+    : provider === 'openai_compatible'
+      ? 'another service'
+      : AI_SERVICE_NAMES[provider];
+  return thinking ? `${name}, ${THINKING_NAMES[thinking].toLowerCase()} thinking` : name;
+}
+
 /** Plain lines about the Worker's AI settings and today's use. */
 export function statusLines(s: AiStatusResponse): { headline: string; lines: string[] } {
   if (!s.enabled)
@@ -71,16 +72,21 @@ export function statusLines(s: AiStatusResponse): { headline: string; lines: str
       lines: ['Nothing is sent to any AI. Turn on AI features in Settings, AI, to ask questions.'],
     };
   const lines: string[] = [];
-  if (!s.configured[s.provider]) lines.push(MISSING[s.provider]);
-  const used = `Today: ${s.workersAiCallsToday} of ${s.workersAiDailyLimit} Workers AI calls used.`;
-  lines.push(
-    s.provider === 'workers_ai'
-      ? `${used} Every AI job on the backend counts, not only questions, and the count starts again at midnight UTC.`
-      : `${used} Your questions go to ${PROVIDER_LABEL[s.provider]}, which this count does not cover.`,
-  );
-  if (s.provider === 'workers_ai' && s.workersAiCallsToday >= s.workersAiDailyLimit)
-    lines.push("Today's allowance is used up, so questions will be refused until tomorrow.");
-  return { headline: `AI is on, using ${PROVIDER_LABEL[s.provider]}`, lines };
+  const free = s.provider === 'workers_ai';
+  if (!s.configured[s.provider])
+    lines.push(
+      free
+        ? "Cloudflare's AI is not connected to this backend."
+        : 'It has no key yet. Add one in Settings, AI.',
+    );
+  if (free) {
+    lines.push(
+      `Today: ${s.workersAiCallsToday} of ${s.workersAiDailyLimit} free calls used. Every AI job on the backend counts, not only questions, and the count starts again at midnight UTC.`,
+    );
+    if (s.workersAiCallsToday >= s.workersAiDailyLimit)
+      lines.push("Today's allowance is used up, so questions will be refused until tomorrow.");
+  } else lines.push('Each question is billed to your key, by its length and how much it thinks.');
+  return { headline: `Answered by ${answering(s)}`, lines };
 }
 
 export type AskFailure = { kind: 'disabled' | 'unavailable' | 'other'; text: string };
@@ -96,8 +102,9 @@ export function askFailure(e: unknown): AskFailure {
     if (e.status === 503 && e.code === 'ai_unavailable')
       return {
         kind: 'unavailable',
-        text: `The AI could not be reached, so there is no answer. The backend said: ${e.message}`,
+        text: `No answer. ${e.message}`,
       };
+    if (e.late) return { kind: 'unavailable', text: `No answer. ${AI_TOO_SLOW}` };
   }
   return { kind: 'other', text: `No answer. ${errorText(e)}` };
 }

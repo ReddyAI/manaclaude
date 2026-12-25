@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import type { AiProvider, ColorSlot } from '@manaclaude/shared';
+import type { ColorSlot } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { useWide } from '../../design/components/Columns';
 import { IconBadge } from '../../design/components/Decor';
@@ -16,6 +16,7 @@ import { useBackendStatus } from '../../data/backend/status';
 import { useSettings } from '../../data/settingsStore';
 import { goTo } from '../../navigation/navigate';
 import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigation/settingsPages';
+import { aiInUse } from './ai/choice';
 import { AiSection } from './sections/AiSection';
 import { AppearanceSection } from './sections/AppearanceSection';
 import { AssistantsSection } from './sections/AssistantsSection';
@@ -54,14 +55,6 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
       <BackendSection />
     </Private>
   ),
-};
-
-const AI_NAME: Record<AiProvider, string> = {
-  workers_ai: 'Workers AI',
-  anthropic: 'Anthropic',
-  openai: 'OpenAI',
-  openai_compatible: 'an OpenAI-compatible service',
-  gemini_paid: 'Gemini',
 };
 
 /**
@@ -171,12 +164,7 @@ function SettingsList({
           'server',
           'c3',
         )}
-        {row(
-          'ai',
-          settings.aiEnabled ? `On, with ${AI_NAME[settings.aiProvider]}` : 'Off',
-          'sparkles',
-          'c6',
-        )}
+        {row('ai', settings.aiEnabled ? `On, with ${aiInUse(settings)}` : 'Off', 'sparkles', 'c6')}
         <StatusRow />
       </Section>
       <InstallSection />

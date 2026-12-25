@@ -23,6 +23,7 @@ export * from './sharing/auto';
 export * from './investments/lots';
 export * from './import';
 export * from './api';
+export * from './ai/names';
 export * from './orders/match';
 export * from './investments/gains';
 export * from './planning/budgets';

@@ -167,7 +167,7 @@ async function readReceipt(
   aiDeps: AiDeps,
 ) {
   const settings = await getSettings(env.DB);
-  const ai = getAi(env, settings, aiDeps);
+  const ai = await getAi(env, settings, aiDeps);
   const categories = await selectAll(env.DB, categoriesTable, "kind = 'expense' AND archived = 0");
   const json = await completeJson<ReceiptJson>(ai, {
     system:

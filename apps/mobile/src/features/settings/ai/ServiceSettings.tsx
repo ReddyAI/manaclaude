@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  THINKING_NAMES,
+  type AiProvider,
+  type AiStatusResponse,
+  type AiTryRequest,
+} from '@manaclaude/shared';
+import { Button } from '../../../design/components/Button';
+import { useOpened } from '../../../design/useOpened';
+import { haptic } from '../../../design/haptics';
+import { errorText, isSuperseded } from '../../../data/backend/client';
+import { updateSettings, useSettings } from '../../../data/settingsStore';
+import { DetailRow } from '../../transactions/DetailRow';
+import { SettingsRow } from '../SettingsRow';
+import { aiModelStores, tryAi } from './aiApi';
+import { pickedFor, tryText, withChoice } from './choice';
+import { KeySheet } from './KeySheet';
+import { ModelSheet } from './ModelSheet';
+import { ThinkingSheet } from './ThinkingSheet';
+
+type Sheet = 'key' | 'model' | 'thinking';
+
+/** The key, model and thinking of the service in use, and a way to try them. Give it the service as `key`. */
+export function ServiceSettings({
+  provider,
+  status,
+}: {
+  provider: AiProvider;
+  status: AiStatusResponse;
+}) {
+  const settings = useSettings();
+  const offers = aiModelStores[provider];
+  const { value: offer, error } = offers.use();
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [result, setResult] = useState<{ text: string; failed: boolean } | null>(null);
+  const keySeen = useOpened(sheet === 'key');
+  const modelSeen = useOpened(sheet === 'model');
+  const thinkingSeen = useOpened(sheet === 'thinking');
+  const ours = provider !== 'workers_ai';
+  const source = status.keys?.[provider];
+
+  useEffect(() => {
+    if (ours && source) void offers.load();
+  }, [ours, source, offers]);
+
+  const { model, levels, thinking } = pickedFor(settings, provider, offer);
+  const choice = settings.aiChoices?.[provider];
+  const pick = (change: Parameters<typeof withChoice>[2]) => {
+    haptic('selection');
+    setResult(null);
+    updateSettings(withChoice(settings, provider, change));
+  };
+  const close = () => setSheet(null);
+
+  return (
+    <>
+      {ours ? (
+        <DetailRow
+          label={provider === 'openai_compatible' ? 'Address and key' : 'Key'}
+          value={source === 'app' ? 'Saved' : source === 'backend' ? 'Set on your backend' : null}
+          empty="Add yours"
+          onPress={() => setSheet('key')}
+          testID="ai-key"
+        />
+      ) : null}
+      {ours && source ? (
+        <>
+          <DetailRow
+            label="Model"
+            value={model?.name ?? (error || offer ? null : 'Loading')}
+            empty="Pick one"
+            onPress={() => setSheet('model')}
+            testID="ai-model"
+          />
+          <DetailRow
+            label="Thinking"
+            value={thinking ? THINKING_NAMES[thinking] : 'Up to the service'}
+            onPress={() => setSheet('thinking')}
+            testID="ai-thinking"
+          />
+        </>
+      ) : null}
+      {status.configured[provider] ? (
+        <TryOut
+          ask={{ provider, ...choice, ...(ours && thinking ? { thinking } : {}) }}
+          result={result}
+          onResult={setResult}
+        />
+      ) : null}
+      {keySeen ? (
+        <KeySheet provider={provider} source={source} visible={sheet === 'key'} onClose={close} />
+      ) : null}
+      {modelSeen ? (
+        <ModelSheet
+          offer={offer}
+          error={error}
+          provider={provider}
+          picked={choice?.model}
+          visible={sheet === 'model'}
+          onPick={(id) => pick({ model: id })}
+          onClose={close}
+        />
+      ) : null}
+      {thinkingSeen ? (
+        <ThinkingSheet
+          levels={levels}
+          picked={thinking}
+          canLeave={provider === 'openai_compatible'}
+          visible={sheet === 'thinking'}
+          onPick={(level) => pick({ thinking: level })}
+          onClose={close}
+        />
+      ) : null}
+    </>
+  );
+}
+
+type Result = { text: string; failed: boolean };
+
+/** Shows how long the picked model takes, and whether it can work a page, before you rely on it. */
+function TryOut({
+  ask,
+  result,
+  onResult,
+}: {
+  ask: AiTryRequest;
+  result: Result | null;
+  onResult: (result: Result | null) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const slow = ask.thinking === 'xhigh' || ask.thinking === 'max';
+  const run = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    onResult(null);
+    try {
+      const got = await tryAi(ask);
+      haptic(got.passed ? 'confirm' : 'reject');
+      onResult({ text: tryText(ask, got), failed: !got.passed });
+    } catch (e) {
+      if (!isSuperseded(e)) {
+        haptic('reject');
+        onResult({ text: errorText(e), failed: true });
+      }
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  return (
+    <SettingsRow
+      label="Try it"
+      description={
+        busy
+          ? slow
+            ? 'Asking it now. With this much thinking it can take minutes.'
+            : 'Asking it now.'
+          : (result?.text ??
+            'Gives it a practice page, and shows how fast it answers and whether it presses the right button.')
+      }
+      tone={result?.failed && !busy ? 'danger' : 'muted'}
+      control={
+        <Button
+          label="Try"
+          size="sm"
+          variant="secondary"
+          loading={busy}
+          onPress={() => void run()}
+          testID="ai-try"
+        />
+      }
+      testID="ai-try-result"
+    />
+  );
+}

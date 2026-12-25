@@ -235,7 +235,7 @@ export async function finishRecap(
   let headline = sentences[0]!;
   let highlights = sentences.slice(1);
   let source: Recap['source'] = 'local';
-  const ai = tryGetAi(env, settings, deps);
+  const ai = await tryGetAi(env, settings, deps);
   if (ai) {
     try {
       const reply = await completeJson<{ headline: string; highlights: string[] }>(ai, {

@@ -1,8 +1,23 @@
-import type { AiStatusResponse, AskHistoryTurn, AskRequest, AskResponse } from '@manaclaude/shared';
+import {
+  THINKING_WAIT_MS,
+  USUAL_THINKING,
+  type AiStatusResponse,
+  type AskHistoryTurn,
+  type AskRequest,
+  type AskResponse,
+} from '@manaclaude/shared';
 import { api } from '../../data/backend/client';
+import { getSettings } from '../../data/settingsStore';
 
-/** A model on Workers AI can take a while to write an answer. */
-const ASK_TIMEOUT_MS = 90_000;
+/** The longest an answer is waited for. A model that thinks harder takes longer. */
+export function aiWaitMs(): number {
+  const { aiProvider, aiChoices } = getSettings();
+  return THINKING_WAIT_MS[aiChoices?.[aiProvider]?.thinking ?? USUAL_THINKING];
+}
+
+/** Said when that time is up. */
+export const AI_TOO_SLOW =
+  'The AI took too long, so the app stopped waiting. Less thinking, or a faster model, helps: Settings, AI.';
 
 /** GET /v1/ai/status: what the Worker's AI is set to and today's Workers AI calls. */
 export function getAiStatus(): Promise<AiStatusResponse> {
@@ -19,5 +34,5 @@ export async function askQuestion(
   history: AskHistoryTurn[] = [],
 ): Promise<string> {
   const body: AskRequest = history.length > 0 ? { question, history } : { question };
-  return (await api<AskResponse>('POST', '/v1/ai/ask', body, { timeoutMs: ASK_TIMEOUT_MS })).answer;
+  return (await api<AskResponse>('POST', '/v1/ai/ask', body, { timeoutMs: aiWaitMs() })).answer;
 }

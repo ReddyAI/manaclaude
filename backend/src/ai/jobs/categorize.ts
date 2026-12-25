@@ -161,7 +161,7 @@ export async function runCategorization(
     }
   }
 
-  const ai = tryGetAi(env, settings, deps);
+  const ai = await tryGetAi(env, settings, deps);
   let usedAi = false;
   let note: string | null = ai
     ? null

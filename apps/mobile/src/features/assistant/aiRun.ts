@@ -7,7 +7,9 @@ import {
 } from '@manaclaude/shared';
 import { api, BackendError, errorText } from '../../data/backend/client';
 import { controlAt } from '../../design/reach';
+import { AI_TOO_SLOW, aiWaitMs } from '../ask/askApi';
 import { act, settle, type Step } from './hands';
+import { remembered } from './memory';
 import { samePage, type Page } from './page';
 import { PLACES } from './places';
 import { done, stuck, unlessTouched, type Ending, type Talk } from './talk';
@@ -19,8 +21,6 @@ import { done, stuck, unlessTouched, type Ending, type Talk } from './talk';
  * always read back before it is kept.
  */
 
-/** A model can take a while over a long page. */
-const STEP_TIMEOUT_MS = 90_000;
 const LOOKS = 30;
 /** Looks at a page that stays as it was, before it gives up. */
 const SAME_LOOKS = 4;
@@ -38,7 +38,7 @@ export function nowText(now = new Date()): string {
 
 /** POST /v1/assistant/step */
 const nextStep = (body: AssistantStepRequest): Promise<AssistantStepResponse> =>
-  api('POST', '/v1/assistant/step', body, { timeoutMs: STEP_TIMEOUT_MS });
+  api('POST', '/v1/assistant/step', body, { timeoutMs: aiWaitMs() });
 
 /** Why there is no next step, in plain words. */
 export function stepFailure(e: unknown): string {
@@ -48,6 +48,7 @@ export function stepFailure(e: unknown): string {
     if (e.code === 'ai_disabled')
       return 'AI is switched off, so nothing was sent to one. Turn it on in Settings, AI. Adding cash and opening a page work without it.';
     if (e.code === 'ai_unavailable') return `The AI didn't answer. ${e.message}`;
+    if (e.late) return AI_TOO_SLOW;
   }
   return errorText(e);
 }
@@ -115,6 +116,7 @@ async function carryOut(
 
 export async function workWithAi(goal: string, talk: Talk): Promise<Ending> {
   const log: string[] = [];
+  const before = remembered();
   let seen: Page | undefined;
   let same = 0;
   /** The page a press was made on, until it is seen what that did. */
@@ -135,6 +137,7 @@ export async function workWithAi(goal: string, talk: Talk): Promise<Ending> {
         reply = await nextStep({
           goal,
           log: log.slice(-LOG_MAX),
+          before,
           page: {
             title: page.title.slice(0, 200),
             sheet: page.sheet,

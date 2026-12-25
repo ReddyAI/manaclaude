@@ -37,7 +37,7 @@ export async function scheduledAi(
     }
     return new Response(new Blob(chunks), { status: response.status, headers: response.headers });
   }) as typeof fetch;
-  const ai = tryGetAi(env, await getSettings(env.DB), { ...deps, fetch: boundedFetch });
+  const ai = await tryGetAi(env, await getSettings(env.DB), { ...deps, fetch: boundedFetch });
   if (!ai) return { ...deps, fetch: boundedFetch };
   let calls = 0;
   return {

@@ -73,8 +73,8 @@ describe('Ask AI', () => {
     answering();
     await render(<AskScreen />);
     await waitFor(() => expect(screen.getByTestId('ask-status')).toBeTruthy());
-    expect(screen.getByText('AI is on, using Workers AI')).toBeTruthy();
-    expect(screen.getByText(/^Today: 12 of 300 Workers AI calls used\./)).toBeTruthy();
+    expect(screen.getByText('Answered by Cloudflare')).toBeTruthy();
+    expect(screen.getByText(/^Today: 12 of 300 free calls used\./)).toBeTruthy();
   });
 
   it('sends the trimmed question, shows the answer and the new count', async () => {
@@ -154,7 +154,7 @@ describe('Ask AI', () => {
     await press('ask-send');
     await waitFor(() => expect(screen.getByTestId('ask-failure-unavailable')).toBeTruthy());
     expect(screen.getByTestId('ask-failure-unavailable').props.children).toBe(
-      'The AI could not be reached, so there is no answer. The backend said: Workers AI could not answer (Binding AI needs to be run remotely).',
+      'No answer. Workers AI could not answer (Binding AI needs to be run remotely).',
     );
   });
 

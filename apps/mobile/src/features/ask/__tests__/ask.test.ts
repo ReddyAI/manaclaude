@@ -27,23 +27,34 @@ describe('questionProblem', () => {
 });
 
 describe('statusLines', () => {
-  it('says what Workers AI is set to and today’s use against the limit', () => {
+  it('says what answers and today’s use against the limit', () => {
     const s = statusLines(status());
-    expect(s.headline).toBe('AI is on, using Workers AI');
-    expect(s.lines[0]).toMatch(/^Today: 12 of 300 Workers AI calls used\. Every AI job/);
+    expect(s.headline).toBe('Answered by Cloudflare');
+    expect(s.lines[0]).toMatch(/^Today: 12 of 300 free calls used\. Every AI job/);
+  });
+
+  it('names the model and how hard it thinks', () => {
+    const configured = { ...status().configured, anthropic: true };
+    const s = statusLines(
+      status({ provider: 'anthropic', configured, model: 'claude-opus-5-6', thinking: 'max' }),
+    );
+    expect(s.headline).toBe('Answered by Claude Opus 5.6, max thinking');
+    expect(s.lines).toEqual([
+      'Each question is billed to your key, by its length and how much it thinks.',
+    ]);
   });
 
   it('says when AI is off and nothing is sent', () => {
     expect(statusLines(status({ enabled: false })).headline).toBe('AI is off');
   });
 
-  it('says when the chosen provider is not set up, and that the count is for Workers AI only', () => {
+  it('says when the chosen service has no key', () => {
     const s = statusLines(status({ provider: 'anthropic' }));
-    expect(s.headline).toBe('AI is on, using Anthropic');
-    expect(s.lines).toEqual([
-      'No Anthropic key is set on the backend.',
-      'Today: 12 of 300 Workers AI calls used. Your questions go to Anthropic, which this count does not cover.',
-    ]);
+    expect(s.headline).toBe('Answered by Claude');
+    expect(s.lines[0]).toBe('It has no key yet. Add one in Settings, AI.');
+    expect(statusLines(status({ provider: 'openai_compatible' })).headline).toBe(
+      'Answered by another service',
+    );
   });
 
   it('says when today’s allowance is used up', () => {
@@ -65,8 +76,11 @@ describe('askFailure', () => {
       ),
     ).toEqual({
       kind: 'unavailable',
-      text: 'The AI could not be reached, so there is no answer. The backend said: Workers AI is not bound to this backend.',
+      text: 'No answer. Workers AI is not bound to this backend.',
     });
+    expect(askFailure(new BackendError(0, 'late', 'Too late.')).text).toContain(
+      'the app stopped waiting',
+    );
   });
 
   it('passes anything else on as the plain error', () => {

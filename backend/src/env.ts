@@ -66,6 +66,7 @@ export interface Env {
   OPENAI_BASE_URL?: string;
   AI_TEXT_MODEL?: string;
   AI_VISION_MODEL?: string;
+  /** Models to use when none is picked in Settings, in place of the ones in ai/provider.ts. */
   ANTHROPIC_MODEL?: string;
   OPENAI_MODEL?: string;
   /** Daily cap on Workers AI calls, to stay inside the free allowance. */

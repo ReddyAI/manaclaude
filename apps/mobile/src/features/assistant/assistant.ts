@@ -5,6 +5,7 @@ import { workWithAi } from './aiRun';
 import { isCashCommand } from './cashCommand';
 import { addCash } from './cashRun';
 import { act, settle } from './hands';
+import { remember } from './memory';
 import { changedSince, valuesNow } from './page';
 import { placeNamed } from './places';
 import { getAssistant, isAtWork, patchAssistant, setAssistant } from './state';
@@ -50,6 +51,7 @@ export function startAssistant(goal: string): Promise<void> {
 
 function end(ending: Ending): void {
   held = false;
+  remember(getAssistant()?.goal ?? '', ending?.line ?? 'It was opened.');
   if (!ending) return setAssistant(null);
   haptic(ending.phase === 'done' ? 'confirm' : 'reject');
   patchAssistant({ ...ending, choices: [], pointer: null, low: false });
@@ -148,6 +150,9 @@ export function answerAssistant(text: string): void {
 
 /** Ends whatever is running, and takes the bar away. What was saved stays. */
 export function stopAssistant(): void {
+  const state = getAssistant();
+  if (state && state.phase !== 'done' && state.phase !== 'stuck')
+    remember(state.goal, 'They stopped it before it was finished.');
   current += 1;
   held = false;
   goOn?.();

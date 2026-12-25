@@ -16,13 +16,13 @@ import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import {
+  AI_PROVIDERS,
   DEFAULT_FX_QUOTES,
   DISPLAY_CURRENCY_MODES,
   IMPORT_FORMATS,
   LOOKS,
   type CsvMapping,
   type ImportFormat,
-  type AiStatusResponse,
   type FxLatestResponse,
   type ImportResponse,
   type TransferLinkStatus,
@@ -38,14 +38,7 @@ import {
 } from '@manaclaude/connectors';
 import { localSampleSeedEnabled, type Env } from '../env';
 import { sampleReviewSchema, seedBankReview } from '../history/sample-review';
-import {
-  AiDisabledError,
-  AiUnavailableError,
-  aiUsageDay,
-  workersAiDailyLimit,
-  providerStatus,
-  type AiDeps,
-} from '../ai/provider';
+import { AiDisabledError, AiUnavailableError, type AiDeps } from '../ai/provider';
 import { assistantStepSchema, nextAssistantStep } from '../ai/assistant';
 import { answerQuestion, askSchema } from '../ai/jobs/ask';
 import { JOBS, runJob, type JobName } from '../ai/jobs';
@@ -112,7 +105,8 @@ import {
 import { registerEditRoutes } from './edits';
 import { registerOrderRoutes } from './orders';
 import { registerPassRoutes } from './passes';
-import { personalSettings } from './personal-settings';
+import { registerAiRoutes } from './ai';
+import { aiChoices, personalSettings } from './personal-settings';
 import { isPublicLinkCallback, registerLinkRoutes } from './link';
 import { ApiError, badRequest, notFound } from '../util/errors';
 import { nowIso, safeEqual } from '../util/ids';
@@ -256,7 +250,8 @@ const settingsSchema = z
     primaryCurrency: currency,
     secondaryCurrency: currency,
     aiEnabled: z.boolean(),
-    aiProvider: z.enum(['workers_ai', 'anthropic', 'openai', 'openai_compatible', 'gemini_paid']),
+    aiProvider: z.enum(AI_PROVIDERS),
+    aiChoices,
     look: z.enum(LOOKS as [string, ...string[]]),
     colorScheme: z.enum(['system', 'light', 'dark']),
     hapticsEnabled: z.boolean(),
@@ -401,6 +396,7 @@ export function createApp(deps: AppDeps = {}) {
   registerEditRoutes(app);
   registerOrderRoutes(app);
   registerPassRoutes(app);
+  registerAiRoutes(app);
   app.get('/v1/history-policy', async (c) => c.json(await getHistoryPolicy(c.env.DB)));
   app.post('/v1/history-policy/backfill/preview', async (c) =>
     c.json(await backfillBankMonth(c.env, await body(c, backfillPreviewSchema), c.get('deps'))),
@@ -900,22 +896,6 @@ export function createApp(deps: AppDeps = {}) {
   app.patch('/v1/settings', async (c) => {
     const b = await body(c, settingsSchema);
     return c.json(await updateSettings(c.env.DB, b as never));
-  });
-  app.get('/v1/ai/status', async (c) => {
-    const settings = await getSettings(c.env.DB);
-    const usage = await c.env.DB.prepare(
-      "SELECT calls FROM ai_usage WHERE day = ? AND provider = 'workers_ai'",
-    )
-      .bind(aiUsageDay(c.get('deps')))
-      .first<{ calls: number }>();
-    const res: AiStatusResponse = {
-      enabled: settings.aiEnabled,
-      provider: settings.aiProvider,
-      configured: providerStatus(c.env),
-      workersAiCallsToday: usage?.calls ?? 0,
-      workersAiDailyLimit: workersAiDailyLimit(c.env),
-    };
-    return c.json(res);
   });
   app.post('/v1/ai/jobs/:job', async (c) => {
     const job = c.req.param('job') as JobName;

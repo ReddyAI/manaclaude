@@ -17,6 +17,7 @@ import { Text } from '../../../design/components/Text';
 import { goToScreen } from '../../../navigation/navigate';
 import { stopAssistant } from '../assistant';
 import { nowText } from '../aiRun';
+import { forgetForTests } from '../memory';
 import { setPaceForTests } from '../hands';
 import { readPage } from '../page';
 import { getAssistant } from '../state';
@@ -136,6 +137,7 @@ const type = (r: AssistantStepRequest, label: string, text: string): AssistantSt
 beforeAll(letItRun);
 beforeEach(async () => {
   jest.clearAllMocks();
+  forgetForTests();
   setPaceForTests(0.05);
   setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' });
   await render(
@@ -230,6 +232,27 @@ it('asks you, and hands your answer on', async () => {
   expect(screen.getByText('$200')).toBeTruthy();
   await reply('$280', 'done');
   expect(asked()[1]!.log).toEqual(['You asked: How much?', 'They answered: $280']);
+});
+
+it('remembers what you asked before and how it ended', async () => {
+  answering({ status: 'done', say: 'The budget is $300 now.' }, { status: 'done', say: 'Done.' });
+  await tell('Set the budget to $300', 'done');
+  await tell('Make that 350', 'done');
+  expect(asked()[0]!.before).toEqual([]);
+  expect(asked()[1]!.before).toEqual([
+    { goal: 'Set the budget to $300', ended: 'The budget is $300 now.' },
+  ]);
+  void tell('Wait', 'asking').catch(() => {});
+  await act(() => stopAssistant());
+  await tell('Go on', 'done');
+  expect(asked().at(-1)!.before!.at(-1)).toEqual({
+    goal: 'Wait',
+    ended: 'They stopped it before it was finished.',
+  });
+  // Another backend is another set of books.
+  await act(() => setBackendConfigForTests({ url: 'https://other.test', token: 'demo-token' }));
+  await tell('Go on', 'done');
+  expect(asked().at(-1)!.before).toEqual([]);
 });
 
 it('works dates, choices and switches, and reads a sheet by itself', async () => {

@@ -3,7 +3,13 @@
  * so both sides agree. Every amount is integer minor units plus a currency.
  * Every request needs `Authorization: Bearer <APP_API_TOKEN>`.
  */
-import type { AiProvider, Settings, MoneyPolicies } from '../model/settings';
+import type {
+  AiChoice,
+  AiProvider,
+  Settings,
+  MoneyPolicies,
+  ThinkingLevel,
+} from '../model/settings';
 import type {
   ColorSlot,
   CurrencyCode,
@@ -913,6 +919,52 @@ export interface AiStatusResponse {
   /** Calls finished today plus calls still running (Codex's #69). */
   workersAiCallsToday: number;
   workersAiDailyLimit: number;
+  /** Where each service's key is kept. A backend from before keys could be saved in the app leaves this out, and the next two. */
+  keys?: Partial<Record<AiProvider, AiKeySource>>;
+  /** What answers you now, by id. */
+  model?: string;
+  /** null: the service in use has no such setting, or decides by itself. */
+  thinking?: ThinkingLevel | null;
+}
+
+/** Saved in the app, or set as a secret when the backend was released. */
+export type AiKeySource = 'app' | 'backend';
+
+export interface AiModel {
+  id: string;
+  name: string;
+  /** The levels it takes; null when its service doesn't say. */
+  thinking: ThinkingLevel[] | null;
+}
+
+/** GET /v1/ai/models?provider= */
+export interface AiModelsResponse {
+  provider: AiProvider;
+  /** The id used when none is picked. */
+  usual: string;
+  /** What the service offers this key, best first where it can be told. */
+  models: AiModel[];
+}
+
+/** PUT /v1/ai/keys/:provider. The key is tried on its service before it is kept, and never sent back. */
+export interface AiKeyRequest {
+  key: string;
+  /** The web address of another service (openai_compatible only). */
+  address?: string;
+}
+
+/** What to try: a service, and the model and level for it when they are not the usual ones. */
+export interface AiTryRequest extends AiChoice {
+  provider: AiProvider;
+}
+
+/** POST /v1/ai/try: one practice page, to see that the model answers, how fast, and whether it presses the right button. */
+export interface AiTryResponse {
+  model: string;
+  /** The level it really used: a model that doesn't take the one you picked gets the next lower one. */
+  thinking: ThinkingLevel | null;
+  seconds: number;
+  passed: boolean;
 }
 
 /** POST /v1/ai/jobs/:job (categorize, merchants, recurring, alerts, recap) */
@@ -965,6 +1017,8 @@ export interface AssistantStepRequest {
   goal: string;
   /** What happened so far, oldest first. */
   log: string[];
+  /** The requests before this one and how each ended, oldest first, so "that" and "again" mean something. */
+  before?: { goal: string; ended: string }[];
   page: { title: string; sheet: boolean; text: string };
   /** The pages it can open. */
   places: { id: string; about: string }[];

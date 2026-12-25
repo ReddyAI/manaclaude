@@ -13,8 +13,39 @@ export const DISPLAY_CURRENCY_MODES: readonly DisplayCurrencyMode[] = [
 ];
 
 /** Never a free tier whose terms allow training on or human review of inputs. */
-export type AiProvider =
-  'workers_ai' | 'anthropic' | 'openai' | 'openai_compatible' | 'gemini_paid';
+export const AI_PROVIDERS = [
+  'workers_ai',
+  'anthropic',
+  'openai',
+  'gemini_paid',
+  'openai_compatible',
+] as const;
+
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+
+/** How hard a model thinks before it answers, from least to most. More takes longer and costs more. */
+export const THINKING_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
+
+/** Used for what you ask when no level is picked. */
+export const USUAL_THINKING: ThinkingLevel = 'medium';
+
+/** The longest one answer is waited for at each level. */
+export const THINKING_WAIT_MS: Record<ThinkingLevel, number> = {
+  low: 90_000,
+  medium: 90_000,
+  high: 180_000,
+  xhigh: 300_000,
+  max: 600_000,
+};
+
+/** What you picked for one AI service. What is missing is picked for you. */
+export interface AiChoice {
+  /** The model's id, as its service spells it. */
+  model?: string;
+  thinking?: ThinkingLevel;
+}
 
 export type Look = 'midnight' | 'warm' | 'compact';
 
@@ -161,6 +192,8 @@ export interface Settings {
   /** One switch that stops every AI call. */
   aiEnabled: boolean;
   aiProvider: AiProvider;
+  /** The model of each AI service and how hard it thinks, kept when you switch services. */
+  aiChoices?: Partial<Record<AiProvider, AiChoice>>;
   look: Look;
   colorScheme: ColorSchemePreference;
   hapticsEnabled: boolean;

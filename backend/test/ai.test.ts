@@ -4,7 +4,7 @@ import categorizeReply from './fixtures/ai/workers-ai-categorize.json';
 import toMarkdownReply from './fixtures/ai/workers-ai-tomarkdown.json';
 import statementJson from './fixtures/ai/statement-nre.json';
 import anthropicMessage from './fixtures/ai/anthropic-message.json';
-import openaiChat from './fixtures/ai/openai-chat.json';
+import openaiResponse from './fixtures/ai/openai-response.json';
 import type { AiBinding, Env } from '../src/env';
 import { AiDisabledError, AiUnavailableError, getAi } from '../src/ai/provider';
 import { runCategorization } from '../src/ai/jobs/categorize';
@@ -43,7 +43,9 @@ describe('the AI switch', () => {
     const { binding, calls } = fakeBinding(() => ({ response: '{}' }));
     const env: Env = { ...testEnv, AI: binding, ANTHROPIC_API_KEY: 'sk-test' };
     await updateSettings(db, { aiEnabled: false });
-    expect(() => getAi(env, { ...DEFAULT_SETTINGS, aiEnabled: false })).toThrow(AiDisabledError);
+    await expect(getAi(env, { ...DEFAULT_SETTINGS, aiEnabled: false })).rejects.toBeInstanceOf(
+      AiDisabledError,
+    );
     const checking = await addAccount({ type: 'checking' });
     await addTxn(checking, { date: '2026-11-01', amount: -575, rawName: 'STARBUCKS STORE 04412' });
     const results = await runDailyJobs(env, '2026-11-01');
@@ -63,9 +65,9 @@ describe('the AI switch', () => {
     expect(ask.status).toBe(409);
     for (const provider of ['anthropic', 'openai', 'workers_ai'] as const) {
       await updateSettings(db, { aiProvider: provider });
-      expect(() =>
+      await expect(
         getAi(env, { ...DEFAULT_SETTINGS, aiEnabled: false, aiProvider: provider }),
-      ).toThrow(AiDisabledError);
+      ).rejects.toBeInstanceOf(AiDisabledError);
     }
     expect(calls).toEqual([]);
   });
@@ -140,7 +142,7 @@ describe('Workers AI (default provider)', () => {
   it('does not contact the provider or increase usage with a zero daily limit', async () => {
     const { binding, calls } = fakeBinding(() => ({ response: 'hi' }));
     const env = { ...testEnv, AI: binding, AI_DAILY_CALL_LIMIT: '0' };
-    const ai = getAi(env, await getSettings(db));
+    const ai = await getAi(env, await getSettings(db));
     await expect(ai.complete({ system: 's', prompt: 'p' })).rejects.toBeInstanceOf(
       AiUnavailableError,
     );
@@ -160,7 +162,7 @@ describe('Workers AI (default provider)', () => {
     binding.toMarkdown = async () => {
       throw new Error('private document');
     };
-    const ai = getAi({ ...testEnv, AI: binding }, await getSettings(db));
+    const ai = await getAi({ ...testEnv, AI: binding }, await getSettings(db));
     const req = { system: 's', prompt: 'p' };
     await ai.complete(req);
     await expect(
@@ -263,8 +265,9 @@ describe('Anthropic (own API key)', () => {
     expect(req.headers.get('authorization')).toBe('Bearer sk-ant-test');
     expect(req.headers.get('anthropic-beta')).toContain('server-side-fallback-2026-07-01');
     expect(req.body).toMatchObject({
-      model: 'claude-opus-5-5',
+      model: 'claude-opus-5-6',
       fallbacks: 'default',
+      thinking: { type: 'adaptive' },
       output_config: { effort: 'low', format: { type: 'json_schema' } },
     });
     const blocks = (req.body.messages as { content: { type: string }[] }[])[0]!.content.map(
@@ -275,8 +278,8 @@ describe('Anthropic (own API key)', () => {
 
   it('is unavailable without its key and the error says so', async () => {
     const settings = { ...(await getSettings(db)), aiProvider: 'anthropic' as const };
-    expect(() => getAi({ ...testEnv, ANTHROPIC_API_KEY: undefined }, settings)).toThrow(
-      /ANTHROPIC_API_KEY/,
+    await expect(getAi({ ...testEnv, ANTHROPIC_API_KEY: undefined }, settings)).rejects.toThrow(
+      'No key is saved for Claude. Add one in Settings, AI.',
     );
   });
 });
@@ -286,7 +289,7 @@ describe('OpenAI (own API key)', () => {
     const bodies: Record<string, unknown>[] = [];
     const fetchFake = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)));
-      return Response.json(openaiChat);
+      return Response.json(openaiResponse);
     }) as typeof fetch;
     await updateSettings(db, { aiProvider: 'openai' });
     const card = await addAccount({ type: 'credit_card' });
@@ -303,8 +306,10 @@ describe('OpenAI (own API key)', () => {
     });
     expect(res.status).toBe(200);
     expect(res.body.answer).toBe('You spent $412.80 on restaurants in October.');
-    const prompt = (bodies[0]!.messages as { content: string }[])[1]!.content;
-    expect(prompt).toContain('Restaurants $412.80');
+    const [sent] = bodies as [{ input: { content: { text: string }[] }[]; store: boolean }];
+    expect(sent.input[0]!.content[0]!.text).toContain('Restaurants $412.80');
+    // OpenAI keeps no copy in the account.
+    expect(sent.store).toBe(false);
   });
 });
 

@@ -24,7 +24,7 @@ import {
 } from '../transactions/cash';
 import { categoryNamed, paidByCard, readCash, withAnswer, type CashCommand } from './cashCommand';
 import { act, settle, type Step } from './hands';
-import { findById, type Change, type Page, type PageControl } from './page';
+import { findById, readPage, type Change, type Page, type PageControl } from './page';
 import { done, stuck, unlessTouched, type Ending, type Talk } from './talk';
 
 /**
@@ -279,7 +279,11 @@ async function showEntry(
   const { transactions, categories } = getFinance();
   const entry = transactions.find((t) => t.id === id);
   if (!entry) return stuck("It wasn't saved, so it was taken off the list again.");
+  const was = readPage();
   goTo(`/transactions/${encodeURIComponent(entry.id)}`);
+  // What it says next is about the entry on screen, so that has to be there first.
+  await settle(async () => undefined, was);
+  if (talk.stopped()) return null;
   const category = categories.find((c) => c.id === entry.categoryId)?.name ?? 'no category';
   const day = formatDayHeader(entry.date, today).replace(/^(?:Today|Yesterday)$/, (d) =>
     d.toLowerCase(),

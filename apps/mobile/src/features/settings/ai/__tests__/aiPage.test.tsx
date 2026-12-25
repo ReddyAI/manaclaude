@@ -1,0 +1,245 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as Linking from 'expo-linking';
+import {
+  DEFAULT_SETTINGS,
+  type AiModelsResponse,
+  type AiProvider,
+  type AiStatusResponse,
+} from '@manaclaude/shared';
+import { fakeBackend, json } from '../../../../data/backend/__tests__/helpers';
+import { setBackendConfigForTests } from '../../../../data/backend/config';
+import { getSettings, updateSettings } from '../../../../data/settingsStore';
+import { aiStatusStore } from '../../../ask/aiStatus';
+import { AiSection } from '../../sections/AiSection';
+import { aiModelStores } from '../aiApi';
+
+jest.mock('expo-linking', () => ({ openURL: jest.fn(async () => true) }));
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => {}),
+  deleteItemAsync: jest.fn(async () => {}),
+}));
+
+const status = (patch: Partial<AiStatusResponse> = {}): AiStatusResponse => ({
+  enabled: true,
+  provider: 'workers_ai',
+  configured: {
+    workers_ai: true,
+    anthropic: false,
+    openai: false,
+    openai_compatible: false,
+    gemini_paid: false,
+  },
+  keys: {},
+  workersAiCallsToday: 0,
+  workersAiDailyLimit: 300,
+  ...patch,
+});
+const withKey = (provider: AiProvider, from: 'app' | 'backend' = 'app') =>
+  status({
+    keys: { [provider]: from },
+    configured: { ...status().configured, [provider]: true },
+  });
+
+const MODELS: AiModelsResponse = {
+  provider: 'anthropic',
+  usual: 'claude-opus-5-6',
+  models: [
+    {
+      id: 'claude-fable-5-2',
+      name: 'Claude Fable 5.2',
+      thinking: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
+    {
+      id: 'claude-opus-5-6',
+      name: 'Claude Opus 5.6',
+      thinking: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
+    { id: 'claude-older', name: 'Claude Older', thinking: ['low', 'medium', 'high'] },
+  ],
+};
+
+let backend: ReturnType<typeof fakeBackend>;
+function worker(
+  first: AiStatusResponse,
+  more: Record<string, () => Response> = {},
+  offers: Partial<Record<AiProvider, AiModelsResponse>> = {},
+) {
+  backend = fakeBackend({
+    'GET /v1/ai/status': () => json(200, first),
+    'GET /v1/ai/models': ({ search }) => {
+      const provider = new URLSearchParams(search).get('provider') as AiProvider;
+      return json(200, { anthropic: MODELS, ...offers }[provider]);
+    },
+    ...more,
+  });
+}
+const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+const see = (text: string | RegExp) => waitFor(() => expect(screen.getByText(text)).toBeTruthy());
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  aiStatusStore.reset();
+  for (const store of Object.values(aiModelStores)) store.reset();
+  setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' });
+  await act(() => updateSettings({ ...DEFAULT_SETTINGS, aiChoices: undefined }));
+});
+afterEach(() => {
+  backend?.restore();
+  setBackendConfigForTests({ url: '', token: '' });
+});
+
+it('takes a key, tries it on the backend and then offers its models', async () => {
+  let saved = false;
+  worker(status(), {
+    'PUT /v1/ai/keys/anthropic': () => {
+      if (!saved) {
+        saved = true;
+        return json(503, {
+          error: 'ai_unavailable',
+          message: "Claude didn't accept the key. Add it again in Settings, AI.",
+        });
+      }
+      return json(200, withKey('anthropic'));
+    },
+  });
+  await render(<AiSection />);
+  await press('ai-service-anthropic');
+  expect(getSettings().aiProvider).toBe('anthropic');
+  await see('Add yours');
+  // No model to pick before there is a key to ask with.
+  expect(screen.queryByTestId('ai-model')).toBeNull();
+
+  await press('ai-key');
+  await press('ai-key-page');
+  expect(Linking.openURL).toHaveBeenCalledWith('https://platform.claude.com/keys/api-keys');
+  await press('ai-key-save');
+  expect(screen.getByTestId('ai-key-error').props.children).toBe('Paste the key first.');
+  const field = screen.getByTestId('ai-key-value');
+  expect(field.props.secureTextEntry).toBe(true);
+  await fireEvent.changeText(field, ' made-up-key-123 ');
+  await press('ai-key-save');
+  await waitFor(() =>
+    expect(screen.getByTestId('ai-key-error').props.children).toMatch(/didn't accept the key/),
+  );
+  await press('ai-key-save');
+  await see('Saved');
+  expect(backend.sent('PUT /v1/ai/keys/anthropic').map((c) => c.body)).toEqual([
+    { key: 'made-up-key-123' },
+    { key: 'made-up-key-123' },
+  ]);
+  // The key is in no field and in no setting any more.
+  expect(JSON.stringify(getSettings())).not.toContain('made-up-key');
+  await see('Claude Opus 5.6');
+  await see('Medium');
+});
+
+it('picks the model and how hard it thinks, and tries exactly that', async () => {
+  await act(() => updateSettings({ aiProvider: 'anthropic' }));
+  worker(withKey('anthropic'), {
+    'POST /v1/ai/try': () =>
+      json(200, { model: 'claude-fable-5-2', thinking: 'max', seconds: 21.4, passed: true }),
+  });
+  await render(<AiSection />);
+  await see('Claude Opus 5.6');
+  await press('ai-model');
+  await press('ai-model-claude-fable-5-2');
+  await press('ai-thinking');
+  await press('ai-thinking-max');
+  expect(getSettings().aiChoices).toEqual({
+    anthropic: { model: 'claude-fable-5-2', thinking: 'max' },
+  });
+  await press('ai-try');
+  await see(
+    'Claude Fable 5.2 answered a practice page in 21.4 seconds with max thinking, and pressed the right button.',
+  );
+  expect(backend.sent('POST /v1/ai/try')[0]!.body).toEqual({
+    provider: 'anthropic',
+    model: 'claude-fable-5-2',
+    thinking: 'max',
+  });
+
+  // A model that takes less: the page shows what it will really use.
+  await press('ai-model');
+  await press('ai-model-claude-older');
+  await waitFor(() => expect(screen.queryByText(/answered a practice page/)).toBeNull());
+  await press('ai-thinking');
+  expect(screen.queryByTestId('ai-thinking-max')).toBeNull();
+  expect(screen.getByTestId('ai-thinking-high')).toBeTruthy();
+  // Back to the usual one, which goes along when the app gets a better one.
+  await press('ai-model');
+  await press('ai-model-claude-opus-5-6');
+  expect(getSettings().aiChoices).toEqual({ anthropic: { thinking: 'max' } });
+});
+
+it('takes a model by its id when it is not on the list', async () => {
+  await act(() => updateSettings({ aiProvider: 'openai' }));
+  worker(
+    withKey('openai', 'backend'),
+    {},
+    { openai: { provider: 'openai', usual: 'gpt-6.2-sol', models: [] } },
+  );
+  await render(<AiSection />);
+  await see('Set on your backend');
+  await see('GPT-6.2 Sol');
+  await press('ai-model');
+  await fireEvent.changeText(screen.getByTestId('ai-model-text'), ' gpt-7-new ');
+  await press('ai-model-typed');
+  expect(getSettings().aiChoices).toEqual({ openai: { model: 'gpt-7-new' } });
+  await see('GPT-7 New');
+  // Remove is for keys that were saved here.
+  await press('ai-key');
+  expect(screen.queryByTestId('ai-key-remove')).toBeNull();
+});
+
+it('asks before it removes a key', async () => {
+  await act(() => updateSettings({ aiProvider: 'anthropic' }));
+  worker(withKey('anthropic'), { 'DELETE /v1/ai/keys/anthropic': () => json(200, status()) });
+  await render(<AiSection />);
+  await see('Saved');
+  await press('ai-key');
+  await press('ai-key-remove');
+  expect(backend.sent('DELETE /v1/ai/keys/anthropic')).toHaveLength(0);
+  await press('ai-key-remove-confirm');
+  await see('Add yours');
+});
+
+it('needs an address for another service', async () => {
+  await act(() => updateSettings({ aiProvider: 'openai_compatible' }));
+  worker(
+    status(),
+    { 'PUT /v1/ai/keys/openai_compatible': () => json(200, withKey('openai_compatible')) },
+    {
+      openai_compatible: {
+        provider: 'openai_compatible',
+        usual: 'gpt-6.2-sol',
+        models: [{ id: 'maker/one', name: 'maker/one', thinking: null }],
+      },
+    },
+  );
+  await render(<AiSection />);
+  await see('Add yours');
+  await press('ai-key');
+  await fireEvent.changeText(screen.getByTestId('ai-key-value'), 'made-up-key-123');
+  await press('ai-key-save');
+  expect(screen.getByTestId('ai-key-error').props.children).toMatch(/address of the service/);
+  await fireEvent.changeText(screen.getByTestId('ai-key-address'), 'https://ai.example.test/v1');
+  await press('ai-key-save');
+  await see('Pick one');
+  expect(backend.sent('PUT /v1/ai/keys/openai_compatible')[0]!.body).toEqual({
+    key: 'made-up-key-123',
+    address: 'https://ai.example.test/v1',
+  });
+  await see('Up to the service');
+});
+
+it('says what a backend from before this needs, and still lets you switch', async () => {
+  const { keys: _, ...old } = withKey('openai');
+  worker(old);
+  await render(<AiSection />);
+  await press('ai-service-openai');
+  await see(/once your backend is updated. Until then it uses what was set/);
+  await press('ai-service-anthropic');
+  await see(/The backend you have has no key for it/);
+  expect(screen.queryByTestId('ai-key')).toBeNull();
+});

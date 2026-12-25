@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { IconButton } from '../../../design/components/Button';
+import { Switch } from '../../../design/components/Controls';
 import { Icon } from '../../../design/components/Icon';
 import { HStack, VStack } from '../../../design/components/Layout';
 import { ListRow } from '../../../design/components/ListRow';
@@ -8,15 +9,17 @@ import { haptic } from '../../../design/haptics';
 import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { copyText } from '../../assistants/copy';
 import { mcpServerUrl } from '../../assistants/mcpClient';
+import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { goTo } from '../../../navigation/navigate';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 /**
  * AI assistants: the MCP server address to paste into Claude, Perplexity or
- * another assistant, and a way into the screen that makes a client ID and
- * secret for one that can't register itself.
+ * another assistant, a way into the screen that makes a client ID and secret
+ * for one that can't register itself, and whether they may change anything.
  */
 export function AssistantsSection() {
+  const { mcpWriteToolsEnabled } = useSettings();
   const config = useBackendConfig();
   const ready = isBackendReady(config);
   const [copied, setCopied] = useState<{ scope: string; ok: boolean } | null>(null);
@@ -80,6 +83,18 @@ export function AssistantsSection() {
         onPress={() => goTo('/assistants')}
         showChevron
         testID="settings-assistants"
+      />
+      <SettingsRow
+        label="Let them make changes"
+        description="Categorize, add cash, tag, link transfers. They can always read. Your assistant asks before each change."
+        control={
+          <Switch
+            value={mcpWriteToolsEnabled}
+            onValueChange={(on) => updateSettings({ mcpWriteToolsEnabled: on })}
+            accessibilityLabel="MCP write tools"
+            testID="switch-mcp-write"
+          />
+        }
       />
     </SettingsGroup>
   );

@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { BILLED_BY, FILTER_FLAGS, FILTER_PERIODS, SETTINGS_LIMITS } from '@manaclaude/shared';
+import {
+  AI_PROVIDERS,
+  BILLED_BY,
+  FILTER_FLAGS,
+  FILTER_PERIODS,
+  SETTINGS_LIMITS,
+  THINKING_LEVELS,
+} from '@manaclaude/shared';
 
 /**
  * Settings the app keeps for itself and shares between your devices: saved
@@ -58,6 +65,20 @@ const shareSplit = z
       .max(SETTINGS_LIMITS.sharingPeople),
   })
   .strict();
+
+/** A model's id goes to its service as it is, so only what ids are made of gets in. */
+const modelId = z
+  .string()
+  .max(200)
+  .regex(/^[\w@][\w@./:+-]*$/, 'Use the model id as its service writes it.');
+
+export const aiChoice = z
+  .object({ model: modelId, thinking: z.enum(THINKING_LEVELS) })
+  .partial()
+  .strict();
+
+/** The one setting here that a job on the Worker does read (ai/provider.ts). */
+export const aiChoices = z.partialRecord(z.enum(AI_PROVIDERS), aiChoice);
 
 export const personalSettings = {
   savedViews: z.array(z.object({ id, name, filter }).strict()).max(SETTINGS_LIMITS.savedViews),
