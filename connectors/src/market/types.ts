@@ -27,6 +27,7 @@ export interface Quote {
   source: string;
 }
 
+/** One trading day's last price, in today's units and without taking dividends out of it. */
 export interface DailyClose {
   symbol: string;
   date: LocalDate;
@@ -59,6 +60,36 @@ export interface MarketDataProvider {
     from: LocalDate,
     to: LocalDate,
   ): Promise<DailyClose[]>;
+}
+
+/** "BRK.B" as the services write it that put a dash before the class of a US share. */
+export function dashedClass(ref: SymbolRef): string {
+  const s = ref.symbol.toUpperCase();
+  const us =
+    ref.currency === 'USD' || ['NYSE', 'NASDAQ', 'ARCA', 'BATS'].includes(ref.exchange ?? '');
+  return us ? s.replace(/^([A-Z]+)[./ ]([A-Z])$/, '$1-$2') : s;
+}
+
+/**
+ * Closes in today's units: one from before a split is divided by it, so a 10
+ * for 1 split is no fall of 90%. `newPerOld` is what one unit became at the
+ * opening of its day, 1 on every other day. Oldest first.
+ */
+export function inTodaysUnits(
+  rows: readonly { date: LocalDate; close: string; newPerOld: number }[],
+): { date: LocalDate; close: string }[] {
+  let later = 1;
+  return rows
+    .toReversed()
+    .map(({ date, close, newPerOld }) => {
+      const row = {
+        date,
+        close: later === 1 ? close : String(+(Number(close) / later).toFixed(6)),
+      };
+      later *= newPerOld;
+      return row;
+    })
+    .reverse();
 }
 
 /** Default quote currency for a listing when the provider does not name one. */

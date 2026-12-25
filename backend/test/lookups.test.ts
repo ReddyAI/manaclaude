@@ -410,6 +410,47 @@ it('has net worth by kind and for each month, with the last balance known by the
   );
 });
 
+it('knows what cards and loans ask for, and whether it is paid', async () => {
+  const card = await addAccount({
+    type: 'credit_card',
+    name: 'Rewards Card',
+    balance: 128_433,
+    interestRate: '24.99',
+    nextPaymentDue: '2026-11-22',
+    minimumPayment: 3_500,
+    statementBalance: 110_000,
+    statementDate: '2026-10-28',
+  });
+  const store = await addAccount({ type: 'credit_card', name: 'Store Card', balance: 20_000 });
+  const loan = await addAccount({ type: 'loan', name: 'Auto Loan', balance: 1_423_690 });
+  await addAccount({ type: 'loan', name: 'Old loan', balance: 1, hidden: true });
+  await updateSettings(db, {
+    debtTerms: {
+      [store.id]: { dueDay: 3, minimum: 2_500, autopay: true },
+      [loan.id]: { dueDay: 10, minimum: 45_218, interestRate: '5.24' },
+    },
+  });
+  // A payment, a refund that is none, and one long ago on the card whose date has just passed.
+  await addTxn(card, { date: '2026-11-02', amount: 1_000, kind: 'card_payment' });
+  await addTxn(card, { date: '2026-11-03', amount: 50_000, categoryId: 'cat_shopping' });
+  await addTxn(store, { date: '2026-09-30', amount: 2_500, kind: 'card_payment' });
+  await insertStatement(db, balanceSnapshotsTable, {
+    accountId: store.id,
+    date: '2026-10-01',
+    balance: 18_000,
+    currency: 'USD',
+  }).run();
+  await addTxn(loan, { date: '2026-11-04', amount: 38_940 });
+  const { label, lines } = await look({ kind: 'debts' });
+  expect(label).toBe('Credit cards and loans');
+  expect(lines[0]).toBe('Owed in all: $15,721.23.');
+  expect(lines.slice(1).sort()).toEqual([
+    'Auto Loan (loan) | $14,236.90 owed | 5.24% interest a year | at least $452.18 a month | due 2026-11-10, paid $389.40',
+    'Rewards Card (credit card) | $1,284.33 owed | 24.99% interest a year | at least $35.00 a month | due 2026-11-22, only $10.00 paid | $1,090.00 of the last statement is still to pay',
+    'Store Card (credit card) | $200.00 owed | at least $25.00 a month | was due 2026-11-03, no payment seen | it is paid automatically',
+  ]);
+});
+
 it('has holdings with cost and gain, and trades with what sales earned', async () => {
   const data = createSampleData({ today: TODAY, now: new Date(`${TODAY}T12:00:00Z`) });
   await loadDatasetIntoDb(db, data);

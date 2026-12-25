@@ -1,16 +1,23 @@
 import { useMemo } from 'react';
-import { classifyAccountType, type AccountType, type MinorUnits } from '@manaclaude/shared';
+import {
+  classifyAccountType,
+  formatShortDate,
+  type AccountType,
+  type MinorUnits,
+} from '@manaclaude/shared';
 import { useUnistyles } from 'react-native-unistyles';
-import { StackedBar } from '../../design/components/charts/Charts';
 import { Dot } from '../../design/components/Controls';
 import { HStack, VStack } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
-import { currentNetWorth, netWorthByType } from '../../data/metrics';
+import { LineChart, StackedBar } from '../../design/components/charts/Charts';
+import { currentNetWorth, netWorthByType, netWorthHistory } from '../../data/metrics';
+import { useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { ACCOUNT_COLOR, ACCOUNT_TYPE_LABEL } from '../accounts/accountTypes';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
+import { inRange, RANGE_TEXT, type NetWorthRange } from './range';
 
 /**
  * What net worth is made of: one bar for everything owned and one for
@@ -39,13 +46,28 @@ export function useOwnAndOwe() {
   }, [data, currency]);
 }
 
-export function OwnOrOwe({ side }: { side: 'own' | 'owe' }) {
+export function OwnOrOwe({
+  side,
+  range,
+}: {
+  side: 'own' | 'owe';
+  /** Adds how it moved over that time, with a line of it. */
+  range?: NetWorthRange;
+}) {
   const { theme } = useUnistyles();
   const m = useOwnAndOwe();
+  const data = useFinance();
+  const today = useToday();
+  const history = useMemo(
+    () => (range ? inRange(netWorthHistory(data, m.currency), range, today) : []),
+    [data, m.currency, range, today],
+  );
   const parts: [AccountType, MinorUnits][] = m[side];
   const total = side === 'own' ? m.assets : m.liabilities;
   if (parts.length === 0) return null;
   const color = (t: AccountType) => theme.colors.category[ACCOUNT_COLOR[t]];
+  const first = history[0];
+  const change = first ? total - first[side] : 0;
   return (
     <Section
       title={side === 'own' ? 'What you own' : 'What you owe'}
@@ -54,6 +76,37 @@ export function OwnOrOwe({ side }: { side: 'own' | 'owe' }) {
       testID={`networth-${side}`}
     >
       <VStack gap="md">
+        {first && history.length > 1 ? (
+          <VStack gap="xs">
+            <HStack gap="xs">
+              <MoneyText
+                amount={change}
+                currency={m.currency}
+                size="small"
+                // Owing more is no good news, and owing less is.
+                tone={
+                  change === 0 ? 'muted' : change > 0 === (side === 'own') ? 'income' : 'spending'
+                }
+                format={{ cents: 'never', sign: 'always' }}
+                testID={`networth-${side}-change`}
+              />
+              <Text variant="caption" tone="muted">
+                {range === 'All' || !range
+                  ? `since ${formatShortDate(first.date, today)}`
+                  : RANGE_TEXT[range]}
+              </Text>
+            </HStack>
+            <LineChart
+              values={history.map((p) => p[side])}
+              role={side === 'own' ? 'income' : 'spending'}
+              height="small"
+              accessibilityLabel={
+                side === 'own' ? 'What you own over time' : 'What you owe over time'
+              }
+              testID={`networth-${side}-chart`}
+            />
+          </VStack>
+        ) : null}
         <StackedBar
           segments={parts.map(([t, v]) => ({ key: t, value: v, color: color(t) }))}
           accessibilityLabel={

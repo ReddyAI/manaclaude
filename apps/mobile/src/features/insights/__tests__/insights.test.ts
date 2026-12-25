@@ -51,6 +51,7 @@ function told(
     lookups: buildLookups(all, DEFAULT_MONEY_POLICIES),
     lowBalances: undefined,
     billingNotes: undefined,
+    debtTerms: undefined,
     today,
     currency: 'USD',
     passes: null,
@@ -124,6 +125,68 @@ describe('bills before payday', () => {
     const accounts = [account('main', { balance: 100_000 })];
     const [first] = told('2026-11-10', { accounts, recurring: [rent, power, later] });
     expect(first!.body).toBe('$1,490 is due in the next 14 days, and it holds $1,000.');
+  });
+});
+
+describe('cards and loans', () => {
+  const card = account('card', {
+    name: 'Blue Card',
+    type: 'credit_card',
+    balance: 40_000,
+    nextPaymentDue: '2026-11-09',
+    minimumPayment: 2_500,
+  });
+  const pay = (date: string, amount: number) =>
+    txn({ accountId: 'card', date, amount, categoryId: 'cat_card_payment' });
+  const say = (
+    today: string,
+    more: Partial<InsightInput> = {},
+    paid = [pay('2026-10-07', 9_000)],
+  ) =>
+    told(
+      today,
+      {
+        accounts: [card],
+        transactions: paid,
+        balanceHistory: [
+          { accountId: 'card', date: '2026-10-01', balance: 50_000, currency: 'USD' },
+        ] as InsightInput['data']['balanceHistory'],
+      },
+      more,
+    ).filter((i) => i.id.startsWith('due:'));
+
+  it('come up five days before they are due, and are pressing from two days before', () => {
+    expect(say('2026-11-03')).toEqual([]);
+    expect(say('2026-11-04')).toMatchObject([
+      {
+        title: 'Blue Card is due on Nov 9',
+        body: 'At least $25.00.',
+        urgent: false,
+        href: '/accounts/card',
+      },
+    ]);
+    expect(say('2026-11-07')[0]!.urgent).toBe(true);
+    expect(titles(say('2026-11-08'))).toEqual(['Blue Card is due tomorrow']);
+    expect(titles(say('2026-11-09'))).toEqual(['Blue Card is due today']);
+  });
+
+  it('are quiet once paid, and when they are paid automatically', () => {
+    const paid = [pay('2026-10-07', 9_000), pay('2026-11-05', 9_000)];
+    expect(say('2026-11-06', {}, paid)).toEqual([]);
+    expect(say('2026-11-06', { debtTerms: { card: { autopay: true } } })).toEqual([]);
+  });
+
+  it('are told about when the day went by without a payment, automatic or not', () => {
+    const debtTerms = { card: { autopay: true } };
+    expect(say('2026-11-11', { debtTerms })).toMatchObject([
+      {
+        id: 'due:card:2026-11-09:late',
+        title: 'Blue Card was due on Nov 9',
+        body: 'No payment has shown up here. If you did pay, check that it went through.',
+        urgent: true,
+      },
+    ]);
+    expect(say('2026-11-18', { debtTerms })).toEqual([]);
   });
 });
 

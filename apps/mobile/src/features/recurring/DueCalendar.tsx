@@ -8,7 +8,10 @@ import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useBills } from '../../data/bills';
+import { openDebts, useDebts } from '../../data/debts';
 import { useLookups, useToday } from '../../data/selectors';
+import { goTo } from '../../navigation/navigate';
+import { DebtAmount } from '../debts/DebtAmount';
 import { BillAmount } from '../sharing/BillAmount';
 import { useBillParts } from '../sharing/useBillParts';
 import { calendarDays, type CalendarDay } from './calendarDays';
@@ -33,9 +36,10 @@ export function DueCalendar({
   const today = useToday();
   const parts = useBillParts();
   const { theme } = useUnistyles();
+  const debts = useDebts();
   const days = useMemo(
-    () => calendarDays(items, charges, today, weeks),
-    [items, charges, today, weeks],
+    () => calendarDays(items, charges, today, weeks, openDebts(debts, today, weeks * 7)),
+    [items, charges, today, weeks, debts],
   );
   const [picked, setPicked] = useState<LocalDate | null>(null);
   const next = days.find((d) => d.date >= today && d.entries.length > 0)?.date ?? today;
@@ -104,11 +108,30 @@ export function DueCalendar({
             {chosen.entries.length === 0 ? ': nothing due' : ''}
           </Text>
           {chosen.entries.map((e) => {
-            const c = e.item.categoryId ? lookups.categoriesById.get(e.item.categoryId) : undefined;
+            const { item, debt } = e.of;
+            if (debt)
+              return (
+                <ListRow
+                  key={e.key}
+                  title={debt.account.name}
+                  subtitle={
+                    chosen.date < today
+                      ? 'No payment yet'
+                      : debt.account.type === 'credit_card'
+                        ? 'Card payment'
+                        : 'Loan payment'
+                  }
+                  leading={<IconBadge icon="credit-card" color="c6" size="sm" />}
+                  trailing={<DebtAmount debt={debt} />}
+                  onPress={() => goTo(`/accounts/${debt.account.id}`)}
+                  testID={`due-${e.key}`}
+                />
+              );
+            const c = item.categoryId ? lookups.categoriesById.get(item.categoryId) : undefined;
             return (
               <ListRow
                 key={e.key}
-                title={e.item.name}
+                title={item.name}
                 subtitle={
                   e.paid
                     ? e.amount > 0
@@ -123,12 +146,12 @@ export function DueCalendar({
                 }
                 trailing={
                   <BillAmount
-                    item={e.item}
+                    item={item}
                     amount={e.amount}
-                    mine={e.paid ? undefined : parts.get(e.item.id)}
+                    mine={e.paid ? undefined : parts.get(item.id)}
                   />
                 }
-                onPress={() => onOpen(e.item.id)}
+                onPress={() => onOpen(item.id)}
               />
             );
           })}

@@ -6,6 +6,7 @@ import {
   findRate,
   formatShortDate,
   fromMajor,
+  monthEnds,
   type Security,
 } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
@@ -42,10 +43,11 @@ export function BenchmarkSection({ benchmark }: { benchmark: Security }) {
   const bench = useMemo(() => {
     const symbols = new Map(data.securities.map((s) => [s.id, s.symbol]));
     const from = addMonths(today, -RANGE_MONTHS[range]);
-    const dates = data.prices
-      .filter((p) => p.securityId === benchmark.id && p.date >= from)
-      .map((p) => p.date)
-      .sort();
+    const dates = monthEnds(
+      data.prices
+        .filter((p) => p.securityId === benchmark.id && p.date >= from)
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    ).map((p) => p.date);
     const fx = (cur: string) => (c: string) =>
       c === cur ? 1 : (findRate(data.fxRates, c, cur)?.rate ?? null);
     const result = display.dual((cur) =>

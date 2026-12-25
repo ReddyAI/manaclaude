@@ -10,6 +10,15 @@ import { accountsTable, balanceSnapshotsTable } from '../db/tables';
 import { badRequest, conflict, notFound } from '../util/errors';
 import { newId, nowIso, sha256Hex } from '../util/ids';
 
+/** What only a bank says about a card or a loan. */
+export const NOT_A_DEBT = {
+  interestRate: null,
+  nextPaymentDue: null,
+  minimumPayment: null,
+  statementBalance: null,
+  statementDate: null,
+} as const;
+
 const amount = z.number().int().refine(Number.isSafeInteger, 'Use whole, safe minor units.');
 const date = z
   .string()
@@ -200,7 +209,7 @@ export async function createManualAccount(
     includeInNetWorth: input.includeInNetWorth,
     hidden: false,
     isDefaultCash: false,
-    interestRate: null,
+    ...NOT_A_DEBT,
     openedOn: input.openingBalance?.date ?? null,
     createdAt: now,
     updatedAt: now,

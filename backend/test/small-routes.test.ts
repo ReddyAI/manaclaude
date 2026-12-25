@@ -226,7 +226,11 @@ describe('settings the app keeps for itself', () => {
     billingNotes: {
       rec_1: { billedBy: 'apple', link: 'https://example.test/account', endsOn: '2027-02-01' },
     },
-    debtTerms: { acc_2: { dueDay: 31, minimum: 3500, interestRate: '24.99' } },
+    debtTerms: {
+      acc_2: { dueDay: 31, minimum: 3500, interestRate: '24.99' },
+      acc_3: { paidInFull: true, autopay: false },
+    },
+    debtPlan: { extra: { amount: 0, currency: 'USD' }, order: 'balance' },
     giftCardsInNetWorth: true,
     sharing: {
       rules: [
@@ -267,6 +271,10 @@ describe('settings the app keeps for itself', () => {
     ['a month that is not one', { plannedIncome: { '2027-13': { amount: 1, currency: 'USD' } } }],
     ['a link that is not a web page', { billingNotes: { r: { link: 'javascript:alert(1)' } } }],
     ['a due day of 32', { debtTerms: { a: { dueDay: 32 } } }],
+    [
+      'an extra payment below nothing',
+      { debtPlan: { extra: { amount: -1, currency: 'USD' }, order: 'rate' } },
+    ],
     ['a fractional balance', { lowBalances: { a: 10.5 } }],
     [
       'a cost shared with nobody',

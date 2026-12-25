@@ -336,6 +336,26 @@ describe('quantityAt and the S&P 500 benchmark', () => {
     expect(r.difference).toBeCloseTo(0, 6);
   });
 
+  it('counts units from before a split the way closes do, in units of today', () => {
+    // 10 bought at 100, a 2 for 1 split in March, so the closes before it are halves.
+    const prices = dates.flatMap((d, i) => [
+      price('a', d, String(50 + i * 5)),
+      price('spy', d, String(100 + i * 10)),
+    ]);
+    const r = benchmarkComparison({
+      activities: [
+        act('buy', '2025-01-15', '10', -100_000, { securityId: 'a' }),
+        act('split', '2025-03-15', null, 0, { securityId: 'a', splitRatio: '2' }),
+      ],
+      prices,
+      benchmarkSecurityId: 'spy',
+      dates,
+      fx: () => 1,
+    });
+    expect(r.points.map((p) => p.portfolio)).toEqual([1000, 1100, 1200, 1300]);
+    expect(r.difference).toBeCloseTo(0, 6);
+  });
+
   it('returns an empty result for fewer than two dates', () => {
     const r = benchmarkComparison({
       activities: [],

@@ -58,13 +58,97 @@ describe('plaid adapter', () => {
       balance: 128_433,
       creditLimit: 1_200_000,
       interestRate: '24.99',
+      nextPaymentDue: '2026-11-22',
+      minimumPayment: 3_500,
+      statementBalance: 110_000,
+      statementDate: '2026-10-28',
     });
+    // Checking was never part of what the bank says about debts.
+    expect(byId.get('pl_acc_chk')).not.toHaveProperty('nextPaymentDue');
     expect(byId.get('pl_acc_brk')).toMatchObject({
       type: 'brokerage',
       subtype: 'taxable',
       balance: 1_531_040,
     });
     expect(byId.get('pl_acc_401k')).toMatchObject({ type: 'retirement', subtype: '401k' });
+  });
+
+  it('reads what mortgages and student loans ask for, and a card with nothing due', async () => {
+    const loan = (id: string, subtype: string, name: string) => ({
+      account_id: id,
+      balances: { available: null, current: 12_000, limit: null, iso_currency_code: 'USD' },
+      mask: null,
+      name,
+      type: 'loan',
+      subtype,
+    });
+    const accounts = fixture<{ accounts: { account_id: string }[] }>('plaid', 'accounts_get.json');
+    const result = await plaidAdapter.sync(
+      ctxFor(
+        routes('first', {
+          [`POST ${H}/accounts/get`]: {
+            json: {
+              ...accounts,
+              accounts: [
+                ...accounts.accounts,
+                loan('pl_home', 'mortgage', 'Home loan'),
+                loan('pl_study', 'student', 'Student loan'),
+              ],
+            },
+          },
+          [`POST ${H}/liabilities/get`]: {
+            json: {
+              accounts: [],
+              liabilities: {
+                credit: [
+                  {
+                    account_id: 'pl_acc_card',
+                    aprs: [],
+                    minimum_payment_amount: 0,
+                    next_payment_due_date: null,
+                    last_statement_balance: 0,
+                  },
+                ],
+                mortgage: [
+                  {
+                    account_id: 'pl_home',
+                    interest_rate: { percentage: 3.99, type: 'fixed' },
+                    next_monthly_payment: 3141.54,
+                    next_payment_due_date: '2026-12-15',
+                  },
+                ],
+                student: [
+                  {
+                    account_id: 'pl_study',
+                    interest_rate_percentage: 5.25,
+                    minimum_payment_amount: 25,
+                    next_payment_due_date: '2026-12-28',
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      ),
+      makeConnection('plaid'),
+    );
+    const byId = new Map(result.accounts.map((a) => [a.externalId, a]));
+    expect(byId.get('pl_home')).toMatchObject({
+      interestRate: '3.99',
+      nextPaymentDue: '2026-12-15',
+      minimumPayment: 314_154,
+    });
+    expect(byId.get('pl_study')).toMatchObject({
+      interestRate: '5.25',
+      nextPaymentDue: '2026-12-28',
+      minimumPayment: 2_500,
+    });
+    expect(byId.get('pl_acc_card')).toMatchObject({
+      nextPaymentDue: null,
+      minimumPayment: null,
+      statementBalance: 0,
+      statementDate: null,
+    });
   });
 
   it('flips Plaid signs: positive amount is money out', async () => {

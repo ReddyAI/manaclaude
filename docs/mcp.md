@@ -25,6 +25,7 @@ Read tools are always on:
 | `shared_costs`        | Who owes what for costs shared with others, and every purchase and payment with them   |
 | `savings_goals`       | How far each goal is and what it needs each month                                      |
 | `gift_cards`          | What is left on gift cards and when cards and passes run out, never their codes        |
+| `cards_and_loans`     | What is owed on cards and loans, the interest, when each is due and whether it is paid |
 
 Write tools are a separate group and are off by default:
 

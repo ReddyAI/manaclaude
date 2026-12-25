@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Columns, useWide } from '../../design/components/Columns';
 import { IconBadge } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
@@ -14,6 +15,7 @@ import { AllocationBar } from './AllocationBar';
 import { noRateText } from './leftOut';
 import { NetWorthHero } from './NetWorthHero';
 import { OwnOrOwe, useOwnAndOwe } from './OwnAndOwe';
+import type { NetWorthRange } from './range';
 import { useInvested } from './useInvested';
 
 /**
@@ -23,7 +25,8 @@ import { useInvested } from './useInvested';
  */
 export function NetWorthScreen() {
   const wide = useWide();
-  const { currency, unknown, noRate } = useOwnAndOwe();
+  const { currency, unknown, noRate, owe } = useOwnAndOwe();
+  const [range, setRange] = useState<NetWorthRange>('1Y');
   return (
     <Screen
       title="Net worth"
@@ -33,7 +36,7 @@ export function NetWorthScreen() {
       actions={<CurrencyChip />}
       testID="screen-networth"
     >
-      <NetWorthHero detail />
+      <NetWorthHero range={range} onRange={setRange} />
       {unknown.length > 0 ? (
         <Text variant="caption" tone="muted" testID="networth-unknown">
           {unknown.length === 1
@@ -50,14 +53,24 @@ export function NetWorthScreen() {
         even
         main={
           <>
-            <OwnOrOwe side="own" />
-            <OwnOrOwe side="owe" />
+            <OwnOrOwe side="own" range={range} />
+            <OwnOrOwe side="owe" range={range} />
           </>
         }
         side={
           <>
             <InvestedCard />
             <Section title="Planning">
+              {owe.length > 0 ? (
+                <ListRow
+                  title="Pay off cards and loans"
+                  subtitle="Due dates, interest, and when you'd be debt free"
+                  leading={<IconBadge icon="credit-card" color="c2" />}
+                  onPress={() => goTo('/networth/debts')}
+                  showChevron
+                  testID="open-debts"
+                />
+              ) : null}
               <ListRow
                 title="Retirement and goals"
                 subtitle="When you could stop working, and your goals"

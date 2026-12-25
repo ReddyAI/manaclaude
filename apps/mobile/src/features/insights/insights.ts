@@ -23,11 +23,13 @@ import {
   type Settings,
 } from '@manaclaude/shared';
 import { billsOf } from '../../data/bills';
+import { debtsOf, openDebts } from '../../data/debts';
 import { isBalanceUnknown } from '../../data/manualBalance';
 import { netWorthHistory, currentNetWorth } from '../../data/metrics';
 import type { Lookups } from '../../data/selectors';
 import type { IconName } from '../../design/components/Icon';
 import { budgetForMonth } from '../budgets/useBudgetData';
+import { dayWords, toPayText } from '../debts/debtText';
 import { goalStatus } from '../planning/goalStatus';
 import { categoryPath, usualMonth } from '../reports/category';
 import { firstMonth } from '../reports/counted';
@@ -57,6 +59,7 @@ export interface InsightInput {
   lookups: Lookups;
   lowBalances: Settings['lowBalances'];
   billingNotes: Settings['billingNotes'];
+  debtTerms: Settings['debtTerms'];
   today: LocalDate;
   currency: CurrencyCode;
   /** Gift cards and passes; null until they are loaded. */
@@ -69,6 +72,8 @@ export interface InsightInput {
 const EXPIRES_WITHIN = 30;
 /** A trial or plan is brought up this many days before it ends. */
 const ENDS_WITHIN = 7;
+/** A card or loan is brought up this many days before it is due. */
+const DUE_WITHIN = 5;
 /** Bills looked at when no payday is known. */
 const WITHOUT_PAYDAY = 14;
 /** Price rises stay worth a look for this long. */
@@ -84,6 +89,7 @@ export const isSpendable = (a: Pick<Account, 'type'>): boolean =>
 export function buildInsights(input: InsightInput): Insight[] {
   const all = [
     ...balances(input),
+    ...dueDates(input),
     ...beforePayday(input),
     ...endingPlans(input),
     ...expiring(input),
@@ -128,6 +134,29 @@ function balances({ data, lowBalances, today }: InsightInput): Insight[] {
       });
   }
   return out;
+}
+
+/** Cards and loans to pay in the next days, and the ones whose day went by without a payment. */
+function dueDates({ data, lookups, debtTerms, today }: InsightInput): Insight[] {
+  return openDebts(debtsOf(data, lookups, debtTerms, today), today, DUE_WITHIN)
+    .filter((d) => d.due.state === 'late' || !d.terms.autopay)
+    .map((d) => {
+      const { account, due } = d;
+      const late = due.state === 'late';
+      return {
+        id: `due:${account.id}:${due.date}${late ? ':late' : ''}`,
+        title: late
+          ? `${account.name} was due on ${formatComingDate(due.date, today)}`
+          : `${account.name} is due ${dayWords(due.date, today)}`,
+        body: late
+          ? 'No payment has shown up here. If you did pay, check that it went through.'
+          : toPayText(d),
+        icon: 'credit-card',
+        color: 'c11',
+        urgent: late || daysBetween(today, due.date) <= 2,
+        href: `/accounts/${account.id}`,
+      };
+    });
 }
 
 /** Bills that come to more than the account they are paid from holds. */

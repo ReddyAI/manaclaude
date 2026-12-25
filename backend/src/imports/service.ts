@@ -43,6 +43,7 @@ import {
 } from '../db/tables';
 import { badRequest, conflict, notFound } from '../util/errors';
 import { newId, nowIso, sha256Hex } from '../util/ids';
+import { NOT_A_DEBT } from '../services/accounts';
 import { recordAtmWithdrawals } from '../services/cash';
 import { linkFromCandidate, linkKind, runTransferMatcher } from '../services/matcher';
 import { getSettings } from '../services/settings';
@@ -754,7 +755,7 @@ function newAccount(info: ParsedAccount, fallbackCurrency: string, now: string):
     includeInNetWorth: true,
     hidden: false,
     isDefaultCash: false,
-    interestRate: null,
+    ...NOT_A_DEBT,
     openedOn: null,
     createdAt: now,
     updatedAt: now,

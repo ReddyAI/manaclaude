@@ -1928,3 +1928,17 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - A planned cost (a trip, a present, a repair) is set aside until it is ticked as paid. An unpaid one of an earlier month comes along to this one. A purchase within ten days and a tenth of the amount shows as "Paid already?".
 - In Flex mode Budgets and Home lead with one number: what is left of the flexible budgets, and about how much a day. Fixed and non-monthly budgets are apart. Spending without a budget counts as flexible, bills left out.
 - A budget nobody gave a kind counts as fixed or non-monthly when bills take most of it (`likelyFlexType`).
+
+### Investments day by day, and paying off cards and loans
+
+- Investments says what the last trading day did, in money and percent, with the three biggest movers each way. The day is compared with the close before it. Market holidays are not known, so on one the change is 0. Coins go by the day in UTC.
+- Prices are kept from every sync, and the nightly run asks for two weeks of daily closes and two years of month-end ones. Yahoo needs no key but can't be reached from here, so it is tested against recorded answers only; Twelve Data, Tiingo and EODHD are used when their key is set. A price in another currency, or more than twice or less than half the broker's, is ignored.
+- A split no longer looks like a crash: closes are kept in today's units.
+- A position opens a page of its own (`/networth/investments/<id>`) with its price over two weeks, a year or two, what it made him, its lots and its trades. All trades and dividends are on `/networth/investments/activity`, month by month.
+- An S&P 500 fund (SPY) is added to compare with once something is held.
+- Net worth goes back a month, three, six, a year or all of it, and what he owns and owes show how they moved over the same time.
+- Cards and loans have a due day, a smallest payment and an interest rate. Plaid sends them; for the other banks he types them in, and what he types wins. The account's page shows them, with whether this month's payment came in.
+- A due date is in Coming up, on Recurring and in its calendar, and Insights brings it up five days before, unless it is paid automatically. A missed one is told for a week, and only where payments were seen before. None of the totals count it, because the purchases do already. A loan that has a bill is left to that bill.
+- `/networth/debts` works out when it is all paid off with some money on top, and what that saves next to paying only the minimums. The extra goes to the highest interest or to the smallest debt first, and what a finished debt took goes to the next. It assumes that nothing new is charged. Cards paid in full are left out.
+- Ask and the connector can answer "when is my card due?" (`cards_and_loans`).
+- The backend has four new columns on accounts (`0024_debts.sql`), a nightly step for prices, and the setting `debtPlan`. Until its next release the app keeps what he types on the device.

@@ -72,6 +72,10 @@ function toAccount(
     hidden: false,
     isDefaultCash: false,
     interestRate: p.interestRate ?? null,
+    nextPaymentDue: p.nextPaymentDue ?? null,
+    minimumPayment: p.minimumPayment ?? null,
+    statementBalance: p.statementBalance ?? null,
+    statementDate: p.statementDate ?? null,
     openedOn: null,
     createdAt: now,
     updatedAt: now,
@@ -148,6 +152,16 @@ export function planAccountSync(input: AccountSyncInput): AccountSyncOutput {
     if (mine.subtype === null && p.subtype !== null) changes.subtype = p.subtype;
     if (p.interestRate && mine.interestRate !== p.interestRate)
       changes.interestRate = p.interestRate;
+    // Unlike a rate, these can go away: null is the bank saying that nothing is due.
+    const due = {
+      nextPaymentDue: p.nextPaymentDue,
+      minimumPayment: p.minimumPayment,
+      statementBalance: p.statementBalance,
+      statementDate: p.statementDate,
+    };
+    for (const key of Object.keys(due) as (keyof typeof due)[])
+      if (due[key] !== undefined && (mine[key] ?? null) !== due[key])
+        Object.assign(changes, { [key]: due[key] });
     if (mine.currency !== p.currency) {
       // Moving an account to another currency would orphan its transactions.
       out.warnings.push(

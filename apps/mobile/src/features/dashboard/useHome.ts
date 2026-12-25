@@ -13,6 +13,7 @@ import {
   type Transaction,
 } from '@manaclaude/shared';
 import { billsOf } from '../../data/bills';
+import { debtsOf, openDebts, type OpenDebt } from '../../data/debts';
 import {
   currentNetWorth,
   monthSpending,
@@ -68,6 +69,8 @@ export interface HomeNumbers {
   upcoming: UpcomingCharge[];
   /** What `upcoming` costs you, income left aside. */
   upcomingTotal: MinorUnits;
+  /** Cards and loans to pay in the same days. Their purchases are spending already, so no total counts them. */
+  debts: OpenDebt[];
 }
 
 export interface HomeData {
@@ -84,7 +87,7 @@ export function useHome(): HomeData {
   const today = useToday();
   const display = useMoneyDisplay();
   const skipped = useSkippedReviews();
-  const { sharing = NO_SHARING, flexBudgeting = false } = useSettings();
+  const { sharing = NO_SHARING, flexBudgeting = false, debtTerms } = useSettings();
   const currency = display.reportCurrency;
 
   const queue = useMemo(
@@ -144,13 +147,14 @@ export function useHome(): HomeData {
       netWorthChange: monthAgo ? netWorth.netWorth - monthAgo.value : 0,
       upcoming,
       upcomingTotal: cost(upcoming),
+      debts: openDebts(debtsOf(data, lookups, debtTerms, today), today, UPCOMING_DAYS),
       netWorthLeftOut: homeLeftOutText(
         data.accounts.filter((a) => isBalanceUnknown(a) && !a.hidden),
         netWorth.noRate,
         currency,
       ),
     };
-  }, [data, lookups, sharing.rules, flexBudgeting, currency, today, display]);
+  }, [data, lookups, sharing.rules, flexBudgeting, debtTerms, currency, today, display]);
 
   return { numbers: useSame(computed), queue, recent };
 }

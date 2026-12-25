@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { DEFAULT_SETTINGS } from '@manaclaude/shared';
+import { router } from 'expo-router';
+import { addDays, DEFAULT_SETTINGS, todayLocal } from '@manaclaude/shared';
 import { getSettings, updateSettings } from '../../../data/settingsStore';
+import { getFinance, setFinance } from '../../../data/store';
 import { homeOrder, WIDGET_CARDS } from '../cardOrder';
 import { DashboardScreen } from '../DashboardScreen';
 import { WelcomeSurveySheet } from '../WelcomeSurvey';
@@ -49,6 +51,25 @@ it('takes a card off Home, puts one on, and moves them', async () => {
 
   await fireEvent.press(screen.getByTestId('home-cards-reset'));
   expect(order()).toEqual(WIDGET_CARDS);
+});
+
+it('Coming up has the card to pay among the bills, and opens it', async () => {
+  const start = getFinance();
+  await act(() =>
+    setFinance({
+      ...start,
+      accounts: start.accounts.map((a) =>
+        a.id === 'acc_card_cashback' ? { ...a, nextPaymentDue: addDays(todayLocal(), 1) } : a,
+      ),
+    }),
+  );
+  await show(<DashboardScreen />);
+  expect(screen.getByLabelText('Cashback Visa, Tomorrow')).toBeTruthy();
+  expect(screen.getByText('at least')).toBeTruthy();
+  expect(screen.getByText(/of bills in 14 days/)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('coming-debt-acc_card_cashback'));
+  expect(router.navigate).toHaveBeenCalledWith('/accounts/acc_card_cashback');
+  await act(() => setFinance(start));
 });
 
 it('keeps the cards you picked when the survey is answered again, in its order', async () => {

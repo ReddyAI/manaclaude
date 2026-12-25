@@ -1,11 +1,11 @@
-import { router } from 'expo-router';
-import { memo } from 'react';
-import { ScrollView } from 'react-native';
+import { router, type Href } from 'expo-router';
+import { memo, type ReactNode } from 'react';
 import {
   daysBetween,
   formatComingDate,
   formatShortDate,
   type Category,
+  type ColorSlot,
   type LocalDate,
   type Transaction,
 } from '@manaclaude/shared';
@@ -13,15 +13,17 @@ import { StyleSheet } from 'react-native-unistyles';
 import { LineChart } from '../../../design/components/charts/Charts';
 import { ProgressBar } from '../../../design/components/Controls';
 import { IconBadge } from '../../../design/components/Decor';
+import type { IconName } from '../../../design/components/Icon';
 import { HStack, VStack } from '../../../design/components/Layout';
 import { ListRow } from '../../../design/components/ListRow';
 import { MoneyText } from '../../../design/components/MoneyText';
-import { PressableRow } from '../../../design/components/PressableRow';
 import { Section } from '../../../design/components/Section';
 import { Text } from '../../../design/components/Text';
+import { Tile, TileStrip } from '../../../design/components/TileStrip';
 import type { Lookups } from '../../../data/selectors';
 import { isOver, usedShare } from '../../budgets/BudgetLineRow';
 import { Amount } from '../../currency/Amount';
+import { DebtAmount } from '../../debts/DebtAmount';
 import { BillAmount } from '../../sharing/BillAmount';
 import { describeTransaction } from '../../transactions/display';
 import { TransactionRow } from '../../transactions/TransactionRow';
@@ -39,9 +41,19 @@ export function dueLabel(date: LocalDate, today: LocalDate): string {
   return formatComingDate(date, today);
 }
 
+/** One thing that falls due: a bill, a payday, or a card or loan to pay. */
+interface Coming {
+  key: string;
+  date: LocalDate;
+  name: string;
+  look: { icon: IconName; color: ColorSlot };
+  amount: (align?: 'left') => ReactNode;
+  path: Href;
+}
+
 /**
- * The next two weeks of bills and paydays. A strip to flick through on a
- * phone, plain rows in the side column of a wide screen.
+ * The next two weeks of bills, paydays and card payments. A strip to flick
+ * through on a phone, plain rows in the side column of a wide screen.
  */
 export const UpcomingCard = memo(function UpcomingCard({
   home,
@@ -52,13 +64,31 @@ export const UpcomingCard = memo(function UpcomingCard({
   categories: Categories;
   wide: boolean;
 }) {
-  const { upcoming, upcomingTotal, currency, today } = home;
-  if (upcoming.length === 0) return null;
+  const { upcoming, upcomingTotal, debts, currency, today } = home;
+  if (upcoming.length + debts.length === 0) return null;
   const look = (categoryId: string | null) => {
     const c = categoryId ? categories.get(categoryId) : undefined;
     return { icon: c?.icon ?? ('repeat' as const), color: c?.color ?? ('c1' as const) };
   };
   const open = () => router.navigate('/recurring');
+  const list: Coming[] = [
+    ...debts.map((d) => ({
+      key: `debt-${d.account.id}`,
+      date: d.due.date,
+      name: d.account.name,
+      look: { icon: 'credit-card', color: 'c6' } as const,
+      amount: (align?: 'left') => <DebtAmount debt={d} align={align} />,
+      path: `/accounts/${d.account.id}` as const,
+    })),
+    ...upcoming.map(({ item, date, mine }) => ({
+      key: `${item.id}-${date}`,
+      date,
+      name: item.name,
+      look: look(item.categoryId),
+      amount: (align?: 'left') => <BillAmount item={item} mine={mine} align={align} />,
+      path: `/recurring/${item.id}` as const,
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
   return (
     <Section
       title="Coming up"
@@ -71,51 +101,47 @@ export const UpcomingCard = memo(function UpcomingCard({
             tone="muted"
             format={{ cents: 'never' }}
           />
-          {' in 14 days'}
+          {debts.length > 0 ? ' of bills in 14 days' : ' in 14 days'}
         </Text>
       }
       onPressTitle={open}
     >
       {wide ? (
-        upcoming
+        list
           .slice(0, 5)
-          .map(({ item, date, mine }) => (
+          .map(({ key, date, name, look: badge, amount, path }) => (
             <ListRow
-              key={`${item.id}-${date}`}
-              title={item.name}
+              key={key}
+              title={name}
               subtitle={dueLabel(date, today)}
-              leading={<IconBadge {...look(item.categoryId)} size="sm" />}
-              trailing={<BillAmount item={item} mine={mine} />}
-              onPress={() => router.navigate(`/recurring/${item.id}`)}
+              leading={<IconBadge {...badge} size="sm" />}
+              trailing={amount()}
+              onPress={() => router.navigate(path)}
+              testID={`coming-${key}`}
             />
           ))
       ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.strip}
-        >
-          {upcoming.slice(0, 10).map(({ item, date, mine }) => (
-            <PressableRow
-              key={`${item.id}-${date}`}
-              onPress={() => router.navigate(`/recurring/${item.id}`)}
-              pressHaptic="tap"
-              accessibilityLabel={`${item.name}, ${dueLabel(date, today)}`}
-              style={styles.tile}
+        <TileStrip>
+          {list.slice(0, 10).map(({ key, date, name, look: badge, amount, path }) => (
+            <Tile
+              key={key}
+              onPress={() => router.navigate(path)}
+              accessibilityLabel={`${name}, ${dueLabel(date, today)}`}
+              testID={`coming-${key}`}
             >
               <HStack gap="sm">
-                <IconBadge {...look(item.categoryId)} size="sm" />
+                <IconBadge {...badge} size="sm" />
                 <Text variant="caption" tone="muted" numberOfLines={1}>
                   {dueLabel(date, today)}
                 </Text>
               </HStack>
               <Text variant="label" numberOfLines={1}>
-                {item.name}
+                {name}
               </Text>
-              <BillAmount item={item} mine={mine} align="left" />
-            </PressableRow>
+              {amount('left')}
+            </Tile>
           ))}
-        </ScrollView>
+        </TileStrip>
       )}
     </Section>
   );
@@ -256,15 +282,6 @@ export function RecentCard({
   );
 }
 
-const styles = StyleSheet.create((theme) => ({
-  strip: { gap: theme.space.sm, paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md },
-  tile: {
-    width: theme.size.touchTarget * 3,
-    gap: theme.space.xs,
-    padding: theme.space.md,
-    borderRadius: theme.radius.md,
-    overflow: 'hidden',
-    backgroundColor: theme.colors.fill,
-  },
+const styles = StyleSheet.create(() => ({
   shrink: { flexShrink: 1 },
 }));

@@ -5,6 +5,7 @@ import { toDecimalString } from '../../util/decimal';
 import { toExchangeCode, defineAdapter, emptyResult } from '../../kit';
 import {
   SymbolNotFoundError,
+  dashedClass,
   defaultCurrency,
   type DailyClose,
   type MarketDataProvider,
@@ -20,7 +21,8 @@ import { ProviderDataError } from '../../errors';
  * EODHD are the fallbacks.
  *
  * - Indian listings: NSE is "<SYMBOL>.NS", BSE is "<SYMBOL>.BO". Toronto ".TO".
- *   Crypto is "<COIN>-<QUOTE>". Prices quoted in "GBp" (pence) become GBP.
+ *   Crypto is "<COIN>-<QUOTE>". A US share class takes a dash ("BRK-B").
+ *   Prices quoted in "GBp" (pence) become GBP.
  * - Secrets: none.
  */
 
@@ -32,7 +34,7 @@ export function yahooSymbol(ref: SymbolRef): string {
   if (ref.exchange === 'NSE') return `${s}.NS`;
   if (ref.exchange === 'BSE') return `${s}.BO`;
   if (ref.exchange === 'TSX') return `${s}.TO`;
-  return s;
+  return dashedClass(ref);
 }
 
 interface Chart {
@@ -58,7 +60,8 @@ function client(ctx: ConnectorContext): HttpClient {
   return new HttpClient(ctx, {
     provider: 'Yahoo Finance',
     baseUrl: YAHOO_API,
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ManaClaude/1.0)' },
+    // Yahoo turns away requests that don't look like a browser's.
+    headers: { 'User-Agent': 'Mozilla/5.0' },
     repairStatuses: [],
   });
 }

@@ -38,6 +38,10 @@ const SCREENS: [name: string, route: (ids: Ids) => string, testId: string][] = [
   ['budgets', () => '/budgets', 'screen-budgets'],
   ['networth', () => '/networth', 'screen-networth'],
   ['investments', () => '/networth/investments', 'screen-investments'],
+  ['position', () => '/networth/investments/hold_brokerage_vti', 'screen-position'],
+  ['trades', () => '/networth/investments/activity', 'screen-investment-activity'],
+  ['debts', () => '/networth/debts', 'screen-debts'],
+  ['card', () => '/accounts/acc_card_cashback', 'screen-account'],
   ['recurring', () => '/recurring', 'screen-recurring'],
   ['bill', () => '/recurring/rec_netflix', 'screen-bill'],
   ['settings', () => '/settings', 'screen-settings'],
@@ -76,6 +80,12 @@ interface Sheet {
 
 const click = (testId: string) => async (page: Page) => {
   await page.getByTestId(testId).first().click();
+};
+
+/** Something on Budgets' second view. */
+const onPlan = (testId: string) => async (page: Page) => {
+  await page.getByRole('radio', { name: 'Spending plan' }).click();
+  await click(testId)(page);
 };
 
 const SHEETS: Sheet[] = [
@@ -217,11 +227,32 @@ const SHEETS: Sheet[] = [
     open: click('pick-bill'),
   },
   {
-    name: 'lots',
-    route: () => '/networth/investments',
-    screen: 'screen-investments',
-    sheet: 'lots-sheet',
-    open: click('holding-hold_brokerage_aapl'),
+    name: 'debt',
+    route: () => '/networth/debts',
+    screen: 'screen-debts',
+    sheet: 'debt-sheet',
+    open: click('debt-acc_card_cashback'),
+  },
+  {
+    name: 'plan-income',
+    route: () => '/budgets',
+    screen: 'screen-budgets',
+    sheet: 'plan-income-sheet',
+    open: onPlan('plan-set-income'),
+  },
+  {
+    name: 'plan-savings',
+    route: () => '/budgets',
+    screen: 'screen-budgets',
+    sheet: 'plan-savings-sheet',
+    open: onPlan('plan-savings'),
+  },
+  {
+    name: 'planned-cost',
+    route: () => '/budgets',
+    screen: 'screen-budgets',
+    sheet: 'planned-cost-sheet',
+    open: onPlan('planned-cost-add'),
   },
 ];
 

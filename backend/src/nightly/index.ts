@@ -15,6 +15,7 @@ import { getSettings } from '../services/settings';
 import { cleanPage, categorizePage, recurringNameKey, type CategorizeCursor } from './transactions';
 import { alertStep, indexPage, recurringStep, type AlertCursor } from './analysis';
 import { recapStep, startRecap, type RecapCursor } from './recap';
+import { pricesStep } from './prices';
 import { jobCutoff, noManualJob } from '../ai/jobs/lease';
 import { lastCompletePeriod } from '../ai/jobs/recap';
 import { scheduledAi } from './ai';
@@ -23,6 +24,7 @@ import { guard, LEASE_MS, nameWrites, page, SCAN_PAGE } from './store';
 export const NIGHTLY_CRON = '2-57/5 * * * *';
 const PHASES = [
   'clear_names',
+  'prices',
   'merchant_names',
   'recurring_names',
   'merchants',
@@ -97,6 +99,15 @@ export async function runNightlyStep(
       deps = { ...deps, ...(await scheduledAi(env, deps, ctx)) };
     }
     switch (state.phase) {
+      case 'prices': {
+        // The day at the time of the run: markets in India have been open for hours by then.
+        const today = now().toISOString().slice(0, 10);
+        const result = await pricesStep(env, state.after, today, now(), deps.fetch);
+        writes.push(...result.writes);
+        if (result.after === null) next();
+        else state.after = result.after;
+        break;
+      }
       case 'merchant_names': {
         const rows = await page(db, merchantsTable, state.after, SCAN_PAGE);
         writes.push(

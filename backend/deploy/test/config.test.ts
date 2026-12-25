@@ -71,9 +71,9 @@ describe('small helpers', () => {
     expect(summaryMarkdown({ worker: null, web: null, mcp: null })).toContain('not deployed');
   });
 
-  it('lists the 14 secrets (the 15 from session E1 without Teller), each once', () => {
+  it('lists the 17 secrets, each once', () => {
     expect(new Set(WORKER_SECRET_NAMES).size).toBe(WORKER_SECRET_NAMES.length);
-    expect(WORKER_SECRET_NAMES).toHaveLength(14);
+    expect(WORKER_SECRET_NAMES).toHaveLength(17);
     expect(WORKER_SECRET_NAMES).not.toContain('TELLER_APPLICATION_ID');
   });
 });

@@ -111,27 +111,35 @@ export interface SeriesPoint {
   value: MinorUnits;
 }
 
+/** What was owned and owed on a day; `value` is the one less the other. */
+export interface NetWorthPoint extends SeriesPoint {
+  own: MinorUnits;
+  owe: MinorUnits;
+}
+
 /** Net worth per snapshot date (weekly), converted with the latest rate. */
-export function netWorthHistory(data: FinanceDataset, currency: CurrencyCode): SeriesPoint[] {
+export function netWorthHistory(data: FinanceDataset, currency: CurrencyCode): NetWorthPoint[] {
   return memoOn(data, `netWorthHistory|${currency}`, null, () =>
     buildNetWorthHistory(data, currency),
   );
 }
 
-function buildNetWorthHistory(data: FinanceDataset, currency: CurrencyCode): SeriesPoint[] {
+function buildNetWorthHistory(data: FinanceDataset, currency: CurrencyCode): NetWorthPoint[] {
   const liabilityIds = new Set(
     data.accounts.filter((a) => classifyAccountType(a.type) === 'liability').map((a) => a.id),
   );
   const included = new Set(data.accounts.filter(countsInNetWorth).map((a) => a.id));
-  const byDate = new Map<LocalDate, number>();
+  const byDate = new Map<LocalDate, { own: number; owe: number }>();
   for (const s of data.balanceHistory) {
     if (!included.has(s.accountId)) continue;
     const v = convertAmount(s.balance, s.currency, currency, data.fxRates) ?? 0;
-    byDate.set(s.date, (byDate.get(s.date) ?? 0) + (liabilityIds.has(s.accountId) ? -v : v));
+    const day = byDate.get(s.date) ?? { own: 0, owe: 0 };
+    day[liabilityIds.has(s.accountId) ? 'owe' : 'own'] += v;
+    byDate.set(s.date, day);
   }
   return [...byDate.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, value]) => ({ date, value }));
+    .map(([date, { own, owe }]) => ({ date, own, owe, value: own - owe }));
 }
 
 /** One account's saved balances, oldest first, in its own currency (what is owed, for a debt). */

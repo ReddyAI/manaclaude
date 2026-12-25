@@ -173,14 +173,28 @@ export interface BillingNote {
   endsOn?: LocalDate;
 }
 
-/** When a card or loan has to be paid and the least it takes. */
+/** When a card or loan has to be paid, the least it takes and what it costs. These win over the bank's. */
 export interface DebtTerms {
   /** Day of the month, 1 to 31. The last day stands in for one the month doesn't have. */
   dueDay?: number;
   /** Smallest payment, in the account's currency. */
   minimum?: MinorUnits;
-  /** Yearly interest in percent ("24.99"), when the account has none of its own. */
+  /** Yearly interest in percent ("24.99"). */
   interestRate?: string;
+  /** A card whose whole statement is paid every month, so its interest never counts. */
+  paidInFull?: boolean;
+  /** Paid by itself, so there is nothing to be reminded of unless no payment shows up. */
+  autopay?: boolean;
+}
+
+/** What gets the money paid on top first: the dearest debt or the smallest one. */
+export type DebtOrder = 'rate' | 'balance';
+
+/** How you mean to pay off cards and loans. */
+export interface DebtPlan {
+  /** Paid each month on top of the minimums. */
+  extra: Money;
+  order: DebtOrder;
 }
 
 export interface Settings {
@@ -232,6 +246,7 @@ export interface Settings {
   billingNotes?: Record<Id, BillingNote>;
   /** By account id. */
   debtTerms?: Record<Id, DebtTerms>;
+  debtPlan?: DebtPlan;
   /** Add what is left on gift cards to net worth. Off by default. */
   giftCardsInNetWorth?: boolean;
   /** Costs shared with other people: what is always shared, and who pays under which name. */

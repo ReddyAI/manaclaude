@@ -105,6 +105,15 @@ export interface ProviderAccount {
   mask: string | null;
   /** Loans and cards: annual interest rate in percent ("24.99"), when the provider says. */
   interestRate?: DecimalString | null;
+  /**
+   * Loans and cards: the day the next payment is due and the least it takes,
+   * and what the last statement came to and when it was made. Left out when the
+   * provider doesn't cover the account; null when it has none.
+   */
+  nextPaymentDue?: LocalDate | null;
+  minimumPayment?: MinorUnits | null;
+  statementBalance?: MinorUnits | null;
+  statementDate?: LocalDate | null;
 }
 
 export interface ProviderTransaction {

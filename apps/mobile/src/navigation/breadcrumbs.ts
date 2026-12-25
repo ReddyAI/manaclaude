@@ -39,6 +39,12 @@ const PAGES: Readonly<Record<string, PageDef>> = {
   'recaps/weekly': { label: 'Weekly recap', parent: 'tab:budgets' },
   'recaps/year': { label: 'Year in review', parent: 'tab:budgets' },
   'networth/investments': { label: 'Investments', parent: 'tab:networth' },
+  'networth/investments/[id]': { label: 'Position', parent: 'networth/investments' },
+  'networth/investments/activity': {
+    label: 'Trades and dividends',
+    parent: 'networth/investments',
+  },
+  'networth/debts': { label: 'Cards and loans', parent: 'tab:networth' },
   planning: { label: 'Planning', parent: 'tab:accounts' },
   'accounts/[id]': { label: 'Account', parent: 'tab:accounts' },
   link: { label: 'Add account', parent: 'tab:accounts' },

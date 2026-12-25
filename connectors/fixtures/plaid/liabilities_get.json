@@ -10,6 +10,7 @@
         ],
         "is_overdue": false,
         "last_statement_balance": 1100,
+        "last_statement_issue_date": "2026-10-28",
         "minimum_payment_amount": 35,
         "next_payment_due_date": "2026-11-22"
       }

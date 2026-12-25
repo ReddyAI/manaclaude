@@ -213,6 +213,7 @@ describe('MCP server at /mcp', () => {
         'shared_costs',
         'savings_goals',
         'gift_cards',
+        'cards_and_loans',
       ].sort(),
     );
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);

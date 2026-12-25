@@ -33,6 +33,7 @@ import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useBills } from '../../data/bills';
+import { useDebts } from '../../data/debts';
 import { useLookups, useToday } from '../../data/selectors';
 import { updateSettings, useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
@@ -41,6 +42,7 @@ import { Amount, DualAmount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { skippedItemsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
+import { DebtsDue } from '../debts/DebtsDue';
 import { BillAmount } from '../sharing/BillAmount';
 import { useBillParts } from '../sharing/useBillParts';
 import { editRecurring, setDecision, setRecurringStatus } from './actions';
@@ -79,6 +81,7 @@ export function RecurringScreen() {
   const today = useToday();
   const display = useMoneyDisplay();
   const parts = useBillParts();
+  const debts = useDebts();
   const view = useSettings().recurringView ?? 'list';
   const { width } = useWindowDimensions();
   const wide = useWide();
@@ -408,6 +411,7 @@ export function RecurringScreen() {
           ))}
         </Section>
       ))}
+      <DebtsDue debts={debts} />
       {m.paused.length > 0 ? (
         <Section title="Paused">
           {m.paused.map((r) => (

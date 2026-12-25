@@ -53,6 +53,10 @@ export interface Env {
   /** Enable Banking application id and its RSA private key (PEM). Set with `wrangler secret put`. */
   ENABLEBANKING_APPLICATION_ID?: string;
   ENABLEBANKING_PRIVATE_KEY?: string;
+  /** Closing prices, asked in this order when Yahoo Finance doesn't answer. All optional. */
+  TWELVEDATA_API_KEY?: string;
+  TIINGO_API_TOKEN?: string;
+  EODHD_API_KEY?: string;
   /** Property values. Set with `wrangler secret put`. */
   RENTCAST_API_KEY?: string;
   REALIE_API_KEY?: string;

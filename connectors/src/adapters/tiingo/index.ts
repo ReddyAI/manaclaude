@@ -7,6 +7,8 @@ import { appSecret, defineAdapter, emptyResult } from '../../kit';
 import {
   SymbolNotFoundError,
   UnsupportedSymbolError,
+  dashedClass,
+  inTodaysUnits,
   type DailyClose,
   type MarketDataProvider,
   type Quote,
@@ -63,8 +65,8 @@ async function daily(
     });
   }
   const rows = await http
-    .get<{ date: string; close: number }[]>(
-      `/tiingo/daily/${encodeURIComponent(ref.symbol.toLowerCase())}/prices`,
+    .get<{ date: string; close: number; splitFactor?: number }[]>(
+      `/tiingo/daily/${encodeURIComponent(dashedClass({ currency: 'USD', ...ref }).toLowerCase())}/prices`,
       { startDate: from, endDate: to },
     )
     .catch((error: unknown) => {
@@ -72,11 +74,13 @@ async function daily(
         throw new SymbolNotFoundError('Tiingo', ref);
       throw error;
     });
-  return (Array.isArray(rows) ? rows : []).flatMap((p) => {
-    const date = toLocalDate(p.date);
-    const close = toDecimalString(p.close);
-    return date && close ? [{ date, close }] : [];
-  });
+  return inTodaysUnits(
+    (Array.isArray(rows) ? rows : []).flatMap((p) => {
+      const date = toLocalDate(p.date);
+      const close = toDecimalString(p.close);
+      return date && close ? [{ date, close, newPerOld: p.splitFactor || 1 }] : [];
+    }),
+  );
 }
 
 export const tiingoProvider: MarketDataProvider = {

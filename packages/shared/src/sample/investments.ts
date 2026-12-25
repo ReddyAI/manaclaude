@@ -6,7 +6,7 @@ import type {
   Security,
   TaxLot,
 } from '../model/investment';
-import { addMonths } from '../dates/dates';
+import { addDays, addMonths, dayOfWeek } from '../dates/dates';
 import { deriveLotsFifo } from '../investments/lots';
 import { addDec, valueInMinor } from '../money/decimal';
 import { createRandom } from './random';
@@ -391,6 +391,25 @@ export function sampleInvestmentData(today: LocalDate, now: IsoDateTime): Sample
         currency: sec.currency,
       });
     });
+  }
+
+  // Every trading day of the last two weeks, walking back from the same price.
+  const days = createRandom(77);
+  for (const sec of SAMPLE_SECURITIES) {
+    const vol = sec.assetClass === 'crypto' ? 0.03 : sec.assetClass === 'bonds' ? 0.002 : 0.014;
+    let close = Number(SAMPLE_PRICES[sec.id] ?? '0');
+    for (let back = 1; back <= 13; back += 1) {
+      const date = addDays(today, -back);
+      const weekday = dayOfWeek(date);
+      if (sec.type !== 'crypto' && (weekday === 0 || weekday === 6)) continue;
+      close /= 1.0004 + (days.next() - 0.5) * 2 * vol;
+      prices.push({
+        securityId: sec.id,
+        date,
+        close: close.toFixed(2),
+        currency: sec.currency,
+      });
+    }
   }
 
   return {

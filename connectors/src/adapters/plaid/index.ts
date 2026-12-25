@@ -93,6 +93,15 @@ interface PlaidBalances {
   unofficial_currency_code?: string | null;
 }
 
+/** What cards, mortgages and student loans have in common in /liabilities/get. */
+interface PlaidDebt {
+  account_id: string;
+  next_payment_due_date?: string | null;
+  /** Mortgages have no statement. */
+  last_statement_balance?: number | null;
+  last_statement_issue_date?: string | null;
+}
+
 export interface PlaidAccount {
   account_id: string;
   balances: PlaidBalances;
@@ -538,32 +547,49 @@ export async function syncPlaid(
     }
   }
 
-  // Liabilities: APR for cards, rates for loans.
+  // Liabilities: what cards and loans cost, when the next payment is due and the least it takes.
   if (plaidAccounts.some((a) => a.type === 'credit' || a.type === 'loan')) {
     try {
       const liab = await http.post<{
         liabilities: {
           credit?:
-            { account_id: string; aprs?: { apr_percentage: number; apr_type?: string }[] }[] | null;
-          mortgage?: { account_id: string; interest_rate?: { percentage: number } | null }[] | null;
-          student?: { account_id: string; interest_rate_percentage?: number | null }[] | null;
+            | (PlaidDebt & {
+                aprs?: { apr_percentage: number; apr_type?: string }[];
+                minimum_payment_amount?: number | null;
+              })[]
+            | null;
+          mortgage?:
+            | (PlaidDebt & {
+                interest_rate?: { percentage: number } | null;
+                next_monthly_payment?: number | null;
+              })[]
+            | null;
+          student?:
+            | (PlaidDebt & {
+                interest_rate_percentage?: number | null;
+                minimum_payment_amount?: number | null;
+              })[]
+            | null;
         };
       }>('/liabilities/get', auth);
-      const rates = new Map<string, number>();
+      const accounts = new Map(result.accounts.map((a) => [a.externalId, a]));
+      const note = (debt: PlaidDebt, rate: number | null | undefined, least?: number | null) => {
+        const account = accounts.get(debt.account_id);
+        if (!account) return;
+        if (rate != null) account.interestRate = toDecimalString(rate);
+        account.nextPaymentDue = toLocalDate(debt.next_payment_due_date);
+        account.minimumPayment = toMinorOrNull(least, account.currency) || null;
+        account.statementBalance = toMinorOrNull(debt.last_statement_balance, account.currency);
+        account.statementDate = toLocalDate(debt.last_statement_issue_date);
+      };
       for (const c of liab.liabilities.credit ?? []) {
         const purchase = c.aprs?.find((x) => x.apr_type === 'purchase_apr') ?? c.aprs?.[0];
-        if (purchase) rates.set(c.account_id, purchase.apr_percentage);
+        note(c, purchase?.apr_percentage, c.minimum_payment_amount);
       }
-      for (const m of liab.liabilities.mortgage ?? []) {
-        if (m.interest_rate) rates.set(m.account_id, m.interest_rate.percentage);
-      }
-      for (const s of liab.liabilities.student ?? []) {
-        if (s.interest_rate_percentage != null) rates.set(s.account_id, s.interest_rate_percentage);
-      }
-      for (const a of result.accounts) {
-        const rate = rates.get(a.externalId);
-        if (rate !== undefined) a.interestRate = toDecimalString(rate);
-      }
+      for (const m of liab.liabilities.mortgage ?? [])
+        note(m, m.interest_rate?.percentage, m.next_monthly_payment);
+      for (const s of liab.liabilities.student ?? [])
+        note(s, s.interest_rate_percentage, s.minimum_payment_amount);
     } catch (error) {
       const code = plaidErrorCode(error);
       if (!(code && SKIP_PRODUCT_CODES.has(code))) throw error;
@@ -584,7 +610,7 @@ export async function createPlaidUpdateLinkToken(
 ): Promise<string> {
   const http = client(ctx);
   const resp = await http.post<{ link_token: string }>('/link/token/create', {
-    client_name: 'ManaClaude',
+    client_name: 'Passbook',
     language: 'en',
     country_codes: ['US'],
     user: { client_user_id: opts.userId },

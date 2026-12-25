@@ -7,11 +7,15 @@ import {
   classifyAccountType,
   computeBudgetMonth,
   convertAmount,
+  debtDue,
+  debtFacts,
+  DEBT_PAYMENT_DAYS,
   firstDayOfMonth,
   formatMoney,
   formatMonth,
   formatShortDate,
   goalProgress,
+  isDebtPayment,
   isPersonTag,
   isSomeonesShare,
   lastDayOfMonth,
@@ -51,6 +55,7 @@ import {
 import { z } from 'zod';
 import { selectAll } from '../db/table';
 import {
+  balanceSnapshotsTable,
   activitiesTable,
   budgetsTable,
   categoriesTable,
@@ -91,6 +96,8 @@ export const LOOKUPS = {
     'bills, subscriptions and regular income: amount, how often, next date and price changes, and what is due in the next 30 days.',
   plan: 'what is left to spend this month after bills and savings.',
   net_worth: 'net worth now by kind of account, and at the end of each month from "from" to "to".',
+  debts:
+    'credit cards and loans: what is owed, the interest, when the next payment is due, the least it takes and whether it is paid.',
   investments:
     'what is held: value, cost and gain. With text (a symbol or a name) also when each part was bought.',
   trades:
@@ -703,6 +710,82 @@ async function netWorth(b: Books, q: Lookup): Promise<Found> {
   };
 }
 
+/** What cards and loans ask for, and how the next due date of each stands. */
+async function debts(b: Books): Promise<Found> {
+  const owed = b.accounts.filter(
+    (a) =>
+      !a.hidden &&
+      classifyAccountType(a.type) === 'liability' &&
+      a.manualBalance?.currentKnown !== false,
+  );
+  if (owed.length === 0) return { lines: ['No credit cards or loans yet.'] };
+  const ids = JSON.stringify(owed.map((a) => a.id));
+  // A due date that was missed, the payments before it and what was owed then.
+  const since = addDays(b.today, -DEBT_PAYMENT_DAYS - 40);
+  const [rows, readings] = await Promise.all([
+    selectAll(
+      b.db,
+      transactionsTable,
+      'account_id IN (SELECT value FROM json_each(?)) AND amount > 0 AND date >= ?',
+      [ids, since],
+    ),
+    selectAll(
+      b.db,
+      balanceSnapshotsTable,
+      'account_id IN (SELECT value FROM json_each(?)) AND date >= ?',
+      [ids, since],
+      'date DESC',
+    ),
+  ]);
+  const lines = owed.map((account) => {
+    const money = (n: MinorUnits) => formatMoney(n, account.currency);
+    const terms = b.settings.debtTerms?.[account.id];
+    const facts = debtFacts(account, terms, b.today);
+    const due = debtDue({
+      account,
+      facts,
+      terms,
+      payments: rows.filter(
+        (t) => t.accountId === account.id && isDebtPayment(t, account.type, b.treatment),
+      ),
+      owedOn: (day) =>
+        readings.find((r) => r.accountId === account.id && r.date <= day)?.balance ?? null,
+      today: b.today,
+    });
+    return [
+      `${account.name} (${account.type.replaceAll('_', ' ')})`,
+      `${money(account.balance)} owed`,
+      ...(facts.rate === null ? [] : [`${facts.rate}% interest a year`]),
+      ...(facts.minimum === null ? [] : [`at least ${money(facts.minimum)} a month`]),
+      due === null
+        ? facts.due === null
+          ? 'no due date is known'
+          : 'nothing to pay now'
+        : due.state === 'late'
+          ? `was due ${due.date}, no payment seen`
+          : `due ${due.date}, ${
+              due.state === 'paid'
+                ? `paid ${money(due.paid)}`
+                : due.paid > 0
+                  ? `only ${money(due.paid)} paid`
+                  : 'not paid yet'
+            }`,
+      ...(due?.statementLeft
+        ? [`${money(due.statementLeft)} of the last statement is still to pay`]
+        : []),
+      ...(terms?.autopay ? ['it is paid automatically'] : []),
+    ].join(' | ');
+  });
+  const values = owed.map((a) => toMain(b, a.balance, a.currency));
+  const total = values.reduce<MinorUnits>((s, v) => s + (v ?? 0), 0);
+  return {
+    lines: [
+      `Owed in all: ${totalOf(b, total)}.${values.includes(null) ? ' Some are left out of that, because an exchange rate is missing.' : ''}`,
+      ...atMost(lines),
+    ],
+  };
+}
+
 const matching = (text: string | null, ...fields: (string | null | undefined)[]) => {
   const want = text?.toLowerCase().split(/\s+/) ?? [];
   const all = fields.filter(Boolean).join(' ').toLowerCase();
@@ -1034,6 +1117,8 @@ export function lookupLabel(b: Books, asked: Lookup): string {
       return `Spending plan for ${formatMonth(monthOf(b.today))}`;
     case 'net_worth':
       return q.from || q.to ? `Net worth, ${range}` : 'Net worth, last 12 months';
+    case 'debts':
+      return 'Credit cards and loans';
     case 'investments':
       return `Investments${about}`;
     case 'trades':
@@ -1056,6 +1141,7 @@ const RUN: Record<LookupKind, (b: Books, q: Lookup) => Promise<Found>> = {
   bills,
   plan,
   net_worth: netWorth,
+  debts,
   investments,
   trades,
   receipts,

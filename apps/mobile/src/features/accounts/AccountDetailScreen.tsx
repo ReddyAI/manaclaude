@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { formatMoney, type Transaction } from '@manaclaude/shared';
+import { classifyAccountType, formatMoney, type Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { Badge } from '../../design/components/Controls';
 import { EmptyState } from '../../design/components/Decor';
@@ -19,6 +19,7 @@ import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { goBack } from '../../navigation/navigate';
 import { CurrencyChip } from '../currency/CurrencyChip';
+import { DebtSection } from '../debts/DebtSection';
 import { DayHeader } from '../transactions/DayHeader';
 import { groupByDay } from '../transactions/display';
 import { TransactionDetailSheet } from '../transactions/TransactionDetailSheet';
@@ -196,6 +197,9 @@ export function AccountDetailScreen() {
                     </>
                   ) : null}
                 </HStack>
+              ) : null}
+              {classifyAccountType(account.type) === 'liability' ? (
+                <DebtSection accountId={account.id} />
               ) : null}
             </View>
           }

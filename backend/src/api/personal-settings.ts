@@ -122,10 +122,18 @@ export const personalSettings = {
         dueDay: z.number().int().min(1).max(31),
         minimum: positive,
         interestRate: percent,
+        paidInFull: z.boolean(),
+        autopay: z.boolean(),
       })
       .partial()
       .strict(),
   ),
+  debtPlan: z
+    .object({
+      extra: z.object({ amount: positive, currency }).strict(),
+      order: z.enum(['rate', 'balance']),
+    })
+    .strict(),
   giftCardsInNetWorth: z.boolean(),
   sharing: z
     .object({

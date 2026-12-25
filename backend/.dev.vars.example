@@ -25,5 +25,9 @@ SOPHTRON_USER_ID=
 SOPHTRON_ACCESS_KEY=
 KITE_API_KEY=
 KITE_API_SECRET=
+# Other sources of closing prices, for when Yahoo Finance (no key) doesn't answer. One is plenty.
+TWELVEDATA_API_KEY=
+TIINGO_API_TOKEN=
+EODHD_API_KEY=
 # "true" lets the app link banks through Plaid (off by default; see docs/setup.md, step 7).
 PLAID_LINK_ENABLED=

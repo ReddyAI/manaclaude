@@ -89,8 +89,15 @@ export interface Account extends Timestamps {
   hidden: boolean;
   /** Cash accounts only: the default target of cash quick-add for this currency. */
   isDefaultCash: boolean;
-  /** Loans: annual interest rate in percent ("6.49"), when known. */
+  /** Loans and cards: annual interest rate in percent ("6.49"), when known. */
   interestRate: string | null;
+  /** Loans and cards: the day the next payment is due, when the bank says. */
+  nextPaymentDue?: LocalDate | null;
+  /** Loans and cards: the least that payment takes, when the bank says. */
+  minimumPayment?: MinorUnits | null;
+  /** Cards: what the last statement came to and the day it was made, when the bank says. */
+  statementBalance?: MinorUnits | null;
+  statementDate?: LocalDate | null;
   /** Date the account was opened or first tracked. */
   openedOn: LocalDate | null;
 }

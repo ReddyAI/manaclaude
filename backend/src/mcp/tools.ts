@@ -56,6 +56,7 @@ export const READ_TOOLS = [
   'shared_costs',
   'savings_goals',
   'gift_cards',
+  'cards_and_loans',
 ] as const;
 
 export const WRITE_TOOLS = [
@@ -581,6 +582,18 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
       annotations: READ,
     },
     () => look({ kind: 'cards' }),
+  );
+
+  server.registerTool(
+    'cards_and_loans',
+    {
+      title: 'Credit cards and loans',
+      description:
+        'What is owed on each credit card and loan, its interest, when the next payment is due, the least it takes and whether it is paid.',
+      inputSchema: {},
+      annotations: READ,
+    },
+    () => look({ kind: 'debts' }),
   );
 
   // ---- Write tools: off by default, separate group --------------------------

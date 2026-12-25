@@ -105,8 +105,22 @@ export const PLACES: readonly Place[] = [
     'investments',
     '/networth/investments',
     ['Investments', 'holdings', 'stocks', 'portfolio'],
-    'holdings, gains and tax lots',
+    'holdings, their gains and what they did today; each opens a page with its price, tax lots and trades',
     { via: 'link-networth/investments' },
+  ),
+  page(
+    'trades',
+    '/networth/investments/activity',
+    ['Trades and dividends', 'trades', 'dividends'],
+    'every buy, sale and dividend, month by month',
+    { via: 'invest-activity-all' },
+  ),
+  page(
+    'debts',
+    '/networth/debts',
+    ['Cards and loans', 'debts', 'payoff plan', 'due dates'],
+    'what is owed on cards and loans, when all of it is paid off, and how much extra goes there each month; each row opens a form for its due day, smallest payment and interest',
+    { via: 'open-debts' },
   ),
   page(
     'planning',
