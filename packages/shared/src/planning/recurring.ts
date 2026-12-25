@@ -89,3 +89,26 @@ export function upcomingCharges(
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.item.name.localeCompare(b.item.name));
 }
+
+export interface UntilPayday {
+  /** The next income to arrive. */
+  payday: LocalDate;
+  item: RecurringItem;
+  /** Money still to go out before that day, soonest first. */
+  charges: { item: RecurringItem; date: LocalDate }[];
+}
+
+/**
+ * What has to be paid before the next income arrives: bills due from today
+ * up to the day before it. Null without a known payday in the next 45 days.
+ */
+export function untilPayday(items: readonly RecurringItem[], today: LocalDate): UntilPayday | null {
+  const coming = upcomingCharges(items, today, 45);
+  const pay = coming.find((c) => c.item.kind === 'income' && c.date > today);
+  if (!pay) return null;
+  return {
+    payday: pay.date,
+    item: pay.item,
+    charges: coming.filter((c) => c.item.expectedAmount < 0 && c.date < pay.date),
+  };
+}

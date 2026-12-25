@@ -41,6 +41,7 @@ import Eye from 'lucide-react-native/icons/eye';
 import EyeOff from 'lucide-react-native/icons/eye-off';
 import FileUp from 'lucide-react-native/icons/file-up';
 import Film from 'lucide-react-native/icons/film';
+import Flag from 'lucide-react-native/icons/flag';
 import Fuel from 'lucide-react-native/icons/fuel';
 import Funnel from 'lucide-react-native/icons/funnel';
 import Gamepad from 'lucide-react-native/icons/gamepad-2';
@@ -145,6 +146,7 @@ const UI_ICONS = {
   eye: Eye,
   'eye-off': EyeOff,
   'file-up': FileUp,
+  flag: Flag,
   funnel: Funnel,
   'hand-coins': HandCoins,
   info: Info,

@@ -10,6 +10,7 @@ import {
   lastDayOfMonth,
   monthOf,
   personOn,
+  reportTreatment,
   UNCATEGORIZED,
   type CurrencyCode,
   type FilterFlag,
@@ -100,6 +101,8 @@ export const FLAG_LABEL: Record<FilterFlag, string> = {
   receipt: 'With a receipt',
   excluded: 'Left out of reports',
   edited: 'Changed by hand',
+  spending: 'Counts as spending',
+  income: 'Counts as income',
 };
 
 /** The first and last day a filter covers; null where it is open. */
@@ -209,6 +212,7 @@ export function findTransactions(
   const names = new Set(f.names);
   const kinds = new Set(f.kinds);
   const flags = new Set(f.flags);
+  const sides = new Set<string>(f.flags.filter((x) => x === 'spending' || x === 'income'));
   const tagNames = memoOn(
     data.tags,
     'names',
@@ -255,6 +259,7 @@ export function findTransactions(
     if (flags.has('receipt') && (whole ?? t).receiptId === null) return false;
     if (flags.has('excluded') && !t.excluded) return false;
     if (flags.has('edited') && t.userEditedFields.length === 0) return false;
+    if (sides.size > 0 && !sides.has(reportTreatment(t, lookups.treatment).kind)) return false;
     if (!inRange(t) && !(whole && inRange(whole))) return false;
     return words.every(
       (w) =>

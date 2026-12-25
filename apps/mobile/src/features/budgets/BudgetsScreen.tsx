@@ -34,9 +34,10 @@ import { CurrencyChip } from '../currency/CurrencyChip';
 import { budgetsNoRateText, skippedTransactionsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { goTo } from '../../navigation/navigate';
+import { categoryPath } from '../reports/category';
 import { copyBudgetsFromPreviousMonth } from './actions';
 import { BudgetEditSheet } from './BudgetEditSheet';
-import { BudgetLineRow } from './BudgetLineRow';
+import { BudgetLineRow, isOver } from './BudgetLineRow';
 import { allCollapsed, budgetGroupKey, setAllCollapsed, toggleCollapsed } from './collapse';
 import { spendingPace } from './pace';
 import { SpendingPlanView } from './SpendingPlanView';
@@ -146,6 +147,11 @@ export function BudgetsScreen() {
   const editLine = editing?.categoryId
     ? (data.budgets.find((b) => b.month === month && b.categoryId === editing.categoryId) ?? null)
     : null;
+  /** A month still to come has nothing to read, so its row goes straight to the amount. */
+  const openLine = (categoryId: string) => {
+    if (month > thisMonth) setEditing({ categoryId });
+    else goTo(categoryPath(categoryId, { side: 'spending', month }));
+  };
   const categoryName = (id: string) => lookups.categoriesById.get(id)?.name ?? id;
   const hasLater = months.some((m) => m > month);
 
@@ -166,7 +172,7 @@ export function BudgetsScreen() {
   const sections = groups.map((group) => {
     const groupAvail = group.lines.reduce((s, l) => s + l.available, 0);
     const folded = (collapsed ?? []).includes(group.key);
-    const leftText = `${money(Math.abs(groupAvail))} ${groupAvail < 0 ? 'over' : 'left'}`;
+    const leftText = `${money(Math.abs(groupAvail))} ${isOver(groupAvail) ? 'over' : 'left'}`;
     return {
       id: group.id,
       // Rows plus the title: how tall the group is, to even out two columns.
@@ -195,7 +201,7 @@ export function BudgetsScreen() {
               category={lookups.categoriesById.get(line.categoryId)}
               currency={currency}
               marker={progressThroughMonth}
-              onPress={() => setEditing({ categoryId: line.categoryId })}
+              onPress={() => openLine(line.categoryId)}
             />
           ))}
         </Section>
@@ -339,8 +345,15 @@ export function BudgetsScreen() {
           showChevron
         />
         <ListRow
+          title="Year in review"
+          subtitle="What a year cost, and what it went on"
+          leading={<IconBadge icon="chart-column" color="c10" />}
+          onPress={() => goTo('/recaps/year')}
+          showChevron
+        />
+        <ListRow
           title="Cash flow"
-          subtitle="Income and spending month by month"
+          subtitle="By category, shop, account or tag, for any months"
           leading={<IconBadge icon="arrow-left-right" color="c5" />}
           onPress={() => goTo('/reports')}
           showChevron

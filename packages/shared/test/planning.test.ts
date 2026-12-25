@@ -13,6 +13,7 @@ import {
   projectFire,
   realReturn,
   spendingPlan,
+  untilPayday,
   upcomingCharges,
   weeklyPeriod,
   type CategoryBudget,
@@ -282,6 +283,35 @@ describe('recurring helpers', () => {
       'rent@2026-11-10',
       'wk@2026-11-13',
     ]);
+  });
+
+  it('finds what is due before the next payday', () => {
+    const items = [
+      recurring({
+        id: 'pay',
+        kind: 'income',
+        frequency: 'biweekly',
+        nextDueDate: '2026-11-20',
+        expectedAmount: 400_000,
+      }),
+      recurring({ id: 'today', nextDueDate: '2026-11-05', expectedAmount: -1 }),
+      recurring({ id: 'wk', frequency: 'weekly', nextDueDate: '2026-11-10', expectedAmount: -1 }),
+      recurring({ id: 'same-day', nextDueDate: '2026-11-20', expectedAmount: -1 }),
+      recurring({ id: 'after', nextDueDate: '2026-11-25', expectedAmount: -1 }),
+    ];
+    const out = untilPayday(items, '2026-11-05')!;
+    expect(out.payday).toBe('2026-11-20');
+    expect(out.item.id).toBe('pay');
+    expect(out.charges.map((c) => `${c.item.id}@${c.date}`)).toEqual([
+      'today@2026-11-05',
+      'wk@2026-11-10',
+      'wk@2026-11-17',
+    ]);
+    // Money that arrives today is here already, and without a known payday there is no answer.
+    expect(
+      untilPayday([recurring({ ...items[0]!, nextDueDate: '2026-11-05' })], '2026-11-05')?.payday,
+    ).toBe('2026-11-19');
+    expect(untilPayday(items.slice(1), '2026-11-05')).toBeNull();
   });
 });
 

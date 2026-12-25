@@ -1891,3 +1891,18 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - The connector for his Claude and Perplexity apps got five more read tools on the same code: single items bought, trades and dividends, shared costs, goals, gift cards (`docs/mcp.md`).
 - A small model that doesn't manage the asked-for format gets one try in plain words.
 - Reading rows from D1 takes about a quarter of the time it did (`backend/src/db/table.ts`): 5,000 transactions went from 75 to about 17 ms of processor time.
+
+### Reports by category, and a year in review
+
+- The reports page can be split by category, group, shop or account, as a list or as blocks whose size is their share, and says how the period compares with the one before it.
+- A category has its own page: this month against a usual one, twelve months of bars, the budget, the shops and the transactions. Budget, reports and recaps all open it.
+- `/recaps/year` looks back at a whole year: the dearest and cheapest months, what was kept, the shops paid the most, the biggest purchases.
+- Comparisons are with the same number of days right before, and only where the history reaches that far. A usual month is the average of up to 12 full months, at least two, never the month the history starts in.
+- The month sums come from one pass over the history (`features/reports/months.ts`), which insights use too.
+
+### Insights, and choosing Home's cards
+
+- The Insights card and its page say what is worth knowing: an account running low, bills before payday that the balance doesn't cover, a gift card about to run out, a price that went up, a budget heading over, a category well above a usual month, what was kept last month, a goal reached, a round number of net worth, months of spending sitting in checking. They are worked out on the device from rules (`features/insights/insights.ts`), with no AI.
+- One that was put away stays away until there is something new to say. Those that can't wait move the card up under the alerts.
+- A low-balance reminder is off until an amount is set for that account.
+- Home's cards can be moved, taken off and put back from the end of Home or from Settings, Display. An arrangement made by hand is never changed by the app.

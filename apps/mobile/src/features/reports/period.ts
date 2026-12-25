@@ -1,5 +1,6 @@
 import {
   addMonthsToMonth,
+  daysInMonth,
   firstDayOfMonth,
   formatMonth,
   formatMonthShort,
@@ -104,4 +105,28 @@ function periodLabel(
       : `${formatMonthShort(first)} 1 to ${formatShortDate(to, today)}`;
   }
   return `${formatShortDate(from, today)} to ${formatShortDate(to, today)}`;
+}
+
+/**
+ * The stretch right before a period, to compare it with: the same number of
+ * months, up to the same day when the last one is still running. This year is
+ * compared with the same days last year.
+ */
+export function periodBefore(
+  preset: PeriodPreset,
+  period: ReportPeriod,
+  today: LocalDate,
+): { from: LocalDate; to: LocalDate; label: string } {
+  const last = period.months.length - 1;
+  const by = preset === 'this_year' ? 12 : last + 1;
+  const months = period.months.map((m) => addMonthsToMonth(m, -by));
+  const end = months[last]!;
+  const day = Number(period.to.slice(8, 10));
+  const whole = period.to === lastDayOfMonth(period.months[last]!);
+  const from = firstDayOfMonth(months[0]!);
+  const to =
+    whole || day > daysInMonth(end)
+      ? lastDayOfMonth(end)
+      : `${end}-${String(day).padStart(2, '0')}`;
+  return { from, to, label: periodLabel(from, to, months, today) };
 }

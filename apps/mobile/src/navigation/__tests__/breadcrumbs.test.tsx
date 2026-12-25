@@ -33,7 +33,7 @@ describe('breadcrumb trails', () => {
   it('lead from the tab to the screen', () => {
     expect(labels(['transactions', 'review'])).toEqual(['Transactions', 'Review']);
     expect(labels(['reports'])).toEqual(['Home', 'Cash flow']);
-    expect(labels(['reports', 'transactions'])).toEqual(['Home', 'Cash flow', 'Transactions']);
+    expect(labels(['reports', 'category'])).toEqual(['Home', 'Cash flow', 'Category']);
     expect(labels(['passes', '[id]'])).toEqual(['Accounts', 'Gift cards and passes', 'Pass']);
     expect(labels(['vault', '[id]'])).toEqual(['Accounts', 'Stored statements', 'Stored file']);
     expect(labels(['orders'])).toEqual(['Transactions', 'Amazon orders']);
@@ -124,7 +124,7 @@ describe('the breadcrumb bar', () => {
     const listed = await render(<Breadcrumbs />);
     expect(screen.queryByTestId('breadcrumbs')).toBeNull();
     await listed.unmount();
-    mockSegments = ['reports', 'transactions'];
+    mockSegments = ['reports', 'category'];
     const under = await render(<Breadcrumbs />);
     expect(screen.getByTestId('breadcrumbs')).toBeTruthy();
     await under.unmount();

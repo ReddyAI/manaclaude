@@ -14,6 +14,11 @@ export function usedShare(line: Pick<BudgetLine, 'spent' | 'budgeted' | 'rolledO
   return line.spent > 0 || total < 0 ? 2 : 0;
 }
 
+/** Over by at least what the amount shows: a few cents too much is "$0 left", never "$0 over". */
+export function isOver(available: number): boolean {
+  return available < 0 && Math.round(-available / 100) > 0;
+}
+
 /** "$160 of $200", and what last month's rollover did to it. */
 export function spentOfText(line: BudgetLine, currency: CurrencyCode): string {
   const money = (v: number) => formatMoney(v, currency, { cents: 'never' });
@@ -24,7 +29,7 @@ export function spentOfText(line: BudgetLine, currency: CurrencyCode): string {
     : `${spent}, less ${money(-line.rolledOver)} overspent before`;
 }
 
-/** One category's budget: what is left, and a bar coloured by pace. */
+/** One category's budget: what is left, and a bar coloured by pace. Opens the category. */
 export function BudgetLineRow({
   line,
   category,
@@ -39,11 +44,12 @@ export function BudgetLineRow({
   marker: number;
   onPress: () => void;
 }) {
-  const over = line.available < 0;
+  const over = isOver(line.available);
   const name = category?.name ?? line.categoryId;
+  const left = formatMoney(Math.abs(line.available), currency, { cents: 'never' });
   return (
     <PressableRow
-      accessibilityLabel={`Edit ${name} budget`}
+      accessibilityLabel={`${name}, ${left} ${over ? 'over' : 'left'}, ${spentOfText(line, currency)}`}
       onPress={onPress}
       pressHaptic="tap"
       testID={`budget-${line.categoryId}`}

@@ -1,7 +1,10 @@
 import {
   ACTIVE_TRANSFER_LINK_STATUSES,
+  convertAmount,
+  summarizeSpending,
   UNCATEGORIZED,
   type FinanceDataset,
+  type Transaction,
   type TransactionFilter,
 } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
@@ -193,6 +196,32 @@ describe('what a filter finds', () => {
     const pending = find({ flags: ['pending'] }, data).rows;
     expect(pending.length).toBeGreaterThan(0);
     expect(pending.every((p) => p.pending)).toBe(true);
+  });
+
+  it('finds what reports count as spending or income, adding up to the same total', () => {
+    const month = { from: '2026-10-01', to: '2026-10-31' };
+    const { treatment } = buildLookups(base);
+    const total = summarizeSpending(base.transactions, treatment, {
+      ...month,
+      currency: 'USD',
+      rates: base.fxRates,
+    });
+    const sum = (list: readonly Transaction[]) =>
+      list.reduce(
+        (s, t) =>
+          s +
+          (convertAmount(t.amount, t.currency, 'USD', base.fxRates, {
+            mode: 'on',
+            date: t.date,
+          }) ?? 0),
+        0,
+      );
+    expect(total.spending).toBeGreaterThan(0);
+    expect(sum(find({ ...month, flags: ['spending'] }).counted)).toBe(-total.spending);
+    expect(sum(find({ ...month, flags: ['income'] }).counted)).toBe(total.income);
+    const either = find({ ...month, flags: ['income', 'spending'] });
+    expect(sum(either.counted)).toBe(total.income - total.spending);
+    expect(either.rows.some((t) => t.transferLinkId !== null)).toBe(false);
   });
 
   it('finds a split through its parts and adds up only the parts that match', () => {

@@ -3,7 +3,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { formatMoney, type Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
-import { IconButton } from '../../design/components/Button';
+import { Button, IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Columns, useWide } from '../../design/components/Columns';
 import { Banner } from '../../design/components/Decor';
@@ -17,22 +17,19 @@ import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { useLookups } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { AlertsButton, AlertsEntry } from '../alerts/AlertsEntry';
+import { InsightsCard } from '../insights/InsightsCard';
+import { useInsights } from '../insights/useInsights';
 import { Amount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { CashFlowEntry } from '../reports/CashFlowEntry';
 import { SharedCard } from '../sharing/SharedCard';
 import { CashQuickAddButton } from '../transactions/CashQuickAdd';
 import { TransactionDetailSheet } from '../transactions/TransactionDetailSheet';
-import {
-  orderCards,
-  SAFE_TO_SPEND_CARDS,
-  splitColumns,
-  WIDGET_CARDS,
-  type DashboardCardId,
-} from './cardOrder';
+import { homeOrder, splitColumns, type DashboardCardId } from './cardOrder';
 import { BudgetCard, NetWorthCard, RecentCard, UpcomingCard } from './cards/HomeCards';
 import { ReviewInbox } from './cards/ReviewInbox';
 import { SpendingPulse } from './cards/SpendingPulse';
+import { HomeCardsSheet } from './HomeCardsSheet';
 import { cycleLook } from './lookCycle';
 import { useHome } from './useHome';
 import { WelcomeSurveyGate } from './WelcomeSurvey';
@@ -41,21 +38,25 @@ import { WelcomeSurveyGate } from './WelcomeSurvey';
  * Home. One number and its chart at the top, then what needs you (alerts,
  * transactions to review, bills coming up), then how things stand. Two layouts
  * behind a setting: widgets, led by what is left of the budgets, or one
- * safe-to-spend number. The first-run survey's answers order the cards.
+ * safe-to-spend number. The first-run survey's answers order the cards, until
+ * you arrange them yourself with the button at the end.
  */
 export function DashboardScreen() {
   const lookups = useLookups();
   const { numbers: home, queue, recent } = useHome();
-  const { dashboardLayout, dashboardGoals } = useSettings();
+  const settings = useSettings();
+  const insights = useInsights().shown;
   const wide = useWide();
   const backend = useBackendStatus();
   const backendReady = isBackendReady(useBackendConfig());
   const refreshControl = useRefreshControl();
   const [open, setOpen] = useState<Transaction | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const { spending, currency } = home;
 
   const cards: Record<DashboardCardId, ReactNode> = {
     alerts: <AlertsEntry />,
+    insights: <InsightsCard insights={insights} />,
     review: <ReviewInbox queue={queue} lookups={lookups} onOpen={setOpen} />,
     upcoming: <UpcomingCard home={home} categories={lookups.categoriesById} wide={wide} />,
     shared: <SharedCard />,
@@ -111,7 +112,7 @@ export function DashboardScreen() {
     ),
   };
 
-  const safe = dashboardLayout === 'safe_to_spend';
+  const safe = settings.dashboardLayout === 'safe_to_spend';
   const hero = safe ? (
     <Hero
       label="Safe to spend this month"
@@ -133,7 +134,7 @@ export function DashboardScreen() {
   ) : (
     <SpendingPulse home={home} show="left" />
   );
-  const order = orderCards(safe ? SAFE_TO_SPEND_CARDS : WIDGET_CARDS, dashboardGoals);
+  const order = homeOrder(settings, insights[0]?.urgent);
   const [main, side] = splitColumns(order);
   const stack = (ids: readonly DashboardCardId[]) =>
     ids.map((id) => <Fragment key={id}>{cards[id]}</Fragment>);
@@ -194,6 +195,15 @@ export function DashboardScreen() {
           {stack(order)}
         </>
       )}
+      <Button
+        label="Choose cards"
+        icon="sliders-horizontal"
+        variant="ghost"
+        size="sm"
+        onPress={() => setChoosing(true)}
+        testID="home-choose-cards"
+      />
+      <HomeCardsSheet visible={choosing} onClose={() => setChoosing(false)} />
       <WelcomeSurveyGate />
       <TransactionDetailSheet txn={open} lookups={lookups} onClose={() => setOpen(null)} />
     </Screen>

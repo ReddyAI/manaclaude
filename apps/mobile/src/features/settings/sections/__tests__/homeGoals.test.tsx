@@ -23,19 +23,23 @@ describe('Settings, Home', () => {
     );
   });
 
-  it('says the usual order is used when nothing is picked, and cannot reset', async () => {
+  it('lists the usual cards when nothing is picked, with nothing to go back to', async () => {
     await renderSection();
-    expect(screen.getByText(/Nothing picked/)).toBeTruthy();
-    expect(screen.getByTestId('home-goals-reset').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByText(/Answer in a few taps/)).toBeTruthy();
+    expect(screen.getByTestId('home-cards-now').props.children).toMatch(/^Alerts, To review, /);
+    await fireEvent.press(screen.getByTestId('home-cards-open'));
+    expect(screen.queryByTestId('home-cards-reset')).toBeNull();
   });
 
-  it('names the picks and resets them', async () => {
+  it('names the picks, and goes back to the usual cards', async () => {
     await act(() => updateSettings({ dashboardGoals: ['budget', 'save_goals'] }));
     await renderSection();
     expect(screen.getByText(/Stick to a budget, Save for goals/)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('home-goals-reset'));
+    expect(screen.getByTestId('home-cards-now').props.children).toMatch(/^Budget, Cash flow, /);
+    await fireEvent.press(screen.getByTestId('home-cards-open'));
+    await fireEvent.press(screen.getByTestId('home-cards-reset'));
     expect(getSettings().dashboardGoals).toEqual([]);
-    expect(screen.getByText(/Nothing picked/)).toBeTruthy();
+    expect(screen.getByTestId('home-cards-now').props.children).toMatch(/^Alerts, To review, /);
   });
 
   it('retakes the survey with the saved picks', async () => {

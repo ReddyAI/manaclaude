@@ -157,7 +157,7 @@ test('looks up what a question needs, answers it, and opens what it found', asyn
     await page.getByTestId('assistant-ask').click();
     await expect(page.getByTestId('ask-answer-1')).toHaveText('Your last coffee there: $12.34.');
     await page.getByTestId('ask-looked').click();
-    await expect(page.getByTestId('screen-transactions')).toBeVisible();
+    await expect(page.getByTestId('screen-transaction-list')).toBeVisible();
     await expect(page.getByText('E2E Bean Bar').last()).toBeVisible();
   } finally {
     await ai.close();

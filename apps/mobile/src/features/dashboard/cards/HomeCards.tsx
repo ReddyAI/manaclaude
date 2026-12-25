@@ -19,7 +19,7 @@ import { PressableRow } from '../../../design/components/PressableRow';
 import { Section } from '../../../design/components/Section';
 import { Text } from '../../../design/components/Text';
 import type { Lookups } from '../../../data/selectors';
-import { usedShare } from '../../budgets/BudgetLineRow';
+import { isOver, usedShare } from '../../budgets/BudgetLineRow';
 import { Amount } from '../../currency/Amount';
 import { BillAmount } from '../../sharing/BillAmount';
 import { describeTransaction } from '../../transactions/display';
@@ -161,15 +161,15 @@ export const BudgetCard = memo(function BudgetCard({
                   <Text variant="body" numberOfLines={1} style={styles.shrink}>
                     {c?.name ?? l.categoryId}
                   </Text>
-                  <Text variant="label" tone={l.available < 0 ? 'danger' : 'muted'} numeric>
+                  <Text variant="label" tone={isOver(l.available) ? 'danger' : 'muted'} numeric>
                     <MoneyText
                       amount={Math.abs(l.available)}
                       currency={currency}
                       size="small"
-                      tone={l.available < 0 ? 'danger' : 'muted'}
+                      tone={isOver(l.available) ? 'danger' : 'muted'}
                       format={{ cents: 'never' }}
                     />
-                    {l.available < 0 ? ' over' : ' left'}
+                    {isOver(l.available) ? ' over' : ' left'}
                   </Text>
                 </HStack>
                 <ProgressBar

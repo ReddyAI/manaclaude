@@ -13,11 +13,20 @@ export const FILTER_PERIODS = [
 
 export type FilterPeriod = (typeof FILTER_PERIODS)[number];
 
-export const FILTER_FLAGS = ['pending', 'unreviewed', 'receipt', 'excluded', 'edited'] as const;
+export const FILTER_FLAGS = [
+  'pending',
+  'unreviewed',
+  'receipt',
+  'excluded',
+  'edited',
+  'spending',
+  'income',
+] as const;
 
 /**
  * Only transactions that are still pending, not reviewed yet, have a receipt,
- * are left out of reports, or were changed by hand.
+ * are left out of reports, or were changed by hand. The last two are what
+ * reports count as spending or as income; with both set, either will do.
  */
 export type FilterFlag = (typeof FILTER_FLAGS)[number];
 

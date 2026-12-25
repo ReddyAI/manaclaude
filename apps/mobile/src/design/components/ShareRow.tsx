@@ -14,6 +14,7 @@ import { Text } from './Text';
  */
 export function ShareRow({
   icon,
+  leading,
   color,
   name,
   amount,
@@ -24,6 +25,8 @@ export function ShareRow({
   testID,
 }: {
   icon: IconName;
+  /** In place of the icon: an account's initials. */
+  leading?: ReactNode;
   color: ColorSlot;
   name: string;
   amount: ReactNode;
@@ -37,7 +40,7 @@ export function ShareRow({
   const { theme } = useUnistyles();
   const row = (
     <View style={styles.row} testID={testID}>
-      <IconBadge icon={icon} color={color} />
+      {leading ?? <IconBadge icon={icon} color={color} />}
       <View style={styles.body}>
         <View style={styles.line}>
           <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>

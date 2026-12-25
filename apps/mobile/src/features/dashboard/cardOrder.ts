@@ -1,17 +1,20 @@
-import type { DashboardGoal } from '@manaclaude/shared';
+import type { ColorSlot, DashboardGoal, HomeCards, Settings } from '@manaclaude/shared';
 import type { IconName } from '../../design/components/Icon';
 
 /**
- * The cards on Home and the order the first-run survey gives them.
+ * The cards on Home and their order.
  *
  * The number at the top (left to spend, with the spending chart) never moves.
- * Under it each layout has its usual order. The survey's answers pull the
+ * Under it each layout has its usual cards. The survey's answers pull the
  * cards that serve them to the top, in the order the answers were picked;
- * every other card keeps its usual order after them.
+ * every other card keeps its usual order after them. Once you arrange the
+ * cards yourself, yours is the order, in both layouts.
  */
 
 export type DashboardCardId =
   | 'alerts'
+  /** Worth knowing: bills your balance can't cover, prices that went up. */
+  | 'insights'
   | 'review'
   | 'upcoming'
   /** Who owes what of the costs you share. */
@@ -30,6 +33,7 @@ export const WIDGET_CARDS: readonly DashboardCardId[] = [
   'alerts',
   'review',
   'upcoming',
+  'insights',
   'shared',
   'budget',
   'netWorth',
@@ -41,16 +45,82 @@ export const WIDGET_CARDS: readonly DashboardCardId[] = [
 export const SAFE_TO_SPEND_CARDS: readonly DashboardCardId[] = [
   'billsAndReview',
   'alerts',
+  'insights',
   'shared',
   'spending',
   'cashFlow',
 ];
 
+/** What each card is called where you pick them, in the order offered. */
+export const CARD_NAMES: Record<
+  DashboardCardId,
+  { label: string; about: string; icon: IconName; color: ColorSlot }
+> = {
+  alerts: {
+    label: 'Alerts',
+    about: 'Double or unusual charges, when there are any',
+    icon: 'bell',
+    color: 'c11',
+  },
+  review: {
+    label: 'To review',
+    about: 'The next transactions to check, one tap each',
+    icon: 'check',
+    color: 'c5',
+  },
+  upcoming: {
+    label: 'Coming up',
+    about: 'Bills and paydays in the next 14 days',
+    icon: 'calendar',
+    color: 'c4',
+  },
+  insights: {
+    label: 'Insights',
+    about: 'Low balances, prices that went up, unusual months',
+    icon: 'lightbulb',
+    color: 'c10',
+  },
+  shared: { label: 'Shared costs', about: 'Who owes what', icon: 'users', color: 'c6' },
+  budget: {
+    label: 'Budget',
+    about: 'The budgets closest to their limit',
+    icon: 'chart-pie',
+    color: 'c12',
+  },
+  netWorth: {
+    label: 'Net worth',
+    about: 'What you own minus what you owe',
+    icon: 'trending-up',
+    color: 'c3',
+  },
+  cashFlow: {
+    label: 'Cash flow',
+    about: 'Money in and money out this month',
+    icon: 'arrow-left-right',
+    color: 'c1',
+  },
+  recent: { label: 'Recent', about: 'The latest transactions', icon: 'list', color: 'c7' },
+  spending: {
+    label: 'Spending this month',
+    about: 'Day by day against last month',
+    icon: 'chart-line',
+    color: 'c8',
+  },
+  billsAndReview: {
+    label: 'Bills due and to review',
+    about: 'Two numbers side by side',
+    icon: 'layout-dashboard',
+    color: 'c9',
+  },
+};
+
+const isCard = (id: string): id is DashboardCardId => Object.hasOwn(CARD_NAMES, id);
+
 /** The cards that serve each answer, most useful first. */
 export const GOAL_CARDS: Record<DashboardGoal, readonly DashboardCardId[]> = {
   track_spending: ['spending', 'recent', 'review', 'cashFlow'],
   budget: ['budget', 'billsAndReview', 'spending'],
-  bills: ['upcoming', 'billsAndReview', 'alerts'],
+  bills: ['upcoming', 'billsAndReview', 'insights', 'alerts'],
   net_worth: ['netWorth', 'cashFlow'],
   save_goals: ['cashFlow', 'netWorth'],
   pay_debt: ['netWorth', 'upcoming', 'billsAndReview'],
@@ -90,8 +160,48 @@ export function orderCards(
   return [...chosen, ...base.filter((c) => !chosen.includes(c))];
 }
 
+/**
+ * The cards under the number, top to bottom. `pressing` says an insight can't
+ * wait (a bill the balance won't cover): the card then moves up to the alerts,
+ * unless you gave the cards an order of your own.
+ */
+export function homeOrder(
+  settings: Pick<Settings, 'dashboardLayout' | 'dashboardGoals' | 'homeCards'>,
+  pressing = false,
+): DashboardCardId[] {
+  const base = settings.dashboardLayout === 'safe_to_spend' ? SAFE_TO_SPEND_CARDS : WIDGET_CARDS;
+  const usual = orderCards(base, settings.dashboardGoals);
+  const { order = [], hidden = [] } = settings.homeCards ?? {};
+  // A card this version adds is in neither list: it goes where it usually is, after yours.
+  const shown = (order.length > 0 ? [...new Set([...order, ...usual])] : usual).filter(
+    (id): id is DashboardCardId => isCard(id) && !hidden.includes(id),
+  );
+  if (!pressing || order.length > 0 || !shown.includes('insights')) return shown;
+  const rest = shown.filter((id) => id !== 'insights');
+  const at = rest[0] === 'alerts' ? 1 : 0;
+  return [...rest.slice(0, at), 'insights', ...rest.slice(at)];
+}
+
+/** The cards that are not on Home, in the order offered. */
+export function otherCards(shown: readonly DashboardCardId[]): DashboardCardId[] {
+  return Object.keys(CARD_NAMES)
+    .filter(isCard)
+    .filter((id) => !shown.includes(id));
+}
+
+/** The setting for this arrangement. Every other card is hidden by name. */
+export function arrange(shown: readonly DashboardCardId[]): HomeCards {
+  return { order: [...shown], hidden: otherCards(shown) };
+}
+
 /** Cards made of transactions: they go in the wide column, under the chart. */
-const WIDE_COLUMN: readonly DashboardCardId[] = ['alerts', 'review', 'recent', 'spending'];
+const WIDE_COLUMN: readonly DashboardCardId[] = [
+  'alerts',
+  'insights',
+  'review',
+  'recent',
+  'spending',
+];
 
 /**
  * Two columns on wide screens: transaction lists under the chart in the wide

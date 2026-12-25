@@ -1,47 +1,60 @@
 import { useState } from 'react';
 import { Button } from '../../../design/components/Button';
-import { HStack } from '../../../design/components/Layout';
-import { updateSettings, useSettings } from '../../../data/settingsStore';
-import { GOAL_LABEL } from '../../dashboard/cardOrder';
+import { useSettings } from '../../../data/settingsStore';
+import { CARD_NAMES, GOAL_LABEL, homeOrder } from '../../dashboard/cardOrder';
+import { HomeCardsSheet } from '../../dashboard/HomeCardsSheet';
 import { WelcomeSurveySheet } from '../../dashboard/WelcomeSurvey';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
-/** The first-run survey's answers, which order the cards on Home: retake or reset. */
+/** Home's cards: pick and order them yourself, or let the first-run survey's answers do it. */
 export function HomeGoalsSection() {
-  const { dashboardGoals } = useSettings();
-  const [open, setOpen] = useState(false);
-  const goals = dashboardGoals ?? [];
+  const settings = useSettings();
+  const [open, setOpen] = useState<'cards' | 'survey' | null>(null);
+  const goals = settings.dashboardGoals ?? [];
+  const cards = homeOrder(settings).map((id) => CARD_NAMES[id].label);
   return (
-    <SettingsGroup title="What Home shows first">
+    <SettingsGroup title="Cards on Home">
+      <SettingsRow
+        label="Cards"
+        description={
+          cards.length > 0 ? `${cards.join(', ')}.` : 'None. Only the number at the top.'
+        }
+        testID="home-cards-now"
+        below
+        control={
+          <Button
+            label="Choose cards"
+            size="sm"
+            variant="secondary"
+            onPress={() => setOpen('cards')}
+            testID="home-cards-open"
+          />
+        }
+      />
       <SettingsRow
         label="What you want help with"
         description={
           goals.length > 0
-            ? `${goals.map((g) => GOAL_LABEL[g]).join(', ')}. Home shows these first.`
-            : 'Nothing picked. Home shows its cards in the usual order.'
+            ? `${goals.map((g) => GOAL_LABEL[g]).join(', ')}. The cards for these come first.`
+            : 'Answer in a few taps and the cards that fit come first.'
         }
         below
         control={
-          <HStack gap="sm" wrap>
-            <Button
-              label="Retake the survey"
-              size="sm"
-              variant="secondary"
-              onPress={() => setOpen(true)}
-              testID="home-goals-retake"
-            />
-            <Button
-              label="Reset to the usual order"
-              size="sm"
-              variant="ghost"
-              disabled={goals.length === 0}
-              onPress={() => updateSettings({ dashboardGoals: [], welcomeSurveyDone: true })}
-              testID="home-goals-reset"
-            />
-          </HStack>
+          <Button
+            label={goals.length > 0 ? 'Retake the survey' : 'Take the survey'}
+            size="sm"
+            variant="secondary"
+            onPress={() => setOpen('survey')}
+            testID="home-goals-retake"
+          />
         }
       />
-      <WelcomeSurveySheet visible={open} onClose={() => setOpen(false)} initial={goals} />
+      <HomeCardsSheet visible={open === 'cards'} onClose={() => setOpen(null)} />
+      <WelcomeSurveySheet
+        visible={open === 'survey'}
+        onClose={() => setOpen(null)}
+        initial={goals}
+      />
     </SettingsGroup>
   );
 }

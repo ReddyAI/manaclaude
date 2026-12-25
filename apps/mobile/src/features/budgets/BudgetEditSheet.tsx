@@ -24,6 +24,8 @@ export interface BudgetEditSheetProps {
   existing: CategoryBudget | null;
   /** Expense categories that have no budget this month. */
   choices: readonly Category[];
+  /** A new budget for this category, so there is nothing to pick. */
+  forCategory?: string;
   currency: CurrencyCode;
   flexMode: boolean;
   defaultRollover: boolean;
@@ -38,6 +40,7 @@ export function BudgetEditSheet({
   month,
   existing,
   choices,
+  forCategory,
   currency,
   flexMode,
   defaultRollover,
@@ -45,7 +48,9 @@ export function BudgetEditSheet({
   categoryName,
 }: BudgetEditSheetProps) {
   const cur = existing?.currency ?? currency;
-  const [categoryId, setCategoryId] = useState<string | null>(existing?.categoryId ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(
+    existing?.categoryId ?? forCategory ?? null,
+  );
   const [text, setText] = useState(existing ? String(toMajor(existing.amount, cur)) : '');
   const [rollover, setRollover] = useState(existing?.rollover ?? defaultRollover);
   const [flexType, setFlexType] = useState<BudgetFlexType>(existing?.flexType ?? 'flexible');
@@ -77,7 +82,11 @@ export function BudgetEditSheet({
     <BottomSheet
       visible={visible}
       onClose={onClose}
-      title={existing ? categoryName(existing.categoryId) : 'Add a budget'}
+      title={
+        existing || forCategory
+          ? categoryName(existing?.categoryId ?? forCategory!)
+          : 'Add a budget'
+      }
       footer={
         <SheetActions
           aside={
@@ -101,7 +110,7 @@ export function BudgetEditSheet({
       testID="budget-edit-sheet"
     >
       <Form>
-        {existing ? null : (
+        {existing || forCategory ? null : (
           <FormGroup label="Category">
             <ChipSet>
               {choices.map((c) => (
