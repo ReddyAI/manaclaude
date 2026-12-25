@@ -1827,3 +1827,23 @@ Checking off a transaction with every tab loaded took about 550 ms halfway throu
 - The app says "backend" everywhere.
 - In a browser, choosing another look draws the page again.
 - A menu row's second line may wrap to two lines, so it is never cut off.
+
+## 2026-12-25: Finding, splitting and sharing transactions
+
+Sankar asked for whatever the first plan promised and the app didn't have yet, and lifted the split of folders between Claude and Codex. He also asked what happens to a bank charge that is partly his roommates'.
+
+### Transactions
+
+- Filters by period, account, category, tag, amount, kind and more, with the total of what is found, kept as named views (`features/transactions/filters.ts`, `Settings.savedViews`).
+- Any purchase can be split by hand in amounts or percentages. A receipt is no longer needed for that.
+- Many can be changed at once on the phone too: category, tags, reviewed, left out of reports.
+- A view can be exported as CSV (`features/export/`).
+
+### Shared costs
+
+- Share on a purchase divides it with people, who are only a name in the app. `Always share` does the same to every later purchase at that shop, and a bill or a whole card can be set up the same way.
+- The review queue asks about a purchase only at a shop where one of the last five was shared.
+- A payment comes off what someone owes by itself when the name on it is theirs in full, or was confirmed before, and the amount fits. A first name alone, or only a matching amount, is a question in the review queue.
+- `/shared` lists who owes what. A person's page has the history, a message that asks for the money, cash, and things they paid for.
+- Reports, budgets, bills left to pay and the spending plan count only his part.
+- The live backend (from before this) raises a false "charged twice" alert for two equal parts, which the app hides, and reads a shared bill's price from his part, which the app allows for. Both are fixed in the backend code and wait for its next release.

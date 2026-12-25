@@ -1,0 +1,126 @@
+import { NO_SHARING, type SharingRule } from '@manaclaude/shared';
+import { json, settle } from '../../../data/backend/__tests__/helpers';
+import { setBackendConfigForTests } from '../../../data/backend/config';
+import { resetBackendForTests } from '../../../data/backend/sync';
+import { updateSettings } from '../../../data/settingsStore';
+import { getFinance, setFinance } from '../../../data/store';
+import { goLive } from '../../transactions/__tests__/live';
+import { getSharing, sharePurchase, stopSharing } from '../actions';
+import { keepSharing, resetKeeperForTests } from '../keeper';
+import {
+  change,
+  equally,
+  incoming,
+  now,
+  owes,
+  partsOf,
+  purchase,
+  SAM,
+  withPeople,
+} from './helpers';
+
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => {}),
+  deleteItemAsync: jest.fn(async () => {}),
+}));
+
+/** Runs it until there is nothing left, as the app does after each change. */
+function run(): number {
+  let steps = 0;
+  while (keepSharing()) {
+    steps += 1;
+    if (steps > 500) throw new Error('it never ends');
+  }
+  return steps;
+}
+const always = (match: string, since: string): SharingRule => ({
+  id: 'share_1',
+  on: 'shop',
+  match,
+  split: equally(SAM),
+  since,
+});
+
+beforeEach(() => {
+  resetBackendForTests();
+  setBackendConfigForTests({ url: '', token: '' });
+  withPeople();
+});
+
+it('divides what is always shared, from the day you said, and leaves it to be checked', () => {
+  const shop = purchase((t) => t.categoryId === 'cat_groceries').name;
+  const there = getFinance().transactions.filter(
+    (t) => t.name === shop && t.amount < 0 && !t.pending && t.kind === 'regular',
+  );
+  expect(there.length).toBeGreaterThan(2);
+  const since = there[1]!.date;
+  const wasReviewed = there[0]!.reviewed;
+  updateSettings({ sharing: { ...NO_SHARING, rules: [always(shop, since)] } });
+  const due = there.filter((t) => t.date >= since);
+  expect(run()).toBe(due.length);
+  for (const t of due) expect(partsOf(t.id)).toHaveLength(2);
+  for (const t of there.filter((x) => x.date < since)) expect(partsOf(t.id)).toEqual([]);
+  expect(now(due[0]!.id).reviewed).toBe(wasReviewed);
+  // Taking one out holds.
+  stopSharing(due[0]!.id);
+  expect(run()).toBe(0);
+  expect(partsOf(due[0]!.id)).toEqual([]);
+});
+
+it('divides a pending one you shared as soon as it posts', () => {
+  const txn = purchase();
+  change(txn.id, { pending: true });
+  sharePurchase(txn.id, equally(SAM));
+  expect(run()).toBe(0);
+  change(txn.id, { pending: false, amount: txn.amount - 200 });
+  expect(run()).toBeGreaterThan(0);
+  expect(partsOf(txn.id)).toHaveLength(2);
+  expect(getSharing().waiting).toEqual([]);
+});
+
+it('forgets a pending one the bank took back', () => {
+  const txn = purchase();
+  change(txn.id, { pending: true });
+  sharePurchase(txn.id, equally(SAM));
+  const data = getFinance();
+  setFinance({ ...data, transactions: data.transactions.filter((t) => t.id !== txn.id) });
+  expect(run()).toBe(1);
+  expect(getSharing().waiting).toEqual([]);
+});
+
+it('takes a payment off their account when the name is theirs, and only asks when unsure', () => {
+  const txn = purchase();
+  sharePurchase(txn.id, equally(SAM));
+  const owed = owes(SAM).USD!;
+  const maybe = incoming('in_maybe', 'VENMO CASHOUT', owed);
+  const sure = incoming('in_sure', 'Zelle payment from SAM RIVERA 0091', owed - 100);
+  expect(run()).toBe(1);
+  expect(now(sure.id)).toMatchObject({ kind: 'transfer', tagIds: [SAM.id], reviewed: false });
+  expect(now(maybe.id).kind).toBe('regular');
+  expect(owes(SAM)).toEqual({ USD: 100 });
+});
+
+it('waits for your own data and does not try a failed one again', async () => {
+  const data = withPeople();
+  const txn = purchase((t) => t.categoryId === 'cat_groceries' && t.reviewed);
+  const rule = { ...always(txn.name, txn.date) };
+  const path = `POST /v1/transactions/${txn.id}/split`;
+  // Before the first load nothing is touched: what is on screen may be old.
+  setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' });
+  updateSettings({ sharing: { ...NO_SHARING, rules: [rule] } });
+  expect(keepSharing()).toBe(false);
+
+  const backend = await goLive(data, {
+    [path]: () => json(500, { error: 'server_error', message: 'Out of order' }),
+  });
+  resetKeeperForTests();
+  expect(keepSharing()).toBe(true);
+  await settle(20);
+  expect(backend.sent(path).length).toBeGreaterThan(0);
+  expect(partsOf(txn.id)).toEqual([]);
+  const sent = backend.sent(path).length;
+  while (keepSharing()) await settle(20);
+  expect(backend.sent(path)).toHaveLength(sent);
+  backend.restore();
+});

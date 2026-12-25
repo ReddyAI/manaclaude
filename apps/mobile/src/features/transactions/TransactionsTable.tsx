@@ -2,13 +2,7 @@ import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import {
-  formatMoney,
-  formatShortDate,
-  type Category,
-  type Id,
-  type Transaction,
-} from '@manaclaude/shared';
+import { formatShortDate, type Category, type Id, type Transaction } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Icon } from '../../design/components/Icon';
@@ -17,10 +11,11 @@ import { haptic } from '../../design/haptics';
 import type { Lookups } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
-import { markAllReviewed, setCategory, setReviewed } from './actions';
+import { markAllReviewed, pickCategory, setReviewed } from './actions';
 import { BulkBar } from './BulkBar';
 import { CategoryPicker } from './CategoryPicker';
 import {
+  categoryTarget,
   describeTransaction,
   isListed,
   sameRow,
@@ -110,7 +105,7 @@ const TableRow = memo(function TableRow({
   onToggle,
 }: TableRowProps) {
   const { theme } = useUnistyles();
-  const { txn, transfer, part } = row;
+  const { txn, transfer, part, person, about, neutral } = row;
   return (
     <Pressable
       onPress={() => onOpen(txn)}
@@ -146,27 +141,27 @@ const TableRow = memo(function TableRow({
         <Text variant="bodyStrong" numberOfLines={1} style={styles.nameText}>
           {row.title}
         </Text>
-        {part ? (
+        {about && !neutral ? (
           <Text variant="caption" tone="muted" numeric numberOfLines={1}>
-            {`Part of ${formatMoney(Math.abs(txn.amount), txn.currency)}`}
+            {about}
           </Text>
         ) : null}
       </View>
       <View style={[styles.cell(widths.category), styles.nameCell]}>
         {transfer ? null : (
           <Icon
-            name={category?.icon ?? 'circle'}
+            name={neutral ? 'users' : (category?.icon ?? 'circle')}
             size="xs"
-            color={theme.colors.category[category?.color ?? 'c12']}
+            color={theme.colors.category[(neutral ? person?.color : category?.color) ?? 'c12']}
           />
         )}
         <Text
           variant="body"
-          tone={category || transfer ? 'default' : 'pending'}
+          tone={category || transfer || neutral ? 'default' : 'pending'}
           numberOfLines={1}
           style={styles.nameText}
         >
-          {transfer ? row.subtitle : (category?.name ?? 'Uncategorized')}
+          {transfer ? row.subtitle : neutral ? about : (category?.name ?? 'Uncategorized')}
         </Text>
       </View>
       <View style={styles.cell(widths.account)}>
@@ -179,7 +174,9 @@ const TableRow = memo(function TableRow({
           amount={part ? part.amount : txn.amount}
           currency={txn.currency}
           date={txn.date}
-          colorize={transfer ? 'none' : 'flow'}
+          colorize={transfer || neutral ? 'none' : 'flow'}
+          tone={neutral ? 'muted' : undefined}
+          format={neutral ? { sign: 'always' } : undefined}
         />
       </View>
       {txn.reviewed ? (
@@ -317,7 +314,7 @@ export function TransactionsTable({
         return true;
       }
       case 'category':
-        if (!highlighted || highlighted.transfer) return false;
+        if (!highlighted || !categoryTarget(highlighted.txn, lookups)) return false;
         setPicking(highlighted.txn);
         return true;
       case 'search':
@@ -385,9 +382,9 @@ export function TransactionsTable({
         renderItem={({ item }) => (
           <TableRow
             row={item}
-            category={
-              item.txn.categoryId ? lookups.categoriesById.get(item.txn.categoryId) : undefined
-            }
+            category={lookups.categoriesById.get(
+              (item.part ? item.part.categoryId : item.txn.categoryId) ?? '',
+            )}
             account={lookups.accountsById.get(item.txn.accountId)?.name}
             widths={widths}
             selected={selected.has(item.key)}
@@ -409,9 +406,9 @@ export function TransactionsTable({
       <CategoryPicker
         visible={picking !== null}
         onClose={() => setPicking(null)}
-        selectedId={picking?.categoryId}
+        selectedId={picking ? categoryTarget(picking, lookups)?.categoryId : null}
         onPick={(c) => {
-          if (picking) setCategory(picking.id, c.id);
+          if (picking) pickCategory(picking, c.id, lookups);
           haptic('confirm');
           setPicking(null);
         }}

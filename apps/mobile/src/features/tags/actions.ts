@@ -1,10 +1,12 @@
-import type {
-  Id,
-  Tag,
-  TagDeleteResponse,
-  TagMergeResponse,
-  TagSaveRequest,
-  TagSaveResponse,
+import {
+  isPersonTag,
+  PERSON_TAG_PREFIX,
+  type Id,
+  type Tag,
+  type TagDeleteResponse,
+  type TagMergeResponse,
+  type TagSaveRequest,
+  type TagSaveResponse,
 } from '@manaclaude/shared';
 import { api } from '../../data/backend/client';
 import { updateFinance } from '../../data/store';
@@ -32,15 +34,26 @@ export function putTagInData(tag: Tag): void {
   }));
 }
 
-/** A new id for a tag made on this phone: "tag_" and 20 random letters and digits. */
-export function newTagId(random: () => number = Math.random): string {
+/**
+ * A new id for a tag made on this phone: "tag_" and 20 random letters and
+ * digits. Someone you share costs with is a tag whose id says so.
+ */
+export function newTagId(random: () => number = Math.random, person = false): string {
   const letters = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  let id = 'tag_';
+  let id = person ? PERSON_TAG_PREFIX : 'tag_';
   for (let i = 0; i < 20; i += 1) id += letters[Math.floor(random() * letters.length)];
   return id;
 }
 
 export const TAG_NAME_MAX = 40;
+
+/** Why a name can't be used, when a person has it and a tag is wanted, or the other way round. */
+export function nameTaken(existing: Tag, person: boolean): string | null {
+  if (isPersonTag(existing.id) === person) return null;
+  return person
+    ? `"${existing.name}" is already the name of a tag. Add a last name or an initial.`
+    : `"${existing.name}" is someone you share costs with. Give the tag another name.`;
+}
 
 /** The tag already named this, whatever the case, or undefined. */
 export function sameName(tags: readonly Tag[], name: string): Tag | undefined {

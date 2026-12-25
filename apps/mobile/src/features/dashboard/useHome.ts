@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import {
   addDays,
+  billParts,
+  NO_SHARING,
   upcomingCharges,
   type BudgetMonthResult,
   type CurrencyCode,
@@ -20,6 +22,7 @@ import {
 import { isBalanceUnknown } from '../../data/manualBalance';
 import { useSame } from '../../data/memo';
 import { useLookups, useToday } from '../../data/selectors';
+import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { budgetForMonth } from '../budgets/useBudgetData';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
@@ -35,6 +38,8 @@ const RECENT_ROWS = 6;
 export interface UpcomingCharge {
   item: RecurringItem;
   date: LocalDate;
+  /** Your part of a bill you always share; absent when all of it is yours. */
+  mine?: MinorUnits;
 }
 
 export interface HomeNumbers {
@@ -56,7 +61,7 @@ export interface HomeNumbers {
   /** Which accounts net worth leaves out and why; null with none. */
   netWorthLeftOut: string | null;
   upcoming: UpcomingCharge[];
-  /** What `upcoming` takes out, income left aside. */
+  /** What `upcoming` costs you, income left aside. */
   upcomingTotal: MinorUnits;
 }
 
@@ -74,11 +79,12 @@ export function useHome(): HomeData {
   const today = useToday();
   const display = useMoneyDisplay();
   const skipped = useSkippedReviews();
+  const { sharing = NO_SHARING } = useSettings();
   const currency = display.reportCurrency;
 
   const queue = useMemo(
-    () => buildReviewQueue(data.transactions, lookups, skipped),
-    [data.transactions, lookups, skipped],
+    () => buildReviewQueue(data.transactions, lookups, skipped, sharing),
+    [data.transactions, lookups, skipped, sharing],
   );
 
   const recent = useMemo(
@@ -92,19 +98,30 @@ export function useHome(): HomeData {
     const netWorth = currentNetWorth(data, currency);
     const history = netWorthHistory(data, currency);
     const monthAgo = history.find((p) => p.date >= addDays(today, -30));
-    // Weekly charges count every time they fall due, like on Recurring.
+    // Weekly charges count every time they fall due, like on Recurring. A shared bill costs you your part.
+    const parts = billParts(
+      data.recurring,
+      sharing.rules,
+      lookups.shared,
+      data.transactions,
+      today,
+    );
+    const due = (days: number): UpcomingCharge[] =>
+      upcomingCharges(data.recurring, today, days).map((u) => {
+        const mine = parts.get(u.item.id);
+        return mine === undefined ? u : { ...u, mine };
+      });
     const cost = (list: readonly UpcomingCharge[]) =>
       list.reduce(
         (s, u) =>
           u.item.expectedAmount < 0 && u.item.kind !== 'transfer'
-            ? s + (display.convert(-u.item.expectedAmount, u.item.currency, currency) ?? 0)
+            ? s +
+              (display.convert(-(u.mine ?? u.item.expectedAmount), u.item.currency, currency) ?? 0)
             : s,
         0,
       );
-    const upcoming = upcomingCharges(data.recurring, today, UPCOMING_DAYS);
-    const billsLeft = cost(
-      upcomingCharges(data.recurring, today, spending.daysInMonth - spending.dayOfMonth),
-    );
+    const upcoming = due(UPCOMING_DAYS);
+    const billsLeft = cost(due(spending.daysInMonth - spending.dayOfMonth));
     const leftToSpend = budget.totalBudgeted - budget.totalSpent;
     return {
       today,
@@ -126,7 +143,7 @@ export function useHome(): HomeData {
         currency,
       ),
     };
-  }, [data, lookups, currency, today, display]);
+  }, [data, lookups, sharing.rules, currency, today, display]);
 
   return { numbers: useSame(computed), queue, recent };
 }

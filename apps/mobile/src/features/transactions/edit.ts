@@ -1,6 +1,7 @@
 import {
   minorDigits,
   parseMoneyInput,
+  personOn,
   type Tag,
   type Transaction,
   type TransactionKind,
@@ -76,6 +77,9 @@ export interface EditLocks {
 }
 
 export function editLocks(txn: Transaction): EditLocks {
+  const onAccount = personOn(txn)
+    ? "This is on the account of someone you share costs with, so it isn't your income or spending."
+    : null;
   if (txn.isSplitParent)
     return {
       splitWhole: true,
@@ -86,7 +90,7 @@ export function editLocks(txn: Transaction): EditLocks {
     return {
       splitWhole: false,
       amount: 'This is part of a split. Undo the split to change amounts.',
-      kind: null,
+      kind: onAccount,
     };
   if (txn.transferLinkId)
     return {
@@ -94,7 +98,7 @@ export function editLocks(txn: Transaction): EditLocks {
       amount: 'This is a linked transfer. Unlink it to change the amount.',
       kind: 'This is a linked transfer, so it already counts as one. Unlink it to change its kind.',
     };
-  return { splitWhole: false, amount: null, kind: null };
+  return { splitWhole: false, amount: null, kind: onAccount };
 }
 
 /** Minor units as plain text in the currency's own decimals: 123456 USD is "1234.56". */

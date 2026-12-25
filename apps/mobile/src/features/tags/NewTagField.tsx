@@ -9,7 +9,7 @@ import { BackendError, errorText, isSuperseded } from '../../data/backend/client
 import { canSaveToBackend, refreshDataset } from '../../data/backend/sync';
 import { getFinance, useFinanceSelector } from '../../data/store';
 import { pickColor } from '../planning/goalEdit';
-import { newTagId, putTag, putTagInData, sameName, TAG_NAME_MAX } from './actions';
+import { nameTaken, newTagId, putTag, putTagInData, sameName, TAG_NAME_MAX } from './actions';
 
 type Pending = { id: string; body: TagSaveRequest };
 
@@ -18,13 +18,17 @@ type Pending = { id: string; body: TagSaveRequest };
  * is already a tag picks that tag. Otherwise PUT /v1/tags/:id under an id made
  * once per name, so "Try again" after a lost answer sends the same request.
  * With the sample data on screen the tag stays on this phone.
+ *
+ * With `person` it adds someone you share costs with, who is stored as a tag.
  */
 export function NewTagField({
   onMade,
+  person = false,
   testID = 'new-tag',
 }: {
   /** Called with the tag to select: the new one, or the one that already had the name. */
   onMade: (tag: Tag) => void;
+  person?: boolean;
   testID?: string;
 }) {
   const tags = useFinanceSelector((d) => d.tags);
@@ -33,6 +37,18 @@ export function NewTagField({
   const [unsure, setUnsure] = useState<Pending | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const sending = useRef(false);
+
+  /** Picks the one that has the name already, unless it is of the other kind. */
+  const pickExisting = (existing: Tag) => {
+    const taken = nameTaken(existing, person);
+    if (taken) {
+      haptic('reject');
+      setProblem(taken);
+      return;
+    }
+    setName('');
+    onMade(existing);
+  };
 
   const send = async (request: Pending) => {
     if (sending.current) return;
@@ -55,10 +71,8 @@ export function NewTagField({
         setUnsure(null);
         await refreshDataset();
         const existing = sameName(getFinance().tags, request.body.name);
-        if (existing) {
-          setName('');
-          onMade(existing);
-        } else setProblem('A tag with this name already exists.');
+        if (existing) pickExisting(existing);
+        else setProblem('This name is taken already.');
       } else if (
         e instanceof BackendError &&
         e.code !== 'maintenance' &&
@@ -80,18 +94,20 @@ export function NewTagField({
     if (!trimmed || busy || unsure) return;
     const existing = sameName(tags, trimmed);
     if (existing) {
-      setName('');
-      onMade(existing);
+      pickExisting(existing);
       return;
     }
-    void send({ id: newTagId(), body: { name: trimmed, color: pickColor(tags) } });
+    void send({
+      id: newTagId(Math.random, person),
+      body: { name: trimmed, color: pickColor(tags) },
+    });
   };
 
   return (
     <VStack gap="xs">
       <TextField
-        placeholder="New tag, such as Trip 2027"
-        accessibilityLabel="New tag"
+        placeholder={person ? 'Name' : 'New tag, such as Trip 2027'}
+        accessibilityLabel={person ? 'Name of someone you share with' : 'New tag'}
         value={name}
         onChangeText={(t) => {
           setName(t);
@@ -108,7 +124,7 @@ export function NewTagField({
             loading={busy && !unsure}
             disabled={!name.trim() || busy || unsure !== null}
             onPress={add}
-            accessibilityLabel="Add tag"
+            accessibilityLabel={person ? 'Add this person' : 'Add tag'}
             testID={`${testID}-add`}
           />
         }
@@ -132,7 +148,7 @@ export function NewTagField({
       ) : null}
       {problem ? (
         <Text variant="caption" tone="danger" testID={`${testID}-problem`}>
-          {`Not made. ${problem}`}
+          {`${person ? 'Not added' : 'Not made'}. ${problem}`}
         </Text>
       ) : null}
     </VStack>

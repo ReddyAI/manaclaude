@@ -1,17 +1,21 @@
 import {
+  asMine,
   assertMinorUnits,
+  billParts,
   buildTreatmentContext,
   convertAmount,
   DEFAULT_PLANNING,
   firstDayOfMonth,
   formatMoney,
   monthOf,
+  NO_SHARING,
+  sharedCosts,
   spendingPlan,
   summarizeSpending,
   type Settings,
 } from '@manaclaude/shared';
 import { selectAll } from '../db/table';
-import { categoriesTable, transactionsTable, transferLinksTable } from '../db/tables';
+import { categoriesTable, tagsTable, transactionsTable, transferLinksTable } from '../db/tables';
 import { loadRates } from '../fx/service';
 import { forecastItems } from './recurring-forecast';
 
@@ -24,7 +28,7 @@ export async function currentPlan(
 ) {
   const month = monthOf(today);
   const from = firstDayOfMonth(month);
-  const [recurring, txns, categories, links, rates] = await Promise.all([
+  const [items, txns, categories, links, rates, tags] = await Promise.all([
     forecastItems(db),
     selectAll(
       db,
@@ -35,7 +39,13 @@ export async function currentPlan(
     selectAll(db, categoriesTable),
     selectAll(db, transferLinksTable),
     loadRates(db),
+    selectAll(db, tagsTable),
   ]);
+  // A bill you always share costs you your part.
+  const recurring = asMine(
+    items,
+    billParts(items, (settings.sharing ?? NO_SHARING).rules, sharedCosts(txns, tags), txns, today),
+  );
   const summary = summarizeSpending(
     txns,
     buildTreatmentContext(settings.moneyPolicies, categories, links),

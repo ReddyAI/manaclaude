@@ -9,7 +9,8 @@ import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useLookups, useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
-import { Amount } from '../currency/Amount';
+import { BillAmount } from '../sharing/BillAmount';
+import { useBillParts } from '../sharing/useBillParts';
 import { calendarDays, type CalendarDay } from './calendarDays';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -29,6 +30,7 @@ export function DueCalendar({
   const data = useFinance();
   const lookups = useLookups();
   const today = useToday();
+  const parts = useBillParts();
   const { theme } = useUnistyles();
   const days = useMemo(
     () => calendarDays(data.recurring, data.transactions, today, weeks),
@@ -110,7 +112,13 @@ export function DueCalendar({
                 leading={
                   <IconBadge icon={c?.icon ?? 'repeat'} color={c?.color ?? 'c1'} size="sm" />
                 }
-                trailing={<Amount amount={e.amount} currency={e.item.currency} colorize="flow" />}
+                trailing={
+                  <BillAmount
+                    item={e.item}
+                    amount={e.amount}
+                    mine={e.paid ? undefined : parts.get(e.item.id)}
+                  />
+                }
                 onPress={() => onOpen(e.item.id)}
               />
             );

@@ -21,6 +21,7 @@ import { AskEntry } from '../ask/AskEntry';
 import { Amount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { CashFlowEntry } from '../reports/CashFlowEntry';
+import { SharedCard } from '../sharing/SharedCard';
 import { CashQuickAddButton } from '../transactions/CashQuickAdd';
 import { TransactionDetailSheet } from '../transactions/TransactionDetailSheet';
 import {
@@ -58,6 +59,7 @@ export function DashboardScreen() {
     alerts: <AlertsEntry />,
     review: <ReviewInbox queue={queue} lookups={lookups} onOpen={setOpen} />,
     upcoming: <UpcomingCard home={home} categories={lookups.categoriesById} wide={wide} />,
+    shared: <SharedCard />,
     budget: <BudgetCard home={home} categories={lookups.categoriesById} />,
     netWorth: <NetWorthCard home={home} />,
     cashFlow: (

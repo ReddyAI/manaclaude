@@ -3,6 +3,7 @@ import {
   convertAmount,
   daysBetween,
   impliedRateOf,
+  personOn,
   relativeDifference,
   type Account,
   type Category,
@@ -49,6 +50,8 @@ function eligible(t: Transaction): boolean {
     !t.excluded &&
     !t.pending &&
     t.transferLinkId === null &&
+    // A friend paying you back is not money from another account of yours.
+    personOn(t) === null &&
     t.amount !== 0
   );
 }

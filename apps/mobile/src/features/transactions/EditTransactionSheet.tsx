@@ -1,4 +1,4 @@
-import type { Transaction } from '@manaclaude/shared';
+import { plainTags, type Transaction } from '@manaclaude/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
@@ -63,7 +63,8 @@ export function EditTransactionSheet({
     return () => clearTimeout(t);
   }, [part, theme.motion.normal]);
 
-  const tags = useFinanceSelector((d) => d.tags);
+  // Someone you share costs with is a tag too, which stays on it as it is.
+  const tags = useFinanceSelector((d) => plainTags(d.tags));
   const cashEntry = useFinanceSelector((d) => isHandEnteredCash(txn, d));
   const today = useToday();
   const [open, setOpen] = useState(false);

@@ -3,9 +3,13 @@ import {
   formatMoney,
   minorDigits,
   parseMoneyInput,
+  personLine,
+  personOn,
   validateSplit,
+  type CurrencyCode,
   type Id,
   type MinorUnits,
+  type OthersParts,
   type SplitLineInput,
   type Transaction,
 } from '@manaclaude/shared';
@@ -22,6 +26,8 @@ export type SplitBy = 'amount' | 'percent';
 export interface HandPart {
   id: string;
   categoryId: Id | null;
+  /** Someone else pays for this part, so it has no category of yours. */
+  person?: Id | null;
   /** What was typed: an amount or a percentage. Empty takes a share of what is left. */
   text: string;
   note: string;
@@ -42,6 +48,7 @@ export const PARTS_MAX = 20;
 export function whyNoSplit(txn: Transaction): string | null {
   // Two parts of one unit each are the least a split can have.
   if (Math.abs(txn.amount) < 2) return 'This amount is too small to split.';
+  if (personOn(txn)) return "All of it is on someone's account. Take it off to split it.";
   const half = Math.trunc(txn.amount / 2);
   const check = validateSplit(txn, [
     { amount: half, categoryId: null },
@@ -61,24 +68,34 @@ function parsePercent(text: string): number | null {
 
 const percentText = (hundredths: number) => `${hundredths / 100}%`;
 
-export function resolveHandSplit(
-  txn: Transaction,
-  parts: readonly HandPart[],
+export interface ResolvedParts {
+  /** Size of each part, without a sign; null while it can't be worked out. */
+  sizes: (MinorUnits | null)[];
+  /** How the whole is divided, in minor units or hundredths of a percent. Null while something is wrong. */
+  weights: number[] | null;
+  problem: string | null;
+}
+
+/** Divides an amount by what was typed for each part. The empty ones share what is left. */
+export function resolveParts(
+  total: MinorUnits,
+  currency: CurrencyCode,
+  texts: readonly string[],
   by: SplitBy,
-): HandSplit {
-  const total = Math.abs(txn.amount);
-  const money = (n: number) => formatMoney(n, txn.currency);
-  const typed = parts.map((p) =>
-    p.text.trim() === ''
+  nameOf: (index: number) => string = (i) => `Part ${i + 1}`,
+): ResolvedParts {
+  const money = (n: number) => formatMoney(n, currency);
+  const typed = texts.map((text) =>
+    text.trim() === ''
       ? null
       : by === 'amount'
-        ? parseMoneyInput(p.text, txn.currency)
-        : parsePercent(p.text),
+        ? parseMoneyInput(text, currency)
+        : parsePercent(text),
   );
-  const empty = parts.map((p) => p.text.trim() === '');
-  const stop = (problem: string, sizes = parts.map((): number | null => null)): HandSplit => ({
+  const empty = texts.map((text) => text.trim() === '');
+  const stop = (problem: string, sizes = texts.map((): number | null => null)): ResolvedParts => ({
     sizes,
-    lines: null,
+    weights: null,
     problem,
   });
 
@@ -88,8 +105,8 @@ export function resolveHandSplit(
     if (value === null || value <= 0)
       return stop(
         by === 'amount'
-          ? `Part ${i + 1} needs an amount with at most ${minorDigits(txn.currency)} decimals.`
-          : `Part ${i + 1} needs a percentage above 0, such as 25 or 33.33.`,
+          ? `${nameOf(i)} needs an amount with at most ${minorDigits(currency)} decimals.`
+          : `${nameOf(i)} needs a percentage above 0, such as 25 or 33.33.`,
         known,
       );
   }
@@ -123,23 +140,44 @@ export function resolveHandSplit(
   const sizes = by === 'amount' ? weights : allocate(total, weights);
   const small = sizes.findIndex((s) => s === 0);
   if (small >= 0)
-    return stop(`Part ${small + 1} comes to nothing. Take it out or give it more.`, sizes);
+    return stop(`${nameOf(small)} comes to nothing. Take it out or give it more.`, sizes);
+  return { sizes, weights, problem: null };
+}
+
+const NOBODY: OthersParts = { nameOf: () => 'Someone', othersCategoryId: null };
+
+export function resolveHandSplit(
+  txn: Transaction,
+  parts: readonly HandPart[],
+  by: SplitBy,
+  /** For parts that are someone else's. */
+  people: OthersParts = NOBODY,
+): HandSplit {
+  const { sizes, weights, problem } = resolveParts(
+    Math.abs(txn.amount),
+    txn.currency,
+    parts.map((p) => p.text),
+    by,
+  );
+  if (!weights) return { sizes, lines: null, problem };
   const sign = Math.sign(txn.amount);
   const lines = parts.map((p, i): SplitLineInput => {
+    const amount = (sizes[i] ?? 0) * sign;
     const note = p.note.trim();
     return {
-      amount: (sizes[i] ?? 0) * sign,
-      categoryId: p.categoryId,
+      ...(p.person
+        ? personLine(txn, p.person, amount, people)
+        : { amount, categoryId: p.categoryId }),
       ...(note ? { notes: note } : {}),
     };
   });
   const check = validateSplit(txn, lines);
-  return check.ok ? { sizes, lines, problem: null } : stop(check.error, sizes);
+  return check.ok ? { sizes, lines, problem: null } : { sizes, lines: null, problem: check.error };
 }
 
 /** The same parts typed the other way: $25.00 of $100.00 becomes 25%, and back. Empty parts stay empty. */
 export function switchSplitBy(
-  txn: Transaction,
+  txn: Pick<Transaction, 'amount' | 'currency'>,
   parts: readonly HandPart[],
   to: SplitBy,
 ): HandPart[] {

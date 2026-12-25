@@ -4,8 +4,8 @@ import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { goTo } from '../../../navigation/navigate';
 
 /**
- * The rows that open the categories and rules screens. Both are kept by the
- * Worker, so the rows say so when no backend is set.
+ * The rows that open the categories, rules and shared costs screens. The
+ * first two are kept by the Worker, so they say so when no backend is set.
  */
 export function OrganizeRows() {
   const ready = isBackendReady(useBackendConfig());
@@ -27,6 +27,14 @@ export function OrganizeRows() {
         onPress={() => goTo('/rules')}
         showChevron
         testID="settings-rules"
+      />
+      <ListRow
+        title="Shared costs"
+        subtitle="People you split with, what is always shared, who owes what"
+        leading={<IconBadge icon="users" color="c5" />}
+        onPress={() => goTo('/shared')}
+        showChevron
+        testID="settings-shared"
       />
     </>
   );

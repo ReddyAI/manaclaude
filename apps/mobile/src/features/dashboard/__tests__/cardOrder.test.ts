@@ -20,6 +20,7 @@ describe('orderCards', () => {
       'netWorth',
       'cashFlow',
       'review',
+      'shared',
       'budget',
       'recent',
     ]);
@@ -37,6 +38,7 @@ describe('orderCards', () => {
       'billsAndReview',
       'spending',
       'alerts',
+      'shared',
       'cashFlow',
     ]);
     expect(orderCards(WIDGET_CARDS, ['budget'])[0]).toBe('budget');
@@ -54,12 +56,12 @@ describe('splitColumns', () => {
   it('puts transaction lists under the chart and the rest beside it', () => {
     expect(splitColumns(WIDGET_CARDS)).toEqual([
       ['alerts', 'review', 'recent'],
-      ['upcoming', 'budget', 'netWorth', 'cashFlow'],
+      ['upcoming', 'shared', 'budget', 'netWorth', 'cashFlow'],
     ]);
   });
 
   it('keeps the order of the answers inside each column', () => {
     const [, side] = splitColumns(orderCards(WIDGET_CARDS, ['net_worth']));
-    expect(side).toEqual(['netWorth', 'cashFlow', 'upcoming', 'budget']);
+    expect(side).toEqual(['netWorth', 'cashFlow', 'upcoming', 'shared', 'budget']);
   });
 });

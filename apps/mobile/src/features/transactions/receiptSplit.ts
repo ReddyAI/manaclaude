@@ -83,6 +83,8 @@ export function applySplit(
   lines: readonly SplitLineInput[],
   idempotencyKey: string,
   now: string,
+  /** false when the app splits it by itself: it still waits for your check. */
+  reviewed = true,
 ): { data: FinanceDataset; error: string | null } {
   const parent = data.transactions.find((t) => t.id === parentId);
   if (!parent) return { data, error: 'Transaction not found.' };
@@ -94,14 +96,14 @@ export function applySplit(
     (index) => `${parent.id}_split_${idempotencyKey}_${index + 1}`,
     now,
   );
-  const children = built.children.map((c) => ({ ...c, reviewed: true, reviewedAt: now }));
+  const settled = (t: Transaction): Transaction =>
+    reviewed ? { ...t, reviewed: true, reviewedAt: now } : t;
+  const children = built.children.map(settled);
   return {
     data: {
       ...data,
       transactions: [
-        ...data.transactions.map((t) =>
-          t.id === parent.id ? { ...built.parent, reviewed: true, reviewedAt: now } : t,
-        ),
+        ...data.transactions.map((t) => (t.id === parent.id ? settled(built.parent) : t)),
         ...children,
       ].sort(compareNewestFirst),
     },

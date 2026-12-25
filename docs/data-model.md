@@ -52,6 +52,18 @@ Change the model only by adding things (a field, a type, a union member). Don't 
 
 Each option has an alternative value so Settings can change it later; tests cover both.
 
+## Shared costs
+
+A purchase shared with other people is an ordinary split, so the backend stores nothing new for it (`packages/shared/src/sharing/`).
+
+- A person is a tag whose id starts with `tag_person_`. Tag lists leave people out (`plainTags`).
+- Your part is a normal split line in its category. Everyone else's part is a line of `kind: 'transfer'` with that person's tag, so no report, budget or income total counts it.
+- Money they pay you back is a whole transaction of `kind: 'transfer'` with their tag. Something you bought for one person alone is the same thing the other way round.
+- `sharedCosts(transactions, tags)` works out who owes what from those rows alone. Nothing else keeps a balance.
+- What you chose lives in `Settings.sharing`: shops and cards that are always shared, purchases shared while they were pending, the names people's payments come under, and the ones that stay yours.
+- The app divides by itself, under the split key `share_<transaction id>`, so two devices make one split.
+- Bills keep the whole charge in `expectedAmount`. `billParts` gives your part, and totals of what you have to pay use that.
+
 ## What protects data integrity
 
 These map to the build checks in `research/sure/rea.md` (see `docs/backend-plan.md`):

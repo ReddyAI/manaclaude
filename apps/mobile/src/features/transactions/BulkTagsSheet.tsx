@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Id, Transaction } from '@manaclaude/shared';
+import { plainTags, type Id, type Transaction } from '@manaclaude/shared';
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
@@ -33,7 +33,7 @@ export function BulkTagsSheet({
   onSave: (change: { add: Id[]; remove: Id[] }) => void;
 }) {
   const { theme } = useUnistyles();
-  const tags = useFinanceSelector((d) => d.tags);
+  const tags = useFinanceSelector((d) => plainTags(d.tags));
   const counts = useMemo(() => tagCounts(transactions), [transactions]);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Record<Id, boolean>>({});

@@ -2,7 +2,7 @@ import { memo, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
-import { IconBadge } from '../../design/components/Decor';
+import { Avatar, IconBadge } from '../../design/components/Decor';
 import { ListRow } from '../../design/components/ListRow';
 import { CheckMark } from '../../design/components/PickManySheet';
 import type { Lookups } from '../../data/selectors';
@@ -52,8 +52,9 @@ export const TransactionRow = memo(function TransactionRow({
   caption,
   signedTransfers = false,
 }: TransactionRowProps) {
-  const { txn, transfer, part } = row;
+  const { txn, transfer, part, person } = row;
   const unsigned = transfer && !signedTransfers;
+  const plain = unsigned || row.neutral;
   const amount = part ? part.amount : txn.amount;
   const categoryId = part ? part.categoryId : txn.categoryId;
   const category = categoryId ? lookups.categoriesById.get(categoryId) : undefined;
@@ -66,7 +67,14 @@ export const TransactionRow = memo(function TransactionRow({
       <IconBadge icon="link" color="c9" />
     ) : (
       <View>
-        <IconBadge icon={category?.icon ?? 'circle'} color={category?.color ?? 'c12'} />
+        {person ? (
+          <Avatar label={person.name} color={person.color} />
+        ) : (
+          <IconBadge
+            icon={row.neutral ? 'users' : (category?.icon ?? 'circle')}
+            color={(row.neutral ? undefined : category?.color) ?? 'c12'}
+          />
+        )}
         {!txn.reviewed ? (
           <View style={styles.unreviewed} accessibilityLabel="Not reviewed" />
         ) : null}
@@ -88,8 +96,9 @@ export const TransactionRow = memo(function TransactionRow({
             amount={unsigned ? Math.abs(amount) : amount}
             currency={txn.currency}
             date={txn.date}
-            colorize={unsigned ? 'none' : 'flow'}
-            tone={unsigned ? 'muted' : undefined}
+            colorize={plain ? 'none' : 'flow'}
+            tone={plain ? 'muted' : undefined}
+            format={row.neutral ? { sign: 'always' } : undefined}
           />
           {caption}
         </View>

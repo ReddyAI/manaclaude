@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import {
   FILTER_FLAGS,
   FILTER_PERIODS,
+  isPersonTag,
   parseMoneyInput,
   type CurrencyCode,
   type TransactionFilter,
@@ -26,7 +27,7 @@ import { amountText, KIND_OPTIONS } from './edit';
 import { findTransactions, FLAG_LABEL, isFiltering, noFilter, PERIOD_LABEL } from './filters';
 import { usePickItems } from './pickItems';
 
-type Picking = 'categoryIds' | 'accountIds' | 'tagIds';
+type Picking = 'categoryIds' | 'accountIds' | 'tagIds' | 'people';
 
 /** The typed end of an amount range; null while it is open. */
 const typedAmount = (text: string, currency: CurrencyCode) =>
@@ -116,12 +117,28 @@ export function FilterSheet({
     categoryIds: { title: 'Categories', items: items.categories, noun: 'categories' },
     accountIds: { title: 'Accounts', items: items.accounts, noun: 'accounts' },
     tagIds: { title: 'Tags', items: items.tags, noun: 'tags' },
+    people: { title: 'Shared with', items: items.people, noun: 'people' },
   };
   const shown = pickers[picking ?? lastPicking];
+  // People are tags of their own kind, so both are in the same part of the filter.
+  const picked = (key: Picking) =>
+    key === 'people'
+      ? draft.tagIds.filter(isPersonTag)
+      : key === 'tagIds'
+        ? draft.tagIds.filter((id) => !isPersonTag(id))
+        : draft[key];
+  const pick = (key: Picking, ids: string[]) =>
+    set(
+      key === 'people'
+        ? { tagIds: [...picked('tagIds'), ...ids] }
+        : key === 'tagIds'
+          ? { tagIds: [...ids, ...picked('people')] }
+          : { [key]: ids },
+    );
   const row = (key: Picking) => (
     <DetailRow
       label={pickers[key].title}
-      value={pickedText(draft[key], pickers[key].items, pickers[key].noun)}
+      value={pickedText(picked(key), pickers[key].items, pickers[key].noun)}
       empty="Any"
       onPress={() => setPicking(key)}
       testID={`filter-${key}`}
@@ -261,6 +278,7 @@ export function FilterSheet({
             {row('categoryIds')}
             {row('accountIds')}
             {items.tags.length > 0 ? row('tagIds') : null}
+            {items.people.length > 0 ? row('people') : null}
           </SheetRows>
 
           <HStack gap="sm" align="flex-start">
@@ -324,8 +342,8 @@ export function FilterSheet({
           title={shown.title}
           items={shown.items}
           noun={shown.noun}
-          selected={draft[picking ?? lastPicking]}
-          onChange={(ids) => set({ [picking ?? lastPicking]: ids })}
+          selected={picked(picking ?? lastPicking)}
+          onChange={(ids) => pick(picking ?? lastPicking, ids)}
           testID="filter-pick"
         />
       ) : null}

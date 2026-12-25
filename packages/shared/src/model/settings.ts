@@ -1,4 +1,5 @@
 import type { CurrencyCode, Id, LocalDate, MinorUnits, Money, YearMonth } from './common';
+import type { Sharing } from './sharing';
 import type { SavedView } from './view';
 
 /** Header currency chip: USD only, INR only, both, or each account's own currency. */
@@ -200,6 +201,8 @@ export interface Settings {
   debtTerms?: Record<Id, DebtTerms>;
   /** Add what is left on gift cards to net worth. Off by default. */
   giftCardsInNetWorth?: boolean;
+  /** Costs shared with other people: what is always shared, and who pays under which name. */
+  sharing?: Sharing;
 }
 
 /** How much of each the Worker stores, so one setting never grows without end. */
@@ -208,6 +211,11 @@ export const SETTINGS_LIMITS = {
   dismissedInsights: 500,
   plannedCosts: 200,
   perItem: 500,
+  sharingRules: 100,
+  sharingWaiting: 100,
+  sharingLeftAlone: 500,
+  /** People in one shared purchase, and names one person pays under. */
+  sharingPeople: 20,
 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {

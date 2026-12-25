@@ -14,6 +14,8 @@ export type DashboardCardId =
   | 'alerts'
   | 'review'
   | 'upcoming'
+  /** Who owes what of the costs you share. */
+  | 'shared'
   | 'budget'
   | 'netWorth'
   | 'cashFlow'
@@ -28,6 +30,7 @@ export const WIDGET_CARDS: readonly DashboardCardId[] = [
   'alerts',
   'review',
   'upcoming',
+  'shared',
   'budget',
   'netWorth',
   'cashFlow',
@@ -38,6 +41,7 @@ export const WIDGET_CARDS: readonly DashboardCardId[] = [
 export const SAFE_TO_SPEND_CARDS: readonly DashboardCardId[] = [
   'billsAndReview',
   'alerts',
+  'shared',
   'spending',
   'cashFlow',
 ];

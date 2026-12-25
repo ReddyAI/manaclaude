@@ -18,6 +18,7 @@ const HOME_TAB: Record<string, string> = {
   passes: 'accounts',
   vault: 'accounts',
   orders: 'transactions',
+  shared: 'transactions',
   recaps: 'budgets',
   reports: 'index',
 };

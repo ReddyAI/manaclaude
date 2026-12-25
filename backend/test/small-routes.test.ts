@@ -228,6 +228,25 @@ describe('settings the app keeps for itself', () => {
     },
     debtTerms: { acc_2: { dueDay: 31, minimum: 3500, interestRate: '24.99' } },
     giftCardsInNetWorth: true,
+    sharing: {
+      rules: [
+        {
+          id: 'share_1',
+          on: 'shop',
+          match: 'Corner Market',
+          split: { mine: 1, others: [{ person: 'tag_person_1', weight: 1 }] },
+          since: '2026-12-01',
+        },
+      ],
+      waiting: [
+        {
+          transactionId: 'txn_1',
+          split: { mine: 0, others: [{ person: 'tag_person_1', weight: 100 }] },
+        },
+      ],
+      paysAs: { tag_person_1: ['jane doe'] },
+      leftAlone: ['txn_2'],
+    },
   };
 
   it('stores each of them, and saving one leaves the others alone', async () => {
@@ -249,6 +268,15 @@ describe('settings the app keeps for itself', () => {
     ['a link that is not a web page', { billingNotes: { r: { link: 'javascript:alert(1)' } } }],
     ['a due day of 32', { debtTerms: { a: { dueDay: 32 } } }],
     ['a fractional balance', { lowBalances: { a: 10.5 } }],
+    [
+      'a cost shared with nobody',
+      {
+        sharing: {
+          ...everything.sharing,
+          rules: [{ ...everything.sharing.rules[0], split: { mine: 1, others: [] } }],
+        },
+      },
+    ],
   ])('refuses %s', async (_what, bad) => {
     const api = client().api;
     expect((await api('PATCH', '/v1/settings', bad)).status).toBe(400);

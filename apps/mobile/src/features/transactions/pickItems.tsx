@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { UNCATEGORIZED } from '@manaclaude/shared';
+import { peopleIn, plainTags, UNCATEGORIZED } from '@manaclaude/shared';
 import { useUnistyles } from 'react-native-unistyles';
 import { Dot } from '../../design/components/Controls';
 import { Avatar, IconBadge } from '../../design/components/Decor';
@@ -7,11 +7,12 @@ import type { PickItem } from '../../design/components/PickManySheet';
 import { useFinance } from '../../data/store';
 import { sortCategories } from './sortCategories';
 
-/** The categories, accounts and tags to pick from in a filter or a bulk edit. */
+/** The categories, accounts, tags and people to pick from in a filter or a bulk edit. */
 export function usePickItems(): {
   categories: PickItem[];
   accounts: PickItem[];
   tags: PickItem[];
+  people: PickItem[];
 } {
   const { theme } = useUnistyles();
   const data = useFinance();
@@ -45,12 +46,21 @@ export function usePickItems(): {
   );
   const tags = useMemo(
     () =>
-      data.tags.map((t) => ({
+      plainTags(data.tags).map((t) => ({
         id: t.id,
         title: t.name,
         leading: <Dot color={theme.colors.category[t.color]} />,
       })),
     [data.tags, theme],
   );
-  return { categories, accounts, tags };
+  const people = useMemo(
+    () =>
+      peopleIn(data.tags).map((t) => ({
+        id: t.id,
+        title: t.name,
+        leading: <Avatar label={t.name} color={t.color} size="sm" />,
+      })),
+    [data.tags],
+  );
+  return { categories, accounts, tags, people };
 }

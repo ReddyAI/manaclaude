@@ -1,5 +1,6 @@
 import {
   convertAmount,
+  personOn,
   type CurrencyCode,
   type FinanceDataset,
   type Transaction,
@@ -46,7 +47,8 @@ export function transactionsCsv(
           .filter(Boolean)
           .join('; '),
         t.notes,
-        t.kind === 'regular' ? null : kindLabel(t.kind),
+        // The tag beside it says whose.
+        personOn(t) ? 'Shared cost' : t.kind === 'regular' ? null : kindLabel(t.kind),
         yes(t.pending),
         yes(t.reviewed),
         yes(t.excluded),

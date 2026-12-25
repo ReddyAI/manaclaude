@@ -27,6 +27,8 @@ const PAGES: Readonly<Record<string, PageDef>> = {
   'transactions/transfers': { label: 'Possible transfers', parent: 'tab:transactions' },
   'transactions/[id]': { label: 'Transaction', parent: 'tab:transactions' },
   orders: { label: 'Amazon orders', parent: 'tab:transactions' },
+  shared: { label: 'Shared costs', parent: 'tab:transactions' },
+  'shared/[id]': { label: 'Person', parent: 'shared' },
   reports: { label: 'Cash flow', parent: 'tab:index' },
   'reports/transactions': { label: 'Transactions', parent: 'reports' },
   alerts: { label: 'Alerts', parent: 'tab:index' },

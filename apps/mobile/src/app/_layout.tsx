@@ -16,6 +16,7 @@ import { applyAppearance } from '../data/appearance';
 import { loadSettings, useSettings } from '../data/settingsStore';
 import { PageTrail } from '../design/pageTrail';
 import { BackendStatusBanner } from '../features/backend/BackendStatusBanner';
+import { ShareKeeper } from '../features/sharing/ShareKeeper';
 import { SidebarCashButton } from '../features/transactions/CashQuickAdd';
 import { ReceiptShareHandler } from '../features/transactions/ReceiptShareHandler';
 import { Breadcrumbs } from '../navigation/Breadcrumbs';
@@ -101,6 +102,7 @@ export default function RootLayout() {
           </View>
         </View>
         <ReceiptShareHandler />
+        <ShareKeeper />
         <BackendStatusBanner />
       </ThemeProvider>
     </GestureHandlerRootView>

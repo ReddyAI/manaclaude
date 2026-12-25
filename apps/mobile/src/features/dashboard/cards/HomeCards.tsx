@@ -21,6 +21,7 @@ import { Text } from '../../../design/components/Text';
 import type { Lookups } from '../../../data/selectors';
 import { usedShare } from '../../budgets/BudgetLineRow';
 import { Amount } from '../../currency/Amount';
+import { BillAmount } from '../../sharing/BillAmount';
 import { describeTransaction } from '../../transactions/display';
 import { TransactionRow } from '../../transactions/TransactionRow';
 import type { HomeNumbers } from '../useHome';
@@ -76,15 +77,13 @@ export const UpcomingCard = memo(function UpcomingCard({
       {wide ? (
         upcoming
           .slice(0, 5)
-          .map(({ item, date }) => (
+          .map(({ item, date, mine }) => (
             <ListRow
               key={`${item.id}-${date}`}
               title={item.name}
               subtitle={dueLabel(date, today)}
               leading={<IconBadge {...look(item.categoryId)} size="sm" />}
-              trailing={
-                <Amount amount={item.expectedAmount} currency={item.currency} colorize="flow" />
-              }
+              trailing={<BillAmount item={item} mine={mine} />}
               onPress={open}
             />
           ))
@@ -94,7 +93,7 @@ export const UpcomingCard = memo(function UpcomingCard({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.strip}
         >
-          {upcoming.slice(0, 10).map(({ item, date }) => (
+          {upcoming.slice(0, 10).map(({ item, date, mine }) => (
             <PressableRow
               key={`${item.id}-${date}`}
               onPress={open}
@@ -111,12 +110,7 @@ export const UpcomingCard = memo(function UpcomingCard({
               <Text variant="label" numberOfLines={1}>
                 {item.name}
               </Text>
-              <Amount
-                amount={item.expectedAmount}
-                currency={item.currency}
-                colorize="flow"
-                align="left"
-              />
+              <BillAmount item={item} mine={mine} align="left" />
             </PressableRow>
           ))}
         </ScrollView>

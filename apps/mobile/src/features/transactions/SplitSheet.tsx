@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { formatMoney, type Transaction } from '@manaclaude/shared';
+import { formatMoney, peopleIn, type Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button, IconButton } from '../../design/components/Button';
 import { SegmentedControl, TextField } from '../../design/components/Controls';
-import { IconBadge } from '../../design/components/Decor';
+import { Avatar, IconBadge } from '../../design/components/Decor';
 import { Icon } from '../../design/components/Icon';
 import { HStack, VStack } from '../../design/components/Layout';
 import { PressableScale } from '../../design/components/PressableScale';
@@ -13,6 +13,7 @@ import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useFinanceSelector } from '../../data/store';
+import { othersCategoryId } from '../sharing/sharing';
 import { newId, splitTransaction } from './actions';
 import { CategoryPicker } from './CategoryPicker';
 import { NOTES_MAX } from './edit';
@@ -34,7 +35,8 @@ const blank = (categoryId: string | null = null): HandPart => ({
 /**
  * Splits one transaction into parts, each with its own category. Parts left
  * empty share what is left evenly, so it opens as two halves and one typed
- * amount is often all it takes.
+ * amount is often all it takes. A part can also be someone else's, which goes
+ * on their account.
  */
 export function SplitSheet({
   txn,
@@ -46,6 +48,7 @@ export function SplitSheet({
   onClose: () => void;
 }) {
   const categories = useFinanceSelector((d) => d.categories);
+  const people = useFinanceSelector((d) => peopleIn(d.tags));
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const [open, setOpen] = useState(false);
   const [by, setBy] = useState<SplitBy>('amount');
@@ -64,7 +67,14 @@ export function SplitSheet({
     }
   }
 
-  const split = useMemo(() => resolveHandSplit(txn, parts, by), [txn, parts, by]);
+  const split = useMemo(
+    () =>
+      resolveHandSplit(txn, parts, by, {
+        nameOf: (id) => people.find((p) => p.id === id)?.name ?? 'Someone',
+        othersCategoryId: othersCategoryId(categories),
+      }),
+    [txn, parts, by, people, categories],
+  );
   const change = (id: string, patch: Partial<HandPart>) => {
     setError(null);
     setParts(parts.map((p) => (p.id === id ? { ...p, ...patch } : p)));
@@ -127,6 +137,8 @@ export function SplitSheet({
           />
           {parts.map((part, i) => {
             const category = part.categoryId ? byId.get(part.categoryId) : undefined;
+            const person = people.find((p) => p.id === part.person);
+            const picked = person?.name ?? category?.name;
             const size = split.sizes[i] ?? null;
             const empty = part.text.trim() === '';
             const shown = size === null ? null : formatMoney(size, txn.currency);
@@ -137,22 +149,26 @@ export function SplitSheet({
                     <PressableScale
                       onPress={() => setPickFor(part.id)}
                       pressHaptic="tap"
-                      accessibilityLabel={`Part ${i + 1}: ${category?.name ?? 'pick a category'}`}
+                      accessibilityLabel={`Part ${i + 1}: ${picked ?? 'pick a category'}`}
                       testID={`hand-part-${i + 1}-category`}
                     >
                       <View style={styles.pick}>
-                        <IconBadge
-                          icon={category?.icon ?? 'circle'}
-                          color={category?.color ?? 'c12'}
-                          size="sm"
-                        />
+                        {person ? (
+                          <Avatar label={person.name} color={person.color} size="sm" />
+                        ) : (
+                          <IconBadge
+                            icon={category?.icon ?? 'circle'}
+                            color={category?.color ?? 'c12'}
+                            size="sm"
+                          />
+                        )}
                         <Text
                           variant="bodyStrong"
-                          tone={category ? 'default' : 'accent'}
+                          tone={picked ? 'default' : 'accent'}
                           numberOfLines={1}
                           style={styles.name}
                         >
-                          {category?.name ?? 'Pick a category'}
+                          {picked ?? 'Pick a category'}
                         </Text>
                         <Icon name="chevron-down" size="sm" tone="faint" />
                       </View>
@@ -237,9 +253,17 @@ export function SplitSheet({
       <CategoryPicker
         visible={visible && pickFor !== null}
         onClose={() => setPickFor(null)}
-        selectedId={parts.find((p) => p.id === pickFor)?.categoryId}
+        selectedId={(() => {
+          const part = parts.find((p) => p.id === pickFor);
+          return part?.person ?? part?.categoryId;
+        })()}
         onPick={(c) => {
-          if (pickFor) change(pickFor, { categoryId: c.id });
+          if (pickFor) change(pickFor, { categoryId: c.id, person: null });
+          setPickFor(null);
+        }}
+        people={people}
+        onPickPerson={(p) => {
+          if (pickFor) change(pickFor, { categoryId: null, person: p.id });
           setPickFor(null);
         }}
       />

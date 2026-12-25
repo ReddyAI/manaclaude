@@ -49,6 +49,9 @@ import { Amount, DualAmount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { skippedItemsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
+import { BillAmount } from '../sharing/BillAmount';
+import { BillSharing } from '../sharing/BillSharing';
+import { useBillParts } from '../sharing/useBillParts';
 import { deleteRecurring, dropRecurringFromData, setDecision, setRecurringStatus } from './actions';
 import { AddRecurringSheet } from './AddRecurringSheet';
 import { DueCalendar } from './DueCalendar';
@@ -84,6 +87,7 @@ export function RecurringScreen() {
   const lookups = useLookups();
   const today = useToday();
   const display = useMoneyDisplay();
+  const parts = useBillParts();
   const view = useSettings().recurringView ?? 'list';
   const { width } = useWindowDimensions();
   const wide = useWide();
@@ -137,6 +141,8 @@ export function RecurringScreen() {
     const active = data.recurring.filter((r) => r.status === 'active');
     const sortByDue = (a: RecurringItem, b: RecurringItem) =>
       (a.nextDueDate ?? '').localeCompare(b.nextDueDate ?? '');
+    // What a bill costs you: your part of one you share.
+    const cost = (r: RecurringItem) => -(parts.get(r.id) ?? r.expectedAmount);
     const monthlyOut = display.dual((cur) =>
       Math.round(
         active
@@ -144,8 +150,7 @@ export function RecurringScreen() {
           .reduce(
             (s, r) =>
               s +
-              (convertAmount(-r.expectedAmount, r.currency, cur, data.fxRates) ?? 0) *
-                PER_MONTH[r.frequency],
+              (convertAmount(cost(r), r.currency, cur, data.fxRates) ?? 0) * PER_MONTH[r.frequency],
             0,
           ),
       ),
@@ -165,8 +170,7 @@ export function RecurringScreen() {
     }).spending;
     const dueTotal = display.dual((cur) =>
       upcoming.reduce(
-        (s, u) =>
-          s - (convertAmount(u.item.expectedAmount, u.item.currency, cur, data.fxRates) ?? 0),
+        (s, u) => s + (convertAmount(cost(u.item), u.item.currency, cur, data.fxRates) ?? 0),
         0,
       ),
     );
@@ -193,7 +197,7 @@ export function RecurringScreen() {
       increases,
       toReview,
     };
-  }, [data.recurring, data.transactions, data.fxRates, lookups, display, today]);
+  }, [data.recurring, data.transactions, data.fxRates, lookups, display, parts, today]);
 
   const iconOf = (r: RecurringItem) => {
     const cat = r.categoryId ? lookups.categoriesById.get(r.categoryId) : undefined;
@@ -214,7 +218,7 @@ export function RecurringScreen() {
       onPress={() => select(r.id)}
       trailing={
         <VStack align="flex-end" gap="xxs">
-          <Amount amount={r.expectedAmount} currency={r.currency} colorize="flow" />
+          <BillAmount item={r} mine={parts.get(r.id)} />
           {badge(r)}
         </VStack>
       }
@@ -238,7 +242,7 @@ export function RecurringScreen() {
       <Text variant="bodyStrong" numberOfLines={1}>
         {r.name}
       </Text>
-      <Amount amount={r.expectedAmount} currency={r.currency} colorize="flow" align="left" />
+      <BillAmount item={r} mine={parts.get(r.id)} align="left" />
       <Text variant="caption" tone="muted" numberOfLines={1}>
         {`${whenLabel(r.nextDueDate, today)}${r.isVariable ? ' · varies' : ''}`}
       </Text>
@@ -261,6 +265,8 @@ export function RecurringScreen() {
       list.map(row)
     );
 
+  const yearly = (r: RecurringItem) =>
+    Math.abs(monthlyEquivalent({ ...r, expectedAmount: parts.get(r.id) ?? r.expectedAmount }) * 12);
   const selectedInc = selected ? priceIncrease(selected) : null;
   const money = (v: number, c = display.reportCurrency) => formatMoney(v, c, { cents: 'never' });
   const otherView = view === 'list' ? 'grid' : 'list';
@@ -295,7 +301,7 @@ export function RecurringScreen() {
             <VStack flex={1} gap="xxs">
               <Text variant="bodyStrong" numberOfLines={1}>{`Keep ${r.name}?`}</Text>
               <Text variant="caption" tone="muted" numeric>
-                {`${money(Math.abs(monthlyEquivalent(r)) * 12, r.currency)} a year`}
+                {`${money(yearly(r), r.currency)} a year${parts.has(r.id) ? ', your part' : ''}`}
               </Text>
             </VStack>
             <Button
@@ -613,6 +619,7 @@ export function RecurringScreen() {
                 </Text>
               </Banner>
             ) : null}
+            <BillSharing item={selected} mine={parts.get(selected.id)} />
             {selected.kind === 'subscription' ? (
               <FormGroup label="Your decision">
                 <SegmentedControl

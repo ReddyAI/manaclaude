@@ -3,9 +3,10 @@ import { BILLED_BY, FILTER_FLAGS, FILTER_PERIODS, SETTINGS_LIMITS } from '@manac
 
 /**
  * Settings the app keeps for itself and shares between your devices: saved
- * views, Home's cards, planned costs, what you noted about a bill or a card.
- * No job on the Worker acts on them. They are checked for shape and size only,
- * because all settings live in one stored value that every device downloads.
+ * views, Home's cards, planned costs, what you noted about a bill or a card,
+ * what is always shared with other people. No job on the Worker acts on them.
+ * They are checked for shape and size only, because all settings live in one
+ * stored value that every device downloads.
  */
 const amount = z.number().int().refine(Number.isSafeInteger, 'Must be whole minor units.');
 const positive = amount.min(0);
@@ -46,6 +47,17 @@ const filter = z
   .strict();
 
 const name = z.string().trim().min(1).max(100);
+
+const weight = z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER);
+const shareSplit = z
+  .object({
+    mine: weight,
+    others: z
+      .array(z.object({ person: id, weight }).strict())
+      .min(1)
+      .max(SETTINGS_LIMITS.sharingPeople),
+  })
+  .strict();
 
 export const personalSettings = {
   savedViews: z.array(z.object({ id, name, filter }).strict()).max(SETTINGS_LIMITS.savedViews),
@@ -94,4 +106,26 @@ export const personalSettings = {
       .strict(),
   ),
   giftCardsInNetWorth: z.boolean(),
+  sharing: z
+    .object({
+      rules: z
+        .array(
+          z
+            .object({
+              id,
+              on: z.enum(['shop', 'account']),
+              match: id,
+              split: shareSplit,
+              since: isoDate,
+            })
+            .strict(),
+        )
+        .max(SETTINGS_LIMITS.sharingRules),
+      waiting: z
+        .array(z.object({ transactionId: id, split: shareSplit }).strict())
+        .max(SETTINGS_LIMITS.sharingWaiting),
+      paysAs: byItem(id, z.array(name).max(SETTINGS_LIMITS.sharingPeople)),
+      leftAlone: z.array(id).max(SETTINGS_LIMITS.sharingLeftAlone),
+    })
+    .strict(),
 };

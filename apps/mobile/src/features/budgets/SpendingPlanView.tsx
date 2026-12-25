@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import {
+  asMine,
   convertAmount,
   monthlyEquivalent,
   parseMoneyInput,
@@ -23,6 +24,7 @@ import { DualAmount } from '../currency/Amount';
 import { billNoRateText, savingsNoRateText, skippedItemsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { updatePlanning, usePlanning } from '../planning/usePlanning';
+import { useBillParts } from '../sharing/useBillParts';
 import { spentByCategory } from './useBudgetData';
 
 /**
@@ -43,6 +45,9 @@ export function SpendingPlanView({
   const today = useToday();
   const display = useMoneyDisplay();
   const planning = usePlanning();
+  const parts = useBillParts();
+  // A shared bill costs you your part.
+  const recurring = useMemo(() => asMine(data.recurring, parts), [data.recurring, parts]);
   const [savingsText, setSavingsText] = useState(
     String(toMajor(planning.monthlyContribution, planning.currency)),
   );
@@ -51,24 +56,33 @@ export function SpendingPlanView({
     () =>
       display.dual((cur) =>
         spendingPlan({
-          recurring: data.recurring,
+          recurring,
           savings:
             convertAmount(planning.monthlyContribution, planning.currency, cur, data.fxRates) ?? 0,
           spentByCategory: spentByCategory(data, lookups.treatment, month, cur, today),
           convert: (amount, from) => convertAmount(amount, from, cur, data.fxRates) ?? 0,
         }),
       ),
-    [data, lookups, month, today, display, planning.monthlyContribution, planning.currency],
+    [
+      data,
+      recurring,
+      lookups,
+      month,
+      today,
+      display,
+      planning.monthlyContribution,
+      planning.currency,
+    ],
   );
   const p = plan.main;
   const used = p.leftToSpend > 0 ? p.flexibleSpent / p.leftToSpend : p.flexibleSpent > 0 ? 2 : 0;
 
   const bills = useMemo(
     () =>
-      data.recurring
+      recurring
         .filter((r) => r.status === 'active' && (r.kind === 'bill' || r.kind === 'subscription'))
         .sort((a, b) => Math.abs(monthlyEquivalent(b)) - Math.abs(monthlyEquivalent(a))),
-    [data.recurring],
+    [recurring],
   );
 
   // What the plan's totals leave out for want of an exchange rate (they add 0).
@@ -177,6 +191,7 @@ export function SpendingPlanView({
                 title={r.name}
                 subtitle={[
                   r.frequency === 'monthly' ? 'Monthly' : `${r.frequency}, per month shown`,
+                  parts.has(r.id) ? 'your part' : null,
                   noRate.ids.has(r.id) ? billNoRateText(r.currency, noRate.currency) : null,
                 ]
                   .filter(Boolean)

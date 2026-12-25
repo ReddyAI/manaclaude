@@ -19,6 +19,7 @@ import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { SAVE_LABEL } from '../export/saveFile';
 import { editMany } from './actions';
 import { planBulk, skippedText, type BulkChange } from './bulk';
+import { ownPart } from './display';
 import { BulkTagsSheet } from './BulkTagsSheet';
 import { CategoryPicker } from './CategoryPicker';
 import { KIND_OPTIONS } from './edit';
@@ -168,7 +169,7 @@ export function BulkBar({
       {tagsOpened ? (
         <BulkTagsSheet
           visible={asking === 'tags'}
-          transactions={transactions}
+          transactions={transactions.map((t) => ownPart(t, lookups) ?? t)}
           onClose={() => setAsking(null)}
           onSave={(change) => apply({ type: 'tags', ...change })}
         />

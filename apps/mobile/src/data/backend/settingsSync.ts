@@ -46,6 +46,7 @@ export const SERVER_SETTINGS = [
   'billingNotes',
   'debtTerms',
   'giftCardsInNetWorth',
+  'sharing',
 ] as const;
 
 type ServerKey = (typeof SERVER_SETTINGS)[number];
@@ -70,6 +71,7 @@ const NEWER_SETTINGS: readonly ServerKey[] = [
   'billingNotes',
   'debtTerms',
   'giftCardsInNetWorth',
+  'sharing',
 ];
 /** The fields each backend (by scope) refused in this session. */
 const refusedBy = new Map<string, Set<ServerKey>>();

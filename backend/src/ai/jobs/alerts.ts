@@ -28,8 +28,9 @@ export function findAlerts(
   history: readonly Transaction[],
 ): AlertProposal[] {
   const out: AlertProposal[] = [];
+  // The charge as the bank made it. Two people's equal parts of one purchase are no duplicate.
   const usable = (t: Transaction) =>
-    !t.isSplitParent && !t.transferLinkId && t.amount < 0 && !t.excluded;
+    !t.splitParentId && !t.transferLinkId && t.amount < 0 && !t.excluded;
   const sorted = recent
     .filter(usable)
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));

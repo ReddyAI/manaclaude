@@ -30,6 +30,7 @@ import { newRetryKey, sendKeyed } from '../../data/backend/retryKey';
 import { reportBackendError } from '../../data/backend/status';
 import { fileForm, imageTypeOf } from '../../data/backend/upload';
 import { getFinance, updateFinance } from '../../data/store';
+import type { Lookups } from '../../data/selectors';
 import type { BulkChange, BulkPlan } from './bulk';
 import { applyAddCash, type CashEntry } from './cash';
 import {
@@ -46,6 +47,7 @@ import {
   applySplit,
   applyUndoSplit,
 } from './receiptSplit';
+import { categoryTarget } from './display';
 import { applyEdit } from './edit';
 import {
   applyConfirmTransfer,
@@ -246,6 +248,14 @@ export function setCategory(transactionId: string, categoryId: string): void {
   );
 }
 
+/** A category picked for a row of a list. On a shared purchase it goes on your own part. */
+export function pickCategory(txn: Transaction, categoryId: string, lookups: Lookups): void {
+  const target = categoryTarget(txn, lookups);
+  if (!target) return;
+  setCategory(target.id, categoryId);
+  if (target.id !== txn.id && !txn.reviewed) setReviewed(txn.id, true);
+}
+
 /**
  * Saves an edit of name, date, amount, notes, kind, tags or "left out"
  * (PATCH /v1/transactions/:id). Send only the fields that changed: the Worker
@@ -438,54 +448,122 @@ export function removeReceipt(receiptId: string): void {
 
 // Splits --------------------------------------------------------------------
 
-/** Split a transaction. Returns an error message, or null when it worked. */
+/** The backend's parts replace the ones made on the phone (their ids differ). */
+function savedSplit({ parent, children }: SplitResponse): void {
+  const local = getFinance()
+    .transactions.filter((t) => t.splitParentId === parent.id)
+    .map((t) => t.id);
+  mergeTransactions(
+    [parent, ...children],
+    Object.fromEntries(
+      local.filter((id) => !children.some((c) => c.id === id)).map((id) => [id, '']),
+    ),
+  );
+}
+
+const reviewOnWorker = (id: string) =>
+  api<TxnResponse>('POST', `/v1/transactions/${id}/review`, { reviewed: true });
+
+/**
+ * Split a transaction. Returns an error message, or null when it worked. By
+ * hand it counts as reviewed; the Worker keeps the review state through a
+ * split, so that is saved first.
+ */
 export function splitTransaction(
   transactionId: string,
   lines: readonly SplitLineInput[],
   idempotencyKey: string = newId('split'),
+  /** false when the app splits it by itself: it still waits for your check. */
+  reviewed = true,
 ): string | null {
   const now = nowIso();
   const before = getFinance();
-  const result = applySplit(before, transactionId, lines, idempotencyKey, now);
+  const result = applySplit(before, transactionId, lines, idempotencyKey, now, reviewed);
   if (result.error) return result.error;
+  const was = before.transactions.find((t) => t.id === transactionId)?.reviewed;
   updateFinance(() => result.data);
   void persist(
     'split',
     before,
-    () =>
-      api<SplitResponse>('POST', `/v1/transactions/${transactionId}/split`, {
+    async () => {
+      if (reviewed && !was) await reviewOnWorker(transactionId);
+      return api<SplitResponse>('POST', `/v1/transactions/${transactionId}/split`, {
         lines,
         idempotencyKey,
-      }),
-    {
-      onSaved: ({ parent, children }) => {
-        // The backend's children replace the ones made on the phone (their ids differ).
-        const local = getFinance()
-          .transactions.filter((t) => t.splitParentId === transactionId)
-          .map((t) => t.id);
-        mergeTransactions(
-          [parent, ...children],
-          Object.fromEntries(
-            local.filter((id) => !children.some((c) => c.id === id)).map((id) => [id, '']),
-          ),
-        );
-      },
+      });
     },
+    { onSaved: savedSplit },
   );
   return null;
 }
 
-export function undoSplit(transactionId: string): void {
+/**
+ * Splits a transaction that is split already in another way: the old parts go
+ * and the new ones come, in one step on screen. Returns an error message, or
+ * null.
+ */
+export function splitAgain(
+  transactionId: string,
+  lines: readonly SplitLineInput[],
+  idempotencyKey: string,
+): string | null {
   const now = nowIso();
   const before = getFinance();
-  updateFinance((d) => applyUndoSplit(d, transactionId, now));
+  const result = applySplit(
+    applyUndoSplit(before, transactionId, now),
+    transactionId,
+    lines,
+    idempotencyKey,
+    now,
+  );
+  if (result.error) return result.error;
+  const was = before.transactions.find((t) => t.id === transactionId)?.reviewed;
+  updateFinance(() => result.data);
+  void persist(
+    'split',
+    before,
+    async () => {
+      try {
+        if (!was) await reviewOnWorker(transactionId);
+        await api('DELETE', `/v1/transactions/${transactionId}/split`);
+        return await api<SplitResponse>('POST', `/v1/transactions/${transactionId}/split`, {
+          lines,
+          idempotencyKey,
+        });
+      } catch (e) {
+        // It may have stopped half way, with the old parts gone: show what is there now.
+        scheduleRefresh();
+        throw e;
+      }
+    },
+    { onSaved: savedSplit },
+  );
+  return null;
+}
+
+/** `then` changes the whole once it is one again, such as to the category a part had. */
+export function undoSplit(transactionId: string, then: TransactionPatchRequest = {}): void {
+  const now = nowIso();
+  const before = getFinance();
+  const patched = Object.keys(then).length > 0;
+  updateFinance((d) => {
+    const undone = applyUndoSplit(d, transactionId, now);
+    if (!patched || undone === d) return undone;
+    return {
+      ...undone,
+      transactions: undone.transactions.map((t) =>
+        t.id === transactionId ? applyPatch(t, then, now) : t,
+      ),
+    };
+  });
   void persist(
     'undo split',
     before,
-    () => api('DELETE', `/v1/transactions/${transactionId}/split`),
-    {
-      refreshAfter: true,
+    async () => {
+      await api('DELETE', `/v1/transactions/${transactionId}/split`);
+      if (patched) await api<TxnResponse>('PATCH', `/v1/transactions/${transactionId}`, then);
     },
+    { refreshAfter: true },
   );
 }
 

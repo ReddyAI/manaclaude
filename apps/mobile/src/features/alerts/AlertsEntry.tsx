@@ -8,7 +8,8 @@ import { IconBadge } from '../../design/components/Decor';
 import { ListRow } from '../../design/components/ListRow';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
-import { loadAlerts, useAlerts } from './alertsStore';
+import { loadAlerts } from './alertsStore';
+import { useShownAlerts } from './shownAlerts';
 
 /**
  * Alerts on Home: a row that shows only when something is waiting (or the list
@@ -19,7 +20,7 @@ export function AlertsEntry() {
   const config = useBackendConfig();
   const ready = isBackendReady(config);
   const { lastLoadedAt } = useBackendStatus();
-  const { alerts, error } = useAlerts();
+  const { alerts, error } = useShownAlerts();
 
   useEffect(() => {
     if (ready) void loadAlerts();
@@ -49,7 +50,7 @@ export function AlertsEntry() {
 /** The bell in Home's header, with a dot while alerts are waiting. Only with a backend set. */
 export function AlertsButton() {
   const ready = isBackendReady(useBackendConfig());
-  const n = useAlerts().alerts?.length ?? 0;
+  const n = useShownAlerts().alerts?.length ?? 0;
   if (!ready) return null;
   return (
     <View>

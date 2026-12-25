@@ -16,8 +16,9 @@ import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useLookups, useToday } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
 import { ShowOlder } from '../../data/backend/ShowOlder';
-import { dismiss, loadAlerts, loadMoreAlerts, useAlerts } from './alertsStore';
+import { dismiss, loadAlerts, loadMoreAlerts } from './alertsStore';
 import { DismissedAlerts } from './DismissedAlerts';
+import { useShownAlerts } from './shownAlerts';
 
 const KIND: Record<string, { label: string; tone: BadgeTone; amount: string }> = {
   duplicate: { label: 'Possible duplicate', tone: 'pending', amount: 'Charged' },
@@ -39,7 +40,7 @@ export function alertKind(type: string) {
 export function AlertsScreen() {
   const config = useBackendConfig();
   const ready = isBackendReady(config);
-  const { alerts, loading, error, dismissing, nextCursor, loadingMore } = useAlerts();
+  const { alerts, loading, error, dismissing, nextCursor, loadingMore } = useShownAlerts();
   const lookups = useLookups();
   const today = useToday();
   const { theme } = useUnistyles();

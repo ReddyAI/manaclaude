@@ -5,8 +5,11 @@ import {
   firstDayOfMonth,
   formatMoney,
   formatShortDate,
+  isPersonTag,
+  isSomeonesShare,
   lastDayOfMonth,
   monthOf,
+  personOn,
   UNCATEGORIZED,
   type CurrencyCode,
   type FilterFlag,
@@ -140,6 +143,8 @@ function searchText(t: Transaction, tags: ReadonlyMap<string, string>, lookups: 
     lookups.accountsById.get(t.accountId)?.name,
     t.notes,
     ...t.tagIds.map((id) => tags.get(id)),
+    // A search for a friend finds what you shared with them.
+    ...(lookups.shared.purchases.get(t.id)?.others.map((o) => tags.get(o.person)) ?? []),
   ]
     .filter(Boolean)
     .join(' \n ')
@@ -160,13 +165,27 @@ function amountMatches(t: Transaction, word: string): boolean {
 export interface Found {
   /** What the list shows: a split as its whole, a linked transfer as its "out" side. */
   rows: Transaction[];
-  /** What the totals are made of: only the parts of a split that match. */
+  /**
+   * What the totals are made of: only the parts of a split that match, and of
+   * a shared purchase your own part unless the filter asks for a person.
+   */
   counted: Transaction[];
   /** The splits in `rows` of which only some parts match, with how much that is. */
   partial: ReadonlyMap<Id, MatchedPart>;
 }
 
 const WHOLE: ReadonlyMap<Id, MatchedPart> = new Map();
+
+/** Without what other people owe you of a purchase you had a part in. */
+function withoutTheirs(data: Data, lookups: Lookups): Transaction[] {
+  const { purchases } = lookups.shared;
+  if (purchases.size === 0) return data.transactions;
+  return memoOn(data.transactions, 'withoutTheirs', purchases, () =>
+    data.transactions.filter(
+      (t) => !isSomeonesShare(t) || !purchases.get(t.splitParentId!)?.mine.length,
+    ),
+  );
+}
 
 /**
  * The transactions a filter finds. A split is found through its parts: it is
@@ -180,12 +199,13 @@ export function findTransactions(
   today: LocalDate,
 ): Found {
   if (!isFiltering(f))
-    return { rows: data.transactions, counted: data.transactions, partial: WHOLE };
+    return { rows: data.transactions, counted: withoutTheirs(data, lookups), partial: WHOLE };
   const { from, to } = filterDates(f, today);
   const words = f.text.toLowerCase().split(/\s+/).filter(Boolean);
   const accounts = new Set(f.accountIds);
   const categories = new Set(f.categoryIds);
   const tags = new Set(f.tagIds);
+  const asksPerson = f.tagIds.some(isPersonTag);
   const names = new Set(f.names);
   const kinds = new Set(f.kinds);
   const flags = new Set(f.flags);
@@ -220,9 +240,11 @@ export function findTransactions(
     if (to !== null && t.date > to) return false;
     if (accounts.size > 0 && !accounts.has(t.accountId)) return false;
     if (categories.size > 0) {
-      // A linked transfer shows no category, so it is not "without one" either.
-      if (t.categoryId === null && activeLink(t, lookups)) return false;
-      if (!categories.has(t.categoryId ?? UNCATEGORIZED)) return false;
+      // Someone's part of the groceries is found under groceries.
+      const id = whole && isSomeonesShare(t) ? whole.categoryId : t.categoryId;
+      // A linked transfer or a friend's payment shows no category, so it is not "without one" either.
+      if (id === null && (activeLink(t, lookups) || personOn(t))) return false;
+      if (!categories.has(id ?? UNCATEGORIZED)) return false;
     }
     if (tags.size > 0 && !t.tagIds.some((id) => tags.has(id))) return false;
     if (names.size > 0 && !names.has(t.name) && !(whole && names.has(whole.name))) return false;
@@ -258,17 +280,25 @@ export function findTransactions(
   const partial = new Map<Id, MatchedPart>();
   for (const t of data.transactions) {
     if (t.splitParentId) continue;
-    const pieces = t.isSplitParent ? parts.get(t.id) : undefined;
+    const mine = lookups.shared.purchases.get(t.id)?.mine;
+    const pieces =
+      mine && mine.length > 0 && !asksPerson ? mine : t.isSplitParent ? parts.get(t.id) : undefined;
     if (pieces && pieces.length > 0) {
       const found = pieces.filter((p) => matches(p, t));
       if (found.length === 0) continue;
       listed.add(t.id);
+      // Bought for others alone: one row, whichever of them the search found.
+      if (mine?.length === 0 && !asksPerson) {
+        counted.push(...pieces);
+        continue;
+      }
       counted.push(...found);
       if (found.length < pieces.length)
         partial.set(t.id, {
           amount: found.reduce((sum, p) => sum + p.amount, 0),
           categoryId: found.reduce((a, b) => (Math.abs(b.amount) > Math.abs(a.amount) ? b : a))
             .categoryId,
+          ...(found.every(isSomeonesShare) ? { people: found.map((p) => personOn(p)!) } : {}),
         });
       continue;
     }

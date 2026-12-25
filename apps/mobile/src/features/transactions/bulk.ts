@@ -1,6 +1,6 @@
 import type { Id, Transaction, TransactionKind, TransactionPatchRequest } from '@manaclaude/shared';
 import type { Lookups } from '../../data/selectors';
-import { activeLink } from './display';
+import { activeLink, ownPart } from './display';
 
 /**
  * One change made to many transactions at once: the table's selection and the
@@ -59,9 +59,15 @@ export function planBulk(
   const patches: BulkPlan['patches'] = new Map();
   let skipped = 0;
   for (const t of txns) {
-    const patch = bulkPatch(t, change, lookups);
+    // On a purchase shared with others a change goes on your own part.
+    const part = change.type === 'reviewed' || change.type === 'kind' ? null : ownPart(t, lookups);
+    const patch = bulkPatch(part ?? t, change, lookups);
     if (patch === null) skipped += 1;
-    else if (Object.keys(patch).length > 0) patches.set(t.id, patch);
+    else if (Object.keys(patch).length > 0) {
+      patches.set((part ?? t).id, patch);
+      // The list and the queue go by the purchase itself.
+      if (part && patch.reviewed && !t.reviewed) patches.set(t.id, { reviewed: true });
+    }
   }
   return { patches, skipped };
 }

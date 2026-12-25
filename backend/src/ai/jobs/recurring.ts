@@ -51,12 +51,16 @@ export function wordsWithin(inner: string, outer: string): boolean {
   return words.every((w) => have.has(w));
 }
 
-/** Use the same evidence in the paged nightly scan and the on-demand job. */
+/**
+ * Use the same evidence in the paged nightly scan and the on-demand job. A
+ * split bill counts as the one charge the bank made: its parts would look like
+ * several payments on a day, and a rent shared with others like a new price.
+ */
 export function usableForRecurring(t: Transaction): boolean {
   return (
     t.kind === 'regular' &&
     !t.excluded &&
-    !t.isSplitParent &&
+    !t.splitParentId &&
     !t.transferLinkId &&
     !t.pending &&
     t.amount !== 0

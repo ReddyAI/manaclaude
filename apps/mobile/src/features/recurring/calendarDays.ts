@@ -48,7 +48,8 @@ export function calendarDays(
   const put = (date: LocalDate, entry: DueEntry) =>
     days[daysBetween(start, date)]?.entries.push(entry);
   for (const t of transactions) {
-    if (t.date < start || t.date > today || !t.recurringId) continue;
+    // A charge you split shows once, as the bank took it.
+    if (t.date < start || t.date > today || !t.recurringId || t.splitParentId) continue;
     const item = byId.get(t.recurringId);
     if (item && item.kind !== 'transfer')
       put(t.date, { key: t.id, item, paid: true, amount: t.amount });

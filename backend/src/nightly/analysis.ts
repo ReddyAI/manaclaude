@@ -13,7 +13,7 @@ export async function indexPage(env: Env, after: string, today: string) {
   const transactions = await page(env.DB, transactionsTable, after, SCAN_PAGE);
   const usable = transactions.filter((t) => t.date >= addDays(today, -800) && t.date <= today);
   const alertUsable = (t: Transaction) =>
-    !t.isSplitParent && !t.transferLinkId && t.amount < 0 && !t.excluded;
+    !t.splitParentId && !t.transferLinkId && t.amount < 0 && !t.excluded;
   const rows = usable.map((t) => [
     t.id,
     recurringKey(t),
@@ -41,7 +41,7 @@ export async function indexPage(env: Env, after: string, today: string) {
   const counts = new Map<string, number>();
   for (const t of usable) {
     if (
-      t.isSplitParent ||
+      t.splitParentId ||
       t.transferLinkId ||
       t.amount >= 0 ||
       t.excluded ||
@@ -182,7 +182,7 @@ export async function alertStep(
     .all<{ data: string }>();
   for (const row of recent.results) {
     const t = JSON.parse(row.data) as Transaction;
-    if (t.isSplitParent || t.transferLinkId || t.amount >= 0 || t.excluded) continue;
+    if (t.splitParentId || t.transferLinkId || t.amount >= 0 || t.excluded) continue;
     // Separate indexed seeks avoid scanning thousands of distinct provider IDs
     // when the bank says those charges are separate. At most three predecessors.
     const identified = t.source === 'connector' && Boolean(t.externalId);
