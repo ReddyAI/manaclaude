@@ -1801,6 +1801,9 @@ Sankar said the app looked like a mix of the five reference apps and wasn't smoo
 - On a phone the plus for cash floated higher than it should on Home and Transactions, because both it and the bottom bar left room for the phone's own strip. It also covered check buttons while reviewing, so it is gone there.
 - The browser audit took text that had scrolled out of sight for overlapping text. It now counts only what shows, then looks again in a window tall enough for the whole page (`e2e/harness/audit.ts`). All 48 pages and pop-ups are clean in the three looks, light and dark, on a phone and on a desktop.
 
+- With the repo private, GitHub hides it from the app, and Settings, Status said "There is no finished Android build from main yet". It now says the repo is private and links to the builds (`features/status/updates.ts`).
+- `npm run lint` now sets its own 4 GB memory limit. It crashed on GitHub, on untouched main too: the repo is private now, private repos get a smaller machine, and Node stops at 2 GB there. Lint needs up to 3 GB, nearly all of it for `backend/`. `NODE_OPTIONS` is no longer needed in a cloud session.
+
 ### Smoothness
 
 Measured in Chromium with its CPU slowed four times, on the sample data (not on a phone), five runs each:

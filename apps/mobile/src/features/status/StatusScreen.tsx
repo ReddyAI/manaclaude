@@ -14,7 +14,7 @@ import { api, errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useFinance } from '../../data/store';
 import { connectionsLine, nightlyLine, ratesLine, type StatusLine } from './statusText';
-import { BUILD_COMMIT, checkUpdates, shortSha, type UpdateCheck } from './updates';
+import { BUILD_COMMIT, checkUpdates, shortSha, type Unknown, type UpdateCheck } from './updates';
 
 /** GET /v1/status */
 export function loadWorkerStatus(): Promise<WorkerStatusResponse> {
@@ -31,11 +31,34 @@ function Line({ line, testID }: { line: StatusLine; testID: string }) {
 
 const open = (url: string) => void Linking.openURL(url).catch(() => {});
 
+/** Why the app can't tell, and the page that says it once you are signed in to GitHub. */
+function NotKnown({ answer, link, testID }: { answer: Unknown; link: string; testID: string }) {
+  const { reason, url } = answer;
+  return (
+    <VStack gap="xs">
+      <Text variant="body" tone="muted" testID={testID}>
+        {reason}
+      </Text>
+      {url ? (
+        <HStack>
+          <Button
+            label={link}
+            size="sm"
+            variant="secondary"
+            onPress={() => open(url)}
+            testID={`${testID}-open`}
+          />
+        </HStack>
+      ) : null}
+    </VStack>
+  );
+}
+
 /**
  * Status (Settings, Status and updates): which commit the Worker and this app
  * come from, whether a newer APK or unreleased Worker changes are waiting,
  * and how the scheduled work is going: night jobs, exchange rates, syncs.
- * Opening it, or Check again, asks the Worker once and GitHub up to three times.
+ * Opening it, or Check again, asks the Worker once and GitHub up to four times.
  */
 export function StatusScreen() {
   const config = useBackendConfig();
@@ -135,9 +158,7 @@ export function StatusScreen() {
                     This page is older than your backend. Reload it to get the newest app.
                   </Text>
                 ) : check.app.kind === 'unknown' ? (
-                  <Text variant="body" tone="muted" testID="status-app-unknown">
-                    {check.app.reason}
-                  </Text>
+                  <NotKnown answer={check.app} link="Open the builds" testID="status-app-unknown" />
                 ) : (
                   <Text variant="body" testID="status-app-current">
                     This app is the newest build.
@@ -165,9 +186,11 @@ export function StatusScreen() {
                     </HStack>
                   </VStack>
                 ) : check.worker.kind === 'unknown' ? (
-                  <Text variant="body" tone="muted" testID="status-worker-unknown">
-                    {check.worker.reason}
-                  </Text>
+                  <NotKnown
+                    answer={check.worker}
+                    link="See the changes"
+                    testID="status-worker-unknown"
+                  />
                 ) : (
                   <Text variant="body" testID="status-worker-current">
                     Your backend runs the newest main.

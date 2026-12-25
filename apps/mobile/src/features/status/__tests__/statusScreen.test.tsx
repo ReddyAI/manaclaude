@@ -85,6 +85,35 @@ describe('status screen', () => {
     await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
   });
 
+  it('opens the builds and the changes on GitHub when the repository is private', async () => {
+    backend = fakeBackend({ 'GET /v1/status': () => json(200, STATUS) });
+    check.mockResolvedValue({
+      app: { kind: 'unknown', reason: 'The repository is private.', url: 'https://demo.test/runs' },
+      worker: { kind: 'unknown', reason: 'Also private.', url: 'https://demo.test/compare' },
+    });
+    await render(<StatusScreen />);
+    await waitFor(() =>
+      expect(screen.getByTestId('status-app-unknown')).toHaveTextContent(
+        'The repository is private.',
+      ),
+    );
+    await fireEvent.press(screen.getByText('Open the builds'));
+    expect(Linking.openURL).toHaveBeenLastCalledWith('https://demo.test/runs');
+    await fireEvent.press(screen.getByText('See the changes'));
+    expect(Linking.openURL).toHaveBeenLastCalledWith('https://demo.test/compare');
+  });
+
+  it('says why it cannot tell, with no button when no page would help', async () => {
+    backend = fakeBackend({ 'GET /v1/status': () => json(200, STATUS) });
+    check.mockResolvedValue({
+      app: { kind: 'unknown', reason: 'Could not reach GitHub.' },
+      worker: { kind: 'current' },
+    });
+    await render(<StatusScreen />);
+    await waitFor(() => expect(screen.getByTestId('status-app-unknown')).toBeTruthy());
+    expect(screen.queryByTestId('status-app-unknown-open')).toBeNull();
+  });
+
   it('says when the backend cannot be reached, and asks GitHub nothing', async () => {
     backend = fakeBackend({
       'GET /v1/status': () =>

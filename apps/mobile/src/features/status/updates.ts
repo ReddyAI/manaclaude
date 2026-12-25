@@ -1,7 +1,9 @@
 /**
  * Update notices, from GitHub's public API for this repository (no sign-in,
- * no token: the repository is public, and GitHub allows 60 such calls an
- * hour from one address). Only commit ids go out; nothing of the person's.
+ * no token; GitHub allows 60 such calls an hour from one address). Only
+ * commit ids go out; nothing of the person's. While the repository is private
+ * GitHub answers "not found" to all of them, so the app says that and links
+ * to the pages you see when you are signed in.
  *
  * - The app: is the newest Android APK built from main newer than this one?
  * - The Worker: does main have commits the running Worker was not released from?
@@ -9,21 +11,23 @@
 
 export const REPOSITORY = 'ReddyAI/manaclaude';
 const API = `https://api.github.com/repos/${REPOSITORY}`;
+const PAGES = `https://github.com/${REPOSITORY}`;
 
 /** The commit this build was made from: baked in by the Android and Deploy workflows. */
 export const BUILD_COMMIT = (process.env.EXPO_PUBLIC_BUILD_COMMIT ?? '').trim();
+
+/** `url` is a page that answers it once you are signed in to GitHub. */
+export type Unknown = { kind: 'unknown'; reason: string; url?: string };
 
 export type AppUpdate =
   | { kind: 'current' }
   /** Web only: the page is older than the Worker's last Deploy. */
   | { kind: 'reload' }
   | { kind: 'newer'; sha: string; date: string; url: string }
-  | { kind: 'unknown'; reason: string };
+  | Unknown;
 
 export type WorkerUpdate =
-  | { kind: 'current' }
-  | { kind: 'behind'; commits: number; url: string }
-  | { kind: 'unknown'; reason: string };
+  { kind: 'current' } | { kind: 'behind'; commits: number; url: string } | Unknown;
 
 export interface UpdateCheck {
   app: AppUpdate;
@@ -68,7 +72,15 @@ async function appUpdate(fetchFn: Fetch, appCommit: string): Promise<AppUpdate> 
     fetchFn,
     '/actions/workflows/android.yml/runs?branch=main&event=push&status=success&per_page=1',
   );
-  const newest = runs?.workflow_runs[0];
+  // The workflow is there, so "not found" means GitHub hides the whole repository.
+  if (!runs)
+    return {
+      kind: 'unknown',
+      reason:
+        'The repository is private, so GitHub does not tell the app about new builds. Sign in to GitHub to see them.',
+      url: `${PAGES}/actions/workflows/android.yml?query=branch%3Amain`,
+    };
+  const newest = runs.workflow_runs[0];
   if (!newest)
     return { kind: 'unknown', reason: 'There is no finished Android build from main yet.' };
   if (newest.head_sha === appCommit) return { kind: 'current' };
@@ -88,15 +100,23 @@ async function workerUpdate(fetchFn: Fetch, workerCommit: string | null): Promis
   if (!workerCommit)
     return { kind: 'unknown', reason: 'The backend did not say which commit it runs.' };
   const compare = await get<Compare>(fetchFn, `/compare/${workerCommit}...main`);
-  if (!compare)
-    return { kind: 'unknown', reason: 'GitHub does not know the commit the backend runs.' };
+  if (!compare) {
+    if (await get(fetchFn, ''))
+      return { kind: 'unknown', reason: 'GitHub does not know the commit the backend runs.' };
+    return {
+      kind: 'unknown',
+      reason:
+        'The repository is private, so GitHub does not tell the app which changes your backend is missing. Sign in to GitHub to see them.',
+      url: `${PAGES}/compare/${workerCommit}...main`,
+    };
+  }
   if (compare.ahead_by > 0 && (compare.status === 'ahead' || compare.status === 'diverged'))
     return { kind: 'behind', commits: compare.ahead_by, url: compare.html_url };
   return { kind: 'current' };
 }
 
 /**
- * At most three calls. On the web the app comes with each Deploy, so it only
+ * At most four calls. On the web the app comes with each Deploy, so it only
  * has to match the Worker; GitHub is asked about the Worker alone.
  */
 export async function checkUpdates(

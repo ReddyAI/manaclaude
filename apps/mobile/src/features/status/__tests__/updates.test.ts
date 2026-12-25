@@ -123,13 +123,35 @@ describe('update check', () => {
     });
     expect(down.worker).toEqual(down.app);
 
-    const unknown = github({ [RUNS]: { body: { workflow_runs: [] } } });
+    const unknown = github({ [API]: { body: {} }, [RUNS]: { body: { workflow_runs: [] } } });
     const none = await checkUpdates(
       { appCommit: APP, workerCommit: WORKER, web: false },
       unknown.fetchFn,
     );
     expect(none.app).toMatchObject({ kind: 'unknown', reason: /no finished Android build/ });
     expect(none.worker).toMatchObject({ kind: 'unknown', reason: /does not know the commit/ });
+  });
+
+  it('says so when the repository is private, with pages that open once signed in', async () => {
+    // GitHub answers "not found" to everything about a private repository.
+    const { fetchFn, calls } = github({});
+    const { app, worker } = await checkUpdates(
+      { appCommit: APP, workerCommit: WORKER, web: false },
+      fetchFn,
+    );
+    expect(app).toMatchObject({
+      kind: 'unknown',
+      reason: /repository is private/,
+      url: 'https://github.com/ReddyAI/manaclaude/actions/workflows/android.yml?query=branch%3Amain',
+    });
+    expect(worker).toMatchObject({
+      kind: 'unknown',
+      reason: /repository is private/,
+      url: `https://github.com/ReddyAI/manaclaude/compare/${WORKER}...main`,
+    });
+    expect(calls.map((c) => c.url).sort()).toEqual(
+      [API, RUNS, `${API}/compare/${WORKER}...main`].sort(),
+    );
   });
 
   it('on the web, only asks about the backend, and says reload when the page is older', async () => {
