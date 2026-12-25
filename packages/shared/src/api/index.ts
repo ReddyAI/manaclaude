@@ -3,7 +3,13 @@
  * so both sides agree. Every amount is integer minor units plus a currency.
  * Every request needs `Authorization: Bearer <APP_API_TOKEN>`.
  */
-import type { AiProvider, Settings, MoneyPolicies } from '../model/settings';
+import type {
+  AiChoice,
+  AiProvider,
+  Settings,
+  MoneyPolicies,
+  ThinkingLevel,
+} from '../model/settings';
 import type {
   ColorSlot,
   CurrencyCode,
@@ -17,7 +23,8 @@ import type { FinanceDataset } from '../model/dataset';
 import type { FxRate } from '../model/fx';
 import type { Receipt } from '../model/receipt';
 import type { Recap } from '../model/recap';
-import type { RecurringItem } from '../model/recurring';
+import type { ChargeMatch, RecurringItem } from '../model/recurring';
+import type { Alike, BillFields } from '../planning/bills';
 import type { Rule } from '../model/rule';
 import type {
   SplitLineInput,
@@ -26,6 +33,7 @@ import type {
   TransferLink,
 } from '../model/transaction';
 import type { Account } from '../model/account';
+import type { TransactionFilter } from '../model/view';
 import type { InvestmentActivityType } from '../model/investment';
 import type { Goal } from '../model/budget';
 import type { Category, CategoryGroup, CategoryIcon, CategoryKind, Tag } from '../model/category';
@@ -289,6 +297,19 @@ export interface ImportPreviewRow extends ParsedImportRow {
   categoryId: Id | null;
   decision: ImportRowDecision;
   matchedTransactionId: Id | null;
+  /**
+   * Venmo: your bank lists this payment already ("VENMO PAYMENT 1029384").
+   * Saving puts the person and the note on that line and adds no row.
+   */
+  bankLine?: { accountId: Id; name: string; date: LocalDate };
+}
+
+/** The closing balance of a statement, for an account you keep by hand. */
+export interface ImportBalance {
+  accountId: Id;
+  amount: MinorUnits;
+  currency: CurrencyCode;
+  date: LocalDate;
 }
 
 /**
@@ -331,6 +352,8 @@ export interface ImportPreviewOptions {
   mapping?: CsvMapping;
   /** CSV: lines of bank preamble before the header. */
   skipRows?: number;
+  /** Where you are ("America/Chicago"), for files whose times are in UTC (Venmo). */
+  timeZone?: string;
 }
 
 export interface CsvPreviewInfo {
@@ -372,8 +395,10 @@ export interface ImportPreview {
   statementCheck: StatementCheck | null;
   periodStart: LocalDate | null;
   periodEnd: LocalDate | null;
-  /** 'monefy' when the dedicated Monefy reader recognised the file. */
-  sourceFormat?: 'monefy';
+  /** Set when the reader for that app's own files recognised this one. */
+  sourceFormat?: 'monefy' | 'venmo';
+  /** What saving makes the balance of an account kept by hand; absent when it stays as it is. */
+  balance?: ImportBalance;
   /** Rows that need an explicit keep or skip before saving. They stay `decision: 'new'`. */
   duplicateCandidates?: ImportDuplicateCandidate[];
   dateRange?: ImportDateRange;
@@ -480,6 +505,8 @@ export interface ImportCommitResult {
   policyExcluded?: number;
   /** Lines in `mergeLines` whose notes or category were copied (also counted in `matched`). */
   metadataMerged?: number;
+  /** Venmo: payments put on the bank's own line (also counted in `matched`). */
+  bankLinesNamed?: number;
 }
 
 /**
@@ -555,7 +582,7 @@ export interface ImportDetail extends ImportRecord {
 /** DELETE /v1/imports/:id/transactions (undo): how many transactions were removed. */
 export interface ImportUndoResult {
   removed: number;
-  /** Transactions whose notes or category went back to what they were before the import. */
+  /** Transactions whose name, notes or category went back to what they were before the import. */
   metadataRestored?: number;
   /** Ones left as they are now, because they changed after the import. */
   metadataKept?: number;
@@ -913,6 +940,52 @@ export interface AiStatusResponse {
   /** Calls finished today plus calls still running (Codex's #69). */
   workersAiCallsToday: number;
   workersAiDailyLimit: number;
+  /** Where each service's key is kept. A backend from before keys could be saved in the app leaves this out, and the next two. */
+  keys?: Partial<Record<AiProvider, AiKeySource>>;
+  /** What answers you now, by id. */
+  model?: string;
+  /** null: the service in use has no such setting, or decides by itself. */
+  thinking?: ThinkingLevel | null;
+}
+
+/** Saved in the app, or set as a secret when the backend was released. */
+export type AiKeySource = 'app' | 'backend';
+
+export interface AiModel {
+  id: string;
+  name: string;
+  /** The levels it takes; null when its service doesn't say. */
+  thinking: ThinkingLevel[] | null;
+}
+
+/** GET /v1/ai/models?provider= */
+export interface AiModelsResponse {
+  provider: AiProvider;
+  /** The id used when none is picked. */
+  usual: string;
+  /** What the service offers this key, best first where it can be told. */
+  models: AiModel[];
+}
+
+/** PUT /v1/ai/keys/:provider. The key is tried on its service before it is kept, and never sent back. */
+export interface AiKeyRequest {
+  key: string;
+  /** The web address of another service (openai_compatible only). */
+  address?: string;
+}
+
+/** What to try: a service, and the model and level for it when they are not the usual ones. */
+export interface AiTryRequest extends AiChoice {
+  provider: AiProvider;
+}
+
+/** POST /v1/ai/try: one practice page, to see that the model answers, how fast, and whether it presses the right button. */
+export interface AiTryResponse {
+  model: string;
+  /** The level it really used: a model that doesn't take the one you picked gets the next lower one. */
+  thinking: ThinkingLevel | null;
+  seconds: number;
+  passed: boolean;
 }
 
 /** POST /v1/ai/jobs/:job (categorize, merchants, recurring, alerts, recap) */
@@ -933,17 +1006,72 @@ export interface AskHistoryTurn {
   answer: string;
 }
 
+/** One thing the AI had the backend look up to answer a question. */
+export interface AskLookup {
+  /** For people: 'Transactions with "costco", 2026'. */
+  label: string;
+  /** What was found, as the AI reads it. */
+  found: string;
+  /** The transactions behind it, to open them in the list. */
+  filter?: Partial<TransactionFilter>;
+}
+
 /**
  * POST /v1/ai/ask. `history` holds up to 5 earlier turns, oldest first, with
  * at most 8000 characters in all, so the AI can answer a follow-up.
+ *
+ * With `looked`, empty the first time, the AI may look things up before it
+ * answers. Every round is a request of its own: when the answer brings new
+ * look-ups, send the question again with all of them so far.
  */
 export interface AskRequest {
   question: string;
   history?: AskHistoryTurn[];
+  looked?: Pick<AskLookup, 'label' | 'found'>[];
 }
 
 export interface AskResponse {
+  /** Empty when `looked` has something: the answer comes once that is sent back. */
   answer: string;
+  looked?: AskLookup[];
+}
+
+/** One thing the assistant does on the page in front of you. */
+export interface AssistantStep {
+  do: 'tap' | 'type' | 'enter' | 'open' | 'back' | 'scroll' | 'wait';
+  /** The number of the control on the page, for tap, type and enter. */
+  on: number | null;
+  /** What to type, the id of the page to open, or "up" or "down" for scroll. */
+  text: string | null;
+}
+
+/**
+ * POST /v1/assistant/step: the next steps towards what was asked, worked out
+ * from the page in front. The app carries them out and asks again with the
+ * page as it is then.
+ */
+export interface AssistantStepRequest {
+  /** What you asked for, in your words. */
+  goal: string;
+  /** What happened so far, oldest first. */
+  log: string[];
+  /** The requests before this one and how each ended, oldest first, so "that" and "again" mean something. */
+  before?: { goal: string; ended: string }[];
+  page: { title: string; sheet: boolean; text: string };
+  /** The pages it can open. */
+  places: { id: string; about: string }[];
+  /** Your own day and time, such as "Friday 2026-12-25, 14:05". */
+  now: string;
+}
+
+export interface AssistantStepResponse {
+  /** `ask` waits for an answer, `done` and `stuck` end it. */
+  status: 'working' | 'ask' | 'done' | 'stuck';
+  /** Shown to you: what it is doing, its question, or how it ended. */
+  say: string;
+  /** Answers to pick from when it asks. */
+  choices: string[];
+  steps: AssistantStep[];
 }
 
 export type AlertType = 'duplicate' | 'unusual' | 'price_increase';
@@ -1206,6 +1334,28 @@ export interface RecurringCreateRequest {
 export interface RecurringCreateResponse {
   recurring: RecurringItem;
   created: boolean;
+}
+
+/**
+ * PATCH /v1/recurring/:id: what changed about a bill, subscription or pay. How
+ * often it comes holds for good; an amount or a date until the next charge.
+ * `matches` is the list of names left after taking some away.
+ */
+export type RecurringEditRequest = BillFields & { matches?: ChargeMatch[] };
+
+/** POST /v1/recurring/:id/charges ties a transaction to it; `alike` brings others like it along. */
+export interface RecurringChargeRequest {
+  transactionId: Id;
+  alike: Alike;
+}
+
+/** Answers PATCH, POST .../charges and DELETE .../charges/:transactionId. */
+export interface RecurringChangeResponse {
+  recurring: RecurringItem;
+  /** The transactions that changed with it. An older Worker leaves this out of a PATCH. */
+  transactions?: Transaction[];
+  /** The bill a charge was moved from. */
+  left?: RecurringItem;
 }
 
 /** DELETE /v1/recurring/:id: also clears it from its transactions. */

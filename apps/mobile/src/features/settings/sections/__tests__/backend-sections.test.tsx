@@ -11,10 +11,10 @@ describe('AI and money policy settings', () => {
 
   it('turning AI off says what still works and hides the provider list', async () => {
     await render(<AiSection />);
-    expect(screen.getByText('Workers AI')).toBeTruthy();
+    expect(screen.getByText('Cloudflare')).toBeTruthy();
     await fireEvent(screen.getByTestId('switch-ai'), 'valueChange', false);
     expect(getSettings().aiEnabled).toBe(false);
-    expect(screen.queryByText('Workers AI')).toBeNull();
+    expect(screen.queryByText('Cloudflare')).toBeNull();
     expect(screen.getByText(/nothing is sent to any AI/)).toBeTruthy();
   });
 

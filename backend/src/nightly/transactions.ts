@@ -10,6 +10,7 @@ import { runCategorization, type CategorizeScope } from '../ai/jobs/categorize';
 import { merchantKey } from '../ai/merchant';
 import type { AiDeps } from '../ai/provider';
 import { updateStatement } from '../db/table';
+import { boughtFor } from '../services/orders';
 import {
   categoriesTable,
   merchantsTable,
@@ -120,6 +121,7 @@ export async function categorizePage(
     categories,
     merchants,
     examples: examples.results,
+    bought: await boughtFor(env.DB, candidates),
     activeLinks: new Set(
       links.filter((l) => ACTIVE_TRANSFER_LINK_STATUSES.includes(l.status)).map((l) => l.id),
     ),

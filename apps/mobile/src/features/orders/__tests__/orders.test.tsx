@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type {
   FinanceDataset,
   Order,
@@ -8,13 +8,11 @@ import type {
 } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { setBackendConfigForTests } from '../../../data/backend/config';
-import { json, settle } from '../../../data/backend/__tests__/helpers';
+import { json } from '../../../data/backend/__tests__/helpers';
 import { resetBackendForTests } from '../../../data/backend/sync';
-import { useLookups } from '../../../data/selectors';
 import { getFinance, setFinance } from '../../../data/store';
 import { goTo } from '../../../navigation/navigate';
 import { goLive } from '../../transactions/__tests__/live';
-import { TransactionDetailSheet } from '../../transactions/TransactionDetailSheet';
 import { OrdersScreen } from '../OrdersScreen';
 import { getOrdersState, resetOrdersForTests } from '../ordersStore';
 import { AMAZON_FILE } from './fixtures';
@@ -198,12 +196,13 @@ async function openWithImport() {
   backend = await goLive(dataset(), worker.handlers);
   await render(<OrdersScreen />);
   await waitFor(() => expect(screen.getByTestId('orders-empty')).toBeTruthy());
+  await press('orders-file');
   await press('orders-choose-file');
   await waitFor(() => expect(screen.getByTestId('orders-import-result')).toBeTruthy());
   await waitFor(() => expect(screen.getByTestId('orders-matched')).toBeTruthy());
 }
 
-describe('Amazon orders screen', () => {
+describe('Orders screen', () => {
   it('says orders live on the backend when none is set up', async () => {
     setBackendConfigForTests({ url: '', token: '' });
     await render(<OrdersScreen />);
@@ -233,6 +232,9 @@ describe('Amazon orders screen', () => {
     expect(group('orders-matched').getByText('1')).toBeTruthy();
     expect(group('orders-unmatched').getByText('1')).toBeTruthy();
     expect(text('order-charge-ord_3')).toBe('Charged Oct 29, $42.99');
+    expect(screen.getByText('Oct 28 · Amazon 112-0000001-0000001')).toBeTruthy();
+    await press('order-open-ord_3');
+    expect(goTo).toHaveBeenCalledWith('/transactions/txn_amz_lamp');
   });
 
   it('lets the person pick the charge for an ambiguous order', async () => {
@@ -265,24 +267,11 @@ describe('Amazon orders screen', () => {
     backend = await goLive(dataset(), worker.handlers);
     mockFileText = 'Date,Description,Amount\n2026-10-03,Corner Cafe,-4.50\n';
     await render(<OrdersScreen />);
+    await press('orders-file');
     await press('orders-choose-file');
     await waitFor(() =>
       expect(text('orders-import-error')).toMatch(/doesn't look like Amazon's order history/),
     );
     expect(backend.sent('POST /v1/orders/import')).toHaveLength(0);
-  });
-
-  it('shows the order items on the matched transaction', async () => {
-    await openWithImport();
-    function Sheet() {
-      const lookups = useLookups();
-      const txn = getFinance().transactions.find((t) => t.id === 'txn_amz_lamp')!;
-      return <TransactionDetailSheet txn={txn} lookups={lookups} onClose={() => {}} />;
-    }
-    await render(<Sheet />);
-    await act(() => settle());
-    expect(screen.getByTestId('transaction-order-items')).toBeTruthy();
-    expect(screen.getByText('Amazon order')).toBeTruthy();
-    expect(screen.getByText('Invented cable pack (x2)')).toBeTruthy();
   });
 });

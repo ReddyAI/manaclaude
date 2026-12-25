@@ -177,7 +177,7 @@ describe('deleting a cash entry', () => {
     mockId = kirana.id;
     await render(<TransactionRoute />);
     expect(screen.getByTestId('screen-transaction')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Search name, category or bank text')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search name, note or amount')).toBeTruthy();
     expect(screen.getByTestId('transaction-when-where')).toHaveTextContent(
       `${formatShortDate(kirana.date)} · ${wallet.name}`,
     );
@@ -293,7 +293,7 @@ describe('cash balances on the device', () => {
         amount: 500,
         direction: 'expense',
         categoryId: 'cat_dining',
-        note: '',
+        name: '',
       },
     );
     expect(out.accounts.find((a) => a.id === wallet.id)!.balance).toBe(0);

@@ -3,6 +3,7 @@ import {
   convertAmount,
   daysBetween,
   impliedRateOf,
+  personOn,
   type Account,
   type FinanceDataset,
   type Transaction,
@@ -92,7 +93,8 @@ export function transferCandidates(
     if (other.id === txn.id || other.accountId === txn.accountId) continue;
     if (Math.sign(other.amount) === Math.sign(txn.amount) || other.amount === 0) continue;
     if (other.pending || other.excluded || other.isSplitParent || other.splitParentId) continue;
-    if (isLinked(other, data)) continue;
+    // Money to or from a friend is not between your own accounts.
+    if (isLinked(other, data) || personOn(other)) continue;
     const days = Math.abs(daysBetween(txn.date, other.date));
     if (days > CANDIDATE_WINDOW_DAYS) continue;
     const converted = convertAmount(

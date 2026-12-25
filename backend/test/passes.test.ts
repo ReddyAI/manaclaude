@@ -80,6 +80,30 @@ describe('passes from the app', () => {
     });
   });
 
+  it('keeps the kind of barcode the card carries, and none for an app that sends none', async () => {
+    const api = client().api;
+    const ticket = body({
+      kind: 'ticket',
+      currency: null,
+      startingBalance: null,
+      entries: [],
+      code: 'SEAT 12F ROW 4',
+      codeFormat: 'qr',
+      codeKind: 'pdf417',
+    });
+    const made = await api('PUT', '/v1/passes/pass_kind', ticket);
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ pass: { codeKind: 'pdf417', codeFormat: 'qr' } });
+    const read = async () =>
+      ((await api('GET', '/v1/passes')).body as { passes: Record<string, unknown>[] }).passes[0]!;
+    expect(await read()).toMatchObject({ codeKind: 'pdf417' });
+    // An older app saves the pass whole without the field: it draws the QR code it knows.
+    const { codeKind: _kind, ...older } = ticket as Record<string, unknown>;
+    const saved = await api('PUT', '/v1/passes/pass_kind', older);
+    expect(saved.body).toMatchObject({ pass: { codeKind: null } });
+    expect(await read()).toMatchObject({ codeKind: null, codeFormat: 'qr' });
+  });
+
   it('lists archived passes too, newest first', async () => {
     const api = client().api;
     let tick = 0;
@@ -134,6 +158,11 @@ describe('passes from the app', () => {
     ['a long name', body({ name: 'x'.repeat(81) })],
     ['an unknown kind', body({ kind: 'coupon' })],
     ['an unknown code format', body({ codeFormat: 'ean13' })],
+    ['an unknown kind of barcode', body({ codeKind: 'maxicode' })],
+    [
+      'a kind of barcode with no way for an older app to draw it',
+      body({ codeFormat: 'none', codeKind: 'ean13' }),
+    ],
     ['a barcode with no code', body({ code: null })],
     ['an empty code', body({ code: '' })],
     ['a Code 128 barcode with letters it cannot hold', body({ code: 'Café 12' })],

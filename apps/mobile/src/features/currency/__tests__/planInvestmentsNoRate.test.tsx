@@ -10,12 +10,13 @@ import { updateSettings } from '../../../data/settingsStore';
 import { setFinance } from '../../../data/store';
 import { BudgetsScreen } from '../../budgets/BudgetsScreen';
 import { InvestmentsScreen } from '../../networth/InvestmentsScreen';
+import { PositionScreen } from '../../networth/PositionScreen';
 import { renderScreen } from '../../planning/__tests__/helpers';
 import { billNoRateText, savingsNoRateText, skippedItemsText } from '../missingRates';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn(), back: jest.fn() },
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => ({ id: 'hold_brokerage_vti' }),
 }));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
@@ -34,7 +35,8 @@ jest.mock('../../../design/haptics', () => ({
  */
 
 const base = createSampleData();
-const someBill = base.recurring.find((r) => r.status === 'active' && r.kind === 'bill')!;
+/** Still to come this month. */
+const someBill = base.recurring.find((r) => r.id === 'rec_internet')!;
 const chfBill: RecurringItem = {
   ...someBill,
   id: 'rec_chf_gym',
@@ -217,11 +219,10 @@ describe('Investments', () => {
     expect(screen.getByTestId('invest-realized-no-rate')).toBeTruthy();
   });
 
-  it('the lots sheet says its report-currency amounts show 0', async () => {
+  it('the page of a position says that it shows its own currency', async () => {
     await act(() => setFinance(vtiInChf()));
-    await renderScreen(<InvestmentsScreen />);
-    await fireEvent.press(screen.getByTestId('holding-hold_brokerage_vti'));
-    expect(textOf('position-no-rate')).toMatch(/no CHF to USD exchange rate yet/);
+    await renderScreen(<PositionScreen />);
+    expect(textOf('position-no-rate')).toMatch(/^Shown in CHF: .*no CHF to USD exchange rate yet/);
   });
 
   it('nothing when every rate is there', async () => {
@@ -229,7 +230,8 @@ describe('Investments', () => {
     expect(screen.queryByTestId('invest-holdings-no-rate')).toBeNull();
     expect(screen.queryByTestId('invest-realized-no-rate')).toBeNull();
     expect(screen.queryByTestId('invest-dividends-no-rate')).toBeNull();
-    await fireEvent.press(screen.getByTestId('holding-hold_brokerage_vti'));
+    await screen.unmount();
+    await renderScreen(<PositionScreen />);
     expect(screen.queryByTestId('position-no-rate')).toBeNull();
   });
 });

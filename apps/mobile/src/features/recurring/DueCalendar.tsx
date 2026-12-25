@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { formatComingDate, type LocalDate } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { IconBadge } from '../../design/components/Decor';
@@ -7,10 +7,15 @@ import { ListRow } from '../../design/components/ListRow';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { useBills } from '../../data/bills';
+import { openDebts, useDebts } from '../../data/debts';
 import { useLookups, useToday } from '../../data/selectors';
-import { useFinance } from '../../data/store';
-import { Amount } from '../currency/Amount';
+import { goTo } from '../../navigation/navigate';
+import { DebtAmount } from '../debts/DebtAmount';
+import { BillAmount } from '../sharing/BillAmount';
+import { useBillParts } from '../sharing/useBillParts';
 import { calendarDays, type CalendarDay } from './calendarDays';
+import { Press } from '../../design/components/Press';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DOTS = 3;
@@ -26,13 +31,15 @@ export function DueCalendar({
   weeks: number;
   onOpen: (recurringId: string) => void;
 }) {
-  const data = useFinance();
+  const { items, charges } = useBills();
   const lookups = useLookups();
   const today = useToday();
+  const parts = useBillParts();
   const { theme } = useUnistyles();
+  const debts = useDebts();
   const days = useMemo(
-    () => calendarDays(data.recurring, data.transactions, today, weeks),
-    [data.recurring, data.transactions, today, weeks],
+    () => calendarDays(items, charges, today, weeks, openDebts(debts, today, weeks * 7)),
+    [items, charges, today, weeks, debts],
   );
   const [picked, setPicked] = useState<LocalDate | null>(null);
   const next = days.find((d) => d.date >= today && d.entries.length > 0)?.date ?? today;
@@ -41,7 +48,7 @@ export function DueCalendar({
   const cell = (d: CalendarDay) => {
     const isChosen = d.date === chosen?.date;
     return (
-      <Pressable
+      <Press
         key={d.date}
         onPress={() => {
           haptic('selection');
@@ -72,7 +79,7 @@ export function DueCalendar({
             />
           ))}
         </View>
-      </Pressable>
+      </Press>
     );
   };
 
@@ -101,17 +108,50 @@ export function DueCalendar({
             {chosen.entries.length === 0 ? ': nothing due' : ''}
           </Text>
           {chosen.entries.map((e) => {
-            const c = e.item.categoryId ? lookups.categoriesById.get(e.item.categoryId) : undefined;
+            const { item, debt } = e.of;
+            if (debt)
+              return (
+                <ListRow
+                  key={e.key}
+                  title={debt.account.name}
+                  subtitle={
+                    chosen.date < today
+                      ? 'No payment yet'
+                      : debt.account.type === 'credit_card'
+                        ? 'Card payment'
+                        : 'Loan payment'
+                  }
+                  leading={<IconBadge icon="credit-card" color="c6" size="sm" />}
+                  trailing={<DebtAmount debt={debt} />}
+                  onPress={() => goTo(`/accounts/${debt.account.id}`)}
+                  testID={`due-${e.key}`}
+                />
+              );
+            const c = item.categoryId ? lookups.categoriesById.get(item.categoryId) : undefined;
             return (
               <ListRow
                 key={e.key}
-                title={e.item.name}
-                subtitle={e.paid ? (e.amount > 0 ? 'Arrived' : 'Paid') : undefined}
+                title={item.name}
+                subtitle={
+                  e.paid
+                    ? e.amount > 0
+                      ? 'Arrived'
+                      : 'Paid'
+                    : chosen.date < today
+                      ? 'Not yet'
+                      : undefined
+                }
                 leading={
                   <IconBadge icon={c?.icon ?? 'repeat'} color={c?.color ?? 'c1'} size="sm" />
                 }
-                trailing={<Amount amount={e.amount} currency={e.item.currency} colorize="flow" />}
-                onPress={() => onOpen(e.item.id)}
+                trailing={
+                  <BillAmount
+                    item={item}
+                    amount={e.amount}
+                    mine={e.paid ? undefined : parts.get(item.id)}
+                  />
+                }
+                onPress={() => onOpen(item.id)}
               />
             );
           })}

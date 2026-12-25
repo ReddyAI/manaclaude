@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { addMonths, formatShortDate } from '@manaclaude/shared';
+import { formatShortDate } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { LineChart } from '../../design/components/charts/Charts';
 import { SegmentedControl } from '../../design/components/Controls';
@@ -10,17 +10,10 @@ import { MoneyText } from '../../design/components/MoneyText';
 import { Text } from '../../design/components/Text';
 import { currentNetWorth, netWorthHistory } from '../../data/metrics';
 import { useToday } from '../../data/selectors';
-import { useFinance } from '../../data/store';
 import { Amount } from '../currency/Amount';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
-
-type Range = '3M' | '6M' | '1Y';
-const RANGE_MONTHS: Record<Range, number> = { '3M': 3, '6M': 6, '1Y': 12 };
-const RANGE_TEXT: Record<Range, string> = {
-  '3M': 'in 3 months',
-  '6M': 'in 6 months',
-  '1Y': 'in a year',
-};
+import { useWorth } from '../passes/worth';
+import { inRange, NET_WORTH_RANGES, RANGE_TEXT, type NetWorthRange } from './range';
 
 /**
  * Net worth as one number and one line. Accounts shows it at a glance; the
@@ -28,31 +21,47 @@ const RANGE_TEXT: Record<Range, string> = {
  * lives in here, so dragging along the chart redraws only this block.
  */
 export function NetWorthHero({
-  detail = false,
+  range = '1Y',
+  onRange,
   trailing,
 }: {
-  /** The tall chart with its range switch. */
-  detail?: boolean;
+  range?: NetWorthRange;
+  /** Given on the page about net worth: the tall chart with its range switch. */
+  onRange?: (range: NetWorthRange) => void;
   /** Right of the label, such as the link to the Net worth page. */
   trailing?: ReactNode;
 }) {
-  const data = useFinance();
+  const worth = useWorth();
   const today = useToday();
   const currency = useMoneyDisplay().reportCurrency;
-  const [range, setRange] = useState<Range>('1Y');
+  const detail = onRange !== undefined;
   const [scrub, setScrub] = useState<number | null>(null);
 
-  const { now, history } = useMemo(() => {
-    const from = addMonths(today, -RANGE_MONTHS[range]);
-    return {
-      now: currentNetWorth(data, currency).netWorth,
-      history: netWorthHistory(data, currency).filter((p) => p.date >= from),
-    };
-  }, [data, currency, range, today]);
+  const { now, history } = useMemo(
+    () => ({
+      now: currentNetWorth(worth, currency).netWorth,
+      history: inRange(netWorthHistory(worth, currency), range, today),
+    }),
+    [worth, currency, range, today],
+  );
 
   const point = scrub === null ? undefined : history[scrub];
   const shown = point?.value ?? now;
   const change = shown - (history[0]?.value ?? shown);
+
+  const ranges = onRange ? (
+    <View style={styles.range}>
+      <SegmentedControl
+        accessibilityLabel="Chart range"
+        options={NET_WORTH_RANGES.map((r) => ({ value: r, label: r }))}
+        value={range}
+        onChange={(r) => {
+          setScrub(null);
+          onRange(r);
+        }}
+      />
+    </View>
+  ) : null;
 
   return (
     <Hero
@@ -68,9 +77,11 @@ export function NetWorthHero({
             format={{ cents: 'never', sign: 'always' }}
           />
           <Text variant="label" tone="muted">
-            {point && history[0]
+            {history[0] && (point || range === 'All')
               ? `since ${formatShortDate(history[0].date, today)}`
-              : RANGE_TEXT[range]}
+              : range === 'All'
+                ? ''
+                : RANGE_TEXT[range]}
           </Text>
         </HStack>
       }
@@ -93,29 +104,16 @@ export function NetWorthHero({
               accessibilityLabel="Net worth history"
               testID="networth-chart"
             />
-            {detail ? (
-              <View style={styles.range}>
-                <SegmentedControl
-                  accessibilityLabel="Chart range"
-                  options={[
-                    { value: '3M', label: '3M' },
-                    { value: '6M', label: '6M' },
-                    { value: '1Y', label: '1Y' },
-                  ]}
-                  value={range}
-                  onChange={(r) => {
-                    setScrub(null);
-                    setRange(r);
-                  }}
-                />
-              </View>
-            ) : null}
+            {ranges}
           </>
         ) : (
-          <Text variant="caption" tone="muted" testID="networth-chart-empty">
-            No history yet for this range. The chart fills in as your backend records your balances
-            each day, or as you import older statements.
-          </Text>
+          <>
+            <Text variant="caption" tone="muted" testID="networth-chart-empty">
+              No history yet for this range. The chart fills in as your backend records your
+              balances each day, or as you import older statements.
+            </Text>
+            {ranges}
+          </>
         )
       }
       testID="networth-hero"

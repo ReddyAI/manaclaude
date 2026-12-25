@@ -1,9 +1,10 @@
-import { TABS } from './tabs';
+import { SIDEBAR_LINKS, TABS } from './tabs';
 
 /**
  * The breadcrumb trail for screens opened from a tab, shown at desktop width
  * ("Transactions / Review"). Each screen names its label and the screen or
- * tab it opens from; the trail follows those links back to a tab.
+ * tab it opens from; the trail follows those links back to a tab, or to a
+ * page the sidebar lists ("Shared costs / Person").
  */
 
 export interface Crumb {
@@ -25,15 +26,28 @@ const PAGES: Readonly<Record<string, PageDef>> = {
   'transactions/review': { label: 'Review', parent: 'tab:transactions' },
   'transactions/receipts': { label: 'Receipts to attach', parent: 'tab:transactions' },
   'transactions/transfers': { label: 'Possible transfers', parent: 'tab:transactions' },
+  'transactions/list': { label: 'Filtered', parent: 'tab:transactions' },
   'transactions/[id]': { label: 'Transaction', parent: 'tab:transactions' },
-  orders: { label: 'Amazon orders', parent: 'tab:transactions' },
+  orders: { label: 'Orders', parent: 'tab:transactions' },
+  'orders/extension': { label: 'Chrome extension', parent: 'orders' },
+  shared: { label: 'Shared costs', parent: 'tab:transactions' },
+  'shared/[id]': { label: 'Person', parent: 'shared' },
   reports: { label: 'Cash flow', parent: 'tab:index' },
-  'reports/transactions': { label: 'Transactions', parent: 'reports' },
+  'reports/category': { label: 'Category', parent: 'reports' },
   alerts: { label: 'Alerts', parent: 'tab:index' },
+  insights: { label: 'Insights', parent: 'tab:index' },
   ask: { label: 'Ask AI', parent: 'tab:index' },
+  'recurring/[id]': { label: 'Bill', parent: 'tab:recurring' },
   'recaps/month': { label: 'Month in review', parent: 'tab:budgets' },
   'recaps/weekly': { label: 'Weekly recap', parent: 'tab:budgets' },
+  'recaps/year': { label: 'Year in review', parent: 'tab:budgets' },
   'networth/investments': { label: 'Investments', parent: 'tab:networth' },
+  'networth/investments/[id]': { label: 'Position', parent: 'networth/investments' },
+  'networth/investments/activity': {
+    label: 'Trades and dividends',
+    parent: 'networth/investments',
+  },
+  'networth/debts': { label: 'Cards and loans', parent: 'tab:networth' },
   planning: { label: 'Planning', parent: 'tab:accounts' },
   'accounts/[id]': { label: 'Account', parent: 'tab:accounts' },
   link: { label: 'Add account', parent: 'tab:accounts' },
@@ -63,8 +77,8 @@ const tabCrumb = (name: string): Crumb | null => {
 };
 
 /**
- * The trail for a route, from its tab to the screen itself (the last crumb,
- * with no link). Empty inside the tabs and for routes with no trail.
+ * The trail for a route, from the sidebar's item to the screen itself (the last
+ * crumb, with no link). Empty inside the tabs and for routes with no trail.
  */
 export function crumbsFor(segments: readonly string[]): Crumb[] {
   if (segments.length === 0 || segments[0] === '(tabs)') return [];
@@ -83,6 +97,7 @@ export function crumbsFor(segments: readonly string[]): Crumb[] {
     const up = PAGES[parent];
     if (!up) break;
     trail.unshift({ label: up.label, href: `/${parent}` });
+    if (SIDEBAR_LINKS.some((l) => l.id === parent)) break;
     parent = up.parent;
   }
   return trail;

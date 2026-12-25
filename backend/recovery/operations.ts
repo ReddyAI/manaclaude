@@ -21,6 +21,8 @@ const publicError = process.stderr.write.bind(process.stderr);
 function report(value: unknown) {
   publicOutput((typeof value === 'string' ? value : JSON.stringify(value)) + '\n');
 }
+// The app's name from before December 2026 stays in this label: the running
+// Worker holds the token made with it, and a release has to pause that Worker.
 export const operatorToken = (token: string, account: string) =>
   createHmac('sha256', token)
     .update('billionaire-recovery-v1:' + account)
@@ -444,9 +446,7 @@ export async function run(action: string) {
     const root = process.env.RECOVERY_PRIVATE_ROOT;
     if (
       root &&
-      resolve(root).startsWith(
-        resolve(process.env.RUNNER_TEMP ?? tmpdir()) + '/billionaire-recovery-',
-      )
+      resolve(root).startsWith(resolve(process.env.RUNNER_TEMP ?? tmpdir()) + '/passbook-recovery-')
     )
       await rm(root, { recursive: true, force: true });
     return;
@@ -456,9 +456,7 @@ export async function run(action: string) {
     const input = process.env.RECOVERY_INPUT;
     if (!input || !process.env.BACKUP_PASSPHRASE)
       throw new RecoveryError('Encrypted backup and passphrase are required.');
-    const parent = await mkdtemp(
-      join(process.env.RUNNER_TEMP ?? tmpdir(), 'billionaire-recovery-'),
-    );
+    const parent = await mkdtemp(join(process.env.RUNNER_TEMP ?? tmpdir(), 'passbook-recovery-'));
     await outputs({ private_root: parent });
     try {
       const root = await decryptBackup(
@@ -594,7 +592,7 @@ export async function run(action: string) {
     if (
       !response.ok ||
       !artifacts.artifacts?.some(
-        (a) => a.name === 'billionaire-backup-encrypted' && !a.expired && a.size_in_bytes > 0,
+        (a) => a.name === 'passbook-backup-encrypted' && !a.expired && a.size_in_bytes > 0,
       )
     )
       throw new RecoveryError(
@@ -606,7 +604,7 @@ export async function run(action: string) {
     report('Verified backup and drained maintenance hold passed');
     return;
   }
-  const root = await mkdtemp(join(process.env.RUNNER_TEMP ?? tmpdir(), 'billionaire-recovery-'));
+  const root = await mkdtemp(join(process.env.RUNNER_TEMP ?? tmpdir(), 'passbook-recovery-'));
   await outputs({ private_root: root });
   process.env.TMPDIR = join(root, 'tmp');
   process.env.XDG_CONFIG_HOME = join(root, 'config');
@@ -813,7 +811,7 @@ export async function run(action: string) {
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const diagnostics = await mkdtemp(
-    join(process.env.RUNNER_TEMP ?? tmpdir(), 'billionaire-recovery-'),
+    join(process.env.RUNNER_TEMP ?? tmpdir(), 'passbook-recovery-'),
   );
   const stdout = process.stdout.write,
     stderr = process.stderr.write;

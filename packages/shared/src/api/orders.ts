@@ -1,14 +1,16 @@
 /**
- * Shop orders (v1: Amazon's own order-history export file). The app reads the
- * file on the device, groups its rows into orders and sends them to
- * POST /v1/orders/import; the Worker matches each order to a card or bank
- * charge and can split that charge by item. Orders are not part of
- * /v1/dataset.
+ * Shop orders. They come from the Chrome extension (Amazon and Target, see
+ * extensions/orders) or from Amazon's own order-history file, read by the app.
+ * Both send them to POST /v1/orders/import; the Worker matches each order to a
+ * card or bank charge and can split that charge by item. Orders are not part
+ * of /v1/dataset.
  */
 import type { CurrencyCode, Id, IsoDateTime, LocalDate, MinorUnits } from '../model/common';
 import type { Transaction } from '../model/transaction';
 
-export type OrderSource = 'amazon';
+export type OrderSource = 'amazon' | 'target';
+
+export const ORDER_SOURCES: readonly OrderSource[] = ['amazon', 'target'];
 
 /**
  * - `matched`: one charge fits (or the person picked one).
@@ -46,7 +48,11 @@ export interface OrderShipment {
 export interface Order {
   id: Id;
   source: OrderSource;
-  /** The shop's own order number. Unique per source. */
+  /**
+   * The shop's own order number, unique per source. When the card was charged
+   * in parts, each charge is an entry of its own, "order number/part" (see
+   * `orderNumber`), and `total` is what that charge took.
+   */
   externalOrderId: string;
   orderedOn: LocalDate;
   /** What the order cost in all, positive minor units. */
@@ -61,7 +67,7 @@ export interface Order {
   updatedAt: IsoDateTime;
 }
 
-/** One order as the app sends it. */
+/** One order as the app or the extension sends it. */
 export interface OrderImportItem {
   externalOrderId: string;
   orderedOn: LocalDate;
@@ -93,14 +99,39 @@ export interface OrderImportResponse {
 }
 
 /**
- * GET /v1/orders?status=&limit=&cursor=: newest order first, 500 a page by
- * default (at most 2000). `counts` covers every stored order, by status.
+ * GET /v1/orders?status=&transactionId=&limit=&cursor=: newest order first, 500
+ * a page by default (at most 2000). `transactionId` gives the order a charge
+ * belongs to. `counts` covers every order found, by status.
  */
 export interface OrdersResponse {
   orders: Order[];
   nextCursor: string | null;
   counts: Record<OrderStatus, number>;
 }
+
+/**
+ * GET /v1/orders/key: the key the Chrome extension sends orders with. It can
+ * only call POST /v1/orders/import. The Worker keeps a hash of it, so it is
+ * shown once, when it's made.
+ */
+export interface OrderKey {
+  createdAt: IsoDateTime;
+  /** The last time orders arrived with it. */
+  lastUsedAt: IsoDateTime | null;
+}
+
+export interface OrderKeyResponse {
+  key: OrderKey | null;
+}
+
+/** POST /v1/orders/key makes a new one; an earlier one stops working. */
+export interface OrderKeyCreateResponse extends OrderKeyResponse {
+  key: OrderKey;
+  token: string;
+}
+
+/** Keys start with this, so the Worker tells them from the app's token. */
+export const ORDER_KEY_PREFIX = 'pbo_';
 
 /** POST /v1/orders/:id/match */
 export interface OrderMatchRequest {

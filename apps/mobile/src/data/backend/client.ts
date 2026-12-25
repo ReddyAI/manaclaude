@@ -22,9 +22,14 @@ export class BackendError extends Error {
     this.name = 'BackendError';
   }
 
-  /** The request never reached the Worker (offline, wrong URL, DNS). */
+  /** No answer from the Worker: it never got the request (offline, wrong URL, DNS), or took too long. */
   get offline(): boolean {
     return this.status === 0 && this.code !== 'superseded';
+  }
+
+  /** The app stopped waiting. The Worker may still have done what was asked. */
+  get late(): boolean {
+    return this.code === 'late';
   }
 
   /**
@@ -115,8 +120,12 @@ export async function api<T>(
     payload = JSON.stringify(body);
   }
   const controller = typeof AbortController === 'undefined' ? null : new AbortController();
+  let late = false;
   const timer = controller
-    ? setTimeout(() => controller.abort(), opts.timeoutMs ?? TIMEOUT_MS)
+    ? setTimeout(() => {
+        late = true;
+        controller.abort();
+      }, opts.timeoutMs ?? TIMEOUT_MS)
     : null;
   if (scoped && controller) pending.add(controller);
   let res: Response;
@@ -131,6 +140,12 @@ export async function api<T>(
     text = await res.text().catch(() => '');
   } catch {
     if (stale()) throw supersededError();
+    if (late)
+      throw new BackendError(
+        0,
+        'late',
+        "The backend didn't answer in time. Check your connection and try again.",
+      );
     throw new BackendError(
       0,
       'offline',

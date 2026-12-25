@@ -28,6 +28,7 @@ import {
 } from '../../db/tables';
 import { loadRates } from '../../fx/service';
 import { newId, nowIso } from '../../util/ids';
+import { countedGiftCards, giftCardsTotal } from '../../services/gift-cards';
 import { getSettings } from '../../services/settings';
 import { completeJson, tryGetAi, type AiDeps, type JsonSchema } from '../provider';
 
@@ -195,8 +196,16 @@ export async function generateRecap(
       return first >= range.start && first <= range.end;
     }).length,
   };
-  const startWorth = netWorthOn(accounts, snaps, rates, currency, addDays(range.start, -1));
-  const endWorth = netWorthOn(accounts, snaps, rates, currency, range.end);
+  const giftCards = await countedGiftCards(db, settings);
+  const worthOn = (date: LocalDate) => {
+    const worth = netWorthOn(accounts, snaps, rates, currency, date);
+    if (worth === null) return null;
+    const convert = (left: number, from: string) =>
+      convertAmount(left, from, currency, rates, { mode: 'latest' });
+    return worth + giftCardsTotal(giftCards, date, convert);
+  };
+  const startWorth = worthOn(addDays(range.start, -1));
+  const endWorth = worthOn(range.end);
   return finishRecap(
     env,
     {
@@ -235,7 +244,7 @@ export async function finishRecap(
   let headline = sentences[0]!;
   let highlights = sentences.slice(1);
   let source: Recap['source'] = 'local';
-  const ai = tryGetAi(env, settings, deps);
+  const ai = await tryGetAi(env, settings, deps);
   if (ai) {
     try {
       const reply = await completeJson<{ headline: string; highlights: string[] }>(ai, {

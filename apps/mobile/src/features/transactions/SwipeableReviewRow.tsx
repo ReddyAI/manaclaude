@@ -13,11 +13,12 @@ import ReanimatedSwipeable, {
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from '../../design/components/Icon';
+import { Unread } from '../../design/components/Private';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import type { Lookups } from '../../data/selectors';
 import type { ReviewItem } from './reviewQueue';
-import { ReviewRow } from './ReviewRow';
+import { ASK_LABEL, ReviewRow } from './ReviewRow';
 
 export interface SwipeableReviewRowProps {
   item: ReviewItem;
@@ -27,7 +28,11 @@ export interface SwipeableReviewRowProps {
   /** Swipe left. */
   onSkip: (item: ReviewItem) => void;
   onOpen: (item: ReviewItem) => void;
+  /** Yes to the question under it. */
+  onAnswer: (item: ReviewItem) => void;
 }
+
+const HAPTIC = { reviewed: 'confirm', skip: 'tap', answer: 'confirm' } as const;
 
 /** How long a skipped row stays folded before it opens again at the end of the list. */
 const REOPEN_MS = 60;
@@ -43,6 +48,7 @@ export function SwipeableReviewRow({
   onReviewed,
   onSkip,
   onOpen,
+  onAnswer,
 }: SwipeableReviewRowProps) {
   const { theme } = useUnistyles();
   const swipeable = useRef<SwipeableMethods>(null);
@@ -58,9 +64,10 @@ export function SwipeableReviewRow({
   // The list hands a used row to another transaction, which must not start folded or half swiped.
   useLayoutEffect(reopen, [item.txn.id, reopen]);
 
-  const decide = (kind: 'reviewed' | 'skip') => {
-    haptic(kind === 'reviewed' ? 'confirm' : 'tap');
-    const save = () => (kind === 'reviewed' ? onReviewed(item) : onSkip(item));
+  const decide = (kind: 'reviewed' | 'skip' | 'answer') => {
+    haptic(HAPTIC[kind]);
+    const save = () =>
+      kind === 'reviewed' ? onReviewed(item) : kind === 'skip' ? onSkip(item) : onAnswer(item);
     if (reducedMotion) {
       save();
       reopen();
@@ -83,8 +90,9 @@ export function SwipeableReviewRow({
     <Animated.View
       style={[styles.fold, fold]}
       accessible
-      accessibilityLabel={`${item.title}, ${item.subtitle}. ${item.skipped ? 'Skipped. ' : ''}Swipe right to mark reviewed, left to skip.`}
+      accessibilityLabel={`${item.title}, ${item.subtitle}. ${item.ask ? `${item.ask.text} ` : ''}${item.skipped ? 'Skipped. ' : ''}Swipe right to mark reviewed, left to skip.`}
       accessibilityActions={[
+        ...(item.ask ? [{ name: 'answer', label: ASK_LABEL[item.ask.kind] }] : []),
         { name: 'reviewed', label: 'Mark reviewed' },
         { name: 'skip', label: 'Skip' },
         { name: 'activate', label: 'Open details' },
@@ -93,6 +101,7 @@ export function SwipeableReviewRow({
         const action = e.nativeEvent.actionName;
         if (action === 'reviewed') decide('reviewed');
         else if (action === 'skip') decide('skip');
+        else if (action === 'answer') decide('answer');
         else onOpen(item);
       }}
     >
@@ -116,6 +125,7 @@ export function SwipeableReviewRow({
               lookups={lookups}
               onOpen={() => onOpen(item)}
               onCheck={() => decide('reviewed')}
+              onAnswer={() => decide('answer')}
               testID={`review-check-${item.txn.id}`}
             />
           </View>
@@ -138,21 +148,23 @@ function Panel({ kind, progress }: { kind: 'reviewed' | 'skip'; progress: Shared
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
     >
-      {kind === 'reviewed' ? (
-        <>
-          <Icon name="check" size="md" tone="income" />
-          <Text variant="label" tone="income">
-            Reviewed
-          </Text>
-        </>
-      ) : (
-        <>
-          <Icon name="chevron-right" size="md" tone="muted" />
-          <Text variant="label" tone="muted">
-            Skip
-          </Text>
-        </>
-      )}
+      <Unread style={styles.what}>
+        {kind === 'reviewed' ? (
+          <>
+            <Icon name="check" size="md" tone="income" />
+            <Text variant="label" tone="income">
+              Reviewed
+            </Text>
+          </>
+        ) : (
+          <>
+            <Icon name="chevron-right" size="md" tone="muted" />
+            <Text variant="label" tone="muted">
+              Skip
+            </Text>
+          </>
+        )}
+      </Unread>
     </Animated.View>
   );
 }
@@ -166,7 +178,7 @@ const styles = StyleSheet.create((theme) => ({
     width: theme.size.avatarLg * 2.5,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: theme.space.xs,
     backgroundColor: kind === 'reviewed' ? theme.colors.incomeMuted : theme.colors.surfaceSunken,
   }),
+  what: { alignItems: 'center', gap: theme.space.xs },
 }));

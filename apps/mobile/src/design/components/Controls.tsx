@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
-  Pressable,
   TextInput,
   View,
   type PressableProps,
+  type TextInputEndEditingEvent,
   type TextInputInstance,
   type TextInputProps,
+  type TextInputSubmitEditingEvent,
+  type ViewInstance,
 } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -15,7 +17,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { haptic } from '../haptics';
+import { HIDDEN_VALUE, useReach } from '../reach';
 import { Icon, type IconName } from './Icon';
+import { Press } from './Press';
 import { PressableScale } from './PressableScale';
 import { Text } from './Text';
 
@@ -46,7 +50,7 @@ export function Switch({
   }, [value, travel, theme.motion.spring, x]);
   const knob = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <Pressable
+    <Press
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: value, disabled }}
@@ -66,7 +70,7 @@ export function Switch({
           <View style={styles.knob} />
         </Animated.View>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -126,7 +130,7 @@ export function SegmentedControl<T extends string>({
       {options.map((o) => {
         const selected = o.value === value;
         return (
-          <Pressable
+          <Press
             key={o.value}
             accessibilityRole="radio"
             accessibilityState={{ selected }}
@@ -138,12 +142,13 @@ export function SegmentedControl<T extends string>({
               }
             }}
             style={styles.segment}
+            reach={{ label: `${accessibilityLabel}: ${o.label}` }}
           >
             {o.icon ? <Icon name={o.icon} size="sm" tone={selected ? 'default' : 'muted'} /> : null}
             <Text variant="label" tone={selected ? 'default' : 'muted'} numberOfLines={1}>
               {o.label}
             </Text>
-          </Pressable>
+          </Press>
         );
       })}
     </View>
@@ -160,10 +165,14 @@ export interface ChipProps {
   onPress?: () => void;
   onLongPress?: () => void;
   icon?: IconName;
+  /** After the label: an x on a chip that a tap takes away. */
+  trailingIcon?: IconName;
   accessibilityLabel?: string;
   /** Extra actions for screen readers, such as one that does what a long press does. */
   accessibilityActions?: PressableProps['accessibilityActions'];
   onAccessibilityAction?: PressableProps['onAccessibilityAction'];
+  /** For the person alone to press, such as one that sends something out of the app. */
+  yours?: boolean;
   testID?: string;
 }
 
@@ -173,9 +182,11 @@ export function Chip({
   onPress,
   onLongPress,
   icon,
+  trailingIcon,
   accessibilityLabel,
   accessibilityActions,
   onAccessibilityAction,
+  yours,
   testID,
 }: ChipProps) {
   return (
@@ -187,6 +198,7 @@ export function Chip({
       accessibilityState={{ selected }}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
+      reach={{ yours }}
       testID={testID}
     >
       <View style={styles.chip(selected)}>
@@ -194,6 +206,9 @@ export function Chip({
         <Text variant="label" tone={selected ? 'onAccent' : 'default'} numeric>
           {label}
         </Text>
+        {trailingIcon ? (
+          <Icon name={trailingIcon} size="xs" tone={selected ? 'onAccent' : 'muted'} />
+        ) : null}
       </View>
     </PressableScale>
   );
@@ -314,14 +329,17 @@ export function FieldFrame({
   error,
   focused = false,
   children,
+  frameRef,
 }: {
   label?: string;
   error?: string;
   focused?: boolean;
   children: ReactNode;
+  /** The whole field, label and all. */
+  frameRef?: Ref<ViewInstance>;
 }) {
   return (
-    <View style={styles.fieldWrap}>
+    <View style={styles.fieldWrap} ref={frameRef}>
       {label ? (
         <Text variant="label" tone="muted">
           {label}
@@ -337,6 +355,9 @@ export function FieldFrame({
   );
 }
 
+/** The assistant types without the field ever having the cursor. */
+const NOBODY = undefined as unknown as Parameters<NonNullable<TextInputProps['onBlur']>>[0];
+
 export interface TextFieldProps extends Omit<TextInputProps, 'style' | 'placeholderTextColor'> {
   label?: string;
   icon?: IconName;
@@ -345,6 +366,8 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style' | 'placehol
   trailing?: ReactNode;
   /** The inner TextInput, to focus it from a keyboard shortcut. */
   inputRef?: Ref<TextInputInstance>;
+  /** Shown to you, but never to the assistant: a gift card's number. */
+  secret?: boolean;
 }
 
 export function TextField({
@@ -355,12 +378,32 @@ export function TextField({
   onFocus,
   onBlur,
   inputRef,
+  secret = false,
   ...rest
 }: TextFieldProps) {
   const { theme } = useUnistyles();
   const [focused, setFocused] = useState(false);
+  const frame = useRef<ViewInstance>(null);
+  const { value = '', onChangeText, onEndEditing, onSubmitEditing } = rest;
+  useReach(frame, () => ({
+    kind: 'field',
+    id: rest.testID,
+    label: rest.accessibilityLabel ?? label ?? rest.placeholder,
+    value: (rest.secureTextEntry || secret) && value ? HIDDEN_VALUE : value,
+    disabled: rest.editable === false,
+    // What is typed behind dots is a password.
+    yours: rest.secureTextEntry,
+    type: onChangeText,
+    leave: () => {
+      onEndEditing?.({ nativeEvent: { text: value } } as TextInputEndEditingEvent);
+      onBlur?.(NOBODY);
+    },
+    submit:
+      onSubmitEditing &&
+      (() => onSubmitEditing({ nativeEvent: { text: value } } as TextInputSubmitEditingEvent)),
+  }));
   return (
-    <FieldFrame label={label} error={error} focused={focused}>
+    <FieldFrame label={label} error={error} focused={focused} frameRef={frame}>
       {icon ? <Icon name={icon} size="sm" tone="muted" /> : null}
       <TextInput
         {...rest}

@@ -8,6 +8,7 @@ import { bulkInsertSpecs, runSpecs } from '../src/db/bulk';
 import {
   accountsTable,
   categoriesTable,
+  passesTable,
   recurringTable,
   transactionsTable,
 } from '../src/db/tables';
@@ -215,11 +216,31 @@ describe('resumable nightly work', () => {
       .prepare('INSERT INTO balance_snapshots VALUES (?, ?, ?, ?)')
       .bind(account.id, '2026-10-30', 12000, 'USD')
       .run();
+    // A gift card bought and partly spent in that week, where net worth counts them.
+    await updateSettings(db, { giftCardsInNetWorth: true });
+    await insertStatement(db, passesTable, {
+      id: 'pass_books',
+      kind: 'gift_card',
+      name: 'Invented bookshop card',
+      merchant: null,
+      currency: 'INR',
+      startingBalance: 90_000,
+      entries: [{ id: 'e1', date: '2026-10-28', amount: -45_000, note: null }],
+      code: null,
+      codeFormat: 'none',
+      expiresOn: null,
+      notes: null,
+      archived: false,
+      createdAt: '2026-10-27T09:00:00.000Z',
+      updatedAt: '2026-10-28T09:00:00.000Z',
+    }).run();
     const expected = await generateRecap(
       testEnv,
       'weekly',
       lastCompletePeriod('weekly', '2026-11-02', 0),
     );
+    // The account went up by $20.00, and 450 rupees are left on the card at 90 to the dollar.
+    expect(expected.netWorthChange).toBe(2_000 + 500);
     await setPhase('recap_week');
     await complete();
     const result = JSON.parse(

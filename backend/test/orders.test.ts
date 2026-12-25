@@ -1,21 +1,29 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   looksLikeAmazon,
+  looksLikeShop,
   orderCandidates,
   orderSplitLines,
+  orderWindow,
   type Order,
   type OrderApplyResponse,
   type OrderImportItem,
   type OrderImportResponse,
+  type OrderKeyCreateResponse,
+  type OrderSource,
   type OrdersResponse,
   type Transaction,
 } from '@manaclaude/shared';
+import { merchantKey } from '../src/ai/merchant';
 import { insertStatement, selectAll } from '../src/db/table';
 import { merchantsTable, ordersTable } from '../src/db/tables';
+import { runCategorization } from '../src/ai/jobs/categorize';
+import { runRules } from '../src/services/rules';
+import { fakeAi } from './fakes';
 import { addAccount, addTxn, allTxns, freshDb, testEnv } from './helpers';
 import { client } from './worker';
 
-/** Amazon orders sent from the app, matched to charges and split by item. Invented data only. */
+/** Shop orders sent in, matched to charges and split by item. Invented data only. */
 
 const db = testEnv.DB;
 beforeEach(freshDb);
@@ -32,11 +40,8 @@ const order = (patch: Partial<OrderImportItem> = {}): OrderImportItem => ({
   ...patch,
 });
 
-async function importOrders(orders: OrderImportItem[]) {
-  return client().api<OrderImportResponse>('POST', '/v1/orders/import', {
-    source: 'amazon',
-    orders,
-  });
+async function importOrders(orders: OrderImportItem[], source: OrderSource = 'amazon') {
+  return client().api<OrderImportResponse>('POST', '/v1/orders/import', { source, orders });
 }
 
 async function stored(): Promise<Order[]> {
@@ -87,6 +92,32 @@ describe('order matching rules', () => {
       orderCandidates(o, [plain], { merchants: new Map([['mer_a', { name: 'Amazon' }]]) }),
     ).toHaveLength(1);
     expect(orderCandidates(o, [txn({})], { taken: new Set(['txn_x']) })).toHaveLength(0);
+  });
+
+  it('follows the day the shop says it charged, weeks after the order too', () => {
+    const later = {
+      ...o,
+      total: 2_582,
+      shipments: [{ chargedOn: '2026-11-20', amount: 2_582 }],
+    };
+    const charge = (date: string) => orderCandidates(later, [txn({ amount: -2_582, date })]);
+    expect(charge('2026-11-18')).toHaveLength(1);
+    expect(charge('2026-11-27')).toHaveLength(1);
+    expect(charge('2026-11-28')).toHaveLength(0);
+    // Not between the first week and the shop's day.
+    expect(charge('2026-11-14')).toHaveLength(0);
+    expect(orderWindow(later)).toEqual({ from: '2026-11-03', to: '2026-11-27' });
+  });
+
+  it('knows each shop by its own bank text', () => {
+    expect(looksLikeShop('target', 'TARGET        00012345')).toBe(true);
+    expect(looksLikeShop('target', 'Target.com  * 800-591-3869')).toBe(true);
+    expect(looksLikeShop('target', 'TARGETED ADS LLC')).toBe(false);
+    expect(looksLikeShop('amazon', 'Prime Video *IN1VENTED')).toBe(true);
+    const atTarget = txn({ name: 'Target', rawName: 'TARGET T-1234' });
+    expect(orderCandidates({ ...o, source: 'target' }, [atTarget])).toHaveLength(1);
+    expect(orderCandidates({ ...o, source: 'amazon' }, [atTarget])).toHaveLength(0);
+    expect(orderCandidates({ ...o, source: 'target' }, [txn({})])).toHaveLength(0);
   });
 
   it('spreads tax and shipping in proportion, the remainder on the largest item', () => {
@@ -191,16 +222,16 @@ describe('POST /v1/orders/import', () => {
     expect(await stored()).toEqual([]);
   });
 
-  it('refuses more than 2000 orders and another source', async () => {
+  it('refuses more than 2000 orders and a shop it does not know', async () => {
     const many = Array.from({ length: 2001 }, (_, i) =>
       order({ externalOrderId: `111-${String(i).padStart(7, '0')}-0000001` }),
     );
     expect((await importOrders(many)).status).toBe(400);
-    const target = await client().api('POST', '/v1/orders/import', {
-      source: 'target',
+    const other = await client().api('POST', '/v1/orders/import', {
+      source: 'invented-shop',
       orders: [order()],
     });
-    expect(target.status).toBe(400);
+    expect(other.status).toBe(400);
   });
 
   it('needs the app token', async () => {
@@ -414,5 +445,279 @@ describe('order history review', () => {
       'search=' + 'x'.repeat(501),
     ])
       expect((await api('GET', '/v1/orders?' + query)).status).toBe(400);
+  });
+});
+
+it('gives the order behind one charge', async () => {
+  const card = await addAccount({ type: 'credit_card' });
+  const a = await addTxn(card, { date: '2026-11-04', amount: -4_299, rawName: 'AMZN Mktp US*A' });
+  const b = await addTxn(card, { date: '2026-11-05', amount: -1_000, rawName: 'AMZN Mktp US*B' });
+  await importOrders([order(), order({ externalOrderId: '111-0000002-0000002', total: 7_777 })]);
+  const of = (id: string) =>
+    client().api<OrdersResponse>('GET', `/v1/orders?transactionId=${id}&limit=1`);
+  const found = (await of(a.id)).body;
+  expect(found.orders.map((o) => o.externalOrderId)).toEqual(['111-0000001-0000001']);
+  expect(found.counts).toMatchObject({ matched: 1, unmatched: 0 });
+  expect((await of(b.id)).body.orders).toEqual([]);
+  expect((await of('')).body.orders).toEqual([]);
+});
+
+describe('charges in parts, from the Chrome extension', () => {
+  /** One charge of an order the shop charged in parts. */
+  const part = (amount: number, chargedOn: string, patch: Partial<OrderImportItem> = {}) =>
+    order({
+      externalOrderId: `111-0000001-0000001/${amount}`,
+      total: amount,
+      items: [{ title: `Invented thing for ${amount}`, quantity: 1, amount }],
+      shipments: [{ chargedOn, amount }],
+      ...patch,
+    });
+
+  it('matches each charge by itself', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    const a = await addTxn(card, { date: '2026-11-05', amount: -2_582, rawName: 'AMZN Mktp US*A' });
+    const b = await addTxn(card, { date: '2026-11-19', amount: -4_687, rawName: 'AMZN Mktp US*B' });
+    const res = await importOrders([part(2_582, '2026-11-04'), part(4_687, '2026-11-18')]);
+    expect(res.body).toMatchObject({ new: 2, matched: 2 });
+    expect((await stored()).map((o) => [o.externalOrderId, o.matchedTransactionId])).toEqual(
+      expect.arrayContaining([
+        ['111-0000001-0000001/2582', a.id],
+        ['111-0000001-0000001/4687', b.id],
+      ]),
+    );
+  });
+
+  it('take the place of the same order from the file, unless it was settled', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    await addTxn(card, { date: '2026-11-05', amount: -2_582, rawName: 'AMZN Mktp US*A' });
+    // The file has the order as one entry; the first charge already fits it.
+    const whole = order({
+      total: 7_269,
+      shipments: [
+        { chargedOn: '2026-11-04', amount: 2_582 },
+        { chargedOn: '2026-11-18', amount: 4_687 },
+      ],
+    });
+    await importOrders([whole, order({ externalOrderId: '111-0000009-0000009', total: 500 })]);
+    expect((await importOrders([part(2_582, '2026-11-04')])).body).toMatchObject({
+      new: 1,
+      matched: 1,
+    });
+    expect((await stored()).map((o) => [o.externalOrderId, o.status]).sort()).toEqual([
+      ['111-0000001-0000001/2582', 'matched'],
+      ['111-0000009-0000009', 'unmatched'],
+    ]);
+    // The file read again leaves the parts alone.
+    expect((await importOrders([whole])).body).toMatchObject({ new: 0, unchanged: 1 });
+    expect(await stored()).toHaveLength(2);
+
+    // An order the person put aside stays aside.
+    const other = (await stored()).find((o) => o.externalOrderId === '111-0000009-0000009')!;
+    await client().api('POST', `/v1/orders/${other.id}/dismiss`);
+    const late = part(500, '2026-11-05', { externalOrderId: '111-0000009-0000009/500' });
+    expect((await importOrders([late])).body).toMatchObject({ new: 0, unchanged: 1 });
+  });
+
+  it('puts same-price orders in pairs by the day each was charged', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    const first = await addTxn(card, { date: '2026-11-04', amount: -999, rawName: 'AMZN Mktp*1' });
+    const second = await addTxn(card, { date: '2026-11-07', amount: -999, rawName: 'AMZN Mktp*2' });
+    const same = (id: string, chargedOn: string) =>
+      part(999, chargedOn, { externalOrderId: id, orderedOn: '2026-11-02' });
+    const res = await importOrders([same('B', '2026-11-06'), same('A', '2026-11-03')]);
+    expect(res.body).toMatchObject({ matched: 2, ambiguous: 0 });
+    const by = new Map((await stored()).map((o) => [o.externalOrderId, o.matchedTransactionId]));
+    expect(by.get('A')).toBe(first.id);
+    expect(by.get('B')).toBe(second.id);
+  });
+
+  it('leaves same-price orders to the person when the numbers do not fit', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    for (const [n, date] of ['2026-11-04', '2026-11-05', '2026-11-06'].entries())
+      await addTxn(card, { date, amount: -999, rawName: `AMZN Mktp*${n}` });
+    const same = (id: string, patch: Partial<OrderImportItem> = {}) =>
+      part(999, '2026-11-04', { externalOrderId: id, ...patch });
+    expect((await importOrders([same('A'), same('B')])).body).toMatchObject({ ambiguous: 2 });
+    // Three orders for three charges, but nobody knows when one of them was charged.
+    expect((await importOrders([same('C', { shipments: [] })])).body).toMatchObject({
+      ambiguous: 1,
+    });
+  });
+
+  it('keeps Target and Amazon apart', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    const target = await addTxn(card, {
+      date: '2026-11-05',
+      amount: -4_299,
+      rawName: 'TARGET        00012345',
+    });
+    await importOrders([order({ externalOrderId: '1' })]);
+    const res = await importOrders([order({ externalOrderId: '1' })], 'target');
+    expect(res.body).toMatchObject({ new: 1, matched: 1 });
+    expect((await stored()).map((o) => [o.source, o.matchedTransactionId]).sort()).toEqual([
+      ['amazon', null],
+      ['target', target.id],
+    ]);
+  });
+});
+
+describe('the key of the Chrome extension', () => {
+  const api = client().api;
+
+  it('sends orders in and opens nothing else', async () => {
+    expect((await api('GET', '/v1/orders/key')).body).toEqual({ key: null });
+    const made = await api<OrderKeyCreateResponse>('POST', '/v1/orders/key');
+    expect(made.status).toBe(201);
+    expect(made.body.token).toMatch(/^pbo_[A-Za-z0-9_-]{43}$/);
+    const { token } = made.body;
+    const send = (key: string) =>
+      api('POST', '/v1/orders/import', { source: 'target', orders: [order()] }, key);
+    expect((await send(token)).status).toBe(200);
+    expect(await stored()).toHaveLength(1);
+    for (const [method, path] of [
+      ['GET', '/v1/orders'],
+      ['GET', '/v1/orders/key'],
+      ['POST', '/v1/orders/key'],
+      ['GET', '/v1/dataset'],
+      ['GET', '/v1/orders/import'],
+      ['POST', '/v1/orders/import/../key'],
+    ] as const)
+      expect((await api(method, path, undefined, token)).status, `${method} ${path}`).toBe(401);
+    expect((await send(`${token}x`)).status).toBe(401);
+    const { body } = await api<{ key: { lastUsedAt: string | null } }>('GET', '/v1/orders/key');
+    expect(body.key.lastUsedAt).toMatch(/^\d{4}-/);
+    // Only its hash is kept.
+    const row = await db.prepare('SELECT * FROM order_import_key').first();
+    expect(JSON.stringify(row)).not.toContain(token);
+  });
+
+  it('stops working when a new one is made or it is taken back', async () => {
+    const first = (await api<OrderKeyCreateResponse>('POST', '/v1/orders/key')).body.token;
+    const second = (await api<OrderKeyCreateResponse>('POST', '/v1/orders/key')).body.token;
+    const send = (key: string) =>
+      api('POST', '/v1/orders/import', { source: 'amazon', orders: [] }, key);
+    expect((await send(first)).status).toBe(401);
+    expect((await send(second)).status).toBe(200);
+    expect((await api('DELETE', '/v1/orders/key')).body).toEqual({ key: null });
+    expect((await send(second)).status).toBe(401);
+  });
+});
+
+describe('what was bought decides the category', () => {
+  async function matchedOrder(patch: Partial<OrderImportItem> = {}) {
+    const card = await addAccount({ type: 'credit_card' });
+    const charge = await addTxn(card, {
+      date: '2026-11-04',
+      amount: -4_299,
+      rawName: 'AMZN Mktp US*IN1',
+      categoryId: 'cat_fees',
+    });
+    await importOrders([order(patch)]);
+    const [o] = await stored();
+    return { charge, order: o! };
+  }
+
+  it('sorts the lines of a split by item, and says what each was', async () => {
+    const { charge, order: o } = await matchedOrder();
+    const ai = fakeAi();
+    // The lines have no ids before the split, so the stand-in reads them off the question.
+    ai.client.complete = async (req) => {
+      ai.calls.push(req);
+      const rows = req.prompt.split('\n').filter((l) => l.startsWith('txn_'));
+      return JSON.stringify({
+        results: rows.map((r) => ({
+          id: r.split(' | ')[0],
+          category: r.includes('lamp') ? 'Household' : 'Shopping',
+          confidence: 0.9,
+        })),
+      });
+    };
+    const res = await client(ai.deps).api<OrderApplyResponse>('POST', `/v1/orders/${o.id}/apply`);
+    expect(res.status).toBe(200);
+    expect(res.body.children.map((t) => [t.name, t.categoryId])).toEqual([
+      ['Invented desk lamp', 'cat_household'],
+      ['Invented cable pack (x2)', 'cat_shopping'],
+    ]);
+    expect(res.body.children.every((t) => t.categorySource === 'ai')).toBe(true);
+    expect(ai.calls[0]!.prompt).toContain('| AMZN Mktp US*IN1 | -27.56 USD | Invented desk lamp');
+    // Rules for the shop leave the parts alone.
+    await db
+      .prepare(
+        `INSERT INTO rules (id, name, enabled, priority, match, conditions, actions, source, created_at, updated_at)
+         VALUES ('rule_x', 'Amazon', 1, 1, 'all', ?, ?, 'user', '2026-01-01', '2026-01-01')`,
+      )
+      .bind(
+        JSON.stringify([{ field: 'rawName', op: 'contains', value: 'AMZN' }]),
+        JSON.stringify([{ type: 'set_category', categoryId: 'cat_groceries' }]),
+      )
+      .run();
+    await runRules(db);
+    const lines = (await allTxns()).filter((t) => t.splitParentId === charge.id);
+    expect(lines.map((t) => t.categoryId).sort()).toEqual(['cat_household', 'cat_shopping']);
+  });
+
+  it('keeps the category of the charge on every line without the AI', async () => {
+    const { order: o } = await matchedOrder();
+    const res = await client().api<OrderApplyResponse>('POST', `/v1/orders/${o.id}/apply`);
+    expect(res.body.children.map((t) => t.categoryId)).toEqual(['cat_fees', 'cat_fees']);
+  });
+
+  it('goes by the item for a whole charge, ahead of what was learned about the shop', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    const food = await addTxn(card, {
+      date: '2026-11-04',
+      amount: -1_899,
+      rawName: 'AMAZON.COM',
+    });
+    const other = await addTxn(card, {
+      date: '2026-11-04',
+      amount: -700,
+      rawName: 'AMAZON.COM',
+    });
+    await db
+      .prepare(
+        `INSERT INTO ai_examples (id, normalized_name, raw_name, amount, currency, category_id, created_at)
+         VALUES ('ex_1', ?, 'AMAZON.COM', -500, 'USD', 'cat_shopping', '2026-10-01')`,
+      )
+      .bind(merchantKey('AMAZON.COM'))
+      .run();
+    await importOrders([
+      order({ total: 1_899, items: [{ title: 'Invented cat food', quantity: 1, amount: 1_899 }] }),
+    ]);
+    const ai = fakeAi({ categorize: { [food.id]: { category: 'Groceries', confidence: 0.92 } } });
+    await runCategorization(testEnv, {}, ai.deps);
+    const by = new Map((await allTxns()).map((t) => [t.id, t.categoryId]));
+    expect(by.get(food.id)).toBe('cat_groceries');
+    expect(by.get(other.id)).toBe('cat_shopping');
+    expect(ai.calls[0]!.prompt).toContain(' | Invented cat food');
+
+    // Correcting it teaches nothing about the shop: the next purchase there is something else.
+    await client().api('PATCH', `/v1/transactions/${food.id}`, { categoryId: 'cat_household' });
+    const learned = await db
+      .prepare(
+        `SELECT (SELECT count(*) FROM rules) AS rules, (SELECT count(*) FROM ai_examples) AS examples`,
+      )
+      .first();
+    expect(learned).toEqual({ rules: 0, examples: 1 });
+  });
+
+  it('falls back to what was learned when the AI has no answer', async () => {
+    const card = await addAccount({ type: 'credit_card' });
+    const t = await addTxn(card, { date: '2026-11-04', amount: -1_899, rawName: 'AMAZON.COM' });
+    await db
+      .prepare(
+        `INSERT INTO ai_examples (id, normalized_name, raw_name, amount, currency, category_id, created_at)
+         VALUES ('ex_1', ?, 'AMAZON.COM', -500, 'USD', 'cat_shopping', '2026-10-01')`,
+      )
+      .bind(merchantKey('AMAZON.COM'))
+      .run();
+    await importOrders([
+      order({ total: 1_899, items: [{ title: 'Invented thing', quantity: 1, amount: 1_899 }] }),
+    ]);
+    await runCategorization(testEnv, {}, fakeAi().deps);
+    expect((await allTxns()).find((x) => x.id === t.id)).toMatchObject({
+      categoryId: 'cat_shopping',
+      aiCategoryConfidence: 0.5,
+    });
   });
 });

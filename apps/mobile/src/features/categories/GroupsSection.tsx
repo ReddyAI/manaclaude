@@ -156,6 +156,7 @@ export function GroupsSection({
               {n === 0 && editing !== g.id && !ordering ? (
                 <Button
                   label="Delete"
+                  accessibilityLabel={`Delete ${g.name}`}
                   size="sm"
                   variant="ghost"
                   loading={busy === g.id}
@@ -167,6 +168,7 @@ export function GroupsSection({
               {editing !== g.id && !ordering ? (
                 <Button
                   label="Rename"
+                  accessibilityLabel={`Rename ${g.name}`}
                   size="sm"
                   variant="ghost"
                   disabled={busy !== null}

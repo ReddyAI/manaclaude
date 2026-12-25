@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { DEFAULT_SETTINGS, todayLocal } from '@manaclaude/shared';
+import { addDays, DEFAULT_SETTINGS, todayLocal } from '@manaclaude/shared';
 import { updateSettings } from '../../../data/settingsStore';
 import { getFinance } from '../../../data/store';
 import {
@@ -145,6 +145,51 @@ describe('cash quick-add sheet', () => {
       (t) => !before.transactions.some((b) => b.id === t.id),
     );
     expect(added?.amount).toBe(2_000);
+  });
+
+  it('keeps another day, a name and a note, and shows them before the press that saves', async () => {
+    const before = getFinance();
+    await render(<CashQuickAddSheet visible onClose={() => {}} />);
+    await pressKeys('8');
+    expect(screen.getByText('Today')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('cash-date'));
+    await fireEvent.press(screen.getByTestId(`cash-date-day-${addDays(todayLocal(), -1)}`));
+    await fireEvent.changeText(screen.getByTestId('cash-name'), ' Corner Store ');
+    await fireEvent.press(screen.getByTestId('cash-note-add'));
+    await fireEvent.changeText(screen.getByTestId('cash-note'), 'Snacks');
+    await fireEvent.press(screen.getByTestId('cash-next'));
+    expect(screen.getByTestId('cash-details')).toHaveTextContent(
+      'Yesterday · Corner Store · Snacks',
+    );
+    // Back keeps all of it.
+    await fireEvent.press(screen.getByTestId('cash-back'));
+    expect(screen.getByTestId('cash-name').props.value).toBe(' Corner Store ');
+    await fireEvent.press(screen.getByTestId('cash-next'));
+    await fireEvent.press(screen.getByTestId('cash-category-cat_groceries'));
+    const added = getFinance().transactions.find(
+      (t) => !before.transactions.some((b) => b.id === t.id),
+    );
+    expect(added).toMatchObject({
+      amount: -800,
+      date: addDays(todayLocal(), -1),
+      name: 'Corner Store',
+      notes: 'Snacks',
+    });
+  });
+
+  it('switches to the other wallet, and starts the amount again', async () => {
+    const before = getFinance();
+    await render(<CashQuickAddSheet visible onClose={() => {}} />);
+    await pressKeys('9');
+    await fireEvent.press(screen.getByLabelText('INR'));
+    expect(screen.getByTestId('cash-amount').props.children).toBe('₹0');
+    await pressKeys('3', '0');
+    await fireEvent.press(screen.getByTestId('cash-next'));
+    await fireEvent.press(screen.getByTestId('cash-category-cat_coffee'));
+    const added = getFinance().transactions.find(
+      (t) => !before.transactions.some((b) => b.id === t.id),
+    );
+    expect(added).toMatchObject({ accountId: 'acc_cash_inr', amount: -3_000, currency: 'INR' });
   });
 
   it('explains when there is no cash account in the currency', async () => {

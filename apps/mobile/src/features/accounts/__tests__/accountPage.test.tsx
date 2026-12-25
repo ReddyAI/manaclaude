@@ -1,8 +1,9 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { json, settle } from '../../../data/backend/__tests__/helpers';
 import { resetBackendForTests } from '../../../data/backend/sync';
+import { getSettings, updateSettings } from '../../../data/settingsStore';
 import { setFinance } from '../../../data/store';
 import { goLive } from '../../transactions/__tests__/live';
 import { AccountDetailScreen } from '../AccountDetailScreen';
@@ -67,6 +68,24 @@ describe('the account page', () => {
     await renderScreen(<AccountDetailScreen />);
     expect(screen.getByTestId('account-edit')).toBeTruthy();
     expect(screen.getByTestId('account-remove')).toBeTruthy();
+  });
+
+  it('shows the balance and its change in the same currency', async () => {
+    const { displayCurrencyMode } = getSettings();
+    mockParams = { id: 'acc_nre' };
+    await renderScreen(<AccountDetailScreen />);
+    for (const [mode, sign] of [
+      ['USD', '$'],
+      ['INR', '₹'],
+      ['NATIVE', '₹'],
+    ] as const) {
+      await act(() => updateSettings({ displayCurrencyMode: mode }));
+      const balance = within(screen.getByTestId('account-balance')).getByText(/\d/);
+      expect([mode, balance.props.children]).toEqual([mode, expect.stringContaining(sign)]);
+      const change = screen.getByTestId('account-change');
+      expect([mode, change.props.children]).toEqual([mode, expect.stringContaining(sign)]);
+    }
+    await act(() => updateSettings({ displayCurrencyMode }));
   });
 
   it('after removal says so, with where quick entries go', async () => {

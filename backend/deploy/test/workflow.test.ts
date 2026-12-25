@@ -92,6 +92,17 @@ describe('deploy workflow', () => {
     expect(web).toContain('npx expo export --platform web');
     expect(web).toContain('upload-artifact');
   });
+
+  it('puts the Chrome extension on the site before it goes anywhere', () => {
+    const put = 'node extensions/orders/build.mjs --into apps/mobile/dist';
+    for (const [workflow, last] of [
+      [web, 'upload-artifact'],
+      [deploy, 'wrangler pages deploy'],
+    ] as const) {
+      expect(workflow.indexOf(put)).toBeGreaterThan(workflow.indexOf('expo export'));
+      expect(workflow.indexOf(put)).toBeLessThan(workflow.lastIndexOf(last));
+    }
+  });
 });
 
 describe('backup and local restore workflows', () => {

@@ -1,6 +1,7 @@
 import {
   minorDigits,
   parseMoneyInput,
+  personOn,
   type Tag,
   type Transaction,
   type TransactionKind,
@@ -33,6 +34,28 @@ export function kindLabel(kind: TransactionKind): string {
   return KIND_OPTIONS.find((k) => k.kind === kind)?.label ?? kind;
 }
 
+const FIELD_LABEL: Partial<Record<Transaction['userEditedFields'][number], string>> = {
+  name: 'name',
+  date: 'date',
+  amount: 'amount',
+  categoryId: 'category',
+  merchantId: 'merchant',
+  kind: 'kind',
+  notes: 'notes',
+  tagIds: 'tags',
+  excluded: 'left out of reports',
+  recurringId: 'bill',
+};
+
+/** "Name and category": what a person changed, so a sync leaves it alone. Null when nothing was. */
+export function editedText(txn: Transaction): string | null {
+  const names = txn.userEditedFields.map((f) => FIELD_LABEL[f]).filter((n) => n !== undefined);
+  if (names.length === 0) return null;
+  const text =
+    names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export interface EditDraft {
   name: string;
   /** "YYYY-MM-DD". */
@@ -55,6 +78,9 @@ export interface EditLocks {
 }
 
 export function editLocks(txn: Transaction): EditLocks {
+  const onAccount = personOn(txn)
+    ? "This is on the account of someone you share costs with, so it isn't your income or spending."
+    : null;
   if (txn.isSplitParent)
     return {
       splitWhole: true,
@@ -65,7 +91,7 @@ export function editLocks(txn: Transaction): EditLocks {
     return {
       splitWhole: false,
       amount: 'This is part of a split. Undo the split to change amounts.',
-      kind: null,
+      kind: onAccount,
     };
   if (txn.transferLinkId)
     return {
@@ -73,7 +99,7 @@ export function editLocks(txn: Transaction): EditLocks {
       amount: 'This is a linked transfer. Unlink it to change the amount.',
       kind: 'This is a linked transfer, so it already counts as one. Unlink it to change its kind.',
     };
-  return { splitWhole: false, amount: null, kind: null };
+  return { splitWhole: false, amount: null, kind: onAccount };
 }
 
 /** Minor units as plain text in the currency's own decimals: 123456 USD is "1234.56". */

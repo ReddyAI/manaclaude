@@ -624,7 +624,7 @@ const compact: LookTokens = {
       borderStrong: '#3A4250',
       overlay: 'rgba(0,0,0,0.6)',
       text: '#E4E8EE',
-      textMuted: '#9AA3B2',
+      textMuted: '#A3ACBB',
       textFaint: '#838997',
       textInverse: '#0E1116',
       accent: '#9892FF',

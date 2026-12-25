@@ -4,6 +4,7 @@ import { Section } from '../../../design/components/Section';
 import { haptic } from '../../../design/haptics';
 import type { Lookups } from '../../../data/selectors';
 import { goTo } from '../../../navigation/navigate';
+import { answerAsk } from '../../sharing/actions';
 import { setReviewed } from '../../transactions/actions';
 import type { ReviewItem } from '../../transactions/reviewQueue';
 import { ReviewRow } from '../../transactions/ReviewRow';
@@ -42,6 +43,10 @@ export function ReviewInbox({
             onCheck={() => {
               haptic('confirm');
               setReviewed(item.txn.id, true);
+            }}
+            onAnswer={() => {
+              haptic('confirm');
+              if (item.ask) answerAsk(item.txn.id, item.ask);
             }}
             testID={`home-review-${item.txn.id}`}
           />

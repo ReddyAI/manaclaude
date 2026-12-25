@@ -8,12 +8,12 @@ import {
   type LocalDate,
   type Pass,
   type PassBody,
-  type PassCodeFormat,
   type PassEntry,
   type PassKind,
 } from '@manaclaude/shared';
 import { signedAmountText } from '../accounts/accountEdit';
 import { canEncodeCode128 } from './code128';
+import { codeProblem, splitShape, tidyCode, type CodeShape } from './codeKinds';
 import { encodeQr } from './qr';
 
 /**
@@ -41,12 +41,6 @@ export const KIND_PLURAL: Record<PassKind, string> = {
   other: 'Other passes',
 };
 
-export const FORMAT_LABEL: Record<PassCodeFormat, string> = {
-  code128: 'Barcode',
-  qr: 'QR code',
-  none: 'Text only',
-};
-
 export const LIMITS = {
   name: 80,
   merchant: 80,
@@ -64,7 +58,7 @@ export interface PassDraft {
   name: string;
   merchant: string;
   code: string;
-  codeFormat: PassCodeFormat;
+  shape: CodeShape;
   /** Gift cards only, as typed. */
   startingBalance: string;
   currency: CurrencyCode;
@@ -79,7 +73,7 @@ export function newPassDraft(currency: CurrencyCode): PassDraft {
     name: '',
     merchant: '',
     code: '',
-    codeFormat: 'code128',
+    shape: 'code128',
     startingBalance: '',
     currency,
     expiresOn: '',
@@ -94,7 +88,7 @@ export function draftFromPass(pass: Pass, fallbackCurrency: CurrencyCode): PassD
     name: pass.name,
     merchant: pass.merchant ?? '',
     code: pass.code ?? '',
-    codeFormat: pass.codeFormat,
+    shape: pass.codeKind ?? pass.codeFormat,
     startingBalance:
       pass.startingBalance === null ? '' : signedAmountText(pass.startingBalance, currency),
     currency,
@@ -129,14 +123,18 @@ export function checkPass(draft: PassDraft, existing: Pass | null): PassCheck {
   if (merchant.length > LIMITS.merchant)
     problems.merchant = `At most ${LIMITS.merchant} characters.`;
 
-  const code = draft.code.trim();
+  const { shape } = draft;
+  const { codeFormat, codeKind } = splitShape(shape);
+  const code = tidyCode(codeKind, draft.code);
   if (code.length > LIMITS.code) problems.code = `At most ${LIMITS.code} characters.`;
-  else if (code === '' && draft.codeFormat !== 'none')
-    problems.code = 'Type the number under the barcode, or pick Text only.';
-  else if (draft.codeFormat === 'code128' && code !== '' && !canEncodeCode128(code))
+  else if (code === '') {
+    if (shape !== 'none') problems.code = 'Type the number under the barcode, or pick Text only.';
+  } else if (codeKind !== null) {
+    const problem = codeProblem(codeKind, code);
+    if (problem) problems.code = problem;
+  } else if (shape === 'code128' && !canEncodeCode128(code))
     problems.code = 'A barcode holds plain letters, digits and symbols only. Try QR code.';
-  else if (draft.codeFormat === 'qr' && code !== '' && encodeQr(code) === null)
-    problems.code = 'Too long for a QR code.';
+  else if (shape === 'qr' && encodeQr(code) === null) problems.code = 'Too long for a QR code.';
 
   const entries = existing?.entries ?? [];
   let startingBalance: number | null = null;
@@ -173,7 +171,8 @@ export function checkPass(draft: PassDraft, existing: Pass | null): PassCheck {
       startingBalance,
       entries: startingBalance === null ? [] : entries,
       code: code || null,
-      codeFormat: code === '' ? 'none' : draft.codeFormat,
+      codeFormat: code === '' ? 'none' : codeFormat,
+      ...(codeKind && { codeKind }),
       expiresOn: expiresOn || null,
       notes: notes || null,
       archived: existing?.archived ?? false,
@@ -238,10 +237,14 @@ export function expiryTone(expiresOn: LocalDate | null, today: LocalDate): Expir
   return days <= EXPIRY_WARNING_DAYS ? 'soon' : 'ok';
 }
 
-/** "Expires Jan 31, 2028", or "Expired Jan 31, 2028" once the day has gone. */
+/** "Expires Jan 31, 2028", with the days left once they're few, or "Expired Jan 31, 2028". */
 export function expiryText(expiresOn: LocalDate, today: LocalDate): string {
   const when = formatShortDate(expiresOn, '0000-01-01');
-  return daysBetween(today, expiresOn) < 0 ? `Expired ${when}` : `Expires ${when}`;
+  const days = daysBetween(today, expiresOn);
+  if (days < 0) return `Expired ${when}`;
+  if (days === 0) return 'Expires today';
+  if (days === 1) return 'Expires tomorrow';
+  return days <= EXPIRY_WARNING_DAYS ? `Expires ${when}, in ${days} days` : `Expires ${when}`;
 }
 
 /** Active passes by kind, in the order of KINDS, newest first within a kind. */

@@ -202,6 +202,14 @@ function AlsoHere() {
         testID="open-investments"
       />
       <ListRow
+        title="Cards and loans"
+        subtitle="Due dates, interest, and when you'd be debt free"
+        leading={<IconBadge icon="credit-card" color="c6" />}
+        onPress={() => router.push('/networth/debts')}
+        showChevron
+        testID="open-debts"
+      />
+      <ListRow
         title="Retirement and goals"
         subtitle="When you could stop working, and your goals"
         leading={<IconBadge icon="piggy-bank" color="c4" />}

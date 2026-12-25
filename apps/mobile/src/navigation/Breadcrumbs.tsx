@@ -1,6 +1,6 @@
 import { router, useSegments, type Href } from 'expo-router';
 import { Fragment } from 'react';
-import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Text } from '../design/components/Text';
 import { haptic } from '../design/haptics';
@@ -8,6 +8,7 @@ import { breakpoints } from '../design/themes';
 import { crumbsFor, type Crumb } from './breadcrumbs';
 import { goToTab } from './PushedSidebar';
 import { SIDEBAR_LINKS, TABS } from './tabs';
+import { Press } from '../design/components/Press';
 
 function follow(crumb: Crumb): void {
   const tab = crumb.tab ? TABS.find((t) => t.name === crumb.tab) : undefined;
@@ -46,7 +47,7 @@ export function Breadcrumbs() {
             </Text>
           ) : null}
           {c.href ? (
-            <Pressable
+            <Press
               onPress={() => follow(c)}
               accessibilityRole="link"
               accessibilityLabel={c.label}
@@ -55,7 +56,7 @@ export function Breadcrumbs() {
               <Text variant="caption" tone="accent" numberOfLines={1}>
                 {c.label}
               </Text>
-            </Pressable>
+            </Press>
           ) : (
             <Text variant="caption" tone="muted" numberOfLines={1} testID={`crumb-${i}`}>
               {c.label}

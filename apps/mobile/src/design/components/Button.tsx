@@ -17,6 +17,8 @@ export interface ButtonProps {
   loading?: boolean;
   fullWidth?: boolean;
   accessibilityLabel?: string;
+  /** Sends something out of the app or can't be taken back, so the assistant leaves it to the person. */
+  yours?: boolean;
   testID?: string;
 }
 
@@ -37,6 +39,7 @@ export function Button({
   loading = false,
   fullWidth = false,
   accessibilityLabel,
+  yours = false,
   testID,
 }: ButtonProps) {
   const { theme } = useUnistyles();
@@ -50,6 +53,7 @@ export function Button({
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       testID={testID}
       containerStyle={fullWidth ? styles.full : undefined}
+      reach={{ saves: variant === 'primary', yours: yours || variant === 'danger' }}
     >
       <View style={styles.button(variant, size, disabled)}>
         {loading ? (

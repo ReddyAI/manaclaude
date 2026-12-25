@@ -35,6 +35,7 @@ apps/mobile/                 Expo app (Android, web, iOS)
 packages/shared/             @manaclaude/shared: data model, money, policies, FX, lots, sample data
 backend/                     @manaclaude/backend: Cloudflare Worker + D1
 connectors/                  @manaclaude/connectors: registry and one adapter per provider
+extensions/orders/           @manaclaude/orders-extension: Chrome extension for Amazon and Target orders
 docs/                        brief, addendum, plans, session prompts
 research/                    research session only
 ```
@@ -60,7 +61,7 @@ New screens: add a route file under `src/app/<area>/` (for example `src/app/tran
 - **Components:** import from `src/design/components/<File>` by path (no barrel file). Icons through `Icon` (Lucide set, never another app's icons), haptics through `haptic()`, long lists through FlashList.
 - **Data in the app:** read with `useFinance()` / `useFinanceSelector()`, write with `updateFinance()` from your feature's own `actions.ts`. Settings through `useSettings()` / `updateSettings()`.
 - TypeScript strict with `noUncheckedIndexedAccess`. Prettier (single quotes, width 100) and ESLint run in CI.
-- Tests: Vitest in `packages/shared`, `connectors` and `backend` (`test/*.test.ts`); Jest (jest-expo) in the app (`src/**/__tests__/*.test.tsx`). Testing Library v14: `render`, `act` and `fireEvent` are async, so `await` them.
+- Tests: Vitest in `packages/shared`, `connectors`, `backend` and `extensions/orders` (`test/*.test.ts`); Jest (jest-expo) in the app (`src/**/__tests__/*.test.tsx`). Testing Library v14: `render`, `act` and `fireEvent` are async, so `await` them.
 
 ## Commands
 

@@ -1,4 +1,4 @@
-import type { Tag } from '@manaclaude/shared';
+import { plainTags, type Tag } from '@manaclaude/shared';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -28,7 +28,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
  * each in one go; the data is loaded again after.
  */
 export function TagsSection() {
-  const tags = useFinanceSelector((d) => d.tags);
+  const tags = useFinanceSelector((d) => plainTags(d.tags));
   const [open, setOpen] = useState<Tag | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const sorted = [...tags].sort((a, b) => a.name.localeCompare(b.name));

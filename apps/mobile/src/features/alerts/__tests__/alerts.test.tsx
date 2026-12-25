@@ -50,7 +50,7 @@ const THREE = [
   }),
   alert('alr_up', {
     type: 'price_increase',
-    recurringId: 'rec_stream',
+    recurringId: 'rec_netflix',
     message: 'Streamly went up from 9.99 to 12.99 USD.',
     amount: 3_00,
     currency: 'USD',
@@ -109,7 +109,7 @@ describe('alerts screen', () => {
     expect(screen.queryByTestId('alert-open-alr_big')).toBeNull();
     expect(screen.getByTestId('alert-no-transaction-alr_big')).toBeTruthy();
     await press('alert-recurring-alr_up');
-    expect(router.navigate).toHaveBeenCalledWith('/recurring');
+    expect(router.navigate).toHaveBeenCalledWith('/recurring/rec_netflix');
   });
 
   it('shows an alert of a kind it does not know, with no amount', async () => {

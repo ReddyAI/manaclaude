@@ -57,12 +57,15 @@ Add a token instead of a number. ESLint fails on hex/rgb literals and numeric si
 | `Card.tsx`                                | `Card` (raised, flat or outlined per look; optional `onPress`). Use `Section` when it has a title                                                                                                     |
 | `ListRow.tsx`                             | `ListRow`: leading, title, subtitle (two lines on a row that only opens a page, otherwise one; `subtitleLines` changes it), trailing, chevron, `dimmed`, `dense`                                      |
 | `ShareRow.tsx`                            | `ShareRow`: one part of a total, with a bar for its size                                                                                                                                              |
+| `Steps.tsx`                               | `Steps`: numbered steps, each a sentence with an optional button or address below it                                                                                                                  |
 | `ChipRow.tsx`                             | `ChipRow`: chips on one line that scrolls out to the edge of the screen                                                                                                                               |
 | `PeriodSwitcher.tsx`                      | `PeriodSwitcher`: a month or week with a step each way                                                                                                                                                |
 | `Text.tsx`, `MoneyText.tsx`               | `Text` with `variant`, `tone`, `numeric`; `MoneyText` for integer minor units, always tabular figures, `colorize` flow/signed                                                                         |
 | `Icon.tsx`                                | `Icon` (Lucide icons by name, category icon keys included)                                                                                                                                            |
 | `Button.tsx`                              | `Button` (primary, secondary, ghost, danger; sm/md/lg; one line, never wrapped), `IconButton`                                                                                                         |
 | `Controls.tsx`                            | `Switch`, `SegmentedControl`, `Chip`, `Badge`, `Dot`, `ProgressBar` (`marker`, and `pace` for green, yellow and red), `TextField` (`icon`, `trailing` for a small control in the field), `FieldFrame` |
+| `Private.tsx`                             | `Private`, `Unread`: what the assistant must not see, or needn't (below)                                                                                                                              |
+| `List.tsx`                                | `List`: FlashList for lists that can grow                                                                                                                                                             |
 | `Form.tsx`                                | `Form`, `FormGroup` (a label over chips or a segmented control), `ChipSet`, `AmountField` (its currency switch is in the field), `SwitchRow`                                                          |
 | `DateField.tsx`                           | `DateField`: a date in words that opens a calendar. `optional` adds a button to clear it, `max` is the last day that can be picked. No form asks for a typed date                                     |
 | `BottomSheet.tsx`                         | `BottomSheet`: drag to close; on wide screens a dialog in the middle, or a drawer on the right with `placement="drawer"`. The content scrolls, `footer` stays                                         |
@@ -90,16 +93,33 @@ Settings > Haptics turns them all off. Compact skips scrub ticks.
 
 ## Motion and lists
 
-Reanimated drives press feedback, switches, progress bars and sheets; Gesture Handler (v3 hook API, `usePanGesture`) drives chart scrubbing, sheet dragging and column resizing. In the review queue a swipe right marks a transaction reviewed and a swipe left skips it. Use FlashList for any list that can grow.
+Reanimated drives press feedback, switches, progress bars and sheets; Gesture Handler (v3 hook API, `usePanGesture`) drives chart scrubbing, sheet dragging and column resizing. In the review queue a swipe right marks a transaction reviewed and a swipe left skips it. Use `List` (`components/List.tsx`, FlashList with one of its errors caught) for any list that can grow.
 
 What keeps it smooth:
 
 - A tab's route wraps its screen in `tabScreen` (`navigation/tabScreen.tsx`). The other tabs are built in the background after the first one shows, and a tab out of sight waits with its redraw until nothing has changed for a moment, or until it is opened (`data/HoldWhileHidden.tsx`).
 - In a browser a tab out of sight is also left out of layout and painting, and out of reach of the Tab key (`tabScreen`). On the phone the system does that.
+- A page under the one in front keeps its size in a browser (the rule for it is in `public/index.html`). The router's own way of hiding it makes every row in it measure nothing, and a list then draws all the rows it has.
+- The website is one file (`asyncRoutes: false` in `app.json`), so no page has to be fetched or waited for when it is opened. What is big and rarely used, such as the barcode drawing, is still fetched when it is needed.
 - `PressableRow` paints each row by itself in a browser (`contain: paint`), so scrolling a list doesn't paint the other rows again.
 - State that changes while a finger moves (the scrubbed day of a chart) lives in the smallest component that shows it.
 - Rows and Home's cards are wrapped in `memo`. `useSame` (`data/memo.ts`) keeps a derived object the same one while it says the same, and the id maps in `useLookups` last as long as the list they were made from.
 - A sheet keeps its content while it slides away.
+
+## What the assistant can read and press
+
+You can tell the app to do something, and it presses its own buttons in front of you (`features/assistant/`). It works on every screen without the screen knowing about it, because the shared components say what they are (`design/reach.ts`): their label, value, whether they are on, and what a press does. That only holds for components from this folder, so:
+
+- A press goes through `PressableScale`, `PressableRow`, `Press`, `Button`, `IconButton`, `ListRow`, `Chip` or a `Text` with `onPress`. Give anything without words an `accessibilityLabel`; that is its name for the assistant too. Two buttons on one page need different names ("Delete Food", "Delete Travel").
+- `variant="danger"`, and any button named delete, remove, disconnect, undo and the like, is left to the person. Pass `yours` for others that must be: what leaves the app, opens the camera or a file picker, or sends something to someone.
+- A primary `Button` saves. The assistant presses it only right after it has read the page again.
+- `TextField secret` hides what is typed. `Private` hides a whole part, such as keys, sign-in pages and gift card codes: it is neither read nor pressed.
+- `Unread` leaves out what is drawn twice, such as a chart whose numbers are listed under it.
+- `ListRow chosen` marks the picked one in a list of choices.
+- `DateField` takes a typed `YYYY-MM-DD` from the assistant, though a person only sees the calendar. `recent` makes it say Today and Yesterday.
+- A page has one `Screen`. On a phone a sheet is a window of its own, so what must stay in front of one, such as the assistant's bar, is drawn inside it through `LayerOverlay`.
+
+`page.ts` writes the page in front as text with numbered controls, and `hands.ts` presses and types. Adding cash (`cashCommand.ts`, `cashRun.ts`) and opening a page need no AI. For the rest, `aiRun.ts` sends that text to the AI chosen in Settings through the backend (`POST /v1/assistant/step`) and carries out what it answers, one look at a time.
 
 ## Navigation
 

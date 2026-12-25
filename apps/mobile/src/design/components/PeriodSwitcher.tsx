@@ -2,7 +2,7 @@ import { IconButton } from './Button';
 import { HStack } from './Layout';
 import { Text } from './Text';
 
-/** The month or week a page shows, with a step each way. Sits right of the page's number. */
+/** The month, week or year a page shows, with a step each way. Sits right of the page's number. */
 export function PeriodSwitcher({
   label,
   unit,
@@ -12,7 +12,7 @@ export function PeriodSwitcher({
   testID,
 }: {
   label: string;
-  unit: 'month' | 'week';
+  unit: 'month' | 'week' | 'year';
   onStep: (by: -1 | 1) => void;
   canGoBack: boolean;
   canGoForward: boolean;

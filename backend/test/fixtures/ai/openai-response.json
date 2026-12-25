@@ -1,0 +1,25 @@
+{
+  "id": "resp_sample",
+  "object": "response",
+  "created_at": 1793880000,
+  "status": "completed",
+  "error": null,
+  "incomplete_details": null,
+  "model": "gpt-6.2-sol",
+  "output": [
+    { "id": "rs_sample", "type": "reasoning", "summary": [] },
+    {
+      "id": "msg_sample",
+      "type": "message",
+      "role": "assistant",
+      "status": "completed",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "You spent $412.80 on restaurants in October.",
+          "annotations": []
+        }
+      ]
+    }
+  ]
+}

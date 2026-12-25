@@ -8,7 +8,7 @@ import { getBackendConfig } from '../../data/backend/config';
  * so nobody has to guess and import the file a second time. It is tied to
  * the backend it was sent to.
  */
-const KEY = 'billionaire.pendingImport';
+const KEY = 'passbook.pendingImport';
 
 export interface PendingImport {
   importId: string;

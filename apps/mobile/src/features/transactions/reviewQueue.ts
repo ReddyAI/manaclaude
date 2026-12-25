@@ -1,6 +1,25 @@
-import type { Transaction } from '@manaclaude/shared';
+import {
+  NO_SHARING,
+  paybackFrom,
+  personOn,
+  ruleFor,
+  shopKey,
+  shopsShared,
+  whyNotShared,
+  type Id,
+  type ShareSplit,
+  type Sharing,
+  type Transaction,
+} from '@manaclaude/shared';
+import { memoOn } from '../../data/memo';
 import type { Lookups } from '../../data/selectors';
-import { activeLink, describeTransaction, isListed, type TransactionListRow } from './display';
+import {
+  activeLink,
+  describeTransaction,
+  isListed,
+  peopleText,
+  type TransactionListRow,
+} from './display';
 
 /**
  * The review queue: unreviewed transactions, least certain first.
@@ -11,7 +30,14 @@ import { activeLink, describeTransaction, isListed, type TransactionListRow } fr
  * linked transfer is as certain as its match.
  */
 
+/** Something about shared costs the app can't settle by itself. */
+export type ShareAsk =
+  | { kind: 'share'; split: ShareSplit; text: string }
+  | { kind: 'payback'; person: Id; text: string };
+
 export interface ReviewItem extends TransactionListRow {
+  /** Asked under the row, with a button for yes. The check mark says no: it is yours alone. */
+  ask?: ShareAsk;
   /** 0 to 1. */
   confidence: number;
   /** Skipped in this session: sorted after everything that was not skipped. */
@@ -21,23 +47,73 @@ export interface ReviewItem extends TransactionListRow {
 export function reviewConfidence(txn: Transaction, lookups: Lookups): number {
   const link = activeLink(txn, lookups);
   if (link) return link.matchScore ?? 1;
+  // A friend's payment needs no category.
+  if (personOn(txn)) return 1;
   if (txn.aiCategoryConfidence !== null) return txn.aiCategoryConfidence;
   return txn.categoryId ? 1 : 0;
 }
 
-/** True for a transaction that belongs in the queue. */
+/**
+ * True for a transaction that belongs in the queue. You split a purchase by
+ * hand, so that one is settled; one the app shared by itself is not.
+ */
 export function needsReview(txn: Transaction, lookups: Lookups): boolean {
-  return !txn.reviewed && !txn.isSplitParent && isListed(txn, lookups);
+  return (
+    !txn.reviewed &&
+    (!txn.isSplitParent || lookups.shared.purchases.has(txn.id)) &&
+    isListed(txn, lookups)
+  );
 }
 
 /**
- * Lowest confidence first; ties go to the newest, then to the id so the order
- * never jumps around. Skipped items follow, in the order they were skipped.
+ * What to ask about a transaction: whether to share it, only at a shop where
+ * you shared something lately, or whether it is a friend paying you back.
+ */
+export function shareAsk(
+  txn: Transaction,
+  /** All of them, newest first: the shops are read from it. */
+  transactions: readonly Transaction[],
+  lookups: Lookups,
+  sharing: Sharing = NO_SHARING,
+): ShareAsk | undefined {
+  const { shared } = lookups;
+  if (shared.people.size === 0 || txn.reviewed || whyNotShared(txn) !== null) return undefined;
+  if (txn.amount > 0) {
+    const payback = paybackFrom(txn, shared, sharing);
+    return payback
+      ? {
+          kind: 'payback',
+          person: payback.person,
+          text: `Is this ${peopleText([payback.person], lookups)} paying you back?`,
+        }
+      : undefined;
+  }
+  if (sharing.leftAlone.includes(txn.id)) return undefined;
+  // It is divided already, as soon as it can be.
+  if (sharing.waiting.some((w) => w.transactionId === txn.id) || ruleFor(txn, sharing.rules))
+    return undefined;
+  const shops = memoOn(transactions, 'shopsShared', shared.purchases, () =>
+    shopsShared(transactions, shared),
+  );
+  const split = shops.get(shopKey(txn.name));
+  if (!split || !split.others.every((o) => shared.people.has(o.person))) return undefined;
+  const names = peopleText(
+    split.others.map((o) => o.person),
+    lookups,
+  );
+  return { kind: 'share', split, text: `Shared with ${names} last time.` };
+}
+
+/**
+ * Questions first, then the lowest confidence; ties go to the newest, then to
+ * the id so the order never jumps around. Skipped items follow, in the order
+ * they were skipped.
  */
 export function buildReviewQueue(
   transactions: readonly Transaction[],
   lookups: Lookups,
   skippedIds: readonly string[] = [],
+  sharing?: Sharing,
 ): ReviewItem[] {
   const skippedOrder = new Map(skippedIds.map((id, i) => [id, i]));
   const items: ReviewItem[] = [];
@@ -47,17 +123,17 @@ export function buildReviewQueue(
       ...describeTransaction(txn, lookups),
       confidence: reviewConfidence(txn, lookups),
       skipped: skippedOrder.has(txn.id),
+      ask: shareAsk(txn, transactions, lookups, sharing),
     });
   }
+  const rank = (i: ReviewItem) => (i.ask ? -1 : i.confidence);
   return items.sort((a, b) => {
     if (a.skipped !== b.skipped) return a.skipped ? 1 : -1;
     if (a.skipped && b.skipped) {
       return (skippedOrder.get(a.txn.id) ?? 0) - (skippedOrder.get(b.txn.id) ?? 0);
     }
     return (
-      a.confidence - b.confidence ||
-      b.txn.date.localeCompare(a.txn.date) ||
-      a.txn.id.localeCompare(b.txn.id)
+      rank(a) - rank(b) || b.txn.date.localeCompare(a.txn.date) || a.txn.id.localeCompare(b.txn.id)
     );
   });
 }
@@ -69,8 +145,11 @@ export function reviewCount(transactions: readonly Transaction[], lookups: Looku
 }
 
 /** "AI 41%" text for a row: the score, or why there is none. */
-export function confidenceLabel(item: Pick<ReviewItem, 'txn' | 'confidence' | 'transfer'>): string {
+export function confidenceLabel(
+  item: Pick<ReviewItem, 'txn' | 'confidence' | 'transfer' | 'neutral'>,
+): string {
   if (item.transfer) return `Match ${Math.round(item.confidence * 100)}%`;
+  if (item.neutral) return 'Shared costs';
   if (item.txn.aiCategoryConfidence !== null) return `AI ${Math.round(item.confidence * 100)}%`;
   return item.txn.categoryId ? 'Set by you or a rule' : 'No category';
 }

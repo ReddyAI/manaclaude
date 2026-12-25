@@ -28,6 +28,14 @@ export function periodAt(kind: Recap['kind'], back: number, today: LocalDate): R
     : monthlyPeriod(addMonthsToMonth(monthOf(today), -back), today);
 }
 
+/** How many months ago a month was; 0 for this one, one still to come or something else. */
+export function monthsBack(month: string, today: LocalDate): number {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!m) return 0;
+  const [year, now] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  return Math.max(0, (year - Number(m[1])) * 12 + now - Number(m[2]));
+}
+
 /** "December 2026", "Dec 18 to Dec 24". */
 export function periodLabel(period: RecapPeriod, today: LocalDate): string {
   return period.kind === 'weekly'

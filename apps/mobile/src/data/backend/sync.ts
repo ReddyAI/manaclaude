@@ -10,6 +10,7 @@ import {
   subscribeBackendConfig,
 } from './config';
 import { readCachedDataset, writeCachedDataset } from './datasetCache';
+import { moveFromOldName } from './oldName';
 import {
   applyLoadedSettings,
   loadWaitingSettings,
@@ -42,7 +43,7 @@ export {
 // -- receipt photos ------------------------------------------------------------------
 // The backend keeps receipt images in R2; the photo on this phone stays the one
 // shown. This map (server receipt id to local uri) puts it back after each load.
-const RECEIPT_URIS_KEY = 'billionaire.receiptUris';
+const RECEIPT_URIS_KEY = 'passbook.receiptUris';
 let receiptUris: Record<string, string> = {};
 
 async function loadReceiptUris(): Promise<void> {
@@ -188,6 +189,7 @@ let unsubscribeConfig: (() => void) | null = null;
 export async function startBackend(): Promise<void> {
   if (started) return;
   started = true;
+  await moveFromOldName();
   await Promise.all([loadReceiptUris(), loadWaitingSettings()]);
   watchSettingChanges();
   const cfg = await loadBackendConfig();

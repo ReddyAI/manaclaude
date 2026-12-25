@@ -53,6 +53,10 @@ export interface Env {
   /** Enable Banking application id and its RSA private key (PEM). Set with `wrangler secret put`. */
   ENABLEBANKING_APPLICATION_ID?: string;
   ENABLEBANKING_PRIVATE_KEY?: string;
+  /** Closing prices, asked in this order when Yahoo Finance doesn't answer. All optional. */
+  TWELVEDATA_API_KEY?: string;
+  TIINGO_API_TOKEN?: string;
+  EODHD_API_KEY?: string;
   /** Property values. Set with `wrangler secret put`. */
   RENTCAST_API_KEY?: string;
   REALIE_API_KEY?: string;
@@ -66,6 +70,7 @@ export interface Env {
   OPENAI_BASE_URL?: string;
   AI_TEXT_MODEL?: string;
   AI_VISION_MODEL?: string;
+  /** Models to use when none is picked in Settings, in place of the ones in ai/provider.ts. */
   ANTHROPIC_MODEL?: string;
   OPENAI_MODEL?: string;
   /** Daily cap on Workers AI calls, to stay inside the free allowance. */

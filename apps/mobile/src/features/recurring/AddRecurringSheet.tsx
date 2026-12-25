@@ -1,10 +1,7 @@
 import { useRef, useState } from 'react';
-import type { AccountType, RecurringCreateRequest } from '@manaclaude/shared';
+import type { RecurringCreateRequest, RecurringItem } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
-import { DateField } from '../../design/components/DateField';
-import { AmountField, ChipSet, Form, FormGroup, SwitchRow } from '../../design/components/Form';
 import { FieldsToFix, SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
@@ -13,26 +10,15 @@ import { useBackendConfig } from '../../data/backend/config';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { useFinance } from '../../data/store';
 import { createRecurring, putRecurringInData } from './actions';
+import { BillForm } from './BillForm';
 import {
   checkRecurring,
-  FREQUENCIES,
-  FREQUENCY_LABEL,
-  HAND_KIND_LABEL,
   HAND_KINDS,
   itemFrom,
-  NAME_MAX,
   newRecurringDraft,
   newRecurringId,
   type RecurringDraft,
 } from './recurringEdit';
-
-/** Accounts that money for a bill comes out of, and pay comes into. */
-const PAYS_BILLS: ReadonlySet<AccountType> = new Set([
-  'checking',
-  'savings',
-  'credit_card',
-  'cash',
-]);
 
 /**
  * A bill, subscription or income added by hand (POST /v1/recurring). The id
@@ -40,7 +26,18 @@ const PAYS_BILLS: ReadonlySet<AccountType> = new Set([
  * request and never makes a second one. The Worker later matches it to its
  * transactions when every word of its name is in the bank's description.
  */
-export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function AddRecurringSheet({
+  visible,
+  onClose,
+  start,
+  onAdded,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  /** What the form starts out with; empty without it. */
+  start?: () => RecurringDraft;
+  onAdded?: (item: RecurringItem) => void;
+}) {
   const data = useFinance();
   const config = useBackendConfig();
   const [shownKey, setShownKey] = useState('');
@@ -57,7 +54,9 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
     setShownKey(key);
     if (key) {
       setId(newRecurringId());
-      setDraft(newRecurringDraft(data.settings.displayCurrencyMode === 'INR' ? 'INR' : 'USD'));
+      setDraft(
+        start?.() ?? newRecurringDraft(data.settings.displayCurrencyMode === 'INR' ? 'INR' : 'USD'),
+      );
       setTried(false);
       setBusy(false);
       setUnsure(null);
@@ -69,7 +68,6 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
   const show = (f: keyof typeof check.problems) => (tried ? check.problems[f] : undefined);
   const set = (patch: Partial<RecurringDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const locked = busy || unsure !== null;
-  const accounts = data.accounts.filter((a) => !a.hidden && PAYS_BILLS.has(a.type));
 
   const send = async (body: RecurringCreateRequest) => {
     if (sending.current) return;
@@ -79,6 +77,7 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
     try {
       const item = canSaveToBackend() ? (await createRecurring(body)).recurring : itemFrom(body);
       putRecurringInData(item);
+      onAdded?.(item);
       setUnsure(null);
       haptic('confirm');
       onClose();
@@ -159,79 +158,15 @@ export function AddRecurringSheet({ visible, onClose }: { visible: boolean; onCl
       footer={footer}
       testID="add-recurring-sheet"
     >
-      <Form>
-        <SegmentedControl
-          accessibilityLabel="What it is"
-          value={draft.kind}
-          onChange={(kind) => set({ kind })}
-          options={HAND_KINDS.map((k) => ({ value: k, label: HAND_KIND_LABEL[k] }))}
-        />
-        <TextField
-          label="Name"
-          value={draft.name}
-          onChangeText={(name) => set({ name })}
-          maxLength={NAME_MAX}
-          placeholder="Streamflix"
-          error={show('name')}
-          editable={!locked}
-          testID="add-recurring-name"
-        />
-        <AmountField
-          label="Amount each time"
-          value={draft.amount}
-          onChangeText={(amount) => set({ amount })}
-          currency={draft.currency}
-          onCurrency={(currency) => set({ currency })}
-          error={show('amount')}
-          editable={!locked}
-          testID="add-recurring-amount"
-        />
-        <FormGroup label="How often">
-          <ChipSet>
-            {FREQUENCIES.map((f) => (
-              <Chip
-                key={f}
-                label={FREQUENCY_LABEL[f]}
-                selected={draft.frequency === f}
-                onPress={() => set({ frequency: f })}
-                testID={`add-recurring-frequency-${f}`}
-              />
-            ))}
-          </ChipSet>
-        </FormGroup>
-        <DateField
-          label="Next date (optional)"
-          value={draft.nextDueDate}
-          onChange={(nextDueDate) => set({ nextDueDate })}
-          optional
-          error={show('nextDueDate')}
-          disabled={locked}
-          testID="add-recurring-date"
-        />
-        <FormGroup
-          label={draft.kind === 'income' ? 'Paid into (optional)' : 'Paid from (optional)'}
-          note={`With an account, your backend can match it to that account's transactions when every word of the name is in the bank's description.`}
-        >
-          <ChipSet>
-            {accounts.map((a) => (
-              <Chip
-                key={a.id}
-                label={a.name}
-                selected={draft.accountId === a.id}
-                onPress={() => set({ accountId: draft.accountId === a.id ? null : a.id })}
-                testID={`add-recurring-account-${a.id}`}
-              />
-            ))}
-          </ChipSet>
-        </FormGroup>
-        <SwitchRow
-          title="The amount changes each time"
-          note={'Shown as "about" this amount, like electricity.'}
-          value={draft.isVariable}
-          onValueChange={(isVariable) => set({ isVariable })}
-          testID="add-recurring-variable"
-        />
-      </Form>
+      <BillForm
+        draft={draft}
+        set={set}
+        kinds={HAND_KINDS}
+        problemOf={show}
+        accountNote="With an account, your backend can match it to that account's transactions when every word of the name is in the bank's description."
+        locked={locked}
+        testID="add-recurring"
+      />
     </BottomSheet>
   );
 }

@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { addAccount, addTxn, allTxns, db, freshDb } from './helpers';
+import { insertStatement } from '../src/db/table';
+import { balanceSnapshotsTable, passesTable, tagsTable } from '../src/db/tables';
 import { updateSettings } from '../src/services/settings';
 import { BASE, client } from './worker';
 
@@ -60,7 +62,7 @@ async function getAccessToken(raw: ReturnType<typeof client>['raw'], scope = 're
   const page = await raw(authUrl);
   expect(page.status).toBe(200);
   const html = await page.text();
-  expect(html).toContain('Connect Test Assistant to Billionaire');
+  expect(html).toContain('Connect Test Assistant to Passbook');
   const handle = html.match(/name="handle" value="([^"]+)"/)![1]!;
   const cookie = (page.headers.get('set-cookie') ?? '').split(';')[0]!;
 
@@ -140,7 +142,7 @@ describe('MCP server at /mcp', () => {
 
   it('keeps mixed currency budgets separate and reports missing rates in net worth', async () => {
     const cash = await addAccount({ type: 'cash', currency: 'INR', balance: 7000 });
-    await addAccount({ type: 'checking', currency: 'USD', balance: 1900 });
+    const bank = await addAccount({ type: 'checking', currency: 'USD', balance: 1900 });
     await addTxn(cash, { amount: -1500, categoryId: 'cat_gifts', date: '2026-10-11' });
     await db
       .prepare(
@@ -172,6 +174,47 @@ describe('MCP server at /mcp', () => {
       current: { minor: 1900 },
       accountsWithoutRate: [cash.id],
       history: [{ date: '2026-10-11', netWorth: null, accountsWithoutRate: [cash.id] }],
+    });
+
+    // Gift cards are part of it only where the setting counts them.
+    for (const [id, currency] of [
+      ['pass_books', 'USD'],
+      ['pass_francs', 'CHF'],
+    ] as const)
+      await insertStatement(db, passesTable, {
+        id,
+        kind: 'gift_card',
+        name: 'Invented card',
+        merchant: null,
+        currency,
+        startingBalance: 2_500,
+        entries: [],
+        code: null,
+        codeFormat: 'none',
+        expiresOn: null,
+        notes: null,
+        archived: false,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+      }).run();
+    await insertStatement(db, balanceSnapshotsTable, {
+      accountId: bank.id,
+      date: '2026-10-12',
+      balance: 1_000,
+      currency: 'USD',
+    }).run();
+    const ask = async () =>
+      json(await mcp.callTool({ name: 'net_worth_history', arguments: { currency: 'USD' } }));
+    expect(await ask()).toMatchObject({ current: { minor: 1900 }, giftCardsCounted: false });
+    await updateSettings(db, { giftCardsInNetWorth: true });
+    expect(await ask()).toMatchObject({
+      current: { minor: 1900 + 2_500 },
+      giftCardsCounted: true,
+      accountsWithoutRate: [cash.id, 'gift_cards_CHF'],
+      history: [
+        { netWorth: null, accountsWithoutRate: [cash.id, 'gift_cards_CHF'] },
+        { netWorth: { minor: 1_000 + 2_500 }, accountsWithoutRate: ['gift_cards_CHF'] },
+      ],
     });
     await mcp.close();
   });
@@ -206,6 +249,12 @@ describe('MCP server at /mcp', () => {
         'search_receipts',
         'search_transactions',
         'spending_summary',
+        'search_items',
+        'investment_activity',
+        'shared_costs',
+        'savings_goals',
+        'gift_cards',
+        'cards_and_loans',
       ].sort(),
     );
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
@@ -290,9 +339,10 @@ describe('MCP server at /mcp', () => {
       json(await mcp.callTool({ name: 'spending_plan', arguments: { currency: 'usd' } })),
     ).toMatchObject({
       currency: 'USD',
+      // None of these fall in the month the test runs in.
+      income: { minor: 0 },
       remaining: null,
-      missingPlanningRates: ['INR'],
-      savingsSource: 'default',
+      savingsSet: false,
     });
     await mcp.close();
   });
@@ -333,6 +383,58 @@ describe('MCP server at /mcp', () => {
     expect(
       (search.transactions as { linkedTransfer: boolean }[]).every((t) => t.linkedTransfer),
     ).toBe(true);
+    await mcp.close();
+  });
+
+  it('looks things up the way the Ask page does, for a read-only connection too', async () => {
+    const card = await addAccount({ type: 'credit_card', name: 'Rewards Card' });
+    await insertStatement(db, tagsTable, { id: 'tag_person_ana', name: 'Ana', color: 'c1' }).run();
+    const theirs = {
+      date: '2026-10-02',
+      rawName: 'TRADER JO',
+      name: 'Trader Jo',
+      amount: -2_500,
+      splitParentId: 'p',
+    };
+    await addTxn(card, { ...theirs, id: 'p', amount: -5_000, splitParentId: null });
+    await db.prepare("UPDATE transactions SET is_split_parent = 1 WHERE id = 'p'").run();
+    await addTxn(card, { ...theirs, id: 'mine' });
+    await addTxn(card, { ...theirs, id: 'hers', kind: 'transfer', tagIds: ['tag_person_ana'] });
+    const now = '2026-10-01T00:00:00.000Z';
+    await insertStatement(db, passesTable, {
+      id: 'p1',
+      kind: 'gift_card',
+      name: 'Bookshop',
+      merchant: null,
+      code: '1234567890',
+      codeFormat: 'code128',
+      startingBalance: 4_000,
+      currency: 'USD',
+      entries: [],
+      expiresOn: null,
+      notes: null,
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
+    }).run();
+    const { raw } = client();
+    const mcp = await connect(raw, await getAccessToken(raw, 'read'));
+    const text = async (name: string, args: Record<string, unknown> = {}) => {
+      const res = await mcp.callTool({ name, arguments: args });
+      expect(res.isError).toBeFalsy();
+      return (res.content as { text: string }[])[0]!.text;
+    };
+    expect(await text('shared_costs')).toBe('Shared costs\nAna owes them $25.00');
+    expect(await text('shared_costs', { person: 'ana' })).toContain('Trader Jo, $50.00 in all');
+    expect(await text('shared_costs', { person: 'Bo' })).toContain('nobody called "Bo"');
+    const cards = await text('gift_cards');
+    expect(cards).toContain('Bookshop (gift card), $40.00 left');
+    expect(cards).not.toContain('1234567890');
+    expect(await text('savings_goals')).toBe('Goals\nNo goals yet.');
+    expect(await text('search_items', { query: 'milk' })).toContain('None found.');
+    expect(await text('investment_activity', { from: '2026-01-01', to: '2026-06-30' })).toBe(
+      'Trades and dividends, Jan 1 to Jun 30, 2026\nNone found.',
+    );
     await mcp.close();
   });
 

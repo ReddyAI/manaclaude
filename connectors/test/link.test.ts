@@ -191,7 +191,7 @@ describe('SimpleFIN setup token', () => {
 
 describe('SnapTrade linking', () => {
   const ST = { SNAPTRADE_CLIENT_ID: 'DEMO-CLIENT', SNAPTRADE_CONSUMER_KEY: 'demo-consumer-key' };
-  const user = { userId: 'billionaire-demo', userSecret: 'demo-user-secret' };
+  const user = { userId: 'passbook-demo', userSecret: 'demo-user-secret' };
 
   it('requires an explicit disabled:false and rejects malformed authorization lists', async () => {
     for (const disabled of [undefined, null, true, 0, 'false', false]) {
@@ -224,7 +224,7 @@ describe('SnapTrade linking', () => {
       },
     });
     const ctx = makeCtx(ST, fetch);
-    expect(await registerSnaptradeUser(ctx, 'billionaire-demo')).toEqual(user);
+    expect(await registerSnaptradeUser(ctx, 'passbook-demo')).toEqual(user);
     expect(
       await snaptradePortalUrl(ctx, user, {
         customRedirect: 'https://api.example/v1/link/snaptrade/callback?state=x',
@@ -242,7 +242,7 @@ describe('SnapTrade linking', () => {
       connectionType: 'read',
       reconnect: 'auth-1',
     });
-    expect(login?.url.searchParams.get('userId')).toBe('billionaire-demo');
+    expect(login?.url.searchParams.get('userId')).toBe('passbook-demo');
     for (const c of [reg, login, list]) expect(c?.headers.Signature).toMatch(/^[A-Za-z0-9+/=]+$/);
   });
 });
@@ -259,20 +259,20 @@ describe('Plaid linking (invented responses only)', () => {
     const ctx = makeCtx(PL, fetch);
     expect(
       await createPlaidLinkToken(ctx, {
-        clientUserId: 'billionaire-owner',
+        clientUserId: 'passbook-owner',
         platform: 'android',
         androidPackageName: 'com.reddyai.manaclaude',
       }),
     ).toEqual({ linkToken: 'link-sandbox-demo', expiration: '2026-11-05T16:00:00Z' });
     const first = JSON.parse(fetch.calls[0]?.body ?? '{}');
     expect(first).toMatchObject({
-      client_name: 'Billionaire',
+      client_name: 'Passbook',
       products: ['transactions'],
       android_package_name: 'com.reddyai.manaclaude',
       transactions: { days_requested: 730 },
     });
     await createPlaidLinkToken(ctx, {
-      clientUserId: 'billionaire-owner',
+      clientUserId: 'passbook-owner',
       platform: 'web',
       accessToken: 'access-sandbox-demo',
     });

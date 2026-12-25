@@ -1,12 +1,13 @@
 import Constants from 'expo-constants';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import type { AiProvider, ColorSlot } from '@manaclaude/shared';
+import type { ColorSlot } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { useWide } from '../../design/components/Columns';
 import { IconBadge } from '../../design/components/Decor';
 import type { IconName } from '../../design/components/Icon';
 import { ListRow } from '../../design/components/ListRow';
+import { Private } from '../../design/components/Private';
 import { Screen } from '../../design/components/Screen';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
@@ -15,6 +16,7 @@ import { useBackendStatus } from '../../data/backend/status';
 import { useSettings } from '../../data/settingsStore';
 import { goTo } from '../../navigation/navigate';
 import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigation/settingsPages';
+import { aiInUse } from './ai/choice';
 import { AiSection } from './sections/AiSection';
 import { AppearanceSection } from './sections/AppearanceSection';
 import { AssistantsSection } from './sections/AssistantsSection';
@@ -22,6 +24,7 @@ import { BackendSection } from './sections/BackendSection';
 import { BudgetsSection } from './sections/BudgetsSection';
 import { DisplaySection } from './sections/DisplaySection';
 import { ExchangeRatesSection } from './sections/ExchangeRatesSection';
+import { ExportSection } from './sections/ExportSection';
 import { HistoryRows } from './sections/HistorySection';
 import { HomeGoalsSection } from './sections/HomeGoalsSection';
 import { InstallSection } from './sections/InstallSection';
@@ -42,21 +45,18 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
   budgets: () => <BudgetsSection />,
   money: () => <MoneyPoliciesSection />,
   rates: () => <ExchangeRatesSection />,
+  export: () => <ExportSection />,
   ai: () => (
-    <>
+    <Private>
       <AiSection />
       <AssistantsSection />
-    </>
+    </Private>
   ),
-  backend: () => <BackendSection />,
-};
-
-const AI_NAME: Record<AiProvider, string> = {
-  workers_ai: 'Workers AI',
-  anthropic: 'Anthropic',
-  openai: 'OpenAI',
-  openai_compatible: 'an OpenAI-compatible service',
-  gemini_paid: 'Gemini',
+  backend: () => (
+    <Private>
+      <BackendSection />
+    </Private>
+  ),
 };
 
 /**
@@ -145,6 +145,7 @@ function SettingsList({
       <Section title="Your data">
         <OrganizeRows />
         <HistoryRows />
+        {row('export', 'A spreadsheet, or everything in one file', 'download', 'c8')}
       </Section>
       <Section
         title="Connections"
@@ -166,17 +167,12 @@ function SettingsList({
           'server',
           'c3',
         )}
-        {row(
-          'ai',
-          settings.aiEnabled ? `On, with ${AI_NAME[settings.aiProvider]}` : 'Off',
-          'sparkles',
-          'c6',
-        )}
+        {row('ai', settings.aiEnabled ? `On, with ${aiInUse(settings)}` : 'Off', 'sparkles', 'c6')}
         <StatusRow />
       </Section>
       <InstallSection />
       <Text variant="caption" tone="faint" align="center">
-        {`Billionaire ${Constants.expoConfig?.version ?? ''}`}
+        {`Passbook ${Constants.expoConfig?.version ?? ''}`}
       </Text>
     </>
   );

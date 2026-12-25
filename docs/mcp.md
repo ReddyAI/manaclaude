@@ -17,7 +17,15 @@ Read tools are always on:
 | `holdings_with_lots`  | Positions with value, cost basis, unrealized gain and every open lot                   |
 | `net_worth_history`   | Net worth by date, converted with each date's rate                                     |
 | `list_recurring`      | Bills, subscriptions and income with next due date and price history                   |
+| `recurring_forecast`  | What is due and what comes in over the next days, and what is due before payday        |
+| `spending_plan`       | What is left to spend this month after bills and savings                               |
 | `search_receipts`     | Receipts by merchant or line item, with totals and the matched transaction             |
+| `search_items`        | Single items on receipts and in online orders                                          |
+| `investment_activity` | Trades, dividends and fees, with the gains from sales                                  |
+| `shared_costs`        | Who owes what for costs shared with others, and every purchase and payment with them   |
+| `savings_goals`       | How far each goal is and what it needs each month                                      |
+| `gift_cards`          | What is left on gift cards and when cards and passes run out, never their codes        |
+| `cards_and_loans`     | What is owed on cards and loans, the interest, when each is due and whether it is paid |
 
 Write tools are a separate group and are off by default:
 
@@ -28,7 +36,7 @@ Write tools are a separate group and are off by default:
 | `tag_transaction`        | Adds a tag                                                        |
 | `link_transfer`          | Links two transactions as a transfer between your accounts        |
 
-An assistant only sees the write tools when both of these are true: Settings > AI > "Let AI assistants make changes" is on, and the connection was approved with the `write` scope (the default when the assistant doesn't ask for a narrower scope). Write tools are marked as not read-only, so Claude asks you before each call. Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents.
+An assistant only sees the write tools when both of these are true: Settings > AI > "Let AI assistants make changes" is on, and the connection was approved with the `write` scope (the default when the assistant doesn't ask for a narrower scope). Write tools are marked as not read-only, so Claude asks you before each call. Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents. The last six read tools answer in short lines, the same ones the app's own Ask page gives its AI.
 
 ## Before you connect
 
@@ -46,9 +54,9 @@ These steps follow Anthropic's help article on [custom connectors with remote MC
 
 1. On claude.ai or Claude Desktop, open Settings > Connectors.
 2. Click "Add custom connector".
-3. Name it "Billionaire" and paste the server URL ending in `/mcp`. Leave "Advanced settings" empty; Claude registers itself.
-4. Click "Add", then "Connect". A Billionaire page opens: type your owner password and press Allow.
-5. In a chat, open the tools menu and turn Billionaire on. Ask something only your data can answer, like "What did I spend on restaurants last month?"
+3. Name it "Passbook" and paste the server URL ending in `/mcp`. Leave "Advanced settings" empty; Claude registers itself.
+4. Click "Add", then "Connect". A Passbook page opens: type your owner password and press Allow.
+5. In a chat, open the tools menu and turn Passbook on. Ask something only your data can answer, like "What did I spend on restaurants last month?"
 6. If you turn on write tools later, open the connector's settings in Claude to choose which tools need approval. Leave them on "needs approval".
 
 Claude Desktop only adds remote servers through Settings > Connectors, not through `claude_desktop_config.json`.
@@ -59,9 +67,9 @@ Perplexity doesn't have an official help page for this that I could find; these 
 
 1. On perplexity.ai (web or desktop, not the phone app), open Settings > Connectors.
 2. Click "+ Custom connector" and choose Remote.
-3. Name it "Billionaire", paste the server URL ending in `/mcp`, and pick OAuth as the sign-in method.
-4. Save. A Billionaire page opens in the browser: type your owner password and press Allow.
-5. In a new thread, turn Billionaire on in the sources menu and ask a question about your accounts.
+3. Name it "Passbook", paste the server URL ending in `/mcp`, and pick OAuth as the sign-in method.
+4. Save. A Passbook page opens in the browser: type your owner password and press Allow.
+5. In a new thread, turn Passbook on in the sources menu and ask a question about your accounts.
 
 If Perplexity says the server did not return a client secret, or asks for a client ID and secret, create a confidential client and paste both into the connector's advanced settings. Use the redirect (callback) URL Perplexity shows in that form:
 

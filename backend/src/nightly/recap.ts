@@ -23,6 +23,7 @@ import {
 } from '../db/tables';
 import { fromRow } from '../db/table';
 import type { Env } from '../env';
+import { countedGiftCards, giftCardsTotal } from '../services/gift-cards';
 import { byIds, page, SCAN_PAGE } from './store';
 import { ratesFor } from './rates';
 
@@ -216,6 +217,17 @@ export async function recapStep(env: Env, c: RecapCursor, deps: AiDeps) {
       categoriesTable,
       c.top.map((t) => t.categoryId),
     );
+    const giftCards = await countedGiftCards(db, c.settings);
+    const rates = await ratesFor(
+      db,
+      giftCards.map((p) => ({ from: p.currency ?? currency, to: currency, date: '9999-12-31' })),
+    );
+    const giftCardsOn = (date: string) =>
+      giftCardsTotal(giftCards, date, (left, from) =>
+        convertAmount(left, from, currency, rates, { mode: 'latest' }),
+      );
+    const worthStart = c.worthStart + giftCardsOn(addDays(c.range.start, -1));
+    const worthEnd = c.worthEnd + giftCardsOn(c.range.end);
     await finishRecap(
       env,
       {
@@ -238,7 +250,7 @@ export async function recapStep(env: Env, c: RecapCursor, deps: AiDeps) {
           transactionId,
           amount,
         })),
-        netWorthChange: c.hasStart && c.hasEnd ? c.worthEnd - c.worthStart : null,
+        netWorthChange: c.hasStart && c.hasEnd ? worthEnd - worthStart : null,
       },
       deps,
       (statement) => writes.push(statement),

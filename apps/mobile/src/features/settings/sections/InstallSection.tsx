@@ -8,7 +8,7 @@ import { IOS_STEPS, installState, readBrowserInfo, type BrowserInfo } from '../i
 
 const SUBTITLE = {
   installed: 'Running from your home screen',
-  'ios-safari': 'Add Billionaire to your home screen to use it like an app',
+  'ios-safari': 'Add Passbook to your home screen to use it like an app',
   'ios-other': 'Open this page in Safari to add it to your home screen',
   'other-browser': 'Open this site in Safari to add it',
 } as const;

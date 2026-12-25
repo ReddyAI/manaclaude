@@ -1,4 +1,4 @@
-import type { BudgetMonthResult } from '@manaclaude/shared';
+import type { BudgetMonthResult, FlexMoney } from '@manaclaude/shared';
 import type { MonthSpending } from '../../data/metrics';
 import type { Pace } from '../../design/components/Controls';
 
@@ -19,4 +19,14 @@ export function spendingPace(
   const even = budget.totalBudgeted * (spending.dayOfMonth / spending.daysInMonth);
   const usual = Math.max(even, spending.lastMonthToDate);
   return usual > 0 && spending.summary.spending > usual * USUAL_SLACK ? 'ahead' : 'under';
+}
+
+/** The same for the flexible money, which has no rent on the 1st: an even share is the usual. */
+export function flexPace(
+  flex: Pick<FlexMoney, 'budgeted' | 'spent' | 'left'>,
+  /** How far through the month it is, 0 to 1. */
+  progress: number,
+): Pace {
+  if (flex.left < 0) return 'over';
+  return flex.spent > flex.budgeted * progress * USUAL_SLACK ? 'ahead' : 'under';
 }

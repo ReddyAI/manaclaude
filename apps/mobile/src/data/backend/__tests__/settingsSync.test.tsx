@@ -56,8 +56,8 @@ function settingsBackend(extra: Parameters<typeof fakeBackend>[0] = {}) {
 }
 
 async function open(): Promise<void> {
-  await AsyncStorage.setItem('billionaire.backendUrl', URL_A);
-  secrets.set('billionaire.apiToken', 'token-a');
+  await AsyncStorage.setItem('passbook.backendUrl', URL_A);
+  secrets.set('passbook.apiToken', 'token-a');
   await act(async () => {
     await startBackend();
     await settle();
@@ -176,6 +176,33 @@ describe('settings the backend keeps', () => {
     expect(server.hapticsEnabled).toBe(true);
   });
 
+  it('only the field an older Worker names stays on the phone', async () => {
+    const savedViews = [{ id: 'view_1', name: 'Pizza', filter: { text: 'pizza' } }];
+    backend = settingsBackend({
+      'PATCH /v1/settings': (call) => {
+        const patch = call.body as Partial<Settings>;
+        if ('savedViews' in patch)
+          return json(400, {
+            error: 'invalid_body',
+            message: 'body: Unrecognized key: "savedViews"',
+          });
+        server = { ...server, ...patch, moneyPolicies: { ...server.moneyPolicies } };
+        return json(200, server);
+      },
+    });
+    await open();
+    // `planning` is one of the newer fields too, and this Worker does take it.
+    const planning = { ...DEFAULT_PLANNING, currentAge: 43 };
+    await change({ savedViews, planning });
+    await act(async () => {
+      await sendWaitingSettingsForTests();
+      await settle();
+    });
+    expect(patches()).toEqual([{ savedViews, planning }, { planning }]);
+    expect(server.planning).toEqual(planning);
+    expect(getSettings().savedViews).toEqual(savedViews);
+  });
+
   it('sends nothing in sample mode, and nothing saved up when a backend is added later', async () => {
     backend = settingsBackend();
     await act(async () => {
@@ -195,8 +222,8 @@ describe('settings the backend keeps', () => {
   it("waits for the backend's settings before sending, then keeps the change", async () => {
     const slow = held();
     backend = settingsBackend({ 'GET /v1/dataset': () => slow.promise });
-    await AsyncStorage.setItem('billionaire.backendUrl', URL_A);
-    secrets.set('billionaire.apiToken', 'token-a');
+    await AsyncStorage.setItem('passbook.backendUrl', URL_A);
+    secrets.set('passbook.apiToken', 'token-a');
     let starting!: Promise<void>;
     await act(async () => {
       starting = startBackend();
@@ -265,7 +292,7 @@ describe('settings the backend keeps', () => {
     });
     expect(patches()).toEqual([{ mcpWriteToolsEnabled: false }]);
     expect(server.mcpWriteToolsEnabled).toBe(false);
-    expect(await AsyncStorage.getItem('billionaire.pendingSettings')).toBeNull();
+    expect(await AsyncStorage.getItem('passbook.pendingSettings')).toBeNull();
   });
 
   it('drops a waiting change when the token is forgotten or the backend changes', async () => {

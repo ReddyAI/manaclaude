@@ -222,6 +222,18 @@ export function quantityAt(
   return qty;
 }
 
+/**
+ * The units held on a date, counted the way they are now: 5 before a 10 for 1
+ * split are 50 today. Closes are kept in today's units, so this is what to
+ * multiply an older one by.
+ */
+export function unitsNow(activities: readonly InvestmentActivity[], date: LocalDate): number {
+  let units = decToNumber(quantityAt(activities, date));
+  for (const a of activities)
+    if (a.type === 'split' && a.splitRatio && a.date > date) units *= decToNumber(a.splitRatio);
+  return units;
+}
+
 /** Close on or before `date`; the oldest close when the date is before all of them. */
 export function priceOnOrBefore(
   prices: readonly PricePoint[],
@@ -291,14 +303,24 @@ export function benchmarkComparison(input: BenchmarkInput): BenchmarkResult {
     bySecurity.set(key, [...(bySecurity.get(key) ?? []), a]);
   }
 
+  // Every date asks for every security, so each looks through its own closes only.
+  const closes = new Map<Id, PricePoint[]>();
+  for (const p of prices) {
+    const list = closes.get(p.securityId);
+    if (list) list.push(p);
+    else closes.set(p.securityId, [p]);
+  }
+  const priceAt = (securityId: Id, date: LocalDate) =>
+    priceOnOrBefore(closes.get(securityId) ?? [], securityId, date);
+
   const portfolioAt = (date: LocalDate): number => {
     let total = 0;
     for (const [key, acts] of bySecurity) {
       const securityId = key.split('|')[1] ?? '';
-      const price = priceOnOrBefore(prices, securityId, date);
+      const price = priceAt(securityId, date);
       const rate = fx(acts[0]?.currency ?? 'USD');
       if (price === null || rate === null) continue;
-      total += decToNumber(quantityAt(acts, date)) * price * rate;
+      total += unitsNow(acts, date) * price * rate;
     }
     return total;
   };
@@ -318,7 +340,7 @@ export function benchmarkComparison(input: BenchmarkInput): BenchmarkResult {
 
   const first = dates[0]!;
   const start = portfolioAt(first);
-  const benchStart = priceOnOrBefore(prices, benchmarkSecurityId, first);
+  const benchStart = priceAt(benchmarkSecurityId, first);
   if (benchStart === null || benchStart === 0) return empty;
   let benchUnits = start / benchStart;
   let netInvested = 0;
@@ -327,7 +349,7 @@ export function benchmarkComparison(input: BenchmarkInput): BenchmarkResult {
     const prev = dates[i - 1]!;
     const date = dates[i]!;
     const flow = flowsBetween(prev, date);
-    const benchPrice = priceOnOrBefore(prices, benchmarkSecurityId, date);
+    const benchPrice = priceAt(benchmarkSecurityId, date);
     if (benchPrice === null || benchPrice === 0) continue;
     // Flows happen at the new date's price, a simplification for monthly sampling.
     benchUnits += flow / benchPrice;

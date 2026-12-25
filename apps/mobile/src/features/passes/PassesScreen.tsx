@@ -1,4 +1,10 @@
-import { passBalance, todayLocal, type Pass, type PassKind } from '@manaclaude/shared';
+import {
+  giftCardsWorth,
+  passBalance,
+  todayLocal,
+  type Pass,
+  type PassKind,
+} from '@manaclaude/shared';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { RefreshControl } from 'react-native';
@@ -6,6 +12,7 @@ import { useUnistyles } from 'react-native-unistyles';
 import { IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Banner, EmptyState, IconBadge } from '../../design/components/Decor';
+import { SwitchRow } from '../../design/components/Form';
 import type { IconName } from '../../design/components/Icon';
 import { VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
@@ -15,6 +22,8 @@ import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
+import { updateSettings, useSettings } from '../../data/settingsStore';
+import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { expiryText, expiryTone, groupByKind, KIND_PLURAL } from './passEdit';
 import { PassSheet } from './PassSheet';
 import { loadPasses, usePasses } from './passesStore';
@@ -84,6 +93,8 @@ export function PassesScreen({ now }: { now?: Date } = {}) {
   const ready = isBackendReady(config);
   const { passes, loading, error } = usePasses();
   const { theme } = useUnistyles();
+  const { reportCurrency, convert } = useMoneyDisplay();
+  const { giftCardsInNetWorth } = useSettings();
   const [pulling, setPulling] = useState(false);
   const [adding, setAdding] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -104,6 +115,11 @@ export function PassesScreen({ now }: { now?: Date } = {}) {
     );
   }
 
+  // A card in a currency with no exchange rate adds nothing here; its row still says what is left.
+  const worth = [...giftCardsWorth(passes ?? [], today)].reduce(
+    (sum, [from, amount]) => sum + (convert(amount, from, reportCurrency) ?? 0),
+    0,
+  );
   const active = (passes ?? []).filter((p) => !p.archived);
   const archived = (passes ?? []).filter((p) => p.archived);
   return (
@@ -164,12 +180,31 @@ export function PassesScreen({ now }: { now?: Date } = {}) {
             </Text>
           ) : null}
           {groupByKind(active).map((g) => (
-            <Section key={g.kind} title={KIND_PLURAL[g.kind]}>
+            <Section
+              key={g.kind}
+              title={KIND_PLURAL[g.kind]}
+              trailing={
+                g.kind === 'gift_card' && g.passes.length > 1 ? (
+                  <MoneyText amount={worth} currency={reportCurrency} testID="passes-worth" />
+                ) : undefined
+              }
+            >
               {g.passes.map((p) => (
                 <PassRow key={p.id} pass={p} today={today} />
               ))}
             </Section>
           ))}
+          {active.some((p) => passBalance(p) !== null) ? (
+            <Card>
+              <SwitchRow
+                title="Count gift cards in net worth"
+                note="Adds what is left on them. Archived and expired cards count as nothing."
+                value={giftCardsInNetWorth === true}
+                onValueChange={(on) => updateSettings({ giftCardsInNetWorth: on })}
+                testID="passes-in-net-worth"
+              />
+            </Card>
+          ) : null}
           {archived.length > 0 ? (
             <Section
               title="Archived"

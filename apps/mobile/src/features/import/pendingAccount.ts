@@ -9,7 +9,7 @@ import { getBackendConfig } from '../../data/backend/config';
  * the same account instead of making a second one. It is tied to the
  * backend it was sent to, and survives closing the app.
  */
-const KEY = 'billionaire.pendingManualAccount';
+const KEY = 'passbook.pendingManualAccount';
 
 export interface PendingAccount {
   request: ManualAccountRequest;

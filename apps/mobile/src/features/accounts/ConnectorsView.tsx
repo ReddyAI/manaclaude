@@ -35,7 +35,7 @@ export function ConnectorsView() {
               />
               <ListRow
                 title="Import a statement"
-                subtitle="Monefy or bank CSV, OFX, QFX, QIF or PDF"
+                subtitle="Monefy, Venmo or bank CSV, OFX, QFX, QIF or PDF"
                 leading={<IconBadge icon="file-up" color="c5" />}
                 onPress={() => router.push('/import')}
                 showChevron

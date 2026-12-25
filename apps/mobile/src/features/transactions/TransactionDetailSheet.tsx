@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { formatShortDate, type Transaction } from '@manaclaude/shared';
+import {
+  canBeCharge,
+  formatMoney,
+  formatShortDate,
+  isPersonTag,
+  personOn,
+  reportTreatment,
+  whyNotShared,
+  type RecurringItem,
+  type Transaction,
+} from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Badge } from '../../design/components/Controls';
@@ -10,21 +20,39 @@ import { SheetActions, SheetConfirm, SheetRows } from '../../design/components/S
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useOpened } from '../../design/useOpened';
+import { useBills } from '../../data/bills';
+import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import type { Lookups } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
 import { goTo } from '../../navigation/navigate';
-import { setCategory, setReviewed, undoSplit } from './actions';
+import { addCashTransaction, pickCategory, setReviewed, undoSplit } from './actions';
+import { isHandEnteredCash } from './cashDelete';
 import { CategoryPicker } from './CategoryPicker';
 import { DetailRow } from './DetailRow';
-import { activeLink, suggestedLink, transferTitle } from './display';
-import { kindLabel } from './edit';
+import { ListRow } from '../../design/components/ListRow';
+import { activeLink, categoryTarget, ownPart, suggestedLink, transferTitle } from './display';
+import { editedText, kindLabel } from './edit';
 import { EditTransactionSheet, type EditPart } from './EditTransactionSheet';
+import { whyNoSplit } from './handSplit';
 import { LOW_CONFIDENCE } from './reviewQueue';
 import { ReceiptSection } from './ReceiptSection';
+import { SplitSheet } from './SplitSheet';
 import { OrderItemsSection } from '../orders/OrderItemsSection';
+import { BillPickSheet } from '../recurring/BillPickSheet';
+import { billOf } from '../recurring/pickBill';
+import { PaidBackSheet } from '../sharing/PaidBackSheet';
+import { SharedSection } from '../sharing/SharedSection';
+import { ShareSheet } from '../sharing/ShareSheet';
 import { LinkTransferButton, TransferSection } from './TransferSection';
 import { useCashDelete, type CashDeleted } from './useCashDelete';
+
+const BILL_LABEL: Record<RecurringItem['kind'], string> = {
+  subscription: 'Subscription',
+  bill: 'Bill',
+  income: 'Income',
+  transfer: 'Repeats',
+};
 
 /** The bank's own text, when it says more than the name does. */
 function bankText(txn: Transaction): string | null {
@@ -41,37 +69,110 @@ export function TransactionDetailSheet({
   txn,
   lookups,
   onClose,
+  openedFrom,
 }: {
   txn: Transaction | null;
   lookups: Lookups;
   onClose: () => void;
+  /** The page it is opened on, so a link back to that page only closes it. */
+  openedFrom?: string;
 }) {
   const data = useFinance();
+  const bills = useBills();
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<EditPart | null>(null);
+  const [splitting, setSplitting] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [paidBack, setPaidBack] = useState(false);
+  const [billing, setBilling] = useState(false);
+  /** The tags of a shared purchase are those of your part of it. */
+  const [editingTags, setEditingTags] = useState(false);
   const pickOpened = useOpened(picking);
   const editOpened = useOpened(editing !== null);
+  const splitOpened = useOpened(splitting);
+  const shareOpened = useOpened(sharing);
+  const paidBackOpened = useOpened(paidBack);
+  const billOpened = useOpened(billing);
+  const { sharing: shareChoices } = useSettings();
   const [deleted, setDeleted] = useState<{ id: string; outcome: CashDeleted } | null>(null);
+  const [again, setAgain] = useState<string | null>(null);
+  /** The part, or the whole, that was opened from the transaction this sheet is about. */
+  const [step, setStep] = useState<{ from: string; to: string } | null>(null);
+  if (!txn && step) setStep(null);
+  if (!txn && again) setAgain(null);
+  const stepped = txn && step?.from === txn.id ? lookups.transactionsById.get(step.to) : undefined;
   const gone = deleted && txn && deleted.id === txn.id ? deleted.outcome : null;
-  const current = txn ? (lookups.transactionsById.get(txn.id) ?? txn) : null;
+  const current = txn ? (stepped ?? lookups.transactionsById.get(txn.id) ?? txn) : null;
+  const go = (to: string) => {
+    if (!txn) return;
+    haptic('selection');
+    setAgain(null);
+    setStep(to === txn.id ? null : { from: txn.id, to });
+  };
   // The edit form belongs to the transaction it was opened on.
   if ((!current || gone) && editing) setEditing(null);
   if ((!current || gone) && picking) setPicking(false);
+  if ((!current || gone) && splitting) setSplitting(false);
+  if ((!current || gone) && sharing) setSharing(false);
+  if ((!current || gone) && paidBack) setPaidBack(false);
+  if ((!current || gone) && billing) setBilling(false);
+  const edit = (part: EditPart) => {
+    setEditingTags(part === 'tags');
+    setEditing(part);
+  };
   const cash = useCashDelete(current, (outcome) => {
     if (current) setDeleted({ id: current.id, outcome });
   });
   const link = current ? activeLink(current, lookups) : null;
   const suggestion = current ? suggestedLink(current, lookups) : null;
   const children = current?.isSplitParent
-    ? data.transactions.filter((t) => t.splitParentId === current.id)
+    ? data.transactions
+        .filter((t) => t.splitParentId === current.id)
+        // Their ids end in 1, 2, 3; the list itself runs newest first.
+        .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }))
     : [];
   const receipt = current?.receiptId
     ? data.receipts.find((r) => r.id === current.receiptId)
     : undefined;
-  const category = current?.categoryId ? lookups.categoriesById.get(current.categoryId) : undefined;
+  const shared = current ? lookups.shared.purchases.get(current.id) : undefined;
+  const target = current ? categoryTarget(current, lookups) : null;
+  const tagged = current ? (ownPart(current, lookups) ?? current) : null;
+  const category = target?.categoryId ? lookups.categoriesById.get(target.categoryId) : undefined;
+  const waiting = shareChoices?.waiting.some((w) => w.transactionId === current?.id) ?? false;
+  const canShare = current !== null && !waiting && whyNotShared(current) === null;
+  // Money that came in is shared only when it is a refund.
+  const isCost =
+    current !== null &&
+    (current.amount < 0 || reportTreatment(current, lookups.treatment).kind === 'spending');
   const account = current ? lookups.accountsById.get(current.accountId) : undefined;
-  const bank = current ? bankText(current) : null;
-  const tags = current?.tagIds
+  const bill = current ? billOf(bills, current) : undefined;
+  // Cash you typed in has no bank behind it, and all of it is yours.
+  const byHand = current !== null && isHandEnteredCash(current, data);
+  const bank = current && !byHand ? bankText(current) : null;
+  const whole = current?.splitParentId
+    ? lookups.transactionsById.get(current.splitParentId)
+    : undefined;
+  const edited = current && !byHand ? editedText(current) : null;
+  const canRepeat =
+    current !== null &&
+    current.categoryId !== null &&
+    !current.isSplitParent &&
+    !current.splitParentId &&
+    byHand;
+  const repeat = () => {
+    if (!current?.categoryId) return;
+    haptic('confirm');
+    addCashTransaction({
+      accountId: current.accountId,
+      amount: Math.abs(current.amount),
+      direction: current.amount < 0 ? 'expense' : 'income',
+      categoryId: current.categoryId,
+      name: current.name,
+    });
+    setAgain(current.id);
+  };
+  const tags = tagged?.tagIds
+    .filter((id) => !isPersonTag(id))
     .map((id) => data.tags.find((t) => t.id === id)?.name ?? 'A tag not on this device')
     .join(', ');
 
@@ -187,6 +288,11 @@ export function TransactionDetailSheet({
                 colorize="flow"
                 align="center"
               />
+              {shared && shared.mine.length > 0 ? (
+                <Text variant="bodyStrong" numeric testID="your-share">
+                  {`Your share is ${formatMoney(Math.abs(shared.myAmount), current.currency)}`}
+                </Text>
+              ) : null}
               {current.originalCurrency !== current.currency ? (
                 <Text variant="caption" tone="muted" numeric>
                   Charged as{' '}
@@ -220,7 +326,7 @@ export function TransactionDetailSheet({
             </VStack>
 
             <SheetRows>
-              {link || current.isSplitParent ? null : (
+              {target ? (
                 <DetailRow
                   label="Category"
                   value={category?.name ?? null}
@@ -233,13 +339,13 @@ export function TransactionDetailSheet({
                   onPress={() => setPicking(true)}
                   testID="change-category"
                 />
-              )}
-              {current.isSplitParent ? null : (
+              ) : null}
+              {tagged?.isSplitParent ? null : (
                 <DetailRow
                   label="Tags"
                   value={tags || null}
                   empty="Add a tag"
-                  onPress={() => setEditing('tags')}
+                  onPress={() => edit('tags')}
                   testID="change-tags"
                 />
               )}
@@ -247,37 +353,82 @@ export function TransactionDetailSheet({
                 label="Notes"
                 value={current.notes || null}
                 empty="Add a note"
-                onPress={() => setEditing('notes')}
+                onPress={() => edit('notes')}
                 testID="change-notes"
               />
-              {current.kind === 'regular' ? null : (
+              {bill ? (
+                <DetailRow
+                  label={BILL_LABEL[bill.kind]}
+                  value={bill.name}
+                  onPress={() => {
+                    const path = `/recurring/${bill.id}`;
+                    onClose();
+                    if (path !== openedFrom) goTo(path);
+                  }}
+                  action="Open"
+                  testID="open-bill"
+                />
+              ) : null}
+              {current.kind === 'regular' || personOn(current) ? null : (
                 <DetailRow label="Kind" value={kindLabel(current.kind)} />
               )}
+              {whole ? (
+                <DetailRow
+                  label="Part of"
+                  value={`${whole.name}, ${formatMoney(Math.abs(whole.amount), whole.currency)}`}
+                  onPress={() => go(whole.id)}
+                  action="Open"
+                  testID="open-whole"
+                />
+              ) : null}
               {bank ? <DetailRow label="Bank text" value={bank} /> : null}
+              {edited ? (
+                <DetailRow label="Changed by you" value={edited} testID="changed-by-you" />
+              ) : null}
             </SheetRows>
 
             <TransferSection txn={current} link={link} suggestion={suggestion} lookups={lookups} />
 
-            {children.length > 0 ? (
+            <SharedSection
+              txn={current}
+              lookups={lookups}
+              onChange={() => setSharing(true)}
+              onOpenPart={go}
+              onOpenPerson={(person) => {
+                onClose();
+                goTo(`/shared/${person}`);
+              }}
+            />
+
+            {children.length > 0 && !shared ? (
               <VStack gap="sm" testID="split-children">
                 <Text variant="label" tone="muted">
                   Split into
                 </Text>
-                {children.map((c) => (
-                  <HStack key={c.id} justify="space-between">
-                    <VStack flex={1}>
-                      <Text variant="body">
-                        {lookups.categoriesById.get(c.categoryId ?? '')?.name ?? c.name}
-                      </Text>
-                      {c.notes ? (
-                        <Text variant="caption" tone="muted" numberOfLines={1}>
-                          {c.notes}
-                        </Text>
-                      ) : null}
-                    </VStack>
-                    <MoneyText amount={c.amount} currency={c.currency} />
-                  </HStack>
-                ))}
+                <SheetRows>
+                  {children.map((c) => {
+                    const own = c.categoryId ? lookups.categoriesById.get(c.categoryId) : undefined;
+                    return (
+                      <ListRow
+                        key={c.id}
+                        title={own?.name ?? 'Uncategorized'}
+                        subtitle={c.notes ?? undefined}
+                        leading={
+                          <IconBadge
+                            icon={own?.icon ?? 'circle'}
+                            color={own?.color ?? 'c12'}
+                            size="sm"
+                          />
+                        }
+                        trailing={<MoneyText amount={c.amount} currency={c.currency} />}
+                        showChevron
+                        dense
+                        onPress={() => go(c.id)}
+                        testID={`split-part-${c.id}`}
+                      />
+                    );
+                  })}
+                </SheetRows>
                 <HStack>
                   <Button
                     label="Undo split"
@@ -293,7 +444,12 @@ export function TransactionDetailSheet({
               </VStack>
             ) : null}
 
-            <OrderItemsSection transactionId={current.id} />
+            <OrderItemsSection
+              txn={current}
+              merchant={
+                current.merchantId ? lookups.merchantsById.get(current.merchantId)?.name : undefined
+              }
+            />
 
             {!link && !current.splitParentId ? (
               <ReceiptSection txn={current} receipt={receipt} />
@@ -307,10 +463,68 @@ export function TransactionDetailSheet({
                   icon="pencil"
                   variant="secondary"
                   size="sm"
-                  onPress={() => setEditing('all')}
+                  onPress={() => edit('all')}
                   testID="edit-transaction"
                 />
+                {canShare && isCost ? (
+                  <Button
+                    label="Share"
+                    icon="users"
+                    variant="secondary"
+                    size="sm"
+                    accessibilityLabel="Share the cost with other people"
+                    onPress={() => setSharing(true)}
+                    testID="share-transaction"
+                  />
+                ) : null}
+                {canShare && current.amount > 0 ? (
+                  <Button
+                    label="Paid back"
+                    icon="hand-coins"
+                    variant="secondary"
+                    size="sm"
+                    accessibilityLabel="Someone paid you back with this"
+                    onPress={() => setPaidBack(true)}
+                    testID="paid-back"
+                  />
+                ) : null}
+                {whyNoSplit(current) === null ? (
+                  <Button
+                    label="Split"
+                    icon="split"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => setSplitting(true)}
+                    testID="split-transaction"
+                  />
+                ) : null}
+                {bill || canBeCharge(current) ? (
+                  <Button
+                    label={bill ? 'Change bill' : 'It repeats'}
+                    icon="repeat"
+                    variant="secondary"
+                    size="sm"
+                    accessibilityLabel={
+                      bill
+                        ? 'Change which bill this is part of'
+                        : 'It repeats: make it part of a bill, subscription or pay'
+                    }
+                    onPress={() => setBilling(true)}
+                    testID="pick-bill"
+                  />
+                ) : null}
                 <LinkTransferButton txn={current} link={link} suggestion={suggestion} />
+                {canRepeat ? (
+                  <Button
+                    label="Add again"
+                    icon="copy"
+                    variant="secondary"
+                    size="sm"
+                    accessibilityLabel="Add the same cash entry again, dated today"
+                    onPress={repeat}
+                    testID="cash-again"
+                  />
+                ) : null}
                 {cash.offer && !cash.asking ? (
                   <Button
                     label="Delete"
@@ -324,6 +538,11 @@ export function TransactionDetailSheet({
                   />
                 ) : null}
               </HStack>
+              {again === current.id ? (
+                <Text variant="caption" tone="muted" testID="cash-added-again">
+                  Added again, dated today.
+                </Text>
+              ) : null}
               {cash.todo ? (
                 <Text variant="caption" tone="muted" testID="cash-delete-todo">
                   {cash.todo}
@@ -334,16 +553,32 @@ export function TransactionDetailSheet({
         ) : null}
       </BottomSheet>
       {current && !gone && editOpened ? (
-        <EditTransactionSheet txn={current} part={editing} onClose={() => setEditing(null)} />
+        <EditTransactionSheet
+          txn={editingTags && tagged ? tagged : current}
+          part={editing}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+      {current && !gone && shareOpened ? (
+        <ShareSheet txn={current} visible={sharing} onClose={() => setSharing(false)} />
+      ) : null}
+      {current && !gone && paidBackOpened ? (
+        <PaidBackSheet txn={current} visible={paidBack} onClose={() => setPaidBack(false)} />
+      ) : null}
+      {current && !gone && billOpened ? (
+        <BillPickSheet txn={current} visible={billing} onClose={() => setBilling(false)} />
+      ) : null}
+      {current && !gone && splitOpened ? (
+        <SplitSheet txn={current} visible={splitting} onClose={() => setSplitting(false)} />
       ) : null}
       {current && !gone && pickOpened ? (
         <CategoryPicker
           visible={picking}
           onClose={() => setPicking(false)}
-          selectedId={current.categoryId}
+          selectedId={target?.categoryId}
           onPick={(c) => {
             haptic('confirm');
-            setCategory(current.id, c.id);
+            pickCategory(current, c.id, lookups);
             setPicking(false);
           }}
         />

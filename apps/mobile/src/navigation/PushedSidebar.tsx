@@ -18,8 +18,12 @@ const HOME_TAB: Record<string, string> = {
   passes: 'accounts',
   vault: 'accounts',
   orders: 'transactions',
+  shared: 'transactions',
   recaps: 'budgets',
   reports: 'index',
+  alerts: 'index',
+  insights: 'index',
+  ask: 'index',
 };
 
 /** The tab to mark for a screen outside the tabs, or null. */

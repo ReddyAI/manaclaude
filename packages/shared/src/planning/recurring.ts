@@ -1,6 +1,6 @@
 import type { LocalDate, MinorUnits } from '../model/common';
 import type { RecurringFrequency, RecurringItem } from '../model/recurring';
-import { addDays } from '../dates/dates';
+import { addDays, addMonths, daysBetween, lastDayOfMonth, monthOf } from '../dates/dates';
 
 /** How many times each frequency happens in a month (monthly = 1). */
 export const PER_MONTH: Record<RecurringFrequency, number> = {
@@ -20,6 +20,24 @@ export const PER_YEAR: Record<RecurringFrequency, number> = {
   semiannual: 2,
   annual: 1,
 };
+
+/** Derive every date from the original anchor so Jan 31 returns to Mar 31. */
+export function scheduledDate(
+  anchor: string,
+  frequency: RecurringFrequency,
+  periods: number,
+  history: readonly { date: string }[],
+) {
+  if (frequency === 'weekly' || frequency === 'biweekly')
+    return addDays(anchor, periods * (frequency === 'weekly' ? 7 : 14));
+  const next = addMonths(anchor, periods * (12 / PER_YEAR[frequency]));
+  const monthEnd = (date: string) => lastDayOfMonth(monthOf(date));
+  return anchor === monthEnd(anchor) &&
+    history.length >= 3 &&
+    history.slice(-3).every((p) => p.date === monthEnd(p.date))
+    ? monthEnd(next)
+    : next;
+}
 
 /** Amount per month for a recurring item (keeps the sign), rounded to a whole minor unit. */
 export function monthlyEquivalent(item: Pick<RecurringItem, 'expectedAmount' | 'frequency'>) {
@@ -88,4 +106,57 @@ export function upcomingCharges(
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.item.name.localeCompare(b.item.name));
+}
+
+/** Days a charge can be late and still be on its way. A weekly one is over once the next is due. */
+export const LATE_FOR: Record<RecurringFrequency, number> = {
+  weekly: 6,
+  biweekly: 10,
+  monthly: 15,
+  quarterly: 30,
+  semiannual: 30,
+  annual: 30,
+};
+
+/**
+ * What is still to be charged: everything due in the next `days` days, and
+ * before it what should have come already and hasn't, under the day it was due.
+ */
+export function expectedCharges(
+  items: readonly RecurringItem[],
+  today: LocalDate,
+  days: number,
+): { item: RecurringItem; date: LocalDate }[] {
+  const late = items.flatMap((item) => {
+    const date = item.nextDueDate;
+    if (item.status !== 'active' || date === null || date >= today) return [];
+    return daysBetween(date, today) <= LATE_FOR[item.frequency] ? [{ item, date }] : [];
+  });
+  return [
+    ...late.sort((a, b) => a.date.localeCompare(b.date) || a.item.name.localeCompare(b.item.name)),
+    ...upcomingCharges(items, today, days),
+  ];
+}
+
+export interface UntilPayday {
+  /** The next income to arrive. */
+  payday: LocalDate;
+  item: RecurringItem;
+  /** Money still to go out before that day, soonest first. Late ones are in it. */
+  charges: { item: RecurringItem; date: LocalDate }[];
+}
+
+/**
+ * What has to be paid before the next income arrives: bills due up to the day
+ * before it. Null without a known payday in the next 45 days.
+ */
+export function untilPayday(items: readonly RecurringItem[], today: LocalDate): UntilPayday | null {
+  const coming = expectedCharges(items, today, 45);
+  const pay = coming.find((c) => c.item.kind === 'income' && c.date > today);
+  if (!pay) return null;
+  return {
+    payday: pay.date,
+    item: pay.item,
+    charges: coming.filter((c) => c.item.expectedAmount < 0 && c.date < pay.date),
+  };
 }

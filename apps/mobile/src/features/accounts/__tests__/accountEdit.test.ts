@@ -91,7 +91,7 @@ describe('the account edit form', () => {
     expect(
       checkAccountEdit({ ...k, amount: '1', asOfDate: '2026-02-01' }, unknown, ctx(unknown))
         .problems.date,
-    ).toMatch(/opening balance date \(2026-03-01\)/);
+    ).toMatch(/opening balance date \(Mar 1\)/);
     const c = draftFrom(cash, TODAY);
     expect(checkAccountEdit({ ...c, amount: '-5' }, cash, ctx(cash)).problems.amount).toMatch(
       /below zero/,
@@ -183,7 +183,7 @@ describe('opening balance and default wallet', () => {
         .problems.openingDate,
     ).toMatch(/after today/);
     const late = { ...d, openingAmount: '1', openingDate: '2026-11-12', asOfDate: '2026-11-10' };
-    expect(checkAccountEdit(late, nre, ctx(nre)).problems.date).toMatch(/2026-11-12/);
+    expect(checkAccountEdit(late, nre, ctx(nre)).problems.date).toMatch(/Nov 12/);
   });
 
   it('makes a visible cash wallet the default, and never unsets one', () => {

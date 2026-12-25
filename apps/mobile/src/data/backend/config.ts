@@ -24,8 +24,8 @@ export interface BackendConfig {
   scope: string;
 }
 
-const URL_KEY = 'billionaire.backendUrl';
-const SCOPE_KEY = 'billionaire.backendScope';
+const URL_KEY = 'passbook.backendUrl';
+const SCOPE_KEY = 'passbook.backendScope';
 
 type Listener = () => void;
 let config: BackendConfig = { url: defaultUrl(), token: '', loaded: false, scope: '' };

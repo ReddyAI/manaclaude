@@ -14,7 +14,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Billionaire" />
+    <meta name="apple-mobile-web-app-title" content="Passbook" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
@@ -42,6 +42,16 @@
         box-sizing: border-box;
         padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
           env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+      }
+      /* A page under the one in front. The router hides it with "display: none",
+         and then everything in it measures nothing: a long list goes on to draw
+         every row it has, and the page is laid out again on the way back. This
+         leaves it as it was, and the browser skips it. */
+      #root [aria-hidden='true'][style*='display: none'] {
+        display: flex !important;
+        visibility: hidden;
+        content-visibility: hidden;
+        pointer-events: none;
       }
     </style>
   </head>

@@ -5,21 +5,31 @@ import {
   monthOf,
   type LocalDate,
   type RecurringItem,
+  type Transaction,
 } from '@manaclaude/shared';
 import { breakpoints } from '../../design/themes';
+import type { PaidBill } from './billFacts';
 
 /**
- * Copilot-style grouping for the Recurring screen: active items by when they
- * are next due ("Rest of December" or "After December"), and inside each by kind.
+ * Grouping for the Recurring screen: active items by what is still due this
+ * month, what went through already and what comes later, and inside each by kind.
  */
 
-export type DueGroupId = 'this_month' | 'later';
+export type DueGroupId = 'this_month' | 'paid' | 'later' | 'quiet';
 export type ListedKind = 'subscription' | 'bill' | 'income';
+
+export interface ListedBill {
+  item: RecurringItem;
+  /** This month's charges, newest first, in the group of what went through. */
+  charges?: readonly Transaction[];
+  /** It is listed as due again this month as well. */
+  twice?: boolean;
+}
 
 export interface KindGroup {
   kind: ListedKind;
   title: string;
-  items: RecurringItem[];
+  bills: ListedBill[];
 }
 
 export interface DueGroup {
@@ -39,34 +49,58 @@ export function daysLeftInMonth(today: LocalDate): number {
   return daysBetween(today, lastDayOfMonth(monthOf(today)));
 }
 
-/** This month when due on or before the month's last day (overdue included); later otherwise. */
-export function dueGroupOf(item: RecurringItem, today: LocalDate): DueGroupId {
-  const end = lastDayOfMonth(monthOf(today));
-  return item.nextDueDate !== null && item.nextDueDate <= end ? 'this_month' : 'later';
-}
-
 const byDue = (a: RecurringItem, b: RecurringItem) =>
   (a.nextDueDate ?? '9999').localeCompare(b.nextDueDate ?? '9999') || a.name.localeCompare(b.name);
 
 /**
- * Active bills, subscriptions and income grouped by when they are due, then by
- * kind, each sorted by due date. Empty groups are left out. Transfers are not
- * listed, as before.
+ * Active bills, subscriptions and income: due on or before the month's last day
+ * (late ones included), charged this month, due after it, and those that look
+ * like they have stopped. One charged this month and due again in it, such as a
+ * weekly one, is in both. Empty groups are left out, and transfers are not listed.
  */
-export function groupByDue(items: readonly RecurringItem[], today: LocalDate): DueGroup[] {
-  const active = items.filter((r) => r.status === 'active');
+export function groupByDue(
+  items: readonly RecurringItem[],
+  /** Charged since the month began, latest first. */
+  paid: readonly PaidBill[],
+  /** The ids of those that look like they have stopped. */
+  quiet: ReadonlySet<string>,
+  today: LocalDate,
+): DueGroup[] {
+  const end = lastDayOfMonth(monthOf(today));
+  const active = items.filter((r) => r.status === 'active').sort(byDue);
+  const isDue = (r: RecurringItem) =>
+    !quiet.has(r.id) && r.nextDueDate !== null && r.nextDueDate <= end;
+  const paidIds = new Set(paid.map((p) => p.item.id));
   const month = formatMonth(monthOf(today)).split(' ')[0];
-  const groups: { id: DueGroupId; title: string }[] = [
-    { id: 'this_month', title: `Rest of ${month}` },
-    { id: 'later', title: `After ${month}` },
+  const listed = (keep: (r: RecurringItem) => boolean): ListedBill[] =>
+    active.filter(keep).map((item) => ({ item }));
+  const groups: { id: DueGroupId; title: string; bills: ListedBill[] }[] = [
+    { id: 'this_month', title: `Rest of ${month}`, bills: listed(isDue) },
+    {
+      id: 'paid',
+      title: `Paid in ${month}`,
+      bills: paid
+        .filter((p) => p.item.status === 'active')
+        .map((p) => ({ ...p, twice: isDue(p.item) })),
+    },
+    {
+      id: 'later',
+      title: `After ${month}`,
+      bills: listed((r) => !quiet.has(r.id) && !isDue(r) && !paidIds.has(r.id)),
+    },
+    {
+      id: 'quiet',
+      title: 'Not charged lately',
+      bills: listed((r) => quiet.has(r.id) && !paidIds.has(r.id)),
+    },
   ];
   return groups
-    .map((g) => ({
+    .map(({ bills, ...g }) => ({
       ...g,
       kinds: KINDS.map((k) => ({
         ...k,
-        items: active.filter((r) => r.kind === k.kind && dueGroupOf(r, today) === g.id).sort(byDue),
-      })).filter((k) => k.items.length > 0),
+        bills: bills.filter((b) => b.item.kind === k.kind),
+      })).filter((k) => k.bills.length > 0),
     }))
     .filter((g) => g.kinds.length > 0);
 }

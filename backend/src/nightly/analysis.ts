@@ -1,6 +1,6 @@
-import { addDays, type Transaction } from '@manaclaude/shared';
+import { addDays, isTiedByHand, type Transaction } from '@manaclaude/shared';
 import { findAlerts } from '../ai/jobs/alerts';
-import { cleanMerchantName } from '../ai/merchant';
+import { cleanMerchantName, merchantKey } from '../ai/merchant';
 import { runRecurringDetection, usableForRecurring } from '../ai/jobs/recurring';
 import { selectAll } from '../db/table';
 import { recurringTable, transactionsTable } from '../db/tables';
@@ -13,7 +13,7 @@ export async function indexPage(env: Env, after: string, today: string) {
   const transactions = await page(env.DB, transactionsTable, after, SCAN_PAGE);
   const usable = transactions.filter((t) => t.date >= addDays(today, -800) && t.date <= today);
   const alertUsable = (t: Transaction) =>
-    !t.isSplitParent && !t.transferLinkId && t.amount < 0 && !t.excluded;
+    !t.splitParentId && !t.transferLinkId && t.amount < 0 && !t.excluded;
   const rows = usable.map((t) => [
     t.id,
     recurringKey(t),
@@ -41,7 +41,7 @@ export async function indexPage(env: Env, after: string, today: string) {
   const counts = new Map<string, number>();
   for (const t of usable) {
     if (
-      t.isSplitParent ||
+      t.splitParentId ||
       t.transferLinkId ||
       t.amount >= 0 ||
       t.excluded ||
@@ -102,17 +102,37 @@ export async function recurringStep(env: Env, after: string, today: string) {
       ])
     : [];
   // Bills and subscriptions added by hand in this account: their names are a
-  // person's, not the merchant's, so detection matches them by words.
+  // person's, not the merchant's, so detection matches them by words. And
+  // those this name, or one of these charges, was tied to by hand.
   const byHand = t
-    ? await selectAll(env.DB, recurringTable, "account_id = ? AND detected_by = 'user'", [
-        t.accountId,
-      ])
+    ? await selectAll(
+        env.DB,
+        recurringTable,
+        `(account_id = ? AND detected_by = 'user')
+        OR id IN (SELECT value FROM json_each(?))
+        OR EXISTS (SELECT 1 FROM json_each(recurring_items.matches) WHERE json_extract(value, '$.name') = ?)`,
+        [
+          t.accountId,
+          JSON.stringify(transactions.filter(isTiedByHand).map((x) => x.recurringId)),
+          merchantKey(t.rawName),
+        ],
+      )
     : [];
   const existing = [...byName, ...byHand.filter((r) => !byName.some((n) => n.id === r.id))];
   if (existing.length) writes.push(unchanged(env.DB, recurringTable, existing));
+  // Their charges under other names and on other cards, so the newest of all counts.
+  const tied = byHand.length
+    ? await selectAll(
+        env.DB,
+        transactionsTable,
+        'recurring_id IN (SELECT value FROM json_each(?)) AND date BETWEEN ? AND ?',
+        [JSON.stringify(byHand.map((r) => r.id)), addDays(today, -800), today],
+      )
+    : [];
   await runRecurringDetection(env, {
     transactions,
     existing,
+    tied,
     touched: (r) =>
       writes.push(
         ...nameWrites(env.DB, 'recurring', [
@@ -182,7 +202,7 @@ export async function alertStep(
     .all<{ data: string }>();
   for (const row of recent.results) {
     const t = JSON.parse(row.data) as Transaction;
-    if (t.isSplitParent || t.transferLinkId || t.amount >= 0 || t.excluded) continue;
+    if (t.splitParentId || t.transferLinkId || t.amount >= 0 || t.excluded) continue;
     // Separate indexed seeks avoid scanning thousands of distinct provider IDs
     // when the bank says those charges are separate. At most three predecessors.
     const identified = t.source === 'connector' && Boolean(t.externalId);

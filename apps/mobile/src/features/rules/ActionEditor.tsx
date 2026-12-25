@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { plainTags } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Chip, TextField } from '../../design/components/Controls';
@@ -26,7 +27,7 @@ export function ActionEditor({
   onChange: (d: ActionDraft) => void;
   onRemove: () => void;
 }) {
-  const tags = useFinanceSelector((d) => d.tags);
+  const tags = useFinanceSelector((d) => plainTags(d.tags));
   const categories = useFinanceSelector((d) => d.categories);
   const [picking, setPicking] = useState(false);
   const types = ACTION_TYPES.filter((t) => t.type === draft.type || !taken.includes(t.type));

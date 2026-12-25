@@ -1,23 +1,31 @@
-import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import type { FlashListRef } from '@shopify/flash-list';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { formatShortDate, type Category, type Transaction } from '@manaclaude/shared';
+import { formatShortDate, type Category, type Id, type Transaction } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Icon } from '../../design/components/Icon';
-import { MoneyText } from '../../design/components/MoneyText';
+import { List } from '../../design/components/List';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import type { Lookups } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
-import { selectedNoRateText } from '../currency/missingRates';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
-import { markAllReviewed, setCategory, setReviewed } from './actions';
+import { markAllReviewed, pickCategory, setReviewed } from './actions';
+import { BulkBar } from './BulkBar';
 import { CategoryPicker } from './CategoryPicker';
-import { describeTransaction, isListed, sameRow, type TransactionListRow } from './display';
+import {
+  categoryTarget,
+  describeTransaction,
+  isListed,
+  sameRow,
+  type MatchedPart,
+  type TransactionListRow,
+} from './display';
 import { moveHighlight, TABLE_SHORTCUTS, type TableKeyAction } from './tableKeys';
 import { useTableKeys } from './useTableKeys';
+import { Press } from '../../design/components/Press';
 
 /**
  * Spreadsheet-style table for wide screens: resizable columns (drag a header
@@ -99,16 +107,16 @@ const TableRow = memo(function TableRow({
   onToggle,
 }: TableRowProps) {
   const { theme } = useUnistyles();
-  const { txn, transfer } = row;
+  const { txn, transfer, part, person, about, neutral } = row;
   return (
-    <Pressable
+    <Press
       onPress={() => onOpen(txn)}
       style={styles.row(selected, highlighted, both)}
       accessibilityLabel={row.title}
       accessibilityState={{ selected: highlighted }}
       testID={`txn-${txn.id}`}
     >
-      <Pressable
+      <Press
         onPress={() => onToggle(row.key)}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: selected }}
@@ -118,7 +126,7 @@ const TableRow = memo(function TableRow({
         <View style={styles.checkbox(selected)}>
           {selected ? <Icon name="check" size="xs" tone="onAccent" /> : null}
         </View>
-      </Pressable>
+      </Press>
       <View style={styles.cell(widths.date)}>
         <Text variant="body" tone="muted" numeric numberOfLines={1}>
           {formatShortDate(txn.date)}
@@ -135,22 +143,27 @@ const TableRow = memo(function TableRow({
         <Text variant="bodyStrong" numberOfLines={1} style={styles.nameText}>
           {row.title}
         </Text>
+        {about && !neutral ? (
+          <Text variant="caption" tone="muted" numeric numberOfLines={1}>
+            {about}
+          </Text>
+        ) : null}
       </View>
       <View style={[styles.cell(widths.category), styles.nameCell]}>
         {transfer ? null : (
           <Icon
-            name={category?.icon ?? 'circle'}
+            name={neutral ? 'users' : (category?.icon ?? 'circle')}
             size="xs"
-            color={theme.colors.category[category?.color ?? 'c12']}
+            color={theme.colors.category[(neutral ? person?.color : category?.color) ?? 'c12']}
           />
         )}
         <Text
           variant="body"
-          tone={category || transfer ? 'default' : 'pending'}
+          tone={category || transfer || neutral ? 'default' : 'pending'}
           numberOfLines={1}
           style={styles.nameText}
         >
-          {transfer ? row.subtitle : (category?.name ?? 'Uncategorized')}
+          {transfer ? row.subtitle : neutral ? about : (category?.name ?? 'Uncategorized')}
         </Text>
       </View>
       <View style={styles.cell(widths.account)}>
@@ -160,16 +173,18 @@ const TableRow = memo(function TableRow({
       </View>
       <View style={styles.cell(widths.amount, 'right')}>
         <Amount
-          amount={txn.amount}
+          amount={part ? part.amount : txn.amount}
           currency={txn.currency}
           date={txn.date}
-          colorize={transfer ? 'none' : 'flow'}
+          colorize={transfer || neutral ? 'none' : 'flow'}
+          tone={neutral ? 'muted' : undefined}
+          format={neutral ? { sign: 'always' } : undefined}
         />
       </View>
       {txn.reviewed ? (
         <View style={styles.checkCell} />
       ) : (
-        <Pressable
+        <Press
           onPress={() => {
             haptic('confirm');
             setReviewed(txn.id, true);
@@ -180,26 +195,34 @@ const TableRow = memo(function TableRow({
           testID={`table-review-${txn.id}`}
         >
           <Icon name="check" size="sm" tone="muted" />
-        </Pressable>
+        </Press>
       )}
-    </Pressable>
+    </Press>
   );
 }, sameProps);
 
 export function TransactionsTable({
   transactions,
+  counted = transactions,
+  partial,
   lookups,
   onOpen,
   onFocusSearch,
   shortcuts = true,
+  selectAll = 0,
 }: {
   transactions: readonly Transaction[];
+  /** What the totals are made of, and the splits only partly in it (see findTransactions). */
+  counted?: readonly Transaction[];
+  partial?: ReadonlyMap<Id, MatchedPart>;
   lookups: Lookups;
   onOpen: (t: Transaction) => void;
   /** Puts the cursor in the screen's search box (the / shortcut). */
   onFocusSearch?: () => void;
   /** false while something covers the table, such as the detail sheet. */
   shortcuts?: boolean;
+  /** Goes up by one each time every row should be selected. */
+  selectAll?: number;
 }) {
   const { theme } = useUnistyles();
   const display = useMoneyDisplay();
@@ -211,32 +234,22 @@ export function TransactionsTable({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const rows = useMemo(
     () =>
-      transactions.filter((t) => isListed(t, lookups)).map((t) => describeTransaction(t, lookups)),
-    [transactions, lookups],
+      transactions
+        .filter((t) => isListed(t, lookups))
+        .map((t) => describeTransaction(t, lookups, false, partial?.get(t.id))),
+    [transactions, lookups, partial],
   );
-  const selectedTotal = useMemo(
-    () =>
-      display.total(
-        rows
-          .filter((r) => selected.has(r.key))
-          .map((r) => ({ amount: r.txn.amount, currency: r.txn.currency, date: r.txn.date })),
-      ),
-    [rows, selected, display],
+  // Rows a new filter hides are no longer part of the selection.
+  const chosen = useMemo(
+    () => (selected.size === 0 ? [] : rows.filter((r) => selected.has(r.key)).map((r) => r.txn)),
+    [rows, selected],
   );
 
-  const selectedNoRate = useMemo(
-    () =>
-      selectedNoRateText(
-        rows.filter(
-          (r) =>
-            selected.has(r.key) &&
-            display.convert(r.txn.amount, r.txn.currency, display.reportCurrency, r.txn.date) ===
-              null,
-        ).length,
-        display.reportCurrency,
-      ),
-    [rows, selected, display],
-  );
+  const [askedAll, setAskedAll] = useState(selectAll);
+  if (selectAll !== askedAll) {
+    setAskedAll(selectAll);
+    setSelected(new Set(rows.map((r) => r.key)));
+  }
 
   const toggle = useCallback((id: string) => {
     haptic('selection');
@@ -247,7 +260,7 @@ export function TransactionsTable({
       return next;
     });
   }, []);
-  const allSelected = rows.length > 0 && selected.size === rows.length;
+  const allSelected = rows.length > 0 && chosen.length === rows.length;
 
   const listRef = useRef<FlashListRef<TransactionListRow>>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -291,10 +304,9 @@ export function TransactionsTable({
         toggle(highlighted.key);
         return true;
       case 'review': {
-        if (selected.size > 0) {
-          const ids = rows.filter((r) => selected.has(r.key)).map((r) => r.txn.id);
+        if (chosen.length > 0) {
           haptic('confirm');
-          void markAllReviewed(ids);
+          void markAllReviewed(chosen.map((t) => t.id));
           return true;
         }
         if (!highlighted) return false;
@@ -304,7 +316,7 @@ export function TransactionsTable({
         return true;
       }
       case 'category':
-        if (!highlighted || highlighted.transfer) return false;
+        if (!highlighted || !categoryTarget(highlighted.txn, lookups)) return false;
         setPicking(highlighted.txn);
         return true;
       case 'search':
@@ -312,7 +324,7 @@ export function TransactionsTable({
         onFocusSearch();
         return true;
       case 'escape':
-        if (selected.size > 0) setSelected(new Set());
+        if (chosen.length > 0) setSelected(new Set());
         else if (highlight !== null) setHighlight(null);
         else return false;
         return true;
@@ -326,7 +338,7 @@ export function TransactionsTable({
   return (
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
-        <Pressable
+        <Press
           onPress={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.key)))}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: allSelected }}
@@ -336,7 +348,7 @@ export function TransactionsTable({
           <View style={styles.checkbox(allSelected)}>
             {allSelected ? <Icon name="check" size="xs" tone="onAccent" /> : null}
           </View>
-        </Pressable>
+        </Press>
         {COLUMNS.map((c) => (
           <View key={c.key} style={styles.cell(widths[c.key], c.align, c.key === 'name')}>
             <Text variant="caption" tone="muted" numberOfLines={1}>
@@ -351,7 +363,7 @@ export function TransactionsTable({
         ))}
         {/* Over the column of review buttons; it keeps its width where there is no keyboard. */}
         {Platform.OS === 'web' ? (
-          <Pressable
+          <Press
             onPress={() => setHelp(true)}
             accessibilityRole="button"
             accessibilityLabel="Keyboard shortcuts"
@@ -359,12 +371,12 @@ export function TransactionsTable({
             testID="table-shortcuts"
           >
             <Icon name="keyboard" size="sm" tone="muted" />
-          </Pressable>
+          </Press>
         ) : (
           <View style={styles.checkCell} />
         )}
       </View>
-      <FlashList
+      <List
         ref={listRef}
         data={rows}
         extraData={highlight}
@@ -372,9 +384,9 @@ export function TransactionsTable({
         renderItem={({ item }) => (
           <TableRow
             row={item}
-            category={
-              item.txn.categoryId ? lookups.categoriesById.get(item.txn.categoryId) : undefined
-            }
+            category={lookups.categoriesById.get(
+              (item.part ? item.part.categoryId : item.txn.categoryId) ?? '',
+            )}
             account={lookups.accountsById.get(item.txn.accountId)?.name}
             widths={widths}
             selected={selected.has(item.key)}
@@ -385,27 +397,20 @@ export function TransactionsTable({
           />
         )}
       />
-      {selected.size > 0 ? (
-        <View style={styles.footer}>
-          <Text variant="label" testID="table-selected">
-            {selectedNoRate
-              ? `${selected.size} selected. ${selectedNoRate}`
-              : `${selected.size} selected`}
-          </Text>
-          <MoneyText
-            amount={selectedTotal.amount}
-            currency={selectedTotal.currency}
-            size="small"
-            colorize="flow"
-          />
-        </View>
+      {chosen.length > 0 ? (
+        <BulkBar
+          transactions={chosen}
+          counted={counted}
+          lookups={lookups}
+          onClear={() => setSelected(new Set())}
+        />
       ) : null}
       <CategoryPicker
         visible={picking !== null}
         onClose={() => setPicking(null)}
-        selectedId={picking?.categoryId}
+        selectedId={picking ? categoryTarget(picking, lookups)?.categoryId : null}
         onPick={(c) => {
-          if (picking) setCategory(picking.id, c.id);
+          if (picking) pickCategory(picking, c.id, lookups);
           haptic('confirm');
           setPicking(null);
         }}
@@ -529,15 +534,5 @@ const styles = StyleSheet.create((theme) => ({
     borderRightWidth: theme.size.hairline,
     borderColor: theme.colors.borderStrong,
     cursor: 'col-resize',
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: theme.space.lg,
-    height: theme.size.tableRowHeight,
-    backgroundColor: theme.colors.surfaceRaised,
-    borderTopWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
 }));

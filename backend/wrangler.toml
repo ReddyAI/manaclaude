@@ -29,7 +29,6 @@ crons = ["*/5 * * * *", "0 * * * *", "30 6 * * *", "2-57/5 * * * *"]
 [vars]
 AI_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 AI_VISION_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"
-ANTHROPIC_MODEL = "claude-opus-5-5"
 AI_DAILY_CALL_LIMIT = "300"
 APP_ORIGIN = "*"
 # Plaid linking stays off until the owner says so (no call to Plaid at all, not

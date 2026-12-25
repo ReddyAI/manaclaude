@@ -1,9 +1,10 @@
 import { COLOR_SLOTS, type CategoryIcon, type ColorSlot } from '@manaclaude/shared';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { ChipSet, FormGroup } from '../../design/components/Form';
 import { Icon } from '../../design/components/Icon';
 import { CATEGORY_ICONS } from './categories';
+import { Press } from '../../design/components/Press';
 
 /** The colour and icon of a category, for a new one and for changing one. */
 export function LookPicker({
@@ -24,7 +25,7 @@ export function LookPicker({
       <FormGroup label="Colour">
         <ChipSet>
           {COLOR_SLOTS.map((slot, i) => (
-            <Pressable
+            <Press
               key={slot}
               accessibilityRole="radio"
               accessibilityLabel={`Colour ${i + 1}`}
@@ -33,14 +34,14 @@ export function LookPicker({
               testID={`${testPrefix}-color-${slot}`}
             >
               <View style={styles.swatch(slot, slot === color)} />
-            </Pressable>
+            </Press>
           ))}
         </ChipSet>
       </FormGroup>
       <FormGroup label="Icon">
         <ChipSet>
           {CATEGORY_ICONS.map((key) => (
-            <Pressable
+            <Press
               key={key}
               accessibilityRole="radio"
               accessibilityLabel={`Icon ${key}`}
@@ -51,7 +52,7 @@ export function LookPicker({
               <View style={styles.iconCell(key === icon)}>
                 <Icon name={key} size="sm" tone={key === icon ? 'accent' : 'muted'} />
               </View>
-            </Pressable>
+            </Press>
           ))}
         </ChipSet>
       </FormGroup>

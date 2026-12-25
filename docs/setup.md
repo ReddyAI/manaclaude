@@ -16,7 +16,7 @@ R2 holds receipts and statement files. Cloudflare asks you to switch it on yours
 
 1. Sign in at dash.cloudflare.com.
 2. In the left menu open R2 Object Storage.
-3. Press the button to get started or enable R2. Cloudflare may ask for a payment card. The first 10 GB stays free, and Billionaire will use far less.
+3. Press the button to get started or enable R2. Cloudflare may ask for a payment card. The first 10 GB stays free, and Passbook will use far less.
 
 If you skip this, the deploy stops at the "Create or reuse Cloudflare resources" step with a message that says R2 is not turned on. Do this step, then run the workflow again.
 
@@ -35,7 +35,7 @@ If you skip this, the deploy stops at the "Create or reuse Cloudflare resources"
 | Account        | Cloudflare Pages   | Edit  |
 | Account        | Account Settings   | Read  |
 
-4. Under Account Resources choose Include, then your account. Leave Zone Resources empty; Billionaire uses no custom domain.
+4. Under Account Resources choose Include, then your account. Leave Zone Resources empty; Passbook uses no custom domain.
 5. Create the token and copy it right away. Cloudflare shows it once.
 
 These are the rows Cloudflare's own Workers token template and third-party guides list for this kind of deploy. (An earlier version of this guide had a seventh row, SSL and Certificates. It is no longer needed, and you can remove it from the token.)
@@ -64,7 +64,10 @@ In GitHub open the repository, then Settings, then Secrets and variables, then A
 | SOPHTRON_ACCESS_KEY    | Your Sophtron access key                                                                                                                                                                                                                                       | Sophtron                      |
 | KITE_API_KEY           | The API key of your Kite Connect app                                                                                                                                                                                                                           | Zerodha direct                |
 | KITE_API_SECRET        | The API secret of the same app                                                                                                                                                                                                                                 | Zerodha direct                |
-| ANTHROPIC_API_KEY      | An Anthropic API key. Optional: Billionaire's AI uses Cloudflare Workers AI by default and this only adds Claude as a choice. It bills per use.                                                                                                                | Claude as the AI provider     |
+| TWELVEDATA_API_KEY     | Optional. A Twelve Data API key, for closing prices when Yahoo Finance doesn't answer                                                                                                                                                                          | Prices                        |
+| TIINGO_API_TOKEN       | Optional. A Tiingo API token, for the same (US listings and crypto)                                                                                                                                                                                            | Prices                        |
+| EODHD_API_KEY          | Optional. An EODHD API key, for the same                                                                                                                                                                                                                       | Prices                        |
+| ANTHROPIC_API_KEY      | An Anthropic API key. Optional, and easier to paste in the app (Settings, AI), where the keys for ChatGPT, Gemini and other services go too. Passbook's AI uses Cloudflare Workers AI until you pick another one. It bills per use.                            | Claude as the AI provider     |
 
 A secret that is not set is skipped. A Worker secret that already exists in Cloudflare is left alone when the GitHub secret is missing, so removing a GitHub secret does not remove it from the Worker. To remove one for good, delete it in the Cloudflare dashboard under Workers & Pages, manaclaude-api, Settings, Variables and Secrets.
 
@@ -72,11 +75,11 @@ A secret that is not set is skipped. A Worker secret that already exists in Clou
 
 All of these have a free personal route. Sign-ups and key pages:
 
-- Plaid (dashboard.plaid.com). Sign up, then open Developers and Keys. The client ID is the same everywhere; the secret differs per environment. Use sandbox while testing with fake banks. The free Trial plan gives 10 lifetime logins and uses the production environment, so set PLAID_ENV to production once you are approved for it. Keep those 10 logins for banks Sophtron and SimpleFIN cannot read. Billionaire does not call Plaid at all until you ask for it to be turned on (see step 7).
+- Plaid (dashboard.plaid.com). Sign up, then open Developers and Keys. The client ID is the same everywhere; the secret differs per environment. Use sandbox while testing with fake banks. The free Trial plan gives 10 lifetime logins and uses the production environment, so set PLAID_ENV to production once you are approved for it. Keep those 10 logins for banks Sophtron and SimpleFIN cannot read. Passbook does not call Plaid at all until you ask for it to be turned on (see step 7).
 - SnapTrade (snaptrade.com). Sign up for the Personal (free) plan in their dashboard. It shows a client ID and a consumer key. It covers Robinhood, E*TRADE and Zerodha with up to 20 connections.
 - Sophtron (sophtron.com). Create a personal developer account and open the API or developer page. It shows a user ID and an access key. Free for personal use, 10,000 requests a month.
 - Zerodha Kite Connect (developers.kite.trade). Sign in with your Zerodha login, open My apps, and create an app of the free Personal type. Kite shows the API key and API secret on the app's page. The same page has a Redirect URL field (see step 5).
-- Open Exchange Rates (openexchangerates.org). Sign up for the free plan, then open the App IDs page and copy the default app ID. The free plan allows hourly updates and a USD base, which is what Billionaire uses.
+- Open Exchange Rates (openexchangerates.org). Sign up for the free plan, then open the App IDs page and copy the default app ID. The free plan allows hourly updates and a USD base, which is what Passbook uses.
 
 ## 5. Register the Zerodha redirect URL
 
@@ -89,7 +92,7 @@ https://manaclaude-api.<my-subdomain>.workers.dev/v1/link/zerodha_kite/callback
 
 with your own subdomain in place of <my-subdomain>. The run summary also prints this exact line.
 
-3. Save the app. In Billionaire, Accounts, then the + button, then Zerodha Kite, opens the Kite login and comes back to the app by itself.
+3. Save the app. In Passbook, Accounts, then the + button, then Zerodha Kite, opens the Kite login and comes back to the app by itself.
 
 Zerodha ends your Kite login every morning (around 6 am India time). That is Zerodha's rule. The Accounts screen then shows a "Log in to Zerodha" button: one tap opens the Kite login, and after you sign in the app syncs. No new connection is used.
 
@@ -100,12 +103,12 @@ The workflow is called "Deploy to Cloudflare" (file .github/workflows/deploy-wor
 ### Once: the approval and the first release
 
 1. Add the secret BACKUP_PASSPHRASE (step 3) if you haven't yet.
-2. In GitHub open Settings, then Environments, then New environment. Name it exactly production-migrations and press Configure environment. Tick Required reviewers, add yourself (ReddyAI), leave "Prevent self-review" unticked, and press Save protection rules. A release refuses to run without this rule.
+2. In GitHub open Settings, then Environments, then New environment. Name it exactly production-migrations and press Configure environment. Tick Required reviewers, add yourself (ReddyAI), leave "Prevent self-review" unticked, and press Save protection rules. A release refuses to run without this rule. GitHub's Free, Pro and Team plans offer Required reviewers only while the repository is public; in a private one the box is missing and a release can't run.
 3. Open the Actions tab, choose "Deploy to Cloudflare" in the left list, press Run workflow, keep the branch on main, tick install_maintenance and press the green Run workflow button.
 4. Open the run. When it shows "Review deployments" (or "Waiting for review"), press it, tick production-migrations and press Approve and deploy.
 5. It installs the switch that pauses writes, with writes paused, and applies no database change. If main has database changes your Worker doesn't have yet (migrations merged since your last release), it installs the switch on the newest version of main that matches your database and lists the changes that wait; otherwise it deploys main. It ends green with maintenance on: the app can read but can't save anything until the next step finishes.
 6. Right away, run "Deploy to Cloudflare" again on main, this time with install_maintenance left unticked. Merge nothing into main between step 3 and this run, and don't run "Back up production (encrypted)" in between. On this first run the first job waits about 21 minutes before it starts (time for anything the old Worker was still doing to finish). It then backs up, checks the backup by restoring it into a throwaway copy and waits for you: press Review deployments, tick production-migrations, Approve and deploy. It applies the waiting database changes, deploys the Worker from main, turns writes back on and deploys the web app.
-7. On that run's Summary page, under Artifacts, download billionaire-backup-encrypted within seven days. It is a ZIP holding one file, backup.enc; keep it somewhere you control. Only your BACKUP_PASSPHRASE can open it.
+7. On that run's Summary page, under Artifacts, download passbook-backup-encrypted within seven days. It is a ZIP holding one file, backup.enc; keep it somewhere you control. Only your BACKUP_PASSPHRASE can open it.
 8. Optional but worth doing once: run "Restore encrypted backup locally" with the backup run's number (the digits at the end of its address, after /actions/runs/) in backup_run_id. It ends with "Restore drill passed; disposable copy deleted." It never touches Cloudflare.
 
 docs/handoff/production-backup-rollout.md has the same steps with more detail on each message.
@@ -119,7 +122,7 @@ docs/handoff/production-backup-rollout.md has the same steps with more detail on
 
 While a release or a backup runs, the app shows your data but can't save: a change is refused with "Maintenance is on. Reads remain available; try writes later." (the Fetch a month screen says "Your Worker is paused for a backup or an update"), and the scheduled syncs skip their work. Claude and Perplexity can still read through MCP.
 
-Run a release whenever you add or change a GitHub secret, because that is when the values are copied into the Worker, and whenever you want the web app or the Worker to pick up merged changes. The phone APK doesn't need a release: every push to main builds it (Actions, "Android APK", the run for the merge, Artifacts, billionaire-android-apk; kept 30 days). It installs over the previous one.
+Run a release whenever you add or change a GitHub secret, because that is when the values are copied into the Worker, and whenever you want the web app or the Worker to pick up merged changes. The phone APK doesn't need a release: every push to main builds it (Actions, "Android APK", the run for the merge, Artifacts, passbook-android-apk; kept 30 days). It installs over the previous one.
 
 "Back up production (encrypted)" on its own works only while the Worker on Cloudflare came from the newest commit on main. After merging anything, run "Deploy to Cloudflare" instead; it makes its own backup first.
 
@@ -164,13 +167,13 @@ If a card or loan shows purchases as income, tell me: Sophtron banks differ in h
 ### SimpleFIN (US banks Sophtron can't read, $15 a year)
 
 1. Sign up at SimpleFIN Bridge (beta-bridge.simplefin.org) and pay the $15 a year. It covers up to 25 institutions and refreshes once a day.
-2. On SimpleFIN Bridge, connect your banks there first (SimpleFIN signs in to them, not Billionaire).
+2. On SimpleFIN Bridge, connect your banks there first (SimpleFIN signs in to them, not Passbook).
 3. Still on SimpleFIN Bridge, open the page for apps (named New connection or Connect an app), create a setup token and copy it. It is one long line of letters and digits.
 4. In the app: +, SimpleFIN, paste the token, Connect. A token works once. If the app says it was already used, make a new one.
 
 ### SnapTrade (brokerages, try first)
 
-The SnapTrade keys are already GitHub secrets. In the app: +, SnapTrade, Open SnapTrade, choose the brokerage (Robinhood, E*TRADE, Zerodha...) and sign in on SnapTrade's page. On the phone the page closes by itself; on the web, come back to the Billionaire tab and press Done. Each brokerage login uses one of the 20 free connections.
+The SnapTrade keys are already GitHub secrets. In the app: +, SnapTrade, Open SnapTrade, choose the brokerage (Robinhood, E*TRADE, Zerodha...) and sign in on SnapTrade's page. On the phone the page closes by itself; on the web, come back to the Passbook tab and press Done. Each brokerage login uses one of the 20 free connections.
 
 If SnapTrade complains about the redirect address, add https://manaclaude-api.<my-subdomain>.workers.dev/v1/link/snaptrade/callback as an allowed redirect in the SnapTrade dashboard.
 
@@ -219,10 +222,10 @@ These are under Other countries on the Add account screen. Each takes a key or t
 - Monobank (Ukraine): open api.monobank.ua and scan the QR code with the Monobank app to get your token.
 - Fio banka (Czech Republic): in internet banking open Settings, then API, and add a read-only token.
 - Trading 212 (UK and EU): in the app open Settings, then API, and make a key that can only read; paste the key and its secret.
-- Questrade (Canada): in the API centre register a personal app and generate a manual token. Questrade replaces the token each time it is used, so paste it into Billionaire before using it anywhere else.
+- Questrade (Canada): in the API centre register a personal app and generate a manual token. Questrade replaces the token each time it is used, so paste it into Passbook before using it anywhere else.
 - Indexa Capital (Spain): make an API token in your user settings.
 
-Billionaire checks each key with the provider before saving it, except Questrade, Monobank and Fio: a check would spend Questrade's one-use token, and Monobank and Fio answer only once every minute or 30 seconds. Their first sync is the check, and a refused token shows Repair.
+Passbook checks each key with the provider before saving it, except Questrade, Monobank and Fio: a check would spend Questrade's one-use token, and Monobank and Fio answer only once every minute or 30 seconds. Their first sync is the check, and a refused token shows Repair.
 
 ### Enable Banking (UK and EU banks)
 
@@ -258,6 +261,33 @@ These have no connector, so they come in as files: a Monefy CSV export, or a sta
 
 Importing the same file again adds nothing. A row that looks like one already in the account from another source is shown for you to decide; it is never dropped or doubled without your answer. Every import is listed under History and can be undone there; undo removes its transactions and keeps the file. PDF statements are read by Workers AI on your Worker.
 
+### Venmo
+
+Venmo has no public link for personal accounts, so its statement comes in as a file, a month at a time.
+
+1. On a computer, sign in at venmo.com, open Statements, pick the year and month, and press Download CSV. (Venmo's app has no download.)
+2. In the app: Accounts, Import a statement, Venmo statement. It has the same steps and opens the file. Then go on as above.
+
+What happens with the rows:
+
+- A payment that your bank paid or received directly is on the bank's list already. That line gets the person's name and the note ("Priya Nair", "Pizza night"), and no second row is added. A name you typed yourself stays.
+- A payment from your Venmo balance goes into an account called Venmo, which the first statement makes for you. Money moved between Venmo and the bank is linked as a transfer, so it isn't counted twice.
+- Fees are their own rows. Payments that didn't go through are left out.
+- The Venmo account's balance is taken from the statement when the rows add up to it.
+
+If you leave the Venmo account out, the bank's lines still get their names. Undo under History takes the names, notes and the balance back too.
+
+### Amazon and Target orders
+
+A card charge says "AMZN Mktp US". The order says what it was for. There are two ways to bring orders in, both under Transactions, Orders.
+
+- The Chrome extension reads Amazon and Target on your computer. Open Orders, then Chrome extension, in Chrome there: the page has the download, the steps and the code. It takes about five minutes once. The code can add orders and nothing else.
+- Amazon's own file has every order you ever placed. Ask Amazon for it (the sheet in the app has the steps), then choose the file.
+
+Each order is matched to its charge by shop, amount and date. When two charges fit, the app asks. The charge's page then lists what was bought, and Split by item makes one line per item with its share of tax and shipping and a category of its own. Split all does that for every matched order.
+
+The extension needs a release of the backend that has its routes; until then its page says so. How it works and how to update it: [extensions/orders/README.md](../extensions/orders/README.md).
+
 ### Fill a gap month from the bank (Sophtron or SimpleFIN)
 
 Months where Monefy has few or no entries can come from the bank instead, if the bank connection still reaches that far back.
@@ -287,7 +317,7 @@ A login that stops working shows on the Accounts screen with a Repair button. Re
 
 The server address is the MCP line from the run summary. The full click-by-click steps are in docs/mcp.md. In short:
 
-1. Claude (Pro): open Settings, then Connectors, press Add custom connector, name it Billionaire, paste the MCP address, press Add, then Connect. A Billionaire page opens. Type MCP_OWNER_PASSWORD and press Allow.
+1. Claude (Pro): open Settings, then Connectors, press Add custom connector, name it Passbook, paste the MCP address, press Add, then Connect. A Passbook page opens. Type MCP_OWNER_PASSWORD and press Allow.
 2. Perplexity (Pro): on the website open Settings, then Connectors, press Add custom connector, choose Remote, paste the MCP address, pick OAuth, save, and sign in with the same password. If Perplexity asks for a client ID and secret, docs/mcp.md shows how to create them.
 
 Write tools (changing categories, adding cash entries) stay off until you turn on "Let AI assistants make changes" in the app's Settings.

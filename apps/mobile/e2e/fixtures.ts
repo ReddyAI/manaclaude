@@ -17,8 +17,11 @@ export interface WorkerApi {
   dataset(): Promise<FinanceDataset>;
 }
 
-interface Fixtures {
+interface WorkerFixtures extends E2eOptions {
   backend: Backend;
+}
+
+interface Fixtures {
   api: WorkerApi;
   /** Page errors, console errors and failed requests seen during the test. Checked after it. */
   errors: string[];
@@ -37,14 +40,21 @@ const EXPECTED_CONSOLE = [/^Failed to load resource: the server responded with a
  */
 const EXPECTED_FAILURES: string[] = [];
 
-export const test = base.extend<Fixtures & E2eOptions>({
-  backendPort: [8791, { option: true }],
+export const test = base.extend<Fixtures, WorkerFixtures>({
+  backendPort: [8791, { option: true, scope: 'worker' }],
 
-  backend: async ({ backendPort }, provide) => {
-    const token = process.env.E2E_TOKEN;
-    if (!token) throw new Error('E2E_TOKEN is not set; run through playwright.config.ts');
-    await provide({ url: `http://127.0.0.1:${backendPort}`, token });
-  },
+  // Asked for once in a test process. The setup starts it over for a process that comes later.
+  backend: [
+    async ({ backendPort }, provide) => {
+      const token = process.env.E2E_TOKEN;
+      const ready = process.env.E2E_WORKER_URL;
+      if (!token || !ready) throw new Error('Run these through playwright.config.ts');
+      const res = await fetch(`${ready}${backendPort}`, { method: 'POST' });
+      if (!res.ok) throw new Error(`The local Worker did not start over: ${await res.text()}`);
+      await provide({ url: `http://127.0.0.1:${backendPort}`, token });
+    },
+    { scope: 'worker', timeout: 240_000 },
+  ],
 
   api: async ({ backend, request }, provide) => {
     const headers = { authorization: `Bearer ${backend.token}` };
@@ -79,13 +89,20 @@ export const test = base.extend<Fixtures & E2eOptions>({
         // Only the first load of a test sets these, so a test can change them.
         if (sessionStorage.getItem('e2e.ready')) return;
         sessionStorage.setItem('e2e.ready', '1');
-        localStorage.setItem('billionaire.backendUrl', url);
-        localStorage.setItem('billionaire.apiToken', token);
+        localStorage.setItem('passbook.backendUrl', url);
+        localStorage.setItem('passbook.apiToken', token);
         // The first-run survey would cover the screen; answer it as skipped.
         if (!localStorage.getItem('mana.settings.v1'))
           localStorage.setItem('mana.settings.v1', JSON.stringify({ welcomeSurveyDone: true }));
       },
       { url: backend.url, token: backend.token },
+    );
+    // React names only a number for an error it recovered from; what went wrong is its cause.
+    await page.addInitScript(() =>
+      window.addEventListener('error', (e) => {
+        const cause = (e.error as Error | null)?.cause;
+        if (cause) console.error(`cause: ${cause instanceof Error ? cause.stack : String(cause)}`);
+      }),
     );
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('response', (r) => {
@@ -100,6 +117,11 @@ export const test = base.extend<Fixtures & E2eOptions>({
       if (EXPECTED_CONSOLE.some((re) => re.test(text))) return;
       errors.push(`console: ${text}`);
     });
+    const slower = Number(process.env.E2E_SLOW ?? 1);
+    if (slower > 1) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: slower });
+    }
     await provide(page);
     expect(errors, 'no page errors, console errors or failed requests').toEqual([]);
   },

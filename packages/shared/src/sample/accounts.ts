@@ -1,6 +1,8 @@
 import type { Account } from '../model/account';
 import type { Connection } from '../model/connector';
-import type { IsoDateTime } from '../model/common';
+import type { IsoDateTime, LocalDate } from '../model/common';
+import { addDays, addMonths } from '../dates/dates';
+import { nextDueDate } from '../planning/debts';
 
 /**
  * Sample accounts. Institution names are invented and every number is made up;
@@ -154,7 +156,25 @@ const seeds: AccountSeed[] = [
   },
 ];
 
-export function sampleAccounts(now: IsoDateTime): Account[] {
+/** What the banks behind two of them say about the next payment. The travel card's says nothing. */
+function sampleDebts(today: LocalDate): Record<string, Partial<Account>> {
+  const due = nextDueDate(27, today);
+  const statement = addDays(due, -25);
+  return {
+    acc_card_cashback: {
+      interestRate: '24.99',
+      nextPaymentDue: due,
+      minimumPayment: 3_500,
+      statementBalance: 98_215,
+      // Before this month's is made, the bank still shows the one before.
+      statementDate: statement <= today ? statement : addMonths(statement, -1),
+    },
+    acc_auto_loan: { nextPaymentDue: nextDueDate(10, today), minimumPayment: 45_218 },
+  };
+}
+
+export function sampleAccounts(now: IsoDateTime, today: LocalDate): Account[] {
+  const debts = sampleDebts(today);
   return seeds.map((s) => ({
     institutionName: null,
     subtype: null,
@@ -172,6 +192,7 @@ export function sampleAccounts(now: IsoDateTime): Account[] {
     createdAt: now,
     updatedAt: now,
     ...s,
+    ...debts[s.id],
   }));
 }
 

@@ -1,73 +1,71 @@
-import Anthropic from '@anthropic-ai/sdk';
-import type { AiProvider, Settings } from '@manaclaude/shared';
+import {
+  USUAL_THINKING,
+  type AiModelsResponse,
+  type AiProvider,
+  type Settings,
+} from '@manaclaude/shared';
 import type { Env } from '../env';
+import { anthropic, anthropicModels } from './anthropic';
 import { toBase64 } from './base64';
+import { withSavedKey } from './keys';
+import { GEMINI_URL, OPENAI_URL, openAi, openAiModels, type Service } from './openai';
+import { garbled, noAnswer, noKey, noText } from './trouble';
+import {
+  AiDisabledError,
+  AiUnavailableError,
+  type AiClient,
+  type AiDeps,
+  type AiRequest,
+  type Brain,
+} from './types';
+
+export * from './types';
 
 /**
  * One AI layer for every in-app AI feature. Workers AI is the default (free
- * allowance, inputs aren't used for training). Anthropic, OpenAI, an
- * OpenAI-compatible endpoint or paid Gemini are used only when chosen in
- * Settings and their key is set as a Worker secret. Free tiers whose terms
- * allow training on or human review of inputs are never used.
+ * allowance, inputs aren't used for training). Claude, ChatGPT, paid Gemini or
+ * another service are used only when chosen in Settings and given a key, in the
+ * app or as a Worker secret. Free tiers whose terms allow training on or human
+ * review of inputs are never used.
  *
  * settings.aiEnabled = false stops every call: getAi() throws AiDisabledError
  * before anything leaves the Worker.
  */
 
-export class AiDisabledError extends Error {
-  constructor() {
-    super('AI is turned off in Settings.');
-    this.name = 'AiDisabledError';
-  }
-}
-
-export class AiUnavailableError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'AiUnavailableError';
-  }
-}
-
-export interface JsonSchema {
-  type: 'object';
-  properties: Record<string, unknown>;
-  required?: string[];
-  additionalProperties?: boolean;
-}
-
-export interface AiRequest {
-  system: string;
-  prompt: string;
-  /** When set, the reply must be JSON matching this schema. */
-  schema?: JsonSchema;
-  maxTokens?: number;
-  /** Optional attachment. */
-  image?: { data: Uint8Array<ArrayBuffer>; mediaType: string };
-  pdf?: { data: Uint8Array<ArrayBuffer>; fileName: string };
-}
-
-export interface AiClient {
-  provider: AiProvider;
-  /** Returns the reply text (JSON text when a schema was given). */
-  complete(req: AiRequest): Promise<string>;
-}
-
+/** Used when nothing is picked in Settings. */
 export const DEFAULT_MODELS = {
   workersText: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   workersVision: '@cf/meta/llama-4-scout-17b-16e-instruct',
-  anthropic: 'claude-opus-5-5',
-  openai: 'gpt-5-mini',
-  gemini: 'gemini-2.5-flash',
+  anthropic: 'claude-opus-5-6',
+  openai: 'gpt-6.2-sol',
+  // Google moves this name on to its newest one.
+  gemini: 'gemini-flash-latest',
 } as const;
 
-export type FetchFn = typeof fetch;
+function usualModel(env: Env, provider: AiProvider): string {
+  switch (provider) {
+    case 'workers_ai':
+      return env.AI_TEXT_MODEL ?? DEFAULT_MODELS.workersText;
+    case 'anthropic':
+      return env.ANTHROPIC_MODEL ?? DEFAULT_MODELS.anthropic;
+    case 'openai':
+    case 'openai_compatible':
+      return env.OPENAI_MODEL ?? DEFAULT_MODELS.openai;
+    case 'gemini_paid':
+      return DEFAULT_MODELS.gemini;
+  }
+}
 
-export interface AiDeps {
-  fetch?: FetchFn;
-  /** Use this client instead of building one (tests). The aiEnabled switch still applies. */
-  client?: AiClient;
-  /** Override the clock for usage counting in tests. */
-  today?: string;
+/** The model in use, and how hard it thinks over what the owner asks. */
+export function brainFor(env: Env, settings: Settings): Brain {
+  const provider = settings.aiProvider;
+  const usual = usualModel(env, provider);
+  if (provider === 'workers_ai') return { model: usual, thinking: null };
+  const picked = settings.aiChoices?.[provider];
+  return {
+    model: picked?.model ?? usual,
+    thinking: picked?.thinking ?? (provider === 'openai_compatible' ? null : USUAL_THINKING),
+  };
 }
 
 /** Parses the reply as JSON, tolerating a fenced block or text around one object. */
@@ -86,7 +84,21 @@ export function parseJsonReply<T>(text: string): T {
 }
 
 export async function completeJson<T>(ai: AiClient, req: AiRequest): Promise<T> {
-  return parseJsonReply<T>(await ai.complete(req));
+  const text = await ai.complete(req);
+  try {
+    return parseJsonReply<T>(text);
+  } catch {
+    throw garbled(ai.provider);
+  }
+}
+
+function isJsonObject(text: string): boolean {
+  try {
+    const value = parseJsonReply<unknown>(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -158,134 +170,12 @@ function workersAi(env: Env): AiClient {
       if (req.schema) inputs.response_format = { type: 'json_schema', json_schema: req.schema };
       const model = req.image
         ? (env.AI_VISION_MODEL ?? DEFAULT_MODELS.workersVision)
-        : (env.AI_TEXT_MODEL ?? DEFAULT_MODELS.workersText);
+        : usualModel(env, 'workers_ai');
       const out = (await binding.run(model, inputs)) as { response?: unknown };
+      req.onUsed?.({ model, thinking: null });
       if (typeof out?.response === 'string') return out.response;
       if (req.schema && out?.response != null) return JSON.stringify(out.response);
       throw new AiUnavailableError('Workers AI returned no answer.');
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Anthropic (official SDK)
-// ---------------------------------------------------------------------------
-
-function anthropic(env: Env, deps: AiDeps): AiClient {
-  if (!env.ANTHROPIC_API_KEY) throw new AiUnavailableError('ANTHROPIC_API_KEY is not set.');
-  const client = new Anthropic({
-    apiKey: env.ANTHROPIC_API_KEY,
-    ...(deps.fetch ? { fetch: deps.fetch } : {}),
-    maxRetries: 2,
-  });
-  const model = env.ANTHROPIC_MODEL ?? DEFAULT_MODELS.anthropic;
-  return {
-    provider: 'anthropic',
-    async complete(req) {
-      const content: Anthropic.Beta.BetaContentBlockParam[] = [];
-      if (req.pdf) {
-        content.push({
-          type: 'document',
-          source: { type: 'base64', media_type: 'application/pdf', data: toBase64(req.pdf.data) },
-        });
-      }
-      if (req.image) {
-        content.push({
-          type: 'image',
-          source: {
-            type: 'base64',
-            media_type: req.image.mediaType as
-              'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
-            data: toBase64(req.image.data),
-          },
-        });
-      }
-      content.push({ type: 'text', text: req.prompt });
-      const message = await client.beta.messages.create({
-        model,
-        max_tokens: req.maxTokens ?? 16000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        system: req.system,
-        // These are short extraction and labelling tasks.
-        output_config: {
-          effort: 'low',
-          ...(req.schema
-            ? {
-                format: {
-                  type: 'json_schema',
-                  schema: req.schema as unknown as Record<string, unknown>,
-                },
-              }
-            : {}),
-        },
-        messages: [{ role: 'user', content }],
-      });
-      if (message.stop_reason === 'refusal')
-        throw new AiUnavailableError('The model declined this request.');
-      const text = message.content
-        .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
-        .map((b) => b.text)
-        .join('');
-      if (!text) throw new AiUnavailableError('The model returned no text.');
-      return text;
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------
-// OpenAI, OpenAI-compatible and paid Gemini (OpenAI-compatible endpoint)
-// ---------------------------------------------------------------------------
-
-function openAiLike(
-  provider: AiProvider,
-  baseUrl: string,
-  apiKey: string | undefined,
-  model: string,
-  deps: AiDeps,
-): AiClient {
-  if (!apiKey) throw new AiUnavailableError(`No API key is set for ${provider}.`);
-  const doFetch = deps.fetch ?? fetch;
-  return {
-    provider,
-    async complete(req) {
-      if (req.pdf)
-        throw new AiUnavailableError(
-          `${provider} PDF reading is not set up; use Workers AI or Anthropic.`,
-        );
-      const user: unknown = req.image
-        ? [
-            { type: 'text', text: req.prompt },
-            {
-              type: 'image_url',
-              image_url: { url: `data:${req.image.mediaType};base64,${toBase64(req.image.data)}` },
-            },
-          ]
-        : req.prompt;
-      const body: Record<string, unknown> = {
-        model,
-        messages: [
-          { role: 'system', content: req.system },
-          { role: 'user', content: user },
-        ],
-        max_completion_tokens: req.maxTokens ?? 4096,
-      };
-      if (req.schema) {
-        body.response_format = {
-          type: 'json_schema',
-          json_schema: { name: 'result', schema: req.schema, strict: false },
-        };
-      }
-      const res = await doFetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) throw new AiUnavailableError(`${provider} returned HTTP ${res.status}.`);
-      const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-      const text = json.choices?.[0]?.message?.content;
-      if (!text) throw new AiUnavailableError(`${provider} returned no text.`);
-      return text;
     },
   };
 }
@@ -294,25 +184,23 @@ function openAiLike(
  * The AI client for the current settings. Throws AiDisabledError when AI is
  * off, so callers can't forget the switch.
  */
-export function getAi(env: Env, settings: Settings, deps: AiDeps = {}): AiClient {
+export async function getAi(env: Env, settings: Settings, deps: AiDeps = {}): Promise<AiClient> {
   if (!settings.aiEnabled) throw new AiDisabledError();
   if (deps.client) return deps.client;
-  const client = providerClient(env, settings.aiProvider, deps);
-  const name = client.provider === 'workers_ai' ? 'Workers AI' : client.provider;
+  const { provider, complete } = clientFor(
+    await withSavedKey(env, settings.aiProvider),
+    settings,
+    deps,
+  );
   return {
-    provider: client.provider,
+    provider,
     async complete(req) {
-      const day = client.provider === 'workers_ai' ? aiUsageDay(deps) : null;
+      const day = provider === 'workers_ai' ? aiUsageDay(deps) : null;
       if (day !== null) await reserveWorkersAiCall(env, day);
       try {
-        const text = await client.complete(req);
-        if (typeof text !== 'string' || !text.trim())
-          throw new AiUnavailableError(`${name} returned no text.`);
-        if (req.schema) {
-          const result = parseJsonReply<unknown>(text);
-          if (!result || typeof result !== 'object' || Array.isArray(result))
-            throw new AiUnavailableError(`${name} returned an invalid response.`);
-        }
+        const text = await complete(req);
+        if (typeof text !== 'string' || !text.trim()) throw noText(provider);
+        if (req.schema && !isJsonObject(text)) throw garbled(provider);
         return text;
       } catch (error) {
         if (day !== null) {
@@ -325,63 +213,62 @@ export function getAi(env: Env, settings: Settings, deps: AiDeps = {}): AiClient
         }
         // SDK and network errors can include request data. Only expose messages we wrote.
         if (error instanceof AiUnavailableError) throw error;
-        throw new AiUnavailableError(`${name} could not answer. Try again later.`);
+        throw noAnswer(provider);
       }
     },
   };
 }
 
-function providerClient(env: Env, provider: AiProvider, deps: AiDeps): AiClient {
-  switch (provider) {
-    case 'workers_ai':
-      return workersAi(env);
-    case 'anthropic':
-      return anthropic(env, deps);
-    case 'openai':
-      return openAiLike(
-        'openai',
-        'https://api.openai.com/v1',
-        env.OPENAI_API_KEY,
-        env.OPENAI_MODEL ?? DEFAULT_MODELS.openai,
-        deps,
-      );
-    case 'openai_compatible':
-      if (!env.OPENAI_BASE_URL) throw new AiUnavailableError('OPENAI_BASE_URL is not set.');
-      return openAiLike(
-        'openai_compatible',
-        env.OPENAI_BASE_URL,
-        env.OPENAI_API_KEY,
-        env.OPENAI_MODEL ?? DEFAULT_MODELS.openai,
-        deps,
-      );
-    case 'gemini_paid':
-      // Paid key only: Gemini's free tier lets reviewers read inputs, so it is never used.
-      return openAiLike(
-        'gemini_paid',
-        'https://generativelanguage.googleapis.com/v1beta/openai',
-        env.GEMINI_API_KEY,
-        env.OPENAI_MODEL ?? DEFAULT_MODELS.gemini,
-        deps,
-      );
+/** The services that speak OpenAI's language, or null when the key (or the address) is missing. */
+function serviceFor(env: Env, provider: AiProvider): Service | null {
+  const at = (url: string | undefined, key: string | undefined): Service | null =>
+    url && key ? { provider, url: url.replace(/\/+$/, ''), key } : null;
+  if (provider === 'openai') return at(OPENAI_URL, env.OPENAI_API_KEY);
+  // Paid key only: Gemini's free tier lets reviewers read inputs, so it is never used.
+  if (provider === 'gemini_paid') return at(GEMINI_URL, env.GEMINI_API_KEY);
+  return at(env.OPENAI_BASE_URL, env.OPENAI_API_KEY);
+}
+
+function clientFor(env: Env, settings: Settings, deps: AiDeps): AiClient {
+  const provider = settings.aiProvider;
+  if (provider === 'workers_ai') return workersAi(env);
+  const brain = brainFor(env, settings);
+  if (provider === 'anthropic') {
+    if (!env.ANTHROPIC_API_KEY) throw noKey(provider);
+    return anthropic(env.ANTHROPIC_API_KEY, brain, deps);
   }
+  const service = serviceFor(env, provider);
+  if (!service) throw noKey(provider);
+  return openAi(service, brain, deps);
 }
 
 /** The AI client, or null when AI is off or not set up. Jobs use this to fall back to rules. */
-export function tryGetAi(env: Env, settings: Settings, deps: AiDeps = {}): AiClient | null {
-  try {
-    return getAi(env, settings, deps);
-  } catch {
-    return null;
-  }
+export async function tryGetAi(
+  env: Env,
+  settings: Settings,
+  deps: AiDeps = {},
+): Promise<AiClient | null> {
+  return getAi(env, settings, deps).catch(() => null);
 }
 
-/** Which providers have what they need, for the Settings screen. */
-export function providerStatus(env: Env): Record<AiProvider, boolean> {
-  return {
-    workers_ai: Boolean(env.AI),
-    anthropic: Boolean(env.ANTHROPIC_API_KEY),
-    openai: Boolean(env.OPENAI_API_KEY),
-    openai_compatible: Boolean(env.OPENAI_API_KEY && env.OPENAI_BASE_URL),
-    gemini_paid: Boolean(env.GEMINI_API_KEY),
-  };
+/** What a service offers the key in `env`. Asking for it is also how a new key is checked. */
+export async function listModels(
+  env: Env,
+  provider: AiProvider,
+  deps: AiDeps = {},
+): Promise<AiModelsResponse> {
+  const usual = usualModel(env, provider);
+  if (provider === 'workers_ai') return { provider, usual, models: [] };
+  try {
+    if (provider === 'anthropic') {
+      if (!env.ANTHROPIC_API_KEY) throw noKey(provider);
+      return { provider, usual, models: await anthropicModels(env.ANTHROPIC_API_KEY, deps) };
+    }
+    const service = serviceFor(env, provider);
+    if (!service) throw noKey(provider);
+    return { provider, usual, models: await openAiModels(service, deps) };
+  } catch (error) {
+    if (error instanceof AiUnavailableError) throw error;
+    throw noAnswer(provider);
+  }
 }

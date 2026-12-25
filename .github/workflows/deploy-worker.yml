@@ -114,7 +114,7 @@ jobs:
         if: always() && steps.backup.outputs.encrypted == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: billionaire-backup-encrypted
+          name: passbook-backup-encrypted
           path: ${{ steps.backup.outputs.encrypted_file }}
           retention-days: 7
           if-no-files-found: error
@@ -190,6 +190,9 @@ jobs:
           SOPHTRON_ACCESS_KEY: ${{ secrets.SOPHTRON_ACCESS_KEY }}
           KITE_API_KEY: ${{ secrets.KITE_API_KEY }}
           KITE_API_SECRET: ${{ secrets.KITE_API_SECRET }}
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          TIINGO_API_TOKEN: ${{ secrets.TIINGO_API_TOKEN }}
+          EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: node deploy/secrets.ts
 
@@ -243,6 +246,8 @@ jobs:
           EXPO_PUBLIC_API_URL: ${{ needs.worker.outputs.worker_url }}
           EXPO_PUBLIC_BUILD_COMMIT: ${{ github.sha }}
         run: npx expo export --platform web --output-dir dist
+      - name: Put the Chrome extension in it, to download there
+        run: node extensions/orders/build.mjs --into apps/mobile/dist
       - name: Deploy to Cloudflare Pages
         id: pages
         run: npx wrangler pages deploy apps/mobile/dist --project-name manaclaude --branch main --commit-dirty=true

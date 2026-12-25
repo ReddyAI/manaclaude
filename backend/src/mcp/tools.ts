@@ -6,6 +6,7 @@ import {
   convertAmount,
   firstDayOfMonth,
   formatMoney,
+  giftCardsWorth,
   lastDayOfMonth,
   monthOf,
   parseDateWithFormat,
@@ -13,6 +14,7 @@ import {
   todayLocal,
   type Settings,
 } from '@manaclaude/shared';
+import { lookUp, lookupSchema, openBooks, type Lookup } from '../ai/lookups';
 import type { Env } from '../env';
 import { selectAll, selectOne } from '../db/table';
 import {
@@ -33,6 +35,7 @@ import { listAccounts } from '../services/accounts';
 import { addCashTransaction } from '../services/cash';
 import { cashRequestKey } from '../services/cash-requests';
 import { editTransaction } from '../services/edits';
+import { countedGiftCards } from '../services/gift-cards';
 import { linkManually } from '../services/links';
 import { forecastItems, recurringForecast } from '../services/recurring-forecast';
 import { currentPlan } from '../services/spending-plan';
@@ -50,6 +53,12 @@ export const READ_TOOLS = [
   'recurring_forecast',
   'spending_plan',
   'search_receipts',
+  'search_items',
+  'investment_activity',
+  'shared_costs',
+  'savings_goals',
+  'gift_cards',
+  'cards_and_loans',
 ] as const;
 
 export const WRITE_TOOLS = [
@@ -112,7 +121,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
   const db = env.DB;
   const settings: Settings = await getSettings(db);
   const server = new McpServer(
-    { name: 'mana-finance', version: '0.1.0' },
+    { name: 'passbook', version: '0.1.0' },
     {
       instructions:
         'Personal finance data for one person. Amounts come with minor units and a formatted string. Transfers between their own accounts and card payments are already left out of spending.',
@@ -331,7 +340,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     {
       title: 'Net worth history',
       description:
-        'Net worth (assets minus liabilities) by date, converted to one currency with the rate of each date.',
+        'Net worth (assets minus liabilities) by date, converted to one currency with the rate of each date. giftCardsCounted says whether what is left on gift cards is part of it, which the user switches on in the app.',
       inputSchema: {
         from: ymd.optional(),
         to: ymd.optional(),
@@ -341,10 +350,11 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     },
     async (args) => {
       const cur = (args.currency ?? settings.primaryCurrency).toUpperCase();
-      const [allAccounts, snaps, rates] = await Promise.all([
+      const [allAccounts, snaps, rates, giftCards] = await Promise.all([
         listAccounts(db),
         selectAll(db, balanceSnapshotsTable, '', [], 'date'),
         loadRates(db),
+        countedGiftCards(db, settings),
       ]);
       const accounts = allAccounts.filter(
         (a) => a.includeInNetWorth && a.manualBalance?.currentKnown !== false,
@@ -363,6 +373,12 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
             (point.total ?? 0) + (classifyAccountType(acc.type) === 'liability' ? -v : v);
         totals.set(s.date, point);
       }
+      for (const [date, point] of totals)
+        for (const [currency, left] of giftCardsWorth(giftCards, date)) {
+          const v = convertAmount(left, currency, cur, rates, { mode: 'on', date });
+          if (v === null) point.accountsWithoutRate.push(`gift_cards_${currency}`);
+          else if (point.total !== null) point.total += v;
+        }
       let current = 0;
       const accountsWithoutRate: string[] = [];
       for (const a of accounts) {
@@ -370,12 +386,16 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
         if (v !== null) current += classifyAccountType(a.type) === 'liability' ? -v : v;
         else accountsWithoutRate.push(a.id);
       }
+      const known = !accountsWithoutRate.length || accountsWithoutRate.length < accounts.length;
+      for (const [currency, left] of giftCardsWorth(giftCards, todayLocal())) {
+        const v = convertAmount(left, currency, cur, rates, { mode: 'latest' });
+        if (v !== null) current += v;
+        else accountsWithoutRate.push(`gift_cards_${currency}`);
+      }
       return result({
         currency: cur,
-        current:
-          accountsWithoutRate.length && accountsWithoutRate.length === accounts.length
-            ? null
-            : amount(current, cur),
+        current: known ? amount(current, cur) : null,
+        giftCardsCounted: settings.giftCardsInNetWorth === true,
         accountsWithoutRate,
         history: [...totals.entries()]
           .sort((a, b) => a[0].localeCompare(b[0]))
@@ -393,7 +413,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     {
       title: 'Current monthly spending plan',
       description:
-        'Expected monthly income less bills, subscriptions, planned savings and spending outside bill categories through today. Hidden accounts are excluded. Identify default savings as an assumption. A null remaining amount means missing rates or no scheduled income.',
+        'What is left to spend this month: income (set by hand, or what came in and the pay still to come) less bills and subscriptions, a share of bills that come less often than monthly, planned one-off costs, savings, and everything spent outside bills through today. Hidden accounts are excluded. savingsSet false means no savings amount was given. A null remaining amount means an exchange rate is missing or no income is known.',
       inputSchema: {
         currency: z
           .string()
@@ -505,6 +525,88 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
         })),
       });
     },
+  );
+
+  /** The rest answers as the app's own Ask page does: short lines, added up by the same code. */
+  const look = async (asked: Partial<Lookup> & Pick<Lookup, 'kind'>) => {
+    const books = await openBooks(db, settings, todayLocal());
+    const { label, found } = await lookUp(books, lookupSchema.parse(asked));
+    return {
+      content: [{ type: 'text' as const, text: `${label}\n${found}` }],
+      structuredContent: { label, found },
+    };
+  };
+  const during = { from: ymd.optional(), to: ymd.optional() };
+
+  server.registerTool(
+    'search_items',
+    {
+      title: 'Search single items bought',
+      description:
+        'Single items on receipts and in online orders, by shop or by words in the item, newest first.',
+      inputSchema: { query: z.string().max(100).optional(), ...during },
+      annotations: READ,
+    },
+    ({ query, from, to }) => look({ kind: 'receipts', text: query, from, to }),
+  );
+
+  server.registerTool(
+    'investment_activity',
+    {
+      title: 'Trades, dividends and gains',
+      description:
+        'Buys, sells, dividends, interest and fees in a date range (this year when none is given), with the gains from sales, first bought is first sold. The query is a symbol or a name.',
+      inputSchema: { query: z.string().max(100).optional(), ...during },
+      annotations: READ,
+    },
+    ({ query, from, to }) => look({ kind: 'trades', text: query, from, to }),
+  );
+
+  server.registerTool(
+    'shared_costs',
+    {
+      title: 'Costs shared with others',
+      description:
+        "Who owes what for costs shared with other people, such as roommates. With a person's name, every purchase and payment with them.",
+      inputSchema: { person: z.string().max(100).optional() },
+      annotations: READ,
+    },
+    ({ person }) => look({ kind: 'shared', text: person }),
+  );
+
+  server.registerTool(
+    'savings_goals',
+    {
+      title: 'Savings goals',
+      description: 'How far each goal is, and what it needs each month.',
+      inputSchema: {},
+      annotations: READ,
+    },
+    () => look({ kind: 'goals' }),
+  );
+
+  server.registerTool(
+    'gift_cards',
+    {
+      title: 'Gift cards and passes',
+      description:
+        'What is left on gift cards and when cards, memberships and tickets run out. Their codes are never included.',
+      inputSchema: {},
+      annotations: READ,
+    },
+    () => look({ kind: 'cards' }),
+  );
+
+  server.registerTool(
+    'cards_and_loans',
+    {
+      title: 'Credit cards and loans',
+      description:
+        'What is owed on each credit card and loan, its interest, when the next payment is due, the least it takes and whether it is paid.',
+      inputSchema: {},
+      annotations: READ,
+    },
+    () => look({ kind: 'debts' }),
   );
 
   // ---- Write tools: off by default, separate group --------------------------

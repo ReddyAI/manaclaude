@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useUnistyles } from 'react-native-unistyles';
 import { haptic, type HapticEvent } from '../haptics';
+import { Press, type PressProps } from './Press';
 
-export interface PressableScaleProps extends Omit<PressableProps, 'style' | 'children'> {
+export interface PressableScaleProps extends Omit<PressProps, 'style' | 'children'> {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   /** Style of the animated wrapper (use for flex: 1 in rows). */
@@ -30,7 +31,7 @@ export function PressableScale({
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
     <Animated.View style={[containerStyle, animated]}>
-      <Pressable
+      <Press
         {...rest}
         disabled={disabled}
         accessibilityRole={rest.accessibilityRole ?? 'button'}
@@ -42,14 +43,17 @@ export function PressableScale({
           scale.set(withTiming(1, { duration: theme.motion.fast }));
           onPressOut?.(e);
         }}
-        onPress={(e) => {
-          if (pressHaptic) haptic(pressHaptic);
-          onPress?.(e);
-        }}
+        onPress={
+          onPress &&
+          ((e) => {
+            if (pressHaptic) haptic(pressHaptic);
+            onPress(e);
+          })
+        }
         style={style}
       >
         {children}
-      </Pressable>
+      </Press>
     </Animated.View>
   );
 }

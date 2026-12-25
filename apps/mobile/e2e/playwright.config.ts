@@ -14,7 +14,7 @@ import type { E2eOptions } from './fixtures';
  */
 
 const portBase = Number(process.env.E2E_PORT_BASE ?? 8790);
-const outDir = process.env.E2E_OUT_DIR ?? path.join(os.tmpdir(), 'billionaire-e2e-results');
+const outDir = process.env.E2E_OUT_DIR ?? path.join(os.tmpdir(), 'passbook-e2e-results');
 
 export const WEB_PORT = portBase;
 
@@ -23,7 +23,7 @@ export default defineConfig<E2eOptions>({
   testMatch: '*.spec.ts',
   outputDir: path.join(outDir, 'artifacts'),
   globalSetup: './harness/globalSetup.ts',
-  // Each width has its own Worker, but tests within a width share it.
+  // Each width has its own Worker. Tests within a width share it, until one fails.
   fullyParallel: false,
   workers: 1,
   timeout: 60_000,

@@ -10,11 +10,13 @@ import { isBalanceUnknown } from '../../data/manualBalance';
 import { useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { Amount } from '../currency/Amount';
+import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 
 /** An account's balance and how it got there. Dragging along the chart reads any day. */
 export function BalanceHero({ account }: { account: Account }) {
   const data = useFinance();
   const today = useToday();
+  const display = useMoneyDisplay();
   const [scrub, setScrub] = useState<number | null>(null);
   const debt = classifyAccountType(account.type) === 'liability';
   const label = debt ? 'Owed' : 'Balance';
@@ -35,7 +37,8 @@ export function BalanceHero({ account }: { account: Account }) {
   const first = history[0];
   const point = scrub === null ? undefined : history[scrub];
   const shown = point?.value ?? account.balance;
-  const change = first ? shown - first.value : 0;
+  // In the currency the balance above it is shown in.
+  const change = display.present(first ? shown - first.value : 0, account.currency).main;
   return (
     <Hero
       label={point ? `${label} on ${formatShortDate(point.date, today)}` : label}
@@ -43,12 +46,13 @@ export function BalanceHero({ account }: { account: Account }) {
         first && history.length >= 2 ? (
           <HStack gap="xs">
             <MoneyText
-              amount={change}
-              currency={account.currency}
+              amount={change.amount}
+              currency={change.currency}
               size="small"
               // More owed is not good news, so a debt's change has no colour.
               colorize={debt ? 'none' : 'signed'}
               format={{ cents: 'never', sign: 'always' }}
+              testID="account-change"
             />
             <Text variant="label" tone="muted">
               {`since ${formatShortDate(first.date, today)}`}

@@ -74,7 +74,7 @@ const readingSchema = z.object({
 export async function readStatement(
   db: D1Database,
   sha256: string,
-  ai: () => AiClient,
+  ai: () => Promise<AiClient>,
   pdf: Uint8Array<ArrayBuffer>,
   fileName: string,
   fallbackCurrency: CurrencyCode,
@@ -88,7 +88,7 @@ export async function readStatement(
     .first<string>('pdf_reading');
   const json: unknown = saved
     ? JSON.parse(saved)
-    : await completeJson(ai(), {
+    : await completeJson(await ai(), {
         system: SYSTEM,
         prompt: 'Extract the account details and every transaction from this statement.',
         schema: STATEMENT_SCHEMA,

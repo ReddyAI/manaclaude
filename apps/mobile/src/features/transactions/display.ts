@@ -1,7 +1,13 @@
 import {
   ACTIVE_TRANSFER_LINK_STATUSES,
   formatDayHeader,
+  formatMoney,
+  personOn,
+  type Id,
   type LocalDate,
+  type MinorUnits,
+  type SharedPurchase,
+  type Tag,
   type Transaction,
   type TransferLink,
 } from '@manaclaude/shared';
@@ -12,12 +18,29 @@ import type { Lookups } from '../../data/selectors';
  * A linked transfer is one row: the "out" side, labelled "From to To".
  */
 
+/** The parts of a split that belong in a list, when some of them don't. */
+export interface MatchedPart {
+  amount: MinorUnits;
+  /** Of the biggest one. */
+  categoryId: Id | null;
+  /** Whose they are, when a filter asks for what other people owe. */
+  people?: readonly Id[];
+}
+
 export interface TransactionListRow {
   key: string;
   txn: Transaction;
   title: string;
   subtitle: string;
   transfer: TransferLink | null;
+  /** The row stands for only this much of the split. */
+  part?: MatchedPart;
+  /** What the amount is when it isn't all of the purchase, or isn't yours: "Your share of $100.00". */
+  about?: string;
+  /** Money on this person's account: a payment from them, or something bought for them. */
+  person?: Tag;
+  /** Not your spending or income, so the amount has no colour. */
+  neutral?: boolean;
 }
 
 export type TransactionListItem =
@@ -74,11 +97,58 @@ function ownTransferTitle(txn: Transaction, link: TransferLink, lookups: Lookups
   return `${out ? 'To' : 'From'} ${name ?? 'another account'}`;
 }
 
+/** "Sam", "Sam and Priya" or "3 people". */
+export function peopleText(ids: readonly Id[], lookups: Pick<Lookups, 'shared'>): string {
+  const names = [...new Set(ids)].map((id) => lookups.shared.people.get(id)?.name ?? 'Someone');
+  return names.length <= 2 ? names.join(' and ') : `${names.length} people`;
+}
+
+const biggest = (list: readonly Transaction[]) =>
+  list.reduce((a, b) => (Math.abs(b.amount) > Math.abs(a.amount) ? b : a));
+
+/** Your own part of a shared purchase, for its category and tags. Null when there is none, or several. */
+export function ownPart(txn: Transaction, lookups: Pick<Lookups, 'shared'>): Transaction | null {
+  const mine = lookups.shared.purchases.get(txn.id)?.mine;
+  return mine?.length === 1 ? mine[0]! : null;
+}
+
+/** The transaction a picked category goes on; null where a row has no category of its own. */
+export function categoryTarget(txn: Transaction, lookups: Lookups): Transaction | null {
+  if (activeLink(txn, lookups) || personOn(txn)) return null;
+  return txn.isSplitParent ? ownPart(txn, lookups) : txn;
+}
+
+/** What a row says about a purchase shared with others, and which part of it is shown. */
+function describeShared(
+  shared: SharedPurchase,
+  lookups: Lookups,
+  own: boolean,
+): Pick<TransactionListRow, 'part' | 'about' | 'neutral'> {
+  const { whole, mine, myAmount, others } = shared;
+  const total = formatMoney(Math.abs(whole.amount), whole.currency);
+  const names = peopleText(
+    others.map((o) => o.person),
+    lookups,
+  );
+  if (mine.length === 0)
+    return { about: `${whole.amount < 0 ? 'For' : 'From'} ${names}`, neutral: true };
+  const { categoryId } = biggest(mine);
+  // An account's own list has to add up to its balance, so there the whole charge shows.
+  if (own)
+    return {
+      part: { amount: whole.amount, categoryId },
+      about: `Shared, yours is ${formatMoney(Math.abs(myAmount), whole.currency)}`,
+    };
+  return { part: { amount: myAmount, categoryId }, about: `Your share of ${total}` };
+}
+
 export function describeTransaction(
   txn: Transaction,
   lookups: Lookups,
   /** true in one account's own list, which need not repeat the account's name on every row. */
   own = false,
+  /** What of a split belongs in this list, when it isn't all of it. */
+  part?: MatchedPart,
 ): TransactionListRow {
   const link = activeLink(txn, lookups);
   if (link) {
@@ -91,19 +161,57 @@ export function describeTransaction(
     };
   }
   const account = own ? undefined : lookups.accountsById.get(txn.accountId);
-  const category = txn.categoryId ? lookups.categoriesById.get(txn.categoryId) : undefined;
-  const parts = [category?.name ?? 'Uncategorized', account?.name].filter((p): p is string =>
-    Boolean(p),
-  );
-  if (txn.pending) parts.unshift('Pending');
-  if (txn.isSplitParent) parts.unshift('Split');
-  return { key: txn.id, txn, title: txn.name, subtitle: parts.join(' · '), transfer: null };
+  const row: TransactionListRow = {
+    key: txn.id,
+    txn,
+    title: txn.name,
+    subtitle: '',
+    transfer: null,
+    part,
+  };
+  const personId = personOn(txn);
+  const person = personId ? lookups.shared.people.get(personId) : undefined;
+  const shared = lookups.shared.purchases.get(txn.id);
+  if (part?.people) {
+    const total = formatMoney(Math.abs(txn.amount), txn.currency);
+    row.about =
+      part.people.length === 1
+        ? `${peopleText(part.people, lookups)}'s share of ${total}`
+        : `Their share of ${total}`;
+    row.neutral = true;
+  } else if (part) row.about = `Part of ${formatMoney(Math.abs(txn.amount), txn.currency)}`;
+  else if (person) {
+    row.about = txn.amount > 0 ? `${person.name} paid you back` : `On ${person.name}'s account`;
+    row.person = person;
+    row.neutral = true;
+  } else if (shared) Object.assign(row, describeShared(shared, lookups, own));
+  else if (txn.isSplitParent) row.about = 'Split';
+
+  const categoryId = row.part ? row.part.categoryId : txn.categoryId;
+  const category = categoryId ? lookups.categoriesById.get(categoryId) : undefined;
+  row.subtitle = [
+    txn.pending ? 'Pending' : undefined,
+    row.about,
+    // Money on someone's account is in none of your categories.
+    row.neutral ? undefined : (category?.name ?? 'Uncategorized'),
+    account?.name,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return row;
 }
 
 /** Lists describe every row again after a change; most of them say the same as before. */
 export function sameRow(a: TransactionListRow, b: TransactionListRow): boolean {
   return (
-    a.txn === b.txn && a.title === b.title && a.subtitle === b.subtitle && a.transfer === b.transfer
+    a.txn === b.txn &&
+    a.title === b.title &&
+    a.subtitle === b.subtitle &&
+    a.transfer === b.transfer &&
+    a.part?.amount === b.part?.amount &&
+    a.part?.categoryId === b.part?.categoryId &&
+    a.about === b.about &&
+    a.person === b.person
   );
 }
 
@@ -112,8 +220,12 @@ export function groupByDay(
   transactions: readonly Transaction[],
   lookups: Lookups,
   today: string,
-  /** One account's list shows both sides of a transfer; the combined list shows it once. */
-  options: { bothSides?: boolean } = {},
+  options: {
+    /** One account's list shows both sides of a transfer; the combined list shows it once. */
+    bothSides?: boolean;
+    /** Splits of which only some parts belong in the list (see findTransactions). */
+    partial?: ReadonlyMap<Id, MatchedPart>;
+  } = {},
 ): TransactionListItem[] {
   const items: TransactionListItem[] = [];
   let currentDay = '';
@@ -128,7 +240,10 @@ export function groupByDay(
         date: t.date,
       });
     }
-    items.push({ type: 'row', ...describeTransaction(t, lookups, options.bothSides) });
+    items.push({
+      type: 'row',
+      ...describeTransaction(t, lookups, options.bothSides, options.partial?.get(t.id)),
+    });
   }
   return items;
 }

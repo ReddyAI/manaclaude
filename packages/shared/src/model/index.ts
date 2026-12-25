@@ -10,5 +10,7 @@ export * from './investment';
 export * from './receipt';
 export * from './fx';
 export * from './settings';
+export * from './sharing';
+export * from './view';
 export * from './connector';
 export * from './dataset';

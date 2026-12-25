@@ -1,4 +1,3 @@
-import { FlashList } from '@shopify/flash-list';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import type { Transaction } from '@manaclaude/shared';
@@ -8,12 +7,15 @@ import { ChipRow } from '../../design/components/ChipRow';
 import { Chip } from '../../design/components/Controls';
 import { EmptyState } from '../../design/components/Decor';
 import { ListInset } from '../../design/components/Layout';
+import { List } from '../../design/components/List';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useLookups } from '../../data/selectors';
+import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { CurrencyChip } from '../currency/CurrencyChip';
+import { answerAsk } from '../sharing/actions';
 import { markAllReviewed, setReviewed } from './actions';
 import { buildReviewQueue, reviewGroups, type ReviewItem } from './reviewQueue';
 import { skipReview, useSkippedReviews } from './reviewSkips';
@@ -29,11 +31,12 @@ export function ReviewQueueList() {
   const data = useFinance();
   const lookups = useLookups();
   const skipped = useSkippedReviews();
+  const { sharing } = useSettings();
   const [open, setOpen] = useState<Transaction | null>(null);
   const [group, setGroup] = useState<string | null>(null);
   const queue = useMemo(
-    () => buildReviewQueue(data.transactions, lookups, skipped),
-    [data.transactions, lookups, skipped],
+    () => buildReviewQueue(data.transactions, lookups, skipped, sharing),
+    [data.transactions, lookups, skipped, sharing],
   );
   const skippedCount = queue.filter((i) => i.skipped).length;
   const groups = useMemo(() => reviewGroups(queue), [queue]);
@@ -81,7 +84,7 @@ export function ReviewQueueList() {
         </ChipRow>
       ) : null}
       <ListInset>
-        <FlashList<ReviewItem>
+        <List<ReviewItem>
           data={shown}
           keyExtractor={(i) => i.txn.id}
           contentContainerStyle={styles.listContent}
@@ -102,6 +105,9 @@ export function ReviewQueueList() {
               onReviewed={(i) => setReviewed(i.txn.id, true)}
               onSkip={(i) => skipReview(i.txn.id)}
               onOpen={(i) => setOpen(i.txn)}
+              onAnswer={(i) => {
+                if (i.ask) answerAsk(i.txn.id, i.ask);
+              }}
             />
           )}
         />

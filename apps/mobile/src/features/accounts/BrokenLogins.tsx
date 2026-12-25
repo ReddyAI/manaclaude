@@ -37,6 +37,7 @@ export function BrokenLogins() {
               accessibilityLabel={kite ? 'Log in to Zerodha' : `Repair ${c.institutionName}`}
               size="sm"
               testID={`repair-banner-${c.id}`}
+              yours
               onPress={() => {
                 haptic('confirm');
                 void startRepair(c).then(

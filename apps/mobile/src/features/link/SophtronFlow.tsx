@@ -429,7 +429,7 @@ function Credentials({
         <Text variant="headline">{institution.name}</Text>
         <Text variant="caption" tone="muted">
           {
-            "Use the same sign-in as the bank's website. Your password goes to Sophtron once, to sign in. Billionaire does not keep it."
+            "Use the same sign-in as the bank's website. Your password goes to Sophtron once, to sign in. Passbook does not keep it."
           }
         </Text>
         <TextField

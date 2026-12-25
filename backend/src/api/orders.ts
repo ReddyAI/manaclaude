@@ -1,29 +1,39 @@
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import { parseDateWithFormat } from '@manaclaude/shared';
+import {
+  parseDateWithFormat,
+  type OrderKeyCreateResponse,
+  type OrderKeyResponse,
+} from '@manaclaude/shared';
 import type { Env } from '../env';
+import { runCategorization } from '../ai/jobs/categorize';
 import type { AppDeps } from './app';
 import {
   applyOrder,
   deleteOrder,
   dismissOrder,
   importOrders,
+  linesOf,
   listOrders,
   matchOrder,
 } from '../services/orders';
+import { createOrderKey, deleteOrderKey, getOrderKey } from '../services/order-key';
 import { badRequest } from '../util/errors';
 import { nowIso } from '../util/ids';
 
 /**
- * Shop orders (v1: Amazon's order-history export, read on the phone). The app
- * sends the orders; the Worker matches them to charges and can split a charge
- * by item. See docs/handoff/claude-log.md, "Amazon orders".
+ * Shop orders. The Chrome extension (extensions/orders) sends what it read on
+ * Amazon's and Target's own pages, with a key that can do nothing else; the app
+ * sends Amazon's order-history file. The Worker matches the orders to charges
+ * and can split a charge by item. See docs/handoff/claude-log.md.
  */
 
 type AppEnv = { Bindings: Env; Variables: { deps: AppDeps } };
 type C = Context<AppEnv>;
 
 export const MAX_ORDERS_PER_IMPORT = 2000;
+/** How long a split by item waits for the AI to sort its lines. */
+const SORT_WAIT_MS = 12_000;
 
 async function parse<T extends z.ZodTypeAny>(c: C, schema: T): Promise<z.infer<T>> {
   let json: unknown;
@@ -85,7 +95,7 @@ const orderSchema = z
 
 const importSchema = z
   .object({
-    source: z.literal('amazon'),
+    source: z.enum(['amazon', 'target']),
     orders: z
       .array(orderSchema)
       .max(MAX_ORDERS_PER_IMPORT, `Send at most ${MAX_ORDERS_PER_IMPORT} orders at a time.`),
@@ -99,6 +109,21 @@ export function registerOrderRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const b = await parse(c, importSchema);
     const now = nowIso(c.get('deps').now?.());
     return c.json(await importOrders(c.env.DB, b.source, b.orders, now));
+  });
+
+  // The key for the Chrome extension: made and taken back with the app's own token.
+  app.get('/v1/orders/key', async (c) =>
+    c.json({ key: await getOrderKey(c.env.DB) } satisfies OrderKeyResponse),
+  );
+  app.post('/v1/orders/key', async (c) =>
+    c.json(
+      (await createOrderKey(c.env.DB, c.get('deps').now?.())) satisfies OrderKeyCreateResponse,
+      201,
+    ),
+  );
+  app.delete('/v1/orders/key', async (c) => {
+    await deleteOrderKey(c.env.DB);
+    return c.json({ key: null } satisfies OrderKeyResponse);
   });
 
   app.get('/v1/orders', async (c) => c.json(await listOrders(c.env.DB, c.req.query())));
@@ -117,7 +142,17 @@ export function registerOrderRoutes<E extends AppEnv>(hono: Hono<E>): void {
     c.json({ order: await dismissOrder(c.env.DB, c.req.param('id')) }),
   );
 
-  app.post('/v1/orders/:id/apply', async (c) =>
-    c.json(await applyOrder(c.env.DB, c.req.param('id'))),
-  );
+  app.post('/v1/orders/:id/apply', async (c) => {
+    const applied = await applyOrder(c.env.DB, c.req.param('id'));
+    // What each item is decides its category. Without an answer in time the
+    // lines keep the charge's own category, and the night's run looks again.
+    const sorted = runCategorization(
+      c.env,
+      { ids: applied.children.map((t) => t.id) },
+      c.get('deps'),
+    ).catch(() => null);
+    c.executionCtx.waitUntil(sorted);
+    await Promise.race([sorted, new Promise((done) => setTimeout(done, SORT_WAIT_MS))]);
+    return c.json({ ...applied, children: await linesOf(c.env.DB, applied.parent.id) });
+  });
 }

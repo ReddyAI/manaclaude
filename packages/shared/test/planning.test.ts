@@ -5,6 +5,8 @@ import {
   buildTreatmentContext,
   computeBudgetMonth,
   fireTarget,
+  flexMoney,
+  likelyFlexType,
   goalProgress,
   monthlyEquivalent,
   monthlyPeriod,
@@ -12,7 +14,7 @@ import {
   priceIncrease,
   projectFire,
   realReturn,
-  spendingPlan,
+  untilPayday,
   upcomingCharges,
   weeklyPeriod,
   type CategoryBudget,
@@ -144,35 +146,54 @@ function recurring(
   };
 }
 
-describe('Spending Plan', () => {
-  it('income minus bills and savings is what you can spend', () => {
-    const items = [
-      recurring({ id: 'pay', kind: 'income', frequency: 'biweekly', expectedAmount: 400_000 }),
-      recurring({ id: 'rent', categoryId: 'rent', expectedAmount: -200_000 }),
-      recurring({ id: 'ins', categoryId: 'car', frequency: 'semiannual', expectedAmount: -60_000 }),
-      recurring({ id: 'old', expectedAmount: -99_999, status: 'cancelled' }),
-    ];
-    const plan = spendingPlan({
-      recurring: items,
-      savings: 100_000,
-      spentByCategory: { rent: 200_000, car: 60_000, dining: 30_000, groceries: 50_000 },
-      convert: (a) => a,
-    });
-    expect(plan.income).toBe(Math.round((400_000 * 26) / 12));
-    expect(plan.bills).toBe(200_000 + 10_000);
-    expect(plan.leftToSpend).toBe(plan.income - 210_000 - 100_000);
-    expect(plan.flexibleSpent).toBe(80_000);
-    expect(plan.remaining).toBe(plan.leftToSpend - 80_000);
+describe('the kind of a budget nobody has said', () => {
+  const bill = (patch: Partial<RecurringItem>) =>
+    recurring({ id: 'r', categoryId: 'home', expectedAmount: -150_000, ...patch });
+  const home = { categoryId: 'home', amount: 160_000, currency: 'USD' };
+  it('is fixed or non-monthly when bills take most of it', () => {
+    expect(likelyFlexType(home, [bill({})])).toBe('fixed');
+    expect(likelyFlexType(home, [bill({ frequency: 'annual', expectedAmount: -1_800_000 })])).toBe(
+      'non_monthly',
+    );
   });
+  it('is flexible without bills, or with one that takes a small part', () => {
+    expect(likelyFlexType(home, [])).toBe('flexible');
+    expect(likelyFlexType(home, [bill({ expectedAmount: -5_000 })])).toBe('flexible');
+    for (const other of [
+      { status: 'cancelled' as const },
+      { categoryId: 'food' },
+      { currency: 'INR' },
+      { kind: 'transfer' as const },
+    ])
+      expect(likelyFlexType(home, [bill(other)])).toBe('flexible');
+  });
+});
 
-  it('converts non-USD items into the report currency', () => {
-    const plan = spendingPlan({
-      recurring: [recurring({ id: 'sip', currency: 'INR', expectedAmount: -8_800_000 })],
-      savings: 0,
-      spentByCategory: {},
-      convert: (a, c) => (c === 'INR' ? Math.round(a / 88) : a),
+describe("Flex mode's one number", () => {
+  const month = run(
+    '2026-10',
+    [
+      budget('2026-09', 'dining', 20_000, true, 'flexible'),
+      budget('2026-10', 'dining', 20_000, true, 'flexible'),
+      budget('2026-10', 'groceries', 40_000, false),
+      budget('2026-10', 'rent', 200_000, false, 'fixed'),
+    ],
+    {
+      '2026-09': { dining: 15_000 },
+      '2026-10': { dining: 8_000, groceries: 30_000, rent: 200_000, gifts: 6_000, phone: 5_000 },
+    },
+  );
+  it('is what is left of the flexible budgets, less spending without a budget', () => {
+    // 5,000 came along from September; the phone is a bill, so it is left out.
+    expect(flexMoney(month, { dining: 8_000, groceries: 30_000, gifts: 6_000 })).toEqual({
+      budgeted: 65_000,
+      spent: 44_000,
+      left: 21_000,
+      unbudgeted: 6_000,
     });
-    expect(plan.bills).toBe(100_000);
+  });
+  it('goes below 0 when more was spent', () => {
+    expect(flexMoney(month, { gifts: 40_000 }).left).toBe(27_000 - 40_000);
   });
 });
 
@@ -282,6 +303,35 @@ describe('recurring helpers', () => {
       'rent@2026-11-10',
       'wk@2026-11-13',
     ]);
+  });
+
+  it('finds what is due before the next payday', () => {
+    const items = [
+      recurring({
+        id: 'pay',
+        kind: 'income',
+        frequency: 'biweekly',
+        nextDueDate: '2026-11-20',
+        expectedAmount: 400_000,
+      }),
+      recurring({ id: 'today', nextDueDate: '2026-11-05', expectedAmount: -1 }),
+      recurring({ id: 'wk', frequency: 'weekly', nextDueDate: '2026-11-10', expectedAmount: -1 }),
+      recurring({ id: 'same-day', nextDueDate: '2026-11-20', expectedAmount: -1 }),
+      recurring({ id: 'after', nextDueDate: '2026-11-25', expectedAmount: -1 }),
+    ];
+    const out = untilPayday(items, '2026-11-05')!;
+    expect(out.payday).toBe('2026-11-20');
+    expect(out.item.id).toBe('pay');
+    expect(out.charges.map((c) => `${c.item.id}@${c.date}`)).toEqual([
+      'today@2026-11-05',
+      'wk@2026-11-10',
+      'wk@2026-11-17',
+    ]);
+    // Money that arrives today is here already, and without a known payday there is no answer.
+    expect(
+      untilPayday([recurring({ ...items[0]!, nextDueDate: '2026-11-05' })], '2026-11-05')?.payday,
+    ).toBe('2026-11-19');
+    expect(untilPayday(items.slice(1), '2026-11-05')).toBeNull();
   });
 });
 

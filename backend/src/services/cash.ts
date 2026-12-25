@@ -7,6 +7,7 @@ import { badRequest, conflict } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
 import { getTransaction, makeTransaction } from './transactions';
 import { accountForWrite, guardedWrite } from './account-writes';
+import { NOT_A_DEBT } from './accounts';
 import { cashRequest } from './cash-requests';
 import { validateTransactionDate } from './transaction-validation';
 
@@ -43,7 +44,7 @@ function newWallet(input: CashWallet, now: string): Account {
     includeInNetWorth: true,
     hidden: false,
     isDefaultCash: input.isDefault ?? false,
-    interestRate: null,
+    ...NOT_A_DEBT,
     openedOn: now.slice(0, 10),
     createdAt: now,
     updatedAt: now,

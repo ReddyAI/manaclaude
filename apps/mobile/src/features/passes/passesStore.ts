@@ -1,11 +1,12 @@
 import type { Pass, PassBody } from '@manaclaude/shared';
 import { useSyncExternalStore } from 'react';
-import { errorText, isSuperseded } from '../../data/backend/client';
+import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
 import {
   getBackendConfig,
   isBackendReady,
   subscribeBackendConfig,
 } from '../../data/backend/config';
+import { holdKind, readHeldKinds, withHeldKind } from './heldKinds';
 import { deletePass, listPasses, putPass } from './passesApi';
 
 /**
@@ -61,6 +62,48 @@ function replace(id: string, pass: Pass | null): void {
   set({ passes: sorted(pass ? [...list, pass] : list) });
 }
 
+/** The backend that refused a kind of barcode in this session: it is older than this app. */
+let olderScope = '';
+
+/**
+ * Sends the pass. A backend from before kinds of barcode refuses the whole
+ * pass over that one field: it then gets the rest, and the kind stays here.
+ */
+async function send(id: string, body: PassBody): Promise<Pass> {
+  const asked = scope;
+  const { codeKind, ...rest } = body;
+  if (!codeKind || olderScope !== asked) {
+    try {
+      const saved = await putPass(id, codeKind ? body : rest);
+      void holdKind(asked, id, null);
+      return saved;
+    } catch (e) {
+      const refused =
+        e instanceof BackendError && e.status === 400 && e.message.includes('codeKind');
+      if (!refused || !codeKind) throw e;
+      olderScope = asked;
+    }
+  }
+  const saved = await putPass(id, rest);
+  if (body.code !== null) await holdKind(asked, id, { kind: codeKind, code: body.code });
+  return { ...saved, codeKind };
+}
+
+/** Gives a newer backend the kinds that were held here for it. */
+async function handOver(passes: readonly Pass[], shown: readonly Pass[]): Promise<void> {
+  const asked = scope;
+  for (const [i, pass] of passes.entries()) {
+    if (asked !== scope) return;
+    const { codeKind, id, createdAt: _c, updatedAt: _u, ...rest } = shown[i]!;
+    // An older backend leaves the field out of its answer.
+    if (pass.codeKind !== null || !codeKind) continue;
+    await putPass(id, { ...rest, codeKind }).then(
+      () => holdKind(asked, id, null),
+      () => {},
+    );
+  }
+}
+
 /** Loads the list. Calls made while one is on its way share it. */
 export function loadPasses(): Promise<void> {
   watch();
@@ -69,10 +112,13 @@ export function loadPasses(): Promise<void> {
   if (inFlight) return inFlight;
   const asked = scope;
   set({ loading: true, error: null });
-  const run: Promise<void> = listPasses()
+  const run: Promise<void> = Promise.all([listPasses(), readHeldKinds(asked)])
     .then(
-      (passes) => {
-        if (asked === scope) set({ passes: sorted(passes), loading: false });
+      ([passes, held]) => {
+        if (asked !== scope) return;
+        const shown = passes.map((p) => withHeldKind(p, held));
+        set({ passes: sorted(shown), loading: false });
+        void handOver(passes, shown);
       },
       (e: unknown) => {
         if (asked !== scope || isSuperseded(e)) return;
@@ -100,7 +146,7 @@ export async function savePass(id: string, body: PassBody, now: Date = new Date(
   const shown: Pass = { id, ...body, createdAt: before?.createdAt ?? stamp, updatedAt: stamp };
   replace(id, shown);
   try {
-    const saved = await putPass(id, body);
+    const saved = await send(id, body);
     if (asked === scope && state.passes?.find((p) => p.id === id) === shown) replace(id, saved);
     return saved;
   } catch (e) {
@@ -118,6 +164,7 @@ export async function removePass(id: string): Promise<void> {
   replace(id, null);
   try {
     await deletePass(id);
+    void holdKind(asked, id, null);
   } catch (e) {
     const now = state.passes?.find((p) => p.id === id);
     if (asked === scope && before && !now) replace(id, before);
@@ -143,5 +190,6 @@ export function usePasses(): PassesState {
 export function resetPassesForTests(): void {
   state = EMPTY;
   scope = '';
+  olderScope = '';
   inFlight = null;
 }

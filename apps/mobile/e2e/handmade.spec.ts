@@ -32,11 +32,15 @@ test('a subscription added by hand, then deleted', async ({ page, api }) => {
   });
   expect(made!.id).toMatch(/^rec_user_[a-z0-9]{20}$/);
 
+  // Once the form has slid away the focus goes back to the button that opened it, and the page
+  // scrolls up to that button. A press on a row further down has to wait for it.
+  await expect(page.getByTestId('recurring-add')).toBeFocused();
   await page.getByTestId(`recurring-${made!.id}`).click();
-  await expect(page.getByText(/Added by you\./)).toBeVisible();
+  await expect(page.getByTestId('screen-bill')).toBeVisible();
+  await expect(page.getByText('Every month, added by you')).toBeVisible();
+  await page.getByTestId('recurring-delete-start').click();
   await page.getByTestId('recurring-delete').click();
-  await expect(page.getByTestId('recurring-delete-confirm')).toBeVisible();
-  await page.getByTestId('recurring-delete').click();
+  await expect(page.getByTestId('screen-recurring')).toBeVisible();
   await expect(page.getByTestId(`recurring-${made!.id}`)).toHaveCount(0);
   expect((await api.dataset()).recurring.some((r) => r.id === made!.id)).toBe(false);
 });

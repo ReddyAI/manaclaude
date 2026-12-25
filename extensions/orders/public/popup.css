@@ -1,0 +1,192 @@
+/* Passbook's midnight look, light and dark. */
+:root {
+  color-scheme: light dark;
+  --canvas: #f4f6fb;
+  --surface: #ffffff;
+  --fill: #e8edf7;
+  --border: #dbe2ef;
+  --text: #0b1530;
+  --muted: #55607a;
+  --accent: #1f5fd6;
+  --on-accent: #ffffff;
+  --problem: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #000814;
+    --surface: #08142a;
+    --fill: #16233f;
+    --border: #1c2a48;
+    --text: #e8ecf5;
+    --muted: #a3adc4;
+    --accent: #699fff;
+    --on-accent: #000814;
+    --problem: #ff8a84;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  width: 340px;
+  margin: 0;
+  padding: 16px;
+  background: var(--canvas);
+  color: var(--text);
+  font:
+    14px/1.45 system-ui,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+form {
+  display: grid;
+  gap: 8px;
+}
+
+input[type='password'],
+select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.main {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+button.quiet {
+  min-height: 28px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  background: none;
+  color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.card {
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.card .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card p {
+  margin: 8px 0 0;
+}
+
+.card .more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 4px;
+}
+
+.problem {
+  margin-top: 12px;
+  color: var(--problem);
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+footer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

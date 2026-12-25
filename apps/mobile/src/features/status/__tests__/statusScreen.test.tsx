@@ -56,7 +56,7 @@ describe('status screen', () => {
       'Your backend runs ccccccc.',
     );
     expect(screen.getByTestId('status-app-build')).toHaveTextContent(/from aaaaaaa\./);
-    expect(screen.getByTestId('status-app-newer')).toHaveTextContent(/billionaire-bbbbbbb\.apk/);
+    expect(screen.getByTestId('status-app-newer')).toHaveTextContent(/passbook-bbbbbbb\.apk/);
     expect(screen.getByTestId('status-worker-behind')).toHaveTextContent(
       /main has 2 commits your backend does not run yet/,
     );

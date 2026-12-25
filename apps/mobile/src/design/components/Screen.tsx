@@ -1,17 +1,19 @@
 import { useContext, useRef, type ReactElement, type ReactNode } from 'react';
 import {
-  Pressable,
   ScrollView,
   View,
   type RefreshControlProps,
   type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { goBack } from '../../navigation/navigate';
 import { useTabReselect } from '../../navigation/tabReselect';
-import { PageTrail } from '../pageTrail';
+import { HeaderTool, PageTrail } from '../pageTrail';
+import { useScreenLayer } from '../reach';
 import { IconButton } from './Button';
 import { useWide } from './Columns';
+import { Press } from './Press';
 import { Text } from './Text';
 
 export interface ScreenProps {
@@ -65,6 +67,9 @@ export function Screen({
   titleLongPressHint,
   testID,
 }: ScreenProps) {
+  const root = useRef<ViewInstance>(null);
+  useScreenLayer(root, title);
+  const tool = useContext(HeaderTool);
   const scroller = useRef<ScrollViewInstance>(null);
   const pageTrail = useContext(PageTrail);
   const wide = useWide();
@@ -102,7 +107,7 @@ export function Screen({
         </View>
       ) : null}
       {onTitleLongPress ? (
-        <Pressable
+        <Press
           style={styles.titleBlock}
           onLongPress={onTitleLongPress}
           accessibilityRole="header"
@@ -115,16 +120,21 @@ export function Screen({
           testID={testID ? `${testID}-title` : undefined}
         >
           {titleText}
-        </Pressable>
+        </Press>
       ) : (
         <View style={styles.titleBlock}>{titleText}</View>
       )}
-      {actions ? <View style={styles.actions}>{actions}</View> : null}
+      {actions || tool ? (
+        <View style={styles.actions}>
+          {actions}
+          {tool}
+        </View>
+      ) : null}
     </View>
   );
   const narrow = width === 'narrow';
   return (
-    <View style={styles.root} testID={testID}>
+    <View style={styles.root} testID={testID} ref={root}>
       {scroll ? (
         <ScrollView
           ref={scroller}

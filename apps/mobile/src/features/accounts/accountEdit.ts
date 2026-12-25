@@ -1,5 +1,6 @@
 import {
   classifyAccountType,
+  formatShortDate,
   minorDigits,
   parseMoneyInput,
   type Account,
@@ -220,7 +221,7 @@ export function checkAccountEdit(
     if (!isRealDate(draft.asOfDate)) problems.date = 'Pick a date.';
     else if (draft.asOfDate > ctx.today) problems.date = 'The date cannot be after today.';
     else if (openingDate && openingDate > draft.asOfDate)
-      problems.date = `The date cannot be before the opening balance date (${openingDate}).`;
+      problems.date = `The date cannot be before the opening balance date (${formatShortDate(openingDate, ctx.today)}).`;
     if (amount !== null && !problems.amount && !problems.date) {
       balanceChanged =
         !wasKnown ||

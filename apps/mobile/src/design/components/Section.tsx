@@ -64,7 +64,7 @@ export function Section({
 }: SectionProps) {
   const folded = expanded === false;
   const head = (
-    <View style={styles.head(folded)}>
+    <View style={styles.head(folded || (!children && !foot))}>
       <View style={styles.titles}>
         <View style={styles.titleLine}>
           <Text

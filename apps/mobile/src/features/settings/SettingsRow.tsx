@@ -13,19 +13,25 @@ export function SettingsRow({
   description,
   control,
   below = false,
+  tone = 'muted',
+  testID,
 }: {
   label: string;
   description?: string;
   control: ReactNode;
   /** Put the control under the text (segmented controls). */
   below?: boolean;
+  /** The colour of the help text, when it says what went wrong. */
+  tone?: 'muted' | 'danger';
+  /** Of the help text. */
+  testID?: string;
 }) {
   return (
     <View style={styles.row(below)}>
       <View style={styles.text(below)}>
         <Text variant="bodyStrong">{label}</Text>
         {description ? (
-          <Text variant="caption" tone="muted">
+          <Text variant="caption" tone={tone} testID={testID}>
             {description}
           </Text>
         ) : null}

@@ -15,48 +15,8 @@ import {
   transactionsForCategory,
   UNCATEGORIZED_GROUP,
 } from '../cashFlow';
-import { monthsBetween, resolvePeriod } from '../period';
-
-// Invented transactions. Category ids come from the sample categories.
-let seq = 0;
-function txn(p: Partial<Transaction> & Pick<Transaction, 'date' | 'amount'>): Transaction {
-  seq += 1;
-  return {
-    id: p.id ?? `t${seq}`,
-    accountId: 'acc_check',
-    currency: 'USD',
-    originalAmount: p.amount,
-    originalCurrency: p.currency ?? 'USD',
-    name: `Demo ${seq}`,
-    rawName: `DEMO ${seq}`,
-    merchantId: null,
-    categoryId: null,
-    categorySource: null,
-    aiCategoryConfidence: null,
-    kind: 'regular',
-    pending: false,
-    notes: null,
-    tagIds: [],
-    excluded: false,
-    transferLinkId: null,
-    receiptId: null,
-    recurringId: null,
-    splitParentId: null,
-    isSplitParent: false,
-    reviewed: true,
-    reviewedAt: null,
-    userEditedFields: [],
-    source: 'manual',
-    connectionId: null,
-    externalId: null,
-    pendingExternalId: null,
-    importId: null,
-    importFingerprint: null,
-    createdAt: '2026-10-01T00:00:00.000Z',
-    updatedAt: '2026-10-01T00:00:00.000Z',
-    ...p,
-  } as Transaction;
-}
+import { monthsBetween, periodBefore, resolvePeriod } from '../period';
+import { txn } from './txn';
 
 const link: TransferLink = {
   id: 'lnk_1',
@@ -126,6 +86,40 @@ describe('periods', () => {
     expect(p.to).toBe('2026-12-14');
     expect(p.months).toEqual(['2026-09', '2026-10', '2026-11', '2026-12']);
     expect(monthsBetween('2026-11', '2027-01')).toEqual(['2026-11', '2026-12', '2027-01']);
+  });
+
+  it('compares with as many months right before, up to the same day', () => {
+    const before = (preset: Parameters<typeof periodBefore>[0], on: string) =>
+      periodBefore(preset, resolvePeriod(preset, on), on);
+    expect(before('this_month', today)).toMatchObject({ from: '2026-11-01', to: '2026-11-14' });
+    expect(before('last_month', today)).toMatchObject({ from: '2026-10-01', to: '2026-10-31' });
+    expect(before('last_3_months', today)).toMatchObject({ from: '2026-07-01', to: '2026-09-14' });
+    expect(before('last_12_months', today)).toMatchObject({
+      from: '2025-01-01',
+      to: '2025-12-14',
+    });
+  });
+
+  it('compares this year with the same days last year', () => {
+    const on = '2026-11-05';
+    expect(periodBefore('this_year', resolvePeriod('this_year', on), on)).toMatchObject({
+      from: '2025-01-01',
+      to: '2025-11-05',
+    });
+    const newYear = '2026-01-03';
+    expect(periodBefore('this_year', resolvePeriod('this_year', newYear), newYear)).toMatchObject({
+      from: '2025-01-01',
+      to: '2025-01-03',
+    });
+  });
+
+  it('ends on the last day of a month that is shorter, or that was over', () => {
+    const on = '2026-03-30';
+    expect(periodBefore('this_month', resolvePeriod('this_month', on), on).to).toBe('2026-02-28');
+    const lastDay = '2026-04-30';
+    expect(periodBefore('this_month', resolvePeriod('this_month', lastDay), lastDay).to).toBe(
+      '2026-03-31',
+    );
   });
 });
 

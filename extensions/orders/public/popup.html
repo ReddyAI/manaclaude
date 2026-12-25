@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Passbook orders</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon-48.png" alt="" width="28" height="28" />
+      <h1>Passbook orders</h1>
+    </header>
+
+    <main id="setup" hidden>
+      <p>
+        Reads your Amazon and Target orders and sends them to your own Passbook. In Passbook, open
+        Transactions, then Orders, then Chrome extension, and make a code.
+      </p>
+      <form id="connect">
+        <label for="code">Code from Passbook</label>
+        <input id="code" type="password" autocomplete="off" spellcheck="false" required />
+        <button type="submit" class="main" id="connect-button">Connect</button>
+      </form>
+      <p class="problem" id="connect-problem" role="alert" hidden></p>
+    </main>
+
+    <main id="shops" hidden>
+      <div class="row">
+        <label for="period">Orders from</label>
+        <select id="period">
+          <option value="30-days">the last 30 days</option>
+          <option value="90-days">the last 3 months</option>
+          <option value="this-year">this year</option>
+          <option value="last-year">last year</option>
+        </select>
+      </div>
+      <div id="cards"></div>
+      <label class="check">
+        <input id="daily" type="checkbox" />
+        <span>Get new orders once a day while Chrome is open</span>
+      </label>
+      <footer>
+        <span id="backend"></span>
+        <button type="button" class="quiet" id="disconnect">Disconnect</button>
+      </footer>
+    </main>
+  </body>
+</html>

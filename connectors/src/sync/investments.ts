@@ -5,6 +5,7 @@ import type {
   InvestmentActivity,
   IsoDateTime,
   LocalDate,
+  PricePoint,
   ProviderActivity,
   ProviderHolding,
   ProviderTaxLot,
@@ -17,8 +18,10 @@ import {
   cmpDec,
   deriveLotsFifo,
   isZeroDec,
+  marketOf,
   proRateMinor,
   subDec,
+  tradingDay,
   valueInMinor,
 } from '@manaclaude/shared';
 import { reconcileCoinbaseFills } from '../adapters/coinbase/advanced';
@@ -69,6 +72,8 @@ export interface InvestmentSyncOutput {
   lotRemovals: Id[];
   activityInserts: InvestmentActivity[];
   activityUpdates: Update<InvestmentActivity>[];
+  /** What a unit of each security is worth on the trading day this was read, one per security. */
+  prices: PricePoint[];
   warnings: string[];
 }
 
@@ -85,6 +90,16 @@ function assetClassOf(
   if (h.exchange === 'NSE' || h.exchange === 'BSE') return 'india_stocks';
   if (h.currency === 'USD') return 'us_stocks';
   return 'intl_stocks';
+}
+
+/** Money and options have no price a day-to-day comparison would make sense of. */
+function hasDailyPrice(s: Security, h: Pick<ProviderHolding, 'price' | 'currency'>): boolean {
+  return (
+    s.type !== 'cash' &&
+    s.type !== 'option' &&
+    h.currency === s.currency &&
+    cmpDec(h.price, '0') > 0
+  );
 }
 
 function lotMatches(existing: TaxLot, wanted: ProviderTaxLot): boolean {
@@ -106,6 +121,7 @@ export function planInvestmentSync(input: InvestmentSyncInput): InvestmentSyncOu
     lotRemovals: [],
     activityInserts: [],
     activityUpdates: [],
+    prices: [],
     warnings: [],
   };
   const today: LocalDate = input.now.slice(0, 10);
@@ -292,11 +308,21 @@ export function planInvestmentSync(input: InvestmentSyncInput): InvestmentSyncOu
   for (const h of input.holdings.filter((h) => h.source === 'connector'))
     holdingByAccountSecurity.set(`${h.accountId}\u0000${h.securityId}`, h);
   const seenHoldingIds = new Set<Id>();
+  const priced = new Set<Id>();
 
   for (const ph of input.result.holdings) {
     const accountId = input.accounts.get(ph.accountExternalId);
     if (!accountId) continue;
     const security = ensureSecurity(ph);
+    if (!priced.has(security.id) && hasDailyPrice(security, ph)) {
+      priced.add(security.id);
+      out.prices.push({
+        securityId: security.id,
+        date: tradingDay(marketOf(security), new Date(input.now)),
+        close: ph.price,
+        currency: ph.currency,
+      });
+    }
     const existing = holdingByAccountSecurity.get(`${accountId}\u0000${security.id}`);
     const marketValue = valueInMinor(ph.quantity, ph.price, ph.currency);
     let holdingId: Id;

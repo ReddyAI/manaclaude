@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Account } from '@manaclaude/shared';
+import type { Account, ProviderAccount } from '@manaclaude/shared';
 import { planAccountSync } from '../src/sync';
 import { providerAccount } from '../src/kit';
 
@@ -84,6 +84,24 @@ describe('account sync', () => {
       { accountId: out.inserts[1]?.id, date: '2026-11-05', balance: 12_000, currency: 'USD' },
     ]);
     expect([...out.accountIds.keys()]).toEqual(['ext_1', 'ext_2']);
+  });
+
+  it('follows when a payment is due, and lets it go only when the bank says so', () => {
+    const plan = (existing: Partial<Account>, now: Partial<ProviderAccount>) =>
+      planAccountSync({
+        connectionId: 'conn_1',
+        existing: [acct(existing)],
+        result: { accounts: [prov(now)] },
+        now: NOW,
+        newId,
+      }).updates[0]?.changes;
+    const due = { nextPaymentDue: '2026-11-22', minimumPayment: 3_500 };
+    expect(plan({}, due)).toMatchObject(due);
+    // Nothing said about it this time: what is on file stays.
+    expect(plan(due, {})).not.toHaveProperty('nextPaymentDue');
+    expect(plan(due, due)).not.toHaveProperty('minimumPayment');
+    const paid = { nextPaymentDue: null, minimumPayment: null };
+    expect(plan(due, paid)).toMatchObject(paid);
   });
 
   it('refreshes balance but never renames an account the user renamed', () => {

@@ -23,7 +23,9 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(async () => {}),
 }));
 jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn() }));
-jest.mock('expo-linking', () => ({ createURL: (path: string) => `billionaire://${path}` }));
+jest.mock('expo-linking', () => ({
+  createURL: (path: string, { scheme }: { scheme: string }) => `${scheme}://${path}`,
+}));
 jest.mock('../linkApi', () => {
   const actual = jest.requireActual('../linkApi');
   return {

@@ -1,10 +1,16 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { buildRecap, formatMoney, formatShortDate, type Recap } from '@manaclaude/shared';
+import {
+  buildRecap,
+  formatMoney,
+  formatShortDate,
+  type Recap,
+  type Transaction,
+} from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { BarChart } from '../../design/components/charts/Charts';
 import { Columns } from '../../design/components/Columns';
-import { Dot, SegmentedControl } from '../../design/components/Controls';
+import { Dot } from '../../design/components/Controls';
 import { IconBadge } from '../../design/components/Decor';
 import { Hero } from '../../design/components/Hero';
 import { HStack } from '../../design/components/Layout';
@@ -22,11 +28,17 @@ import { DualAmount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { skippedTransactionsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
-import { goReplace } from '../../navigation/navigate';
-import { comparedWith, periodAt, periodLabel, spendingBars } from './periods';
+import { useWorth } from '../passes/worth';
+import { goTo } from '../../navigation/navigate';
+import { categoryPath } from '../reports/category';
+import { TransactionDetailSheet } from '../transactions/TransactionDetailSheet';
+import { comparedWith, monthsBack, periodAt, periodLabel, spendingBars } from './periods';
+import { RecapSwitch } from './RecapSwitch';
 
 export interface RecapScreenProps {
   kind: Recap['kind'];
+  /** The month to open on, when it was opened from a year's chart. */
+  month?: string;
 }
 
 /**
@@ -35,15 +47,17 @@ export interface RecapScreenProps {
  * they are built on the device from the transactions. The bars are the way
  * back in time: tap one to read that week or month.
  */
-export function RecapScreen({ kind }: RecapScreenProps) {
+export function RecapScreen({ kind, month }: RecapScreenProps) {
   const data = useFinance();
+  const worth = useWorth();
   const lookups = useLookups();
   const { treatment } = lookups;
   const { theme } = useUnistyles();
   const today = useToday();
   const display = useMoneyDisplay();
   const currency = display.reportCurrency;
-  const [back, setBack] = useState(0);
+  const [back, setBack] = useState(() => (month ? monthsBack(month, today) : 0));
+  const [open, setOpen] = useState<Transaction | null>(null);
   const period = useMemo(() => periodAt(kind, back, today), [kind, back, today]);
 
   const recap = useMemo(
@@ -52,9 +66,9 @@ export function RecapScreen({ kind }: RecapScreenProps) {
         const stored = (data.recaps ?? []).find(
           (r) => r.kind === kind && r.periodStart === period.start && r.currency === cur,
         );
-        return stored ?? buildRecap(data, { period, currency: cur, ctx: treatment });
+        return stored ?? buildRecap(worth, { period, currency: cur, ctx: treatment });
       }),
-    [data, display, kind, period, treatment],
+    [data, worth, display, kind, period, treatment],
   );
   const r = recap.main;
   const bars = useMemo(
@@ -93,15 +107,7 @@ export function RecapScreen({ kind }: RecapScreenProps) {
       actions={<CurrencyChip />}
       testID={`screen-recap-${kind}`}
     >
-      <SegmentedControl
-        accessibilityLabel="Recap type"
-        value={kind}
-        onChange={(k) => goReplace(k === 'weekly' ? '/recaps/weekly' : '/recaps/month')}
-        options={[
-          { value: 'weekly', label: 'Week' },
-          { value: 'monthly', label: 'Month' },
-        ]}
-      />
+      <RecapSwitch value={weekly ? 'week' : 'month'} />
 
       <Hero
         label="Spent"
@@ -213,6 +219,15 @@ export function RecapScreen({ kind }: RecapScreenProps) {
                       }
                       share={c.amount / biggest}
                       note={categoryNote(c.amount, c.previous)}
+                      onPress={() =>
+                        goTo(
+                          categoryPath(c.categoryId, {
+                            side: 'spending',
+                            month: period.end.slice(0, 7),
+                          }),
+                        )
+                      }
+                      accessibilityLabel={`${cat?.name ?? 'Uncategorized'}, open`}
                       testID={`recap-cat-${c.categoryId}`}
                     />
                   );
@@ -264,6 +279,7 @@ export function RecapScreen({ kind }: RecapScreenProps) {
                         <IconBadge icon={cat?.icon ?? 'circle'} color={cat?.color ?? 'c1'} />
                       }
                       trailing={<MoneyText amount={b.amount} currency={currency} />}
+                      onPress={t && (() => setOpen(t))}
                       testID={`recap-txn-${b.transactionId}`}
                     />
                   );
@@ -273,6 +289,7 @@ export function RecapScreen({ kind }: RecapScreenProps) {
           </>
         }
       />
+      <TransactionDetailSheet txn={open} lookups={lookups} onClose={() => setOpen(null)} />
     </Screen>
   );
 }

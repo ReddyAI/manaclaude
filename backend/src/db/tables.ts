@@ -45,6 +45,10 @@ export const accountsTable = defineTable<Account>({
     hidden: 'bool',
     isDefaultCash: 'bool',
     interestRate: 'text',
+    nextPaymentDue: 'text',
+    minimumPayment: 'int',
+    statementBalance: 'int',
+    statementDate: 'text',
     openedOn: 'text',
     createdAt: 'text',
     updatedAt: 'text',
@@ -213,6 +217,7 @@ export const passesTable = defineTable<Pass>({
     entries: 'json',
     code: 'text',
     codeFormat: 'text',
+    codeKind: 'text',
     expiresOn: 'text',
     notes: 'text',
     archived: 'bool',
@@ -242,6 +247,8 @@ export const recurringTable = defineTable<RecurringItem>({
     priceHistory: 'json',
     detectedBy: 'text',
     aiConfidence: 'real',
+    edits: 'json',
+    matches: 'json',
   },
 });
 

@@ -31,6 +31,7 @@ import {
   categoriesTable,
   connectionsTable,
   holdingsTable,
+  pricesTable,
   rulesTable,
   securitiesTable,
   taxLotsTable,
@@ -505,6 +506,8 @@ export async function applySyncResult(
                   'DELETE FROM tax_lots WHERE id IN (SELECT value FROM json_each(?1))',
                   inv.lotRemovals,
                 ),
+                // Stands as that day's close until the nightly run reads a better one.
+                ...bulkInsertSpecs(pricesTable, inv.prices, 'upsert'),
               ]
             : []),
           ...bulkInsertSpecs(activitiesTable, activityInserts, 'ignore'),

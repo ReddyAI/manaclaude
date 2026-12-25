@@ -210,3 +210,84 @@ describe('Planning and budget settings on the Worker', () => {
     expect((await client().api('GET', '/v1/settings')).body).not.toHaveProperty('planning');
   });
 });
+
+describe('settings the app keeps for itself', () => {
+  const everything = {
+    savedViews: [
+      { id: 'view_1', name: 'Eating out this month', filter: { period: 'this_month', max: 5000 } },
+    ],
+    homeCards: { order: ['budget', 'review'], hidden: ['netWorth'] },
+    dismissedInsights: ['idle_cash|acc_1|2026-12'],
+    lowBalances: { acc_1: 50_000 },
+    plannedCosts: [
+      { id: 'cost_1', name: 'Flight', amount: 60_000, currency: 'USD', date: '2027-01-09' },
+    ],
+    plannedIncome: { '2027-01': { amount: 500_000, currency: 'USD' } },
+    billingNotes: {
+      rec_1: { billedBy: 'apple', link: 'https://example.test/account', endsOn: '2027-02-01' },
+    },
+    debtTerms: {
+      acc_2: { dueDay: 31, minimum: 3500, interestRate: '24.99' },
+      acc_3: { paidInFull: true, autopay: false },
+    },
+    debtPlan: { extra: { amount: 0, currency: 'USD' }, order: 'balance' },
+    giftCardsInNetWorth: true,
+    sharing: {
+      rules: [
+        {
+          id: 'share_1',
+          on: 'shop',
+          match: 'Corner Market',
+          split: { mine: 1, others: [{ person: 'tag_person_1', weight: 1 }] },
+          since: '2026-12-01',
+        },
+      ],
+      waiting: [
+        {
+          transactionId: 'txn_1',
+          split: { mine: 0, others: [{ person: 'tag_person_1', weight: 100 }] },
+        },
+      ],
+      paysAs: { tag_person_1: ['jane doe'] },
+      leftAlone: ['txn_2'],
+    },
+  };
+
+  it('stores each of them, and saving one leaves the others alone', async () => {
+    const api = client().api;
+    expect((await api('PATCH', '/v1/settings', everything)).status).toBe(200);
+    expect((await api('GET', '/v1/settings')).body).toMatchObject(everything);
+    await api('PATCH', '/v1/settings', { savedViews: [] });
+    expect((await api('GET', '/v1/settings')).body).toMatchObject({
+      ...everything,
+      savedViews: [],
+    });
+  });
+
+  it.each([
+    ['a view with an unknown filter', { savedViews: [{ id: 'v', name: 'x', filter: { by: 1 } }] }],
+    ['too many views', { savedViews: Array(51).fill({ id: 'v', name: 'x', filter: {} }) }],
+    ['a planned cost of nothing', { plannedCosts: [{ ...everything.plannedCosts[0], amount: 0 }] }],
+    ['a month that is not one', { plannedIncome: { '2027-13': { amount: 1, currency: 'USD' } } }],
+    ['a link that is not a web page', { billingNotes: { r: { link: 'javascript:alert(1)' } } }],
+    ['a due day of 32', { debtTerms: { a: { dueDay: 32 } } }],
+    [
+      'an extra payment below nothing',
+      { debtPlan: { extra: { amount: -1, currency: 'USD' }, order: 'rate' } },
+    ],
+    ['a fractional balance', { lowBalances: { a: 10.5 } }],
+    [
+      'a cost shared with nobody',
+      {
+        sharing: {
+          ...everything.sharing,
+          rules: [{ ...everything.sharing.rules[0], split: { mine: 1, others: [] } }],
+        },
+      },
+    ],
+  ])('refuses %s', async (_what, bad) => {
+    const api = client().api;
+    expect((await api('PATCH', '/v1/settings', bad)).status).toBe(400);
+    expect((await api('GET', '/v1/settings')).body).not.toHaveProperty(Object.keys(bad)[0]!);
+  });
+});

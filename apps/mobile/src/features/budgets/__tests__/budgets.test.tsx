@@ -10,8 +10,11 @@ import {
 import { createSampleData } from '@manaclaude/shared/sample';
 import { getSettings, updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
+import { goTo } from '../../../navigation/navigate';
 import { BudgetsScreen } from '../BudgetsScreen';
 import { copyBudgetsFromPreviousMonth, removeBudget, saveBudget } from '../actions';
+
+jest.mock('../../../navigation/navigate', () => ({ goTo: jest.fn(), goBack: jest.fn() }));
 
 const thisMonth = monthOf(todayLocal());
 const lineOf = (d: FinanceDataset, categoryId: string, month = thisMonth) =>
@@ -19,6 +22,7 @@ const lineOf = (d: FinanceDataset, categoryId: string, month = thisMonth) =>
 
 describe('Budgets', () => {
   beforeEach(async () => {
+    (goTo as jest.Mock).mockClear();
     await act(() => {
       setFinance(createSampleData());
       updateSettings({
@@ -36,30 +40,31 @@ describe('Budgets', () => {
     expect(screen.getByTestId('budget-left')).toBeTruthy();
   });
 
-  it('edits the amount and rollover of a line', async () => {
+  it('opens the category for the month shown', async () => {
     await renderScreen(<BudgetsScreen />);
+    await fireEvent.press(screen.getByLabelText('Previous month'));
+    await fireEvent.press(screen.getByTestId('budget-cat_dining'));
+    expect(goTo).toHaveBeenCalledWith(
+      `/reports/category?id=cat_dining&side=spending&month=${addMonthsToMonth(thisMonth, -1)}`,
+    );
+    expect(screen.queryByTestId('budget-edit-sheet')).toBeNull();
+  });
+
+  it('goes straight to the amount in a month that has not come yet', async () => {
+    const next = addMonthsToMonth(thisMonth, 1);
+    await act(() => {
+      copyBudgetsFromPreviousMonth(next);
+    });
+    await renderScreen(<BudgetsScreen />);
+    await fireEvent.press(screen.getByLabelText('Next month'));
     await fireEvent.press(screen.getByTestId('budget-cat_dining'));
     await fireEvent.changeText(screen.getByTestId('budget-amount-input'), '525.50');
     await fireEvent.press(screen.getByTestId('budget-rollover-switch'));
     await fireEvent.press(screen.getByTestId('budget-save'));
-    const line = lineOf(getFinance(), 'cat_dining');
+    const line = lineOf(getFinance(), 'cat_dining', next);
     expect(line?.amount).toBe(52_550);
     expect(line?.rollover).toBe(true);
-  });
-
-  it('refuses an invalid amount', async () => {
-    await renderScreen(<BudgetsScreen />);
-    await fireEvent.press(screen.getByTestId('budget-cat_dining'));
-    await fireEvent.changeText(screen.getByTestId('budget-amount-input'), 'abc');
-    await fireEvent.press(screen.getByTestId('budget-save'));
     expect(lineOf(getFinance(), 'cat_dining')?.amount).toBe(40_000);
-  });
-
-  it('removes a line', async () => {
-    await renderScreen(<BudgetsScreen />);
-    await fireEvent.press(screen.getByTestId('budget-cat_coffee'));
-    await fireEvent.press(screen.getByTestId('budget-remove'));
-    expect(lineOf(getFinance(), 'cat_coffee')).toBeUndefined();
   });
 
   it('groups by Flex type when Flex mode is on', async () => {

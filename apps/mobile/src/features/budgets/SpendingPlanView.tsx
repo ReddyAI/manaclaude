@@ -1,34 +1,37 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import {
-  convertAmount,
-  monthlyEquivalent,
-  parseMoneyInput,
-  spendingPlan,
-  toMajor,
-  type YearMonth,
-} from '@manaclaude/shared';
+import { daysInMonth, formatMoney, monthOf, type YearMonth } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
-import { Card } from '../../design/components/Card';
-import { ProgressBar, TextField } from '../../design/components/Controls';
+import { Button } from '../../design/components/Button';
+import { Columns } from '../../design/components/Columns';
+import { ProgressBar } from '../../design/components/Controls';
 import { IconBadge } from '../../design/components/Decor';
 import { Hero } from '../../design/components/Hero';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Icon } from '../../design/components/Icon';
+import { VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
+import { PressableRow } from '../../design/components/PressableRow';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { useOpened } from '../../design/useOpened';
 import { useLookups, useToday } from '../../data/selectors';
-import { useFinance } from '../../data/store';
+import { useSettings } from '../../data/settingsStore';
+import { goTo, goToScreen } from '../../navigation/navigate';
 import { DualAmount } from '../currency/Amount';
 import { billNoRateText, savingsNoRateText, skippedItemsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { updatePlanning, usePlanning } from '../planning/usePlanning';
-import { spentByCategory } from './useBudgetData';
+import { setPlannedIncome } from './actions';
+import { spentText } from './headline';
+import { useMonthPlan } from './plan';
+import { PlanAmountSheet } from './PlanAmountSheet';
+import { PlannedCosts } from './PlannedCosts';
+import { billsNote, billWhen, incomeNote, monthName, setAsideNote } from './planText';
 
 /**
- * Spending Plan: expected income minus bills and savings leaves what you can
- * spend. Bills and income come from the recurring list (per-month equivalent);
- * savings is the monthly contribution from the Planning screen.
+ * Spending plan: what comes in this month, less bills, savings and costs you
+ * know are coming, is what you can spend. Income and savings change with a
+ * tap; bills are the ones on Recurring.
  */
 export function SpendingPlanView({
   month,
@@ -38,180 +41,290 @@ export function SpendingPlanView({
   /** The month switcher, beside the number's label. */
   trailing?: ReactNode;
 }) {
-  const data = useFinance();
-  const lookups = useLookups();
   const today = useToday();
+  const lookups = useLookups();
   const display = useMoneyDisplay();
+  const { planning: saved, plannedIncome, primaryCurrency } = useSettings();
   const planning = usePlanning();
-  const [savingsText, setSavingsText] = useState(
-    String(toMajor(planning.monthlyContribution, planning.currency)),
-  );
+  const plan = useMonthPlan(month);
+  const [sheet, setSheet] = useState<'income' | 'savings' | null>(null);
+  const incomeOpened = useOpened(sheet === 'income');
+  const savingsOpened = useOpened(sheet === 'savings');
 
-  const plan = useMemo(
-    () =>
-      display.dual((cur) =>
-        spendingPlan({
-          recurring: data.recurring,
-          savings:
-            convertAmount(planning.monthlyContribution, planning.currency, cur, data.fxRates) ?? 0,
-          spentByCategory: spentByCategory(data, lookups.treatment, month, cur, today),
-          convert: (amount, from) => convertAmount(amount, from, cur, data.fxRates) ?? 0,
-        }),
-      ),
-    [data, lookups, month, today, display, planning.monthlyContribution, planning.currency],
-  );
   const p = plan.main;
-  const used = p.leftToSpend > 0 ? p.flexibleSpent / p.leftToSpend : p.flexibleSpent > 0 ? 2 : 0;
+  const { currency } = p;
+  const now = monthOf(today);
+  const name = monthName(month);
+  const money = (v: number) => formatMoney(v, currency, { cents: 'never' });
+  const day = Number(today.slice(8, 10));
+  const length = daysInMonth(month);
+  const daysLeft = month === now ? length - day + 1 : 0;
+  const progress = month < now ? 1 : month > now ? 0 : day / length;
+  const used = p.leftToSpend > 0 ? p.spent / p.leftToSpend : p.spent > 0 ? 2 : 0;
+  // With nothing known to come in, "left" would only be the bills below zero.
+  const noIncome = p.income === 0 && month >= now;
+  const over = p.remaining < 0;
 
-  const bills = useMemo(
-    () =>
-      data.recurring
-        .filter((r) => r.status === 'active' && (r.kind === 'bill' || r.kind === 'subscription'))
-        .sort((a, b) => Math.abs(monthlyEquivalent(b)) - Math.abs(monthlyEquivalent(a))),
-    [data.recurring],
+  const hero = noIncome ? (
+    <Hero
+      label={month === now ? `Spent in ${name}` : name}
+      trailing={trailing}
+      caption="Bills are not in this. Say what comes in, and the plan shows what is left to spend."
+      footer={
+        <Button
+          label="Set your income"
+          icon="plus"
+          variant="secondary"
+          onPress={() => setSheet('income')}
+          testID="plan-set-income"
+        />
+      }
+    >
+      <DualAmount
+        {...pickDual(display, plan, (v) => v.spent)}
+        size="hero"
+        align="left"
+        format={{ cents: 'never' }}
+        testID="plan-spent"
+      />
+    </Hero>
+  ) : (
+    <Hero
+      label={
+        over
+          ? `Over the plan in ${name}`
+          : month < now
+            ? `Left over in ${name}`
+            : `Left to spend in ${name}`
+      }
+      trailing={trailing}
+      caption={spentText(
+        { spent: p.spent, of: Math.max(0, p.leftToSpend), left: p.remaining },
+        daysLeft,
+        currency,
+      )}
+      footer={
+        <ProgressBar
+          value={used}
+          marker={progress}
+          pace
+          accessibilityLabel="Share of spendable money used"
+        />
+      }
+    >
+      <DualAmount
+        {...pickDual(display, plan, (v) => Math.abs(v.remaining))}
+        size="hero"
+        align="left"
+        tone={over ? 'danger' : 'default'}
+        format={{ cents: 'never' }}
+        testID="plan-remaining"
+      />
+    </Hero>
   );
 
-  // What the plan's totals leave out for want of an exchange rate (they add 0).
-  const noRate = useMemo(() => {
-    const cur = display.reportCurrency;
-    const counted = (r: (typeof data.recurring)[number]) =>
-      r.status === 'active' &&
-      (r.kind === 'income' || r.kind === 'bill' || r.kind === 'subscription');
-    const items = data.recurring.filter(
-      (r) =>
-        counted(r) && convertAmount(monthlyEquivalent(r), r.currency, cur, data.fxRates) === null,
-    );
-    const savings =
-      planning.monthlyContribution !== 0 &&
-      convertAmount(planning.monthlyContribution, planning.currency, cur, data.fxRates) === null;
-    return {
-      currency: cur,
-      ids: new Set(items.map((r) => r.id)),
-      items: skippedItemsText(items, cur),
-      savings: savings ? savingsNoRateText(planning.currency, cur) : null,
-    };
-  }, [data, display.reportCurrency, planning.monthlyContribution, planning.currency]);
-
-  const commitSavings = () => {
-    const parsed = parseMoneyInput(savingsText, planning.currency);
-    if (parsed !== null && parsed >= 0) updatePlanning(planning, { monthlyContribution: parsed });
-    else setSavingsText(String(toMajor(planning.monthlyContribution, planning.currency)));
-  };
-
-  const row = (label: string, sign: '+' | '−' | '=', pick: (v: typeof p) => number, id: string) => (
-    <View key={id} style={styles.row(sign === '=')} testID={`plan-${id}`}>
-      <HStack gap="md">
+  const line = (
+    id: string,
+    sign: '+' | '−' | '=',
+    label: string,
+    note: string | null,
+    pick: (v: typeof p) => number,
+    onPress?: () => void,
+  ) => {
+    const row = (
+      <View style={styles.line(sign === '=')} testID={onPress ? undefined : `plan-${id}`}>
         <Text variant="title" tone="muted" style={styles.sign}>
           {sign}
         </Text>
-        <VStack flex={1}>
+        <VStack flex={1} gap="xxs">
           <Text variant={sign === '=' ? 'bodyStrong' : 'body'}>{label}</Text>
+          {note ? (
+            <Text variant="caption" tone="muted">
+              {note}
+            </Text>
+          ) : null}
         </VStack>
         <DualAmount {...pickDual(display, plan, pick)} format={{ cents: 'never' }} />
-      </HStack>
-    </View>
+        <View style={styles.chevron}>
+          {onPress ? <Icon name="chevron-right" size="sm" tone="faint" /> : null}
+        </View>
+      </View>
+    );
+    return onPress ? (
+      <PressableRow
+        key={id}
+        onPress={onPress}
+        pressHaptic="tap"
+        accessibilityLabel={[label, money(pick(p)), note].filter(Boolean).join(', ')}
+        testID={`plan-${id}`}
+      >
+        {row}
+      </PressableRow>
+    ) : (
+      <View key={id}>{row}</View>
+    );
+  };
+
+  const leftOut = skippedItemsText(p.leftOut, currency);
+  const savingsLeftOut =
+    saved && saved.monthlyContribution > 0 && p.missingRates.includes(saved.currency)
+      ? savingsNoRateText(saved.currency, currency)
+      : null;
+
+  const setIn = p.incomeSetIn;
+  const theBills = (
+    <Section
+      title={`Bills in ${name}`}
+      action="See all"
+      onAction={() => goToScreen('/recurring')}
+      testID="plan-bill-list"
+    >
+      {p.billList.length === 0 ? (
+        <Text variant="body" tone="muted" style={styles.none}>
+          No bills fall in this month.
+        </Text>
+      ) : (
+        p.billList.map((bill) => {
+          const { item } = bill;
+          const cat = item.categoryId ? lookups.categoriesById.get(item.categoryId) : undefined;
+          const noRate = p.missingRates.includes(item.currency);
+          return (
+            <ListRow
+              key={item.id}
+              title={item.name}
+              subtitle={noRate ? billNoRateText(item.currency, currency) : billWhen(bill, today)}
+              leading={<IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} />}
+              trailing={
+                <DualAmount
+                  {...pickDual(
+                    display,
+                    plan,
+                    (v) => v.billList.find((b) => b.item.id === item.id)?.amount ?? 0,
+                  )}
+                  size="small"
+                  format={{ cents: 'auto' }}
+                />
+              }
+              onPress={() => goTo(`/recurring/${item.id}`)}
+              testID={`plan-bill-${item.id}`}
+            />
+          );
+        })
+      )}
+    </Section>
   );
 
   return (
-    <View testID="spending-plan">
-      <VStack gap="md">
-        <Hero
-          label={p.remaining < 0 ? 'Over the plan by' : 'Left to spend this month'}
-          trailing={trailing}
-          caption="After bills, savings and what you already spent"
-          footer={
-            <ProgressBar value={used} pace accessibilityLabel="Share of spendable money used" />
+    <View style={styles.view} testID="spending-plan">
+      {hero}
+      <Columns
+        main={
+          <>
+            <Section title="The plan">
+              {line(
+                'income',
+                '+',
+                'Income',
+                incomeNote(p, now),
+                (v) => v.income,
+                () => setSheet('income'),
+              )}
+              {line(
+                'bills',
+                '−',
+                'Bills and subscriptions',
+                billsNote(p, now),
+                (v) => v.bills,
+                () => goToScreen('/recurring'),
+              )}
+              {p.billList.some((b) => b.rare)
+                ? line('set-aside', '−', 'Bigger bills', setAsideNote(p), (v) => v.setAside)
+                : null}
+              {p.planned > 0
+                ? line('planned', '−', 'Planned costs', 'Not paid yet', (v) => v.planned)
+                : null}
+              {line(
+                'savings',
+                '−',
+                'Savings',
+                saved ? 'Every month' : 'Tap to put some away each month',
+                (v) => v.savings,
+                () => setSheet('savings'),
+              )}
+              {line('left', '=', 'You can spend', null, (v) => v.leftToSpend)}
+            </Section>
+            {leftOut ? (
+              <Text variant="caption" tone="muted" testID="plan-items-no-rate">
+                {leftOut}
+              </Text>
+            ) : null}
+            {savingsLeftOut ? (
+              <Text variant="caption" tone="muted" testID="plan-savings-no-rate">
+                {savingsLeftOut}
+              </Text>
+            ) : null}
+            <PlannedCosts key={month} month={month} />
+          </>
+        }
+        side={theBills}
+      />
+      {incomeOpened ? (
+        <PlanAmountSheet
+          visible={sheet === 'income'}
+          onClose={() => setSheet(null)}
+          title={`Income in ${name}`}
+          note={
+            setIn !== null && setIn !== month
+              ? `This is the amount you set for ${monthName(setIn)}. Set another one here, and it holds from ${name} on.`
+              : p.hasPay
+                ? `Without an amount of your own the plan counts what came in, ${money(p.received)}, and the pay still to come, ${money(p.payToCome)}.`
+                : `Without an amount the plan counts what came in, ${money(p.received)}. No regular pay is known, so yours holds for later months too, until you change it.`
           }
-        >
-          <DualAmount
-            {...pickDual(display, plan, (v) => Math.abs(v.remaining))}
-            size="hero"
-            align="left"
-            tone={p.remaining < 0 ? 'danger' : 'default'}
-            format={{ cents: 'never' }}
-            testID="plan-remaining"
-          />
-        </Hero>
-
-        <Section title="The plan">
-          {row('Expected income', '+', (v) => v.income, 'income')}
-          {row('Bills and subscriptions', '−', (v) => v.bills, 'bills')}
-          {row('Savings', '−', (v) => v.savings, 'savings')}
-          {row('You can spend', '=', (v) => v.leftToSpend, 'left')}
-        </Section>
-        {noRate.items ? (
-          <Text variant="caption" tone="muted" testID="plan-items-no-rate">
-            {noRate.items}
-          </Text>
-        ) : null}
-        {noRate.savings ? (
-          <Text variant="caption" tone="muted" testID="plan-savings-no-rate">
-            {noRate.savings}
-          </Text>
-        ) : null}
-
-        <Card>
-          <VStack gap="sm">
-            <TextField
-              label={`Savings per month (${planning.currency})`}
-              value={savingsText}
-              onChangeText={setSavingsText}
-              onEndEditing={commitSavings}
-              onBlur={commitSavings}
-              keyboardType="decimal-pad"
-              testID="plan-savings-input"
-            />
-            <Text variant="caption" tone="muted">
-              Also the monthly contribution in your retirement plan.
-            </Text>
-          </VStack>
-        </Card>
-
-        <Section title="Bills in this plan" caption="What each one costs per month">
-          {bills.map((r) => {
-            const cat = r.categoryId ? lookups.categoriesById.get(r.categoryId) : undefined;
-            const perMonth = monthlyEquivalent(r);
-            return (
-              <ListRow
-                key={r.id}
-                title={r.name}
-                subtitle={[
-                  r.frequency === 'monthly' ? 'Monthly' : `${r.frequency}, per month shown`,
-                  noRate.ids.has(r.id) ? billNoRateText(r.currency, noRate.currency) : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                leading={<IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} />}
-                trailing={
-                  <DualAmount
-                    {...pickDual(
-                      display,
-                      display.dual(
-                        (cur) => convertAmount(perMonth, r.currency, cur, data.fxRates) ?? 0,
-                      ),
-                      (v) => v,
-                    )}
-                    size="small"
-                    format={{ cents: 'never' }}
-                  />
-                }
-                testID={`plan-bill-${r.id}`}
-              />
-            );
-          })}
-        </Section>
-      </VStack>
+          label={`What you expect in ${name}`}
+          amount={setIn === null ? null : (plannedIncome?.[setIn] ?? null)}
+          currency={primaryCurrency}
+          onSave={(amount) => setPlannedIncome(month, amount)}
+          clear={
+            setIn === month
+              ? { label: 'Count it', onPress: () => setPlannedIncome(month, null) }
+              : undefined
+          }
+          testID="plan-income-sheet"
+        />
+      ) : null}
+      {savingsOpened ? (
+        <PlanAmountSheet
+          visible={sheet === 'savings'}
+          onClose={() => setSheet(null)}
+          title="Savings"
+          note="What you put away each month comes off before you spend. Planning uses the same amount for retirement."
+          label="Put away each month"
+          amount={saved ? { amount: saved.monthlyContribution, currency: saved.currency } : null}
+          currency={planning.currency}
+          fixedCurrency
+          onSave={({ amount }) => updatePlanning(planning, { monthlyContribution: amount })}
+          testID="plan-savings-sheet"
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
+  view: { gap: theme.space.md },
   // The result sits under a line, like the end of a sum.
-  row: (total: boolean) => ({
+  line: (total: boolean) => ({
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space.md,
+    minHeight: theme.size.touchTarget,
     marginHorizontal: theme.space.lg,
     paddingVertical: theme.space.sm,
     borderTopWidth: total ? theme.size.hairline : 0,
     borderColor: theme.colors.borderStrong,
   }),
   sign: { width: theme.size.iconMd, textAlign: 'center' },
+  // Keeps the amounts in one column, whether or not a line opens something.
+  chevron: { width: theme.size.iconSm },
+  none: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.lg },
 }));

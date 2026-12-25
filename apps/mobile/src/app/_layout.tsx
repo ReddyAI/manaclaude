@@ -14,8 +14,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { UnistylesRuntime, useUnistyles } from 'react-native-unistyles';
 import { applyAppearance } from '../data/appearance';
 import { loadSettings, useSettings } from '../data/settingsStore';
-import { PageTrail } from '../design/pageTrail';
+import { HeaderTool, PageTrail } from '../design/pageTrail';
+import { LayerOverlay, setApp } from '../design/reach';
+import { AssistantLayer } from '../features/assistant/AssistantLayer';
+import { AssistantButton, AssistantHost } from '../features/assistant/AssistantSheet';
 import { BackendStatusBanner } from '../features/backend/BackendStatusBanner';
+import { ShareKeeper } from '../features/sharing/ShareKeeper';
 import { SidebarCashButton } from '../features/transactions/CashQuickAdd';
 import { ReceiptShareHandler } from '../features/transactions/ReceiptShareHandler';
 import { Breadcrumbs } from '../navigation/Breadcrumbs';
@@ -23,6 +27,10 @@ import { PushedSidebar } from '../navigation/PushedSidebar';
 
 /** One element for good, so pages are not drawn again because of it. */
 const TRAIL = Platform.OS === 'web' ? <Breadcrumbs /> : null;
+const TOOL = <AssistantButton />;
+const drawAssistant = (layer: number, drawer?: boolean) => (
+  <AssistantLayer layer={layer} drawer={drawer} />
+);
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -85,23 +93,29 @@ export default function RootLayout() {
           again in its sizes; the router keeps you where you were. */}
       <ThemeProvider key={Platform.OS === 'web' ? theme.look : undefined} value={navTheme}>
         <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
-        <View style={{ flex: 1, flexDirection: 'row' }}>
-          <PushedSidebar action={<SidebarCashButton />} />
-          <View style={{ flex: 1 }}>
-            <PageTrail.Provider value={TRAIL}>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: theme.colors.canvas },
-                  // The new screen slides over the old one, which moves aside with it.
-                  animation: Platform.OS === 'android' ? 'ios_from_right' : 'default',
-                }}
-              />
-            </PageTrail.Provider>
+        <LayerOverlay value={drawAssistant}>
+          <View style={{ flex: 1, flexDirection: 'row' }} ref={setApp}>
+            <PushedSidebar action={<SidebarCashButton />} />
+            <View style={{ flex: 1 }}>
+              <PageTrail value={TRAIL}>
+                <HeaderTool value={TOOL}>
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: theme.colors.canvas },
+                      // The new screen slides over the old one, which moves aside with it.
+                      animation: Platform.OS === 'android' ? 'ios_from_right' : 'default',
+                    }}
+                  />
+                </HeaderTool>
+              </PageTrail>
+            </View>
           </View>
-        </View>
-        <ReceiptShareHandler />
-        <BackendStatusBanner />
+          <ReceiptShareHandler />
+          <ShareKeeper />
+          <BackendStatusBanner />
+          <AssistantHost />
+        </LayerOverlay>
       </ThemeProvider>
     </GestureHandlerRootView>
   );

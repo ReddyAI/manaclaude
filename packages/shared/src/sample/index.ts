@@ -66,7 +66,7 @@ export function createSampleData(options: SampleOptions = {}): FinanceDataset {
   const today = options.today ?? todayLocal(nowDate);
   const now = nowDate.toISOString();
 
-  const accounts = sampleAccounts(now);
+  const accounts = sampleAccounts(now, today);
   const investments = sampleInvestmentData(today, now);
   for (const acc of accounts) {
     const held = investments.holdings.filter((h) => h.accountId === acc.id);

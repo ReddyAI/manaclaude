@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatShortDate, type Transaction, type TransferLink } from '@manaclaude/shared';
+import { formatShortDate, personOn, type Transaction, type TransferLink } from '@manaclaude/shared';
 import { Banner } from '../../design/components/Decor';
 import { Button } from '../../design/components/Button';
 import { HStack, VStack } from '../../design/components/Layout';
@@ -164,7 +164,12 @@ export function LinkTransferButton({
   const opened = useOpened(linking);
   const suggestions = useSuggestions(txn, suggestion);
   const offered =
-    !link && suggestions.length === 0 && !txn.isSplitParent && !txn.splitParentId && !txn.pending;
+    !link &&
+    suggestions.length === 0 &&
+    !txn.isSplitParent &&
+    !txn.splitParentId &&
+    !txn.pending &&
+    !personOn(txn);
   return (
     <>
       {offered ? (

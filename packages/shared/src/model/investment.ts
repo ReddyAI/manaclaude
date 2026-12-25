@@ -110,6 +110,7 @@ export interface RealizedGain {
 export interface PricePoint {
   securityId: Id;
   date: LocalDate;
+  /** In today's units: a split since is taken out of it. Dividends are not. */
   close: DecimalString;
   currency: CurrencyCode;
 }

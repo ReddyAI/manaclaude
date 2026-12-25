@@ -1,6 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { Pass } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
+import * as Brightness from 'expo-brightness';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { fakeBackend, held, json, settle } from '../../../data/backend/__tests__/helpers';
@@ -8,13 +11,22 @@ import { setFinance } from '../../../data/store';
 import { renderScreen } from '../../planning/__tests__/helpers';
 import { PassDetailScreen } from '../PassDetailScreen';
 import { PassesScreen } from '../PassesScreen';
-import { getPassesState, loadPasses, resetPassesForTests } from '../passesStore';
+import { getPassesState, loadPasses, resetPassesForTests, savePass } from '../passesStore';
 import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 const mockParams = { id: 'pass_gc' };
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn(), back: jest.fn() },
+  useIsFocused: () => true,
   useLocalSearchParams: () => mockParams,
+}));
+jest.mock('expo-brightness', () => ({
+  getBrightnessAsync: jest.fn(async () => 0.4),
+  setBrightnessAsync: jest.fn(async () => {}),
+}));
+jest.mock('expo-keep-awake', () => ({
+  activateKeepAwakeAsync: jest.fn(async () => {}),
+  deactivateKeepAwake: jest.fn(async () => {}),
 }));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
@@ -127,7 +139,7 @@ describe('the list of passes', () => {
     expect(screen.getByText('Memberships')).toBeTruthy();
     expect(screen.getByText('$37.50')).toBeTruthy();
     // 22 days left: shown as a warning (the tone itself is tested in passEdit).
-    expect(text('pass-expiry-pass_gc')).toBe('Expires Jan 5, 2027');
+    expect(text('pass-expiry-pass_gc')).toBe('Expires Jan 5, 2027, in 22 days');
     expect(text('pass-expiry-pass_gym')).toBe('Expires Jun 30, 2028');
     expect(screen.queryByTestId('pass-balance-pass_gym')).toBeNull();
     expect(screen.queryByTestId('pass-pass_old')).toBeNull();
@@ -234,7 +246,7 @@ describe('one pass', () => {
     expect(screen.getByTestId('pass-barcode')).toBeTruthy();
     expect(text('pass-code-text')).toBe('6006491234567890');
     expect(screen.getByTestId('pass-left').props.children).toBe('$37.50');
-    expect(text('pass-expiry')).toBe('Expires Jan 5, 2027');
+    expect(text('pass-expiry')).toBe('Expires Jan 5, 2027, in 22 days');
     expect(screen.getByText('Paperbacks')).toBeTruthy();
   });
 
@@ -243,6 +255,43 @@ describe('one pass', () => {
     await open('pass_gym');
     expect(screen.getByTestId('pass-qr')).toBeTruthy();
     expect(screen.queryByTestId('pass-left')).toBeNull();
+  });
+
+  it('draws the kind of barcode the card carries', async () => {
+    const shop: Pass = { ...card, code: '4006381333931', codeKind: 'ean13' };
+    worker({ [LIST]: () => json(200, { passes: [shop] }) });
+    await open();
+    await waitFor(() => expect(screen.getByTestId('pass-ean13')).toBeTruthy());
+    expect(screen.getByLabelText('EAN-13 barcode for 4006381333931')).toBeTruthy();
+    expect(screen.queryByTestId('pass-barcode')).toBeNull();
+  });
+
+  it('falls back to the closest kind when the right one cannot be drawn', async () => {
+    const odd: Pass = { ...card, code: '12', codeKind: 'ean13' };
+    worker({ [LIST]: () => json(200, { passes: [odd] }) });
+    await open();
+    await waitFor(() => expect(screen.getByTestId('pass-barcode')).toBeTruthy());
+    expect(text('pass-closest')).toBe(
+      "The EAN-13 barcode couldn't be drawn, so this is the closest kind. If the scanner doesn't read it, show the number.",
+    );
+  });
+
+  it('turns the screen up and keeps it on while the code shows, and puts both back', async () => {
+    worker();
+    mockParams.id = 'pass_gc';
+    const page = await renderScreen(<PassDetailScreen now={NOW} />);
+    await waitFor(() => expect(Brightness.setBrightnessAsync).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(activateKeepAwakeAsync).toHaveBeenCalledWith('pass'));
+    await page.unmount();
+    await waitFor(() => expect(Brightness.setBrightnessAsync).toHaveBeenLastCalledWith(0.4));
+    await waitFor(() => expect(deactivateKeepAwake).toHaveBeenCalledWith('pass'));
+  });
+
+  it('leaves the brightness alone for a pass with nothing to scan', async () => {
+    worker({ [LIST]: () => json(200, { passes: [{ ...gym, codeFormat: 'none' }] }) });
+    await open('pass_gym');
+    expect(screen.queryByTestId('pass-qr')).toBeNull();
+    expect(Brightness.setBrightnessAsync).not.toHaveBeenCalled();
   });
 
   it('records a spend: the balance drops at once and the whole pass is saved', async () => {
@@ -313,5 +362,73 @@ describe('one pass', () => {
     expect(backend.sent('DELETE /v1/passes/pass_gc')).toHaveLength(1);
     expect(router.replace).toHaveBeenCalledWith('/passes');
     expect(getPassesState().passes!.map((p) => p.id)).toEqual(['pass_gym', 'pass_old']);
+  });
+});
+
+describe('a backend from before kinds of barcode', () => {
+  const code = '4006381333931';
+  const scanned: Pass = { ...card, code, codeKind: 'ean13' };
+  const { codeKind: _none, ...plain } = scanned;
+  const body = (pass: Pass) => {
+    const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = pass;
+    return rest;
+  };
+  const refuse = (call: { body?: unknown }) =>
+    'codeKind' in (call.body as object)
+      ? json(400, { error: 'invalid_body', message: 'body: Unrecognized key: "codeKind"' })
+      : json(200, { pass: plain, created: false });
+
+  beforeEach(() => AsyncStorage.clear());
+
+  it('gets the pass without the kind, which stays on this device', async () => {
+    worker({ [LIST]: () => json(200, { passes: [plain] }), [PUT('pass_gc')]: refuse });
+    await loadPasses();
+    expect(await savePass('pass_gc', body(scanned))).toMatchObject({ codeKind: 'ean13' });
+    expect(backend.sent(PUT('pass_gc'))).toHaveLength(2);
+    expect(getPassesState().passes![0]).toMatchObject({ codeKind: 'ean13' });
+    // The next save goes out once, without it.
+    await savePass('pass_gc', { ...body(scanned), name: 'Renamed' });
+    expect(backend.sent(PUT('pass_gc'))).toHaveLength(3);
+    expect(backend.sent(PUT('pass_gc'))[2]!.body).not.toHaveProperty('codeKind');
+
+    // Opening the app again reads the kind back.
+    resetPassesForTests();
+    await loadPasses();
+    expect(getPassesState().passes![0]).toMatchObject({ codeKind: 'ean13' });
+    await settle();
+    expect(backend.sent(PUT('pass_gc'))).toHaveLength(3);
+  });
+
+  it('gets the kind once it can keep it, and the device forgets it', async () => {
+    worker({ [LIST]: () => json(200, { passes: [plain] }), [PUT('pass_gc')]: refuse });
+    await loadPasses();
+    await savePass('pass_gc', body(scanned));
+    backend.restore();
+
+    resetPassesForTests();
+    let kept: string | null = null;
+    worker({
+      [LIST]: () => json(200, { passes: [{ ...plain, codeKind: kept }] }),
+      [PUT('pass_gc')]: (call) => {
+        kept = (call.body as Pass).codeKind ?? null;
+        return json(200, { pass: { ...plain, codeKind: kept }, created: false });
+      },
+    });
+    await loadPasses();
+    await waitFor(() => expect(kept).toBe('ean13'));
+    await waitFor(async () =>
+      expect(await AsyncStorage.getItem('passbook.passCodeKinds')).toContain('"kinds":{}'),
+    );
+  });
+
+  it('does not bring back a kind for another code', async () => {
+    worker({ [LIST]: () => json(200, { passes: [plain] }), [PUT('pass_gc')]: refuse });
+    await loadPasses();
+    await savePass('pass_gc', body(scanned));
+    backend.restore();
+    resetPassesForTests();
+    worker({ [LIST]: () => json(200, { passes: [{ ...plain, code: '778899' }] }) });
+    await loadPasses();
+    expect(getPassesState().passes![0]!.codeKind).toBeUndefined();
   });
 });

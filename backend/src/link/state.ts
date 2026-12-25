@@ -78,11 +78,14 @@ export async function verifyState(
   return linkId;
 }
 
+/** The app's link names: today's, and the one from before December 2026 that it still answers to. */
+const APP_SCHEMES = ['passbook:', 'billionaire:'];
+
 /**
- * Where a callback may send the browser afterwards: the app's own scheme
- * (billionaire://), the web app on Cloudflare Pages, an origin listed in
- * APP_ORIGIN, or localhost for development. Anything else is dropped, so a
- * callback can never be used to redirect somewhere else.
+ * Where a callback may send the browser afterwards: the app's own scheme, the
+ * web app on Cloudflare Pages, an origin listed in APP_ORIGIN, or localhost for
+ * development. Anything else is dropped, so a callback can never be used to
+ * redirect somewhere else.
  */
 export function safeReturnUrl(env: Env, raw: string | undefined | null): string | null {
   if (!raw || raw.length > 500) return null;
@@ -92,7 +95,7 @@ export function safeReturnUrl(env: Env, raw: string | undefined | null): string 
   } catch {
     return null;
   }
-  if (url.protocol === 'billionaire:') return url.toString();
+  if (APP_SCHEMES.includes(url.protocol)) return url.toString();
   const host = url.hostname.toLowerCase();
   if (url.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1'))
     return url.toString();

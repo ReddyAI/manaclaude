@@ -215,9 +215,9 @@ describe('one stored file', () => {
     expect(screen.getByText('Imported')).toBeTruthy();
     expect(screen.getByText('12 KB')).toBeTruthy();
     // First stored on the day of its oldest copy.
-    expect(screen.getByText('2026-11-04')).toBeTruthy();
+    expect(screen.getByText('Nov 4')).toBeTruthy();
     expect(screen.getByText('NRE Savings')).toBeTruthy();
-    expect(screen.getByText('2026-11-03: 12 added, 2 already there, 0 left out.')).toBeTruthy();
+    expect(screen.getByText('Nov 3: 12 added, 2 already there, 0 left out.')).toBeTruthy();
     expect(screen.getByText('It was also previewed 2 more times without importing.')).toBeTruthy();
   });
 
@@ -302,8 +302,8 @@ describe('one stored file', () => {
     worker();
     await openFile('imp_2');
     expect(screen.queryByTestId('vault-file-show')).toBeNull();
-    expect(screen.getByText('2026-11-02: 30 added, then removed by undo.')).toBeTruthy();
-    expect(screen.getByText('2026-09-01 to 2026-09-30')).toBeTruthy();
+    expect(screen.getByText('Nov 2: 30 added, then removed by undo.')).toBeTruthy();
+    expect(screen.getByText('Sep 1 to Sep 30')).toBeTruthy();
     await press('vault-file-open');
     await waitFor(() => expect(mockFs.previews).toHaveLength(1));
     expect(mockFs.downloads).toEqual([

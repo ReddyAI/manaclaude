@@ -8,11 +8,16 @@ import { VStack } from '../../design/components/Layout';
 import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
-import { isSettingsLoaded, updateSettings, useSettings } from '../../data/settingsStore';
-import { GOAL_CHOICES } from './cardOrder';
+import {
+  getSettings,
+  isSettingsLoaded,
+  updateSettings,
+  useSettings,
+} from '../../data/settingsStore';
+import { arrange, GOAL_CHOICES, homeOrder, orderCards } from './cardOrder';
 
 /**
- * "What do you want Billionaire to help with?" Pick any; the picks put the
+ * "What do you want Passbook to help with?" Pick any; the picks put the
  * cards that serve them at the top of Home, in the order picked. Skipping
  * keeps the usual order and the answers you had.
  */
@@ -41,7 +46,15 @@ export function WelcomeSurveySheet({
     onClose();
   };
   const done = () => {
-    updateSettings({ welcomeSurveyDone: true, dashboardGoals: picked });
+    const before = getSettings();
+    updateSettings({
+      welcomeSurveyDone: true,
+      dashboardGoals: picked,
+      // Cards you arranged by hand stay on Home, in the order of the new answers.
+      ...(before.homeCards
+        ? { homeCards: arrange(orderCards(homeOrder(before), picked)) }
+        : undefined),
+    });
     haptic('confirm');
     onClose();
   };
@@ -50,7 +63,7 @@ export function WelcomeSurveySheet({
     <BottomSheet
       visible={visible}
       onClose={skip}
-      title="What do you want Billionaire to help with?"
+      title="What do you want Passbook to help with?"
       footer={
         <SheetActions
           aside={

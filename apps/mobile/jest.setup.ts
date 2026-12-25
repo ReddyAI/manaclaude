@@ -65,3 +65,9 @@ jest.mock('expo-haptics', () => {
 // Register the real themes with the Unistyles mock so styles resolve to real tokens.
 require('./src/design/unistyles');
 void themes;
+
+// The app loads the barcode library on demand, which Jest can't do: here it is
+// the same library, required in the form made for Node.
+jest.mock('./src/features/passes/barcodeLibrary', () => ({
+  loadBarcodeLibrary: async () => require('bwip-js/node').raw,
+}));

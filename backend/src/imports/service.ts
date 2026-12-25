@@ -6,12 +6,14 @@ import {
   detectDelimiter,
   importFingerprint,
   impliedRateOf,
+  isVenmoCsv,
   parseActualCsv,
   parseCsvTable,
   parseCsvWithMapping,
   parseOfx,
   parseQif,
   parseSureNdjson,
+  parseVenmoCsv,
   suggestCsvMapping,
   type Account,
   type CsvMapping,
@@ -19,6 +21,7 @@ import {
   type ImportFormat,
   type ParseResult,
   type ParsedAccount,
+  type ParsedAlsoRow,
   type ParsedImportRow,
   type Transaction,
   type TransferLink,
@@ -43,6 +46,7 @@ import {
 } from '../db/tables';
 import { badRequest, conflict, notFound } from '../util/errors';
 import { newId, nowIso, sha256Hex } from '../util/ids';
+import { NOT_A_DEBT } from '../services/accounts';
 import { recordAtmWithdrawals } from '../services/cash';
 import { linkFromCandidate, linkKind, runTransferMatcher } from '../services/matcher';
 import { getSettings } from '../services/settings';
@@ -53,6 +57,13 @@ import {
 } from '../services/transactions';
 import { filterMonefyRows, filterStatementRows } from '../history/imports';
 import { historyGuards, historySnapshot, readPolicy, writeHistory } from '../history/store';
+import {
+  balanceSpecs,
+  closingBalance,
+  middayOf,
+  takeBalance,
+  undoBalanceStatements,
+} from './balance';
 import { commitLeaseCutoff } from './cleanup';
 import { categoryMatcher, monefyCategories } from './categories';
 import { readStatement } from './pdf';
@@ -62,9 +73,11 @@ import {
   mergedSources,
   mergedTarget,
   metadataMergeSpecs,
+  nameLinesSpecs,
   planMetadataMerges,
   undoMetadataStatements,
   type MetadataMergeChoice,
+  type NamedLine,
 } from './metadata';
 import { isMonefyCsv, isMonefySpecialCategory, parseMonefyCsv, type MonefyDetails } from './monefy';
 import {
@@ -75,6 +88,7 @@ import {
   validateDateRange,
   type SafeImportPreview,
 } from './safety';
+import { bankLinesNow, findBankLines } from './venmo';
 
 export interface ImportFileInput {
   bytes: Uint8Array<ArrayBuffer>;
@@ -96,6 +110,8 @@ export interface ImportFileInput {
   accountMappings?: Record<string, Id>;
   /** Currency for formats that do not carry it, when no destination is selected. */
   currency?: string;
+  /** Where the owner is ("America/Chicago"), for files whose times are in UTC. */
+  timeZone?: string;
 }
 
 /** Guesses the format from the file name and the first bytes. */
@@ -231,7 +247,7 @@ async function parseFile(
   sha256: string,
 ): Promise<{
   pdfReading?: string | null;
-  parsed: ParseResult & { monefy?: MonefyDetails };
+  parsed: ParseResult & { monefy?: MonefyDetails; venmo?: true };
   mapping: CsvMapping | null;
   needsMapping: ImportPreview['csv'];
   period: { start: string | null; end: string | null };
@@ -251,6 +267,20 @@ async function parseFile(
           needsMapping: null,
           period: none,
           statementCheck: null,
+        };
+      }
+      if (isVenmoCsv(text)) {
+        if (input.mapping || input.skipRows)
+          throw badRequest("Venmo's columns are fixed; remove the custom CSV mapping or preamble.");
+        const { periodStart, periodEnd, check, ...parsed } = parseVenmoCsv(text, {
+          timeZone: input.timeZone,
+        });
+        return {
+          parsed: { ...parsed, venmo: true },
+          mapping: null,
+          needsMapping: null,
+          period: { start: periodStart, end: periodEnd },
+          statementCheck: check,
         };
       }
       const suggestion = suggestCsvMapping(text, { preferDayFirst, skipRows: input.skipRows ?? 0 });
@@ -476,9 +506,17 @@ async function previewOnce(
       'import_monefy_mapping_required',
     );
   }
-  const priorMonefyAccounts = new Map(
+  // Accounts an earlier import of these files made, whatever they are called now.
+  const priorAccounts = new Map(
     await Promise.all(
-      (monefy?.accounts ?? []).map(async (source) => {
+      (
+        monefy?.accounts ??
+        (parsed.venmo ? parsed.accounts : []).map(({ name, currency }) => ({
+          name,
+          originalName: name,
+          currency: currency!,
+        }))
+      ).map(async (source) => {
         const id = await importedAccountId(format, source.originalName, source.currency);
         return [
           source.name,
@@ -516,7 +554,7 @@ async function previewOnce(
     const found =
       chosen ??
       mapped ??
-      priorMonefyAccounts.get(name) ??
+      priorAccounts.get(name) ??
       matchAccount(
         monefy
           ? accounts.filter(
@@ -605,6 +643,14 @@ async function previewOnce(
       row.matchedTransactionId = matchedId;
     }
   }
+  const bankLines = await findBankLines(db, rows);
+  for (const row of rows) {
+    const line = bankLines.get(row.line);
+    if (!line) continue;
+    row.decision = 'existing';
+    row.matchedTransactionId = line.id;
+    row.bankLine = { accountId: line.accountId, name: line.name, date: line.date };
+  }
   const candidates = duplicateCandidates(rows, existing, new Map(accounts.map((a) => [a.id, a])));
 
   const existingById = new Map(existing.map((transaction) => [transaction.id, transaction]));
@@ -615,10 +661,17 @@ async function previewOnce(
     return out && into && (!out.transferLinkId || out.transferLinkId !== into.transferLinkId);
   });
 
+  const balance =
+    totalParsed === parsed.rows.length
+      ? closingBalance(parsed, statementCheck, (info) => chosen ?? accountFor.get(info.name))
+      : null;
+
   const preview: SafeImportPreview = {
     ...(monefy
       ? { sourceFormat: 'monefy' as const, monefyAccounts: monefy.accounts, monefyTransfers }
       : {}),
+    ...(parsed.venmo ? { sourceFormat: 'venmo' as const } : {}),
+    ...(balance ? { balance } : {}),
     requiresDateConfirmation:
       !!monefy && parsed.dateFormatAmbiguous && input.preferDayFirst === undefined,
     duplicateCandidates: candidates,
@@ -635,7 +688,9 @@ async function previewOnce(
     fileName: input.fileName,
     accountId: chosen?.id ?? null,
     rows,
-    accountsToCreate: toCreate,
+    accountsToCreate: toCreate.filter((info) =>
+      rows.some((r) => r.decision === 'needs_account' && r.accountName === info.name),
+    ),
     errors: parsed.errors,
     warnings: [
       ...parsed.warnings,
@@ -734,6 +789,7 @@ export interface ImportSaveResult extends ImportCommitResult {
   warnings: string[];
   policyExcluded?: number;
   metadataMerged?: number;
+  bankLinesNamed?: number;
 }
 
 function newAccount(info: ParsedAccount, fallbackCurrency: string, now: string): Account {
@@ -745,7 +801,7 @@ function newAccount(info: ParsedAccount, fallbackCurrency: string, now: string):
     subtype: null,
     currency: info.currency ?? fallbackCurrency,
     balance: info.balance ?? 0,
-    balanceAsOf: now,
+    balanceAsOf: info.balance !== null && info.balanceDate ? middayOf(info.balanceDate) : now,
     availableBalance: null,
     creditLimit: null,
     mask: info.mask,
@@ -754,7 +810,7 @@ function newAccount(info: ParsedAccount, fallbackCurrency: string, now: string):
     includeInNetWorth: true,
     hidden: false,
     isDefaultCash: false,
-    interestRate: null,
+    ...NOT_A_DEBT,
     openedOn: null,
     createdAt: now,
     updatedAt: now,
@@ -869,7 +925,12 @@ async function commitLocked(
       preview.monefyAccounts?.map((source) => [source.name, source.originalName]),
     );
     for (const info of preview.accountsToCreate) {
-      if (!preview.rows.some((r) => r.accountName === info.name && !skip.has(r.line))) continue;
+      if (
+        !preview.rows.some(
+          (r) => r.decision === 'needs_account' && r.accountName === info.name && !skip.has(r.line),
+        )
+      )
+        continue;
       // Another preview may have created the same account since this one was shown.
       const original = originalLabels.get(info.name) ?? info.name;
       const currency = info.currency ?? 'USD';
@@ -881,7 +942,7 @@ async function commitLocked(
             )
           : existingAccounts;
       const current =
-        (preview.sourceFormat === 'monefy' ? eligible.find((a) => a.id === id) : undefined) ??
+        (preview.sourceFormat ? eligible.find((a) => a.id === id) : undefined) ??
         matchAccount(
           preview.monefyAccounts
             ? eligible.filter((a) => !a.id.startsWith('acc_import_'))
@@ -923,7 +984,8 @@ async function commitLocked(
   const accounts = new Map([...existingAccounts, ...created].map((a) => [a.id, a]));
   const categoryFor = categoryMatcher(categories);
   for (const row of preview.rows) {
-    if (skip.has(row.line)) continue;
+    // What is on a bank's line is in that bank's account.
+    if (skip.has(row.line) || row.matchedTransactionId) continue;
     const account = row.accountId ? accounts.get(row.accountId) : null;
     if (!account)
       throw badRequest(
@@ -943,17 +1005,22 @@ async function commitLocked(
       'Account source periods changed. Preview the original again.',
       'history_policy_changed',
     );
-  const [existing, sources] = await Promise.all([
+  const [existing, sources, bankLines] = await Promise.all([
     existingForRows(db, preview.rows),
     mergedSources(db, preview.rows),
+    bankLinesNow(db, preview.rows),
   ]);
+  const named: NamedLine[] = [];
   for (const row of preview.rows) {
     if (skip.has(row.line)) continue;
     const matchedId =
       existing.find((t) => sameImportIdentity(row, t))?.id ?? mergedTarget(row, sources);
+    const target = row.bankLine && bankLines.get(row.matchedTransactionId!);
     if (matchedId) {
       row.decision = 'already_imported';
       row.matchedTransactionId = matchedId;
+    } else if (target) {
+      named.push({ row, target });
     } else if (row.decision === 'already_imported' || row.decision === 'existing') {
       throw conflict('Transactions changed since this preview. Preview the file again.');
     }
@@ -1004,6 +1071,7 @@ async function commitLocked(
       row.matchedTransactionId = target.id;
     }
   }
+  await takeBalance(db, preview);
   const newRows = preview.rows.filter((r) => r.decision === 'new' && !skip.has(r.line));
   const categoryRows = [
     ...newRows,
@@ -1019,6 +1087,8 @@ async function commitLocked(
   // Rules run in memory before the rows are written (one query for the rules, none per row).
   const rules = await selectAll(db, rulesTable, 'enabled = 1');
   const parents: Transaction[] = [];
+  /** Fees and the like: saved with their row, and not counted as rows. */
+  const parts: Transaction[] = [];
   const transferTransactions = new Map<number, Transaction>();
   if (preview.sourceFormat === 'monefy') preview.reviewedBoundaryPairs = [];
   const childrenOf = new Map<Id, Transaction[]>();
@@ -1065,6 +1135,16 @@ async function commitLocked(
     if (row.transferHint && preview.sourceFormat === 'monefy')
       transferTransactions.set(row.line, txn);
     parents.push(txn);
+    for (const part of row.also ?? [])
+      parts.push(
+        toTransaction(
+          partRow(row, part, categoryFor(part.categoryName)),
+          account,
+          importId,
+          tagByName,
+          now,
+        ),
+      );
   }
 
   const transferLinks: TransferLink[] = [];
@@ -1120,9 +1200,9 @@ async function commitLocked(
   }));
   const matchedBefore =
     preview.rows.filter((r) => !skip.has(r.line) && r.decision === 'already_imported').length +
-    metadataPlan.length;
-  const countParents =
-    '(SELECT count(*) FROM transactions WHERE import_id = ? AND split_parent_id IS NULL)';
+    metadataPlan.length +
+    named.length;
+  const countParents = `(SELECT count(*) FROM transactions WHERE import_id = ? AND split_parent_id IS NULL AND NOT (${IS_PART}))`;
   const unreviewed = newRows
     .filter((r) => !keep.has(r.line))
     .map((r) => ({
@@ -1147,6 +1227,7 @@ async function commitLocked(
     historyState.version > 0 ||
     keep.size > 0 ||
     metadataPlan.length > 0 ||
+    named.length > 0 ||
     !!preview.monefyTransfers?.length ||
     preview.rows.some((row) => !skip.has(row.line) && mergedTarget(row, sources));
   const [historyGuard, historyRelease] = historyGuards(
@@ -1170,6 +1251,8 @@ async function commitLocked(
         WHERE t.split_parent_id IS NULL AND NOT (
           coalesce(t.source = 'import' AND t.external_id = json_extract(j.value, '$.externalId'), 0)
           OR coalesce(t.import_fingerprint = json_extract(j.value, '$.fingerprint'), 0)
+          OR coalesce(t.external_id LIKE 'venmo:%'
+            AND json_extract(j.value, '$.externalId') LIKE 'venmo:%', 0)
         )
       ) AND NOT EXISTS (SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (
         SELECT 1 FROM categories c WHERE c.id = json_extract(j.value, '$.id')
@@ -1196,7 +1279,9 @@ async function commitLocked(
     ...bulkInsertSpecs(categoryGroupsTable, custom.groups),
     ...bulkInsertSpecs(categoriesTable, custom.categories),
     ...metadataMergeSpecs(importId, metadataPlan, now),
-    ...bulkInsertSpecs(transactionsTable, parents, 'ignore'),
+    ...nameLinesSpecs(importId, named, now),
+    ...balanceSpecs(preview, now),
+    ...bulkInsertSpecs(transactionsTable, [...parents, ...parts], 'ignore'),
     ...children,
     ...bulkInsertSpecs(transferLinksTable, transferLinks),
     {
@@ -1263,9 +1348,10 @@ async function commitLocked(
     'import_id = ? AND split_parent_id IS NULL',
     [importId],
   );
-  const added = addedTxns.length;
+  const partIds = new Set(parts.map((t) => t.id));
+  const ids = addedTxns.flatMap((t) => (partIds.has(t.id) ? [] : [t.id]));
+  const added = ids.length;
   const matched = matchedBefore + parents.length - added;
-  const ids = addedTxns.map((t) => t.id);
   let atm = 0;
   let match = { linked: 0, suggested: 0 };
   const warnings: string[] = [];
@@ -1291,6 +1377,7 @@ async function commitLocked(
     importId,
     ...(preview.historyPolicy ? { policyExcluded: preview.historyPolicy.excludedCount } : {}),
     ...(metadataPlan.length ? { metadataMerged: metadataPlan.length } : {}),
+    ...(named.length ? { bankLinesNamed: named.length } : {}),
     added,
     matched,
     skipped,
@@ -1299,6 +1386,23 @@ async function commitLocked(
     linked: transferLinks.length + match.linked + atm,
     suggested: match.suggested,
     warnings,
+  };
+}
+
+/** The ids of what was saved along with a row, as `partRow` makes them. */
+const IS_PART = "coalesce(external_id, '') LIKE 'venmo:%/%'";
+
+function partRow(row: ImportPreviewRow, part: ParsedAlsoRow, categoryId: Id | null) {
+  return {
+    ...row,
+    amount: part.amount,
+    rawName: part.rawName,
+    name: part.name,
+    notes: null,
+    categoryId,
+    kindHint: part.kindHint,
+    externalId: row.externalId && `${row.externalId}/${part.part}`,
+    fingerprint: null,
   };
 }
 
@@ -1318,6 +1422,7 @@ function toTransaction(
       originalAmount: row.amount,
       originalCurrency: row.currency ?? account.currency,
       rawName: row.rawName,
+      name: row.name ?? row.rawName,
       notes: row.notes,
       categoryId: row.categoryId,
       categorySource: row.categoryId ? 'import' : null,
@@ -1386,9 +1491,10 @@ export async function undoImport(db: D1Database, importId: Id): Promise<ImportUn
   if (record.status === 'undone') return { removed: 0 };
   if (record.status !== 'committed') throw conflict('Only a saved import can be undone.');
   const now = nowIso();
-  const metadata = record.preview?.mergedRows?.length
-    ? undoMetadataStatements(db, importId, now)
-    : [];
+  const metadata =
+    record.preview?.mergedRows?.length || record.preview?.rows.some((r) => r.bankLine)
+      ? undoMetadataStatements(db, importId, now)
+      : [];
   try {
     const res = await db.batch([
       db
@@ -1403,6 +1509,7 @@ export async function undoImport(db: D1Database, importId: Id): Promise<ImportUn
       db
         .prepare("UPDATE transactions SET import_id=NULL WHERE import_id=? AND source='connector'")
         .bind(importId),
+      ...undoBalanceStatements(db, record.preview, now),
       ...undoAtmStatements(db, importId, now),
       ...releaseTransactionReferences(db, 'import_id', importId, now),
       db
@@ -1425,10 +1532,11 @@ export async function undoImport(db: D1Database, importId: Id): Promise<ImportUn
           "UPDATE transactions SET transfer_link_id = NULL WHERE transfer_link_id IN (SELECT id FROM transfer_links WHERE status = 'rejected' AND (out_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?) OR in_transaction_id IN (SELECT id FROM transactions WHERE import_id = ?)))",
         )
         .bind(importId, importId),
-      // Generated deposits are not statement rows and do not count toward removed.
+      // What was saved along with a row is not a statement row and does not count toward removed.
       db
         .prepare(
-          "DELETE FROM transactions WHERE import_id=? AND source='manual' AND external_id LIKE 'atm:%'",
+          `DELETE FROM transactions WHERE import_id=?
+            AND ((source='manual' AND external_id LIKE 'atm:%') OR ${IS_PART})`,
         )
         .bind(importId),
       db.prepare('DELETE FROM transactions WHERE import_id = ?').bind(importId),

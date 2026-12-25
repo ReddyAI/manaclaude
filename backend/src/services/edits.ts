@@ -13,6 +13,7 @@ import { badRequest } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
 import { guardedWrite, transactionForWrite } from './account-writes';
 import { cashAmountEdit } from './cash-effects';
+import { boughtFor } from './orders';
 import { tagChecks, validateTransactionDate } from './transaction-validation';
 
 export interface TransactionPatch {
@@ -99,7 +100,10 @@ export async function editTransaction(
     'categoryId' in changes &&
     changes.categoryId &&
     txn.categorySource !== 'user' &&
-    options.learn !== false;
+    options.learn !== false &&
+    // Part of a purchase, or one known by its items or its note, says nothing about the shop.
+    !txn.splitParentId &&
+    !(await boughtFor(db, [txn])).has(id);
   if (corrected) statements.push(...learnStatements(db, txn, changes.categoryId!, now));
   if (changes.amount !== undefined) {
     const cash = await cashAmountEdit(db, txn, changes.amount, now);

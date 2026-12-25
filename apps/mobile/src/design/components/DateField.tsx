@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Keyboard, Pressable, View } from 'react-native';
+import { Keyboard, View } from 'react-native';
 import {
   addMonthsToMonth,
+  formatDayHeader,
   formatFullDate,
   formatMonth,
   formatMonthShort,
@@ -18,6 +19,7 @@ import { BottomSheet } from './BottomSheet';
 import { Button, IconButton } from './Button';
 import { FieldFrame } from './Controls';
 import { Icon } from './Icon';
+import { Press } from './Press';
 import { PressableScale } from './PressableScale';
 import { SheetActions } from './SheetActions';
 import { Text } from './Text';
@@ -37,6 +39,8 @@ export interface DateFieldProps {
   none?: string;
   /** The last day that can be picked, such as today for something that has happened. */
   max?: LocalDate;
+  /** Says Today and Yesterday, and leaves this year out, for something that just happened. */
+  recent?: boolean;
   error?: string;
   disabled?: boolean;
   /** Names the calendar too: `<testID>-day-2026-12-24`, `-prev`, `-next`, `-months`, `-today`, `-clear`. */
@@ -54,6 +58,7 @@ export function DateField({
   optional = false,
   none = optional ? 'No date' : 'Pick a date',
   max,
+  recent = false,
   error,
   disabled = false,
   testID,
@@ -61,7 +66,8 @@ export function DateField({
   const [open, setOpen] = useState(false);
   const opened = useOpened(open);
   const today = todayLocal();
-  const shown = REAL_DATE.test(value) ? formatFullDate(value) : value || none;
+  const words = (date: string) => (recent ? formatDayHeader(date, today) : formatFullDate(date));
+  const shown = REAL_DATE.test(value) ? words(value) : value || none;
   const pick = (date: string) => {
     haptic('selection');
     onChange(date);
@@ -79,6 +85,16 @@ export function DateField({
         accessibilityHint="Opens a calendar"
         accessibilityState={{ disabled }}
         testID={testID}
+        reach={{
+          kind: 'date',
+          label,
+          value,
+          type: (text) => {
+            const date = text.trim();
+            if (REAL_DATE.test(date) ? max === undefined || date <= max : optional && !date)
+              onChange(date);
+          },
+        }}
       >
         <FieldFrame label={label} error={error}>
           <View style={styles.value}>
@@ -162,7 +178,7 @@ function Calendar({
           onPress={() => step(-1)}
           testID={`${testID}-prev`}
         />
-        <Pressable
+        <Press
           onPress={() => {
             haptic('selection');
             setByYear((v) => !v);
@@ -179,7 +195,7 @@ function Calendar({
             {byYear ? year : formatMonth(month)}
           </Text>
           <Icon name={byYear ? 'chevron-up' : 'chevron-down'} size="xs" tone="muted" />
-        </Pressable>
+        </Press>
         <IconButton
           icon="chevron-right"
           accessibilityLabel={byYear ? 'Next year' : 'Next month'}
@@ -194,7 +210,7 @@ function Calendar({
               {months.slice(r * MONTHS_IN_ROW, (r + 1) * MONTHS_IN_ROW).map((m) => {
                 const chosen = m === selectedMonth;
                 return (
-                  <Pressable
+                  <Press
                     key={m}
                     onPress={() => {
                       haptic('selection');
@@ -212,7 +228,7 @@ function Calendar({
                         {formatMonthShort(m)}
                       </Text>
                     </View>
-                  </Pressable>
+                  </Press>
                 );
               })}
             </View>
@@ -235,7 +251,7 @@ function Calendar({
                   const chosen = date === value;
                   const late = max !== undefined && date > max;
                   return (
-                    <Pressable
+                    <Press
                       key={d}
                       onPress={() => onPick(date)}
                       disabled={late}
@@ -250,7 +266,7 @@ function Calendar({
                           {String(Number(date.slice(8, 10)))}
                         </Text>
                       </View>
-                    </Pressable>
+                    </Press>
                   );
                 })}
               </View>

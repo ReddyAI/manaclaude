@@ -88,6 +88,26 @@ export function padReduce(value: string, key: PadKey, currency: CurrencyCode): s
   return whole.length >= MAX_WHOLE_DIGITS ? value : `${whole}${key}`;
 }
 
+/** What a screen reader calls the keys that aren't digits. */
+export const PAD_LABELS: Partial<Record<PadKey, string>> = {
+  back: 'Backspace',
+  '.': 'Decimal point',
+};
+
+/** The keys to press, by their labels, to turn the typed value into this amount ("45.50"). */
+export function padKeysFor(value: string, amount: string, currency: CurrencyCode): string[] {
+  const wanted = amount.replace(/[^\d.]/g, '');
+  const keys: PadKey[] = [];
+  let typed = value;
+  const press = (key: PadKey) => {
+    keys.push(key);
+    typed = padReduce(typed, key, currency);
+  };
+  while (typed && !wanted.startsWith(typed)) press('back');
+  for (const key of wanted.slice(typed.length)) press(key as PadKey);
+  return keys.map((k) => PAD_LABELS[k] ?? k);
+}
+
 /** The typed value as minor units (0 when empty). */
 export function padAmount(value: string, currency: CurrencyCode): number {
   if (value === '' || value === '.') return 0;
@@ -140,7 +160,20 @@ export interface CashEntry {
   date: string;
   id: string;
   now: string;
-  note?: string;
+  /** Where or what for. The category's name when there is none. */
+  name?: string;
+  notes?: string;
+}
+
+/** The currencies there is a wallet for, the one the form starts in first. */
+export function cashCurrencies(
+  accounts: readonly Account[],
+  first: CurrencyCode,
+): readonly CurrencyCode[] {
+  const others = [...new Set(accounts.map((a) => a.currency))].filter(
+    (c) => c !== first && pickCashAccount(accounts, c),
+  );
+  return [first, ...others.sort()];
 }
 
 /** Add a cash transaction and move the cash account's balance with it. */
@@ -157,7 +190,7 @@ export function applyAddCash(data: FinanceDataset, entry: CashEntry): FinanceDat
     currency: account.currency,
     originalAmount: signed,
     originalCurrency: account.currency,
-    name: entry.note?.trim() || category?.name || 'Cash',
+    name: entry.name?.trim() || category?.name || 'Cash',
     rawName: 'Cash',
     merchantId: null,
     categoryId: entry.categoryId,
@@ -165,7 +198,7 @@ export function applyAddCash(data: FinanceDataset, entry: CashEntry): FinanceDat
     aiCategoryConfidence: null,
     kind: 'regular',
     pending: false,
-    notes: null,
+    notes: entry.notes?.trim() || null,
     tagIds: [],
     excluded: false,
     transferLinkId: null,

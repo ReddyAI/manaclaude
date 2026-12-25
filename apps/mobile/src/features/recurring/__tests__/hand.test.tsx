@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { DEFAULT_SETTINGS, type RecurringItem } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { setBackendConfigForTests } from '../../../data/backend/config';
@@ -172,40 +172,6 @@ describe('on the backend', () => {
       'Not added. accountId: this account does not exist.',
     );
     expect(screen.getByTestId('add-recurring-save')).toBeTruthy();
-  });
-
-  it('deletes one added by hand only after a second tap; found ones have no Delete', async () => {
-    const mine = itemFrom({
-      id: 'rec_user_mine',
-      name: 'Invented club',
-      kind: 'subscription',
-      frequency: 'monthly',
-      expectedAmount: -1_000,
-      currency: 'USD',
-      accountId: null,
-      categoryId: null,
-      nextDueDate: '2026-11-20',
-      isVariable: false,
-    });
-    const data = { ...sample, recurring: [...sample.recurring, mine] };
-    backend = await goLive(data, {
-      'DELETE /v1/recurring/rec_user_mine': () => json(200, { deleted: true }),
-    });
-    await renderScreen(<RecurringScreen />);
-    const found = data.recurring.find((r) => r.detectedBy !== 'user' && r.status === 'active')!;
-    await press(`recurring-${found.id}`);
-    expect(screen.queryByTestId('recurring-delete')).toBeNull();
-
-    await press(`recurring-rec_user_mine`);
-    expect(screen.getByText(/Added by you\./)).toBeTruthy();
-    await press('recurring-delete');
-    expect(backend.sent('DELETE /v1/recurring/rec_user_mine')).toHaveLength(0);
-    expect(screen.getByTestId('recurring-delete-confirm')).toBeTruthy();
-    await press('recurring-delete');
-    expect(backend.sent('DELETE /v1/recurring/rec_user_mine')).toHaveLength(1);
-    await waitFor(() =>
-      expect(getFinance().recurring.some((r) => r.id === 'rec_user_mine')).toBe(false),
-    );
   });
 
   it('with sample data on screen, keeps it on this phone and sends nothing', async () => {

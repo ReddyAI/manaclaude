@@ -2,19 +2,21 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import {
   addMonthsToMonth,
+  formatMoney,
   formatMonth,
   formatMonthShort,
   monthOf,
   type Id,
   type YearMonth,
 } from '@manaclaude/shared';
-import { IconButton } from '../../design/components/Button';
+import { Button, IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { BarChart } from '../../design/components/charts/Charts';
+import { Treemap, type TreemapItem } from '../../design/components/charts/Treemap';
 import { ChipRow } from '../../design/components/ChipRow';
 import { Columns, splitEvenly, useWide } from '../../design/components/Columns';
 import { Chip, Dot, ProgressBar, SegmentedControl } from '../../design/components/Controls';
-import { EmptyState } from '../../design/components/Decor';
+import { Avatar, EmptyState } from '../../design/components/Decor';
 import { Hero } from '../../design/components/Hero';
 import { HStack, VStack } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
@@ -29,25 +31,35 @@ import { CurrencyChip } from '../currency/CurrencyChip';
 import { skippedTransactionsText } from '../currency/missingRates';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { goTo } from '../../navigation/navigate';
+import { filterPath } from '../transactions/filters';
+import { partsBy, type Part, type PartBy } from './breakdown';
 import { breakdownByGroup, buildCashFlow, flowData } from './cashFlow';
 import { CashFlowChart } from './CashFlowChart';
-import { PERIOD_PRESETS, resolvePeriod, type PeriodPreset } from './period';
+import { categoryPath, type Side } from './category';
+import { countedTransactions, firstMonth } from './counted';
+import { changeText, formatShare } from './format';
+import { periodBefore, PERIOD_PRESETS, resolvePeriod, type PeriodPreset } from './period';
 
-/** "12.5%" with one decimal under 10%, whole numbers above. */
-export function formatShare(share: number | null): string {
-  if (share === null) return '';
-  const pct = share * 100;
-  const shown = Math.abs(pct) < 10 ? Math.round(pct * 10) / 10 : Math.round(pct);
-  return `${shown}%`;
-}
+type By = 'category' | PartBy;
 
-type Side = 'spending' | 'income';
+const BY: readonly { value: By; label: string }[] = [
+  { value: 'category', label: 'Category' },
+  { value: 'shop', label: 'Shop' },
+  { value: 'account', label: 'Account' },
+  { value: 'tag', label: 'Tag' },
+];
+
+/** Blocks in the chart: the biggest parts, and one for all the others. */
+const BLOCKS = 12;
+/** Shops and the like listed before "Show all". */
+const LISTED = 12;
 
 /**
  * Cash flow: what was saved in a period and how much came in and went out, a
  * flow chart from income sources to spending groups and savings, income
- * against spending per month (tap a month to open it), and each group with
- * its categories. Tapping a category lists the transactions behind it.
+ * against spending per month (tap a month to open it), and what either side
+ * was made of: by category, shop, account or tag, against the period before.
+ * Tapping a part opens what is behind it.
  */
 export function CashFlowScreen() {
   const data = useFinance();
@@ -64,6 +76,8 @@ export function CashFlowScreen() {
     to: thisMonth,
   });
   const [side, setSide] = useState<Side>('spending');
+  const [by, setBy] = useState<By>('category');
+  const [all, setAll] = useState(false);
 
   const period = useMemo(() => resolvePeriod(preset, today, custom), [preset, today, custom]);
   const report = useMemo(
@@ -94,6 +108,21 @@ export function CashFlowScreen() {
     () => flowData(report.incomeByCategory, spendingGroups, lookups.categoriesById, wide ? 7 : 5),
     [report, spendingGroups, lookups, wide],
   );
+  const before = useMemo(() => periodBefore(preset, period, today), [preset, period, today]);
+  const oldest = useMemo(() => firstMonth(data.transactions), [data.transactions]);
+  /** Against a time the history doesn't reach, everything would look new. */
+  const compared = oldest !== null && oldest <= monthOf(before.from);
+  const earlier = useMemo(
+    () =>
+      compared ? buildCashFlow(data, lookups.treatment, { ...before, months: [], currency }) : null,
+    [data, lookups, before, currency, compared],
+  );
+  const parts = useMemo(() => {
+    if (by === 'category') return [];
+    const within = (p: { from: string; to: string }) =>
+      countedTransactions(data, lookups.treatment, { from: p.from, to: p.to, currency });
+    return partsBy(by, side, within(period), compared ? within(before) : null, lookups, data.tags);
+  }, [by, side, data, lookups, period, before, compared, currency]);
   const noRate = useMemo(
     () =>
       skippedTransactionsText(
@@ -118,9 +147,38 @@ export function CashFlowScreen() {
   };
   const openCategory = (categoryId: Id) =>
     goTo(
-      `/reports/transactions?category=${encodeURIComponent(categoryId)}&side=${side}` +
-        `&from=${period.from}&to=${period.to}`,
+      categoryPath(
+        categoryId,
+        period.months.length === 1
+          ? { side, month: period.months[0] }
+          : { side, from: period.from, to: period.to },
+      ),
     );
+  const openPart = (p: Part) =>
+    goTo(
+      filterPath(
+        {
+          ...p.filter,
+          // Leaves out transfers and the like, so the list adds up to the number here.
+          flags: [side],
+          from: period.from,
+          to: period.to,
+        },
+        p.name,
+      ),
+    );
+  const money = (v: number) => formatMoney(v, currency, { cents: 'never' });
+  const noteOf = (share: number | null, amount: number, previous: number | null) =>
+    [
+      amount < 0
+        ? 'Came back'
+        : share === null
+          ? undefined
+          : `${formatShare(share)} of ${side === 'spending' ? 'spending' : 'income'}`,
+      previous === null || amount < 0 ? undefined : changeText(amount, previous, currency),
+    ]
+      .filter(Boolean)
+      .join(' · ') || undefined;
   const most = Math.max(1, report.income, report.spending);
 
   const chart = (
@@ -195,13 +253,17 @@ export function CashFlowScreen() {
             name={c.name}
             amount={<MoneyText amount={c.amount} currency={currency} format={{ cents: 'never' }} />}
             share={c.share}
-            note={
-              c.share === null
-                ? undefined
-                : `${formatShare(c.share)} of ${side === 'spending' ? 'spending' : 'income'}`
-            }
+            note={noteOf(
+              c.share,
+              c.amount,
+              earlier &&
+                ((side === 'spending' ? earlier.spendingByCategory : earlier.incomeByCategory)[
+                  c.categoryId
+                ] ??
+                  0),
+            )}
             onPress={() => openCategory(c.categoryId)}
-            accessibilityLabel={`${c.name}, see transactions`}
+            accessibilityLabel={`${c.name}, open`}
             testID={`category-${c.categoryId}`}
           />
         ))}
@@ -210,6 +272,101 @@ export function CashFlowScreen() {
   }));
   // One column on a phone keeps the groups biggest first.
   const [left, right] = wide ? splitEvenly(sections) : [sections.map((x) => x.node), null];
+
+  const blocks: TreemapItem[] =
+    by === 'category'
+      ? groups
+          .flatMap((g) => g.categories)
+          .sort((a, b) => b.amount - a.amount)
+          .map((c) => ({
+            key: c.categoryId,
+            label: c.name,
+            value: c.amount,
+            amount: money(c.amount),
+            color: c.color,
+            onPress: () => openCategory(c.categoryId),
+          }))
+      : parts
+          // What has no tag says nothing in a chart of tags.
+          .filter((p) => by !== 'tag' || p.filter.tagIds)
+          .map((p) => ({
+            key: p.key,
+            label: p.name,
+            value: p.amount,
+            amount: money(p.amount),
+            color: p.color,
+            onPress: () => openPart(p),
+          }));
+  const positive = blocks.filter((b) => b.value > 0);
+  const kept = positive.length > BLOCKS ? positive.slice(0, BLOCKS - 1) : positive;
+  const others = positive.slice(kept.length);
+  const otherSum = others.reduce((s, b) => s + b.value, 0);
+  const shownBlocks: TreemapItem[] =
+    others.length === 0
+      ? kept
+      : [
+          ...kept,
+          {
+            key: 'other',
+            label: `${others.length} others`,
+            value: otherSum,
+            amount: money(otherSum),
+            color: 'c12',
+          },
+        ];
+  const byName = BY.find((b) => b.value === by)!.label.toLowerCase();
+  const picture =
+    shownBlocks.length > 2 ? (
+      <Section
+        title={`${side === 'spending' ? 'Spending' : 'Income'} by ${byName}`}
+        padded
+        testID="report-blocks-card"
+      >
+        <Treemap
+          items={shownBlocks}
+          accessibilityLabel={`${side === 'spending' ? 'Spending' : 'Income'} by ${byName}, as blocks`}
+          testID="report-blocks"
+        />
+      </Section>
+    ) : null;
+  const listed = all ? parts : parts.slice(0, LISTED);
+  const partList =
+    by === 'category' || parts.length === 0 ? null : (
+      <Section testID={`report-by-${by}`}>
+        {listed.map((p) => (
+          <ShareRow
+            key={p.key}
+            icon={p.icon}
+            leading={
+              by === 'account' ? (
+                <Avatar
+                  label={lookups.accountsById.get(p.key)?.institutionName ?? p.name}
+                  color={p.color}
+                />
+              ) : undefined
+            }
+            color={p.color}
+            name={p.name}
+            amount={<MoneyText amount={p.amount} currency={currency} format={{ cents: 'never' }} />}
+            share={p.share}
+            note={noteOf(p.share, p.amount, p.previous)}
+            onPress={Object.keys(p.filter).length > 0 ? () => openPart(p) : undefined}
+            accessibilityLabel={`${p.name}, see transactions`}
+            testID={`part-${p.key}`}
+          />
+        ))}
+        {parts.length > LISTED ? (
+          <Button
+            label={all ? 'Show fewer' : `Show all ${parts.length}`}
+            size="sm"
+            variant="ghost"
+            onPress={() => setAll(!all)}
+            testID="report-show-all"
+          />
+        ) : null}
+      </Section>
+    );
+  const nothing = by === 'category' ? groups.length === 0 : parts.length === 0;
 
   return (
     <Screen
@@ -339,7 +496,26 @@ export function CashFlowScreen() {
               { value: 'income', label: 'Income' },
             ]}
           />
-          {groups.length === 0 ? (
+          <ChipRow accessibilityLabel="Sorted by">
+            {BY.map((b) => (
+              <Chip
+                key={b.value}
+                label={b.label}
+                selected={by === b.value}
+                onPress={() => {
+                  setBy(b.value);
+                  setAll(false);
+                }}
+                testID={`report-by-${b.value}-chip`}
+              />
+            ))}
+          </ChipRow>
+          {compared && !nothing ? (
+            <Text variant="caption" tone="muted" testID="report-compared">
+              {`More and less are against ${before.label}`}
+            </Text>
+          ) : null}
+          {nothing ? (
             <Text
               variant="body"
               tone="muted"
@@ -349,8 +525,13 @@ export function CashFlowScreen() {
             >
               {side === 'spending' ? 'No spending in this period.' : 'No income in this period.'}
             </Text>
+          ) : by === 'category' ? (
+            <>
+              {picture}
+              <Columns even main={left} side={right} />
+            </>
           ) : (
-            <Columns even main={left} side={right} />
+            <Columns even main={picture} side={partList} />
           )}
         </>
       )}

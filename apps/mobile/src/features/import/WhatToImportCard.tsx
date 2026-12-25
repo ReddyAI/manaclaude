@@ -15,6 +15,7 @@ import { Banner } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { fileDate } from './fileDates';
 import { dateProblem, needsDateConfirmation, rowSpan, type ImportOptions } from './importFlow';
 import { dateFormatLabel } from './labels';
 
@@ -118,7 +119,7 @@ export function WhatToImportCard({
           </HStack>
           {fileSpan ? (
             <Text variant="caption" tone="faint">
-              {`The file runs from ${fileSpan.first} to ${fileSpan.last}.`}
+              {`The file runs from ${fileDate(fileSpan.first)} to ${fileDate(fileSpan.last)}.`}
             </Text>
           ) : (
             <Text variant="caption" tone="faint">
@@ -176,7 +177,7 @@ export function WhatToImportCard({
             ) : null}
             {span ? (
               <Text variant="caption" tone="faint">
-                {`Read this way, the rows shown run from ${span.first} to ${span.last}.`}
+                {`Read this way, the rows shown run from ${fileDate(span.first)} to ${fileDate(span.last)}.`}
               </Text>
             ) : null}
           </VStack>

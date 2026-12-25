@@ -66,7 +66,7 @@ export async function runMerchantCleanup(
   if (txns.length === 0) return { job: 'merchants', changed: 0, usedAi: false, note: null };
   const raws = [...new Set(txns.map((t) => t.rawName))];
   const cleaned = new Map(raws.map((r) => [r, cleanMerchantName(r)]));
-  const ai = tryGetAi(env, settings, deps);
+  const ai = await tryGetAi(env, settings, deps);
   let usedAi = false;
   const hard = raws.filter((r) => looksRaw(cleaned.get(r)!)).slice(0, 200);
   if (ai && hard.length > 0) {

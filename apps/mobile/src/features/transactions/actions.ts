@@ -30,6 +30,9 @@ import { newRetryKey, sendKeyed } from '../../data/backend/retryKey';
 import { reportBackendError } from '../../data/backend/status';
 import { fileForm, imageTypeOf } from '../../data/backend/upload';
 import { getFinance, updateFinance } from '../../data/store';
+import type { Lookups } from '../../data/selectors';
+import { splitUndone } from '../orders/ordersStore';
+import type { BulkChange, BulkPlan } from './bulk';
 import { applyAddCash, type CashEntry } from './cash';
 import {
   applyCashDelete,
@@ -45,6 +48,7 @@ import {
   applySplit,
   applyUndoSplit,
 } from './receiptSplit';
+import { categoryTarget } from './display';
 import { applyEdit } from './edit';
 import {
   applyConfirmTransfer,
@@ -96,38 +100,40 @@ export function setReviewed(transactionId: string, reviewed: boolean): void {
   );
 }
 
-/** How many review saves run at once when many transactions are marked together. */
-const REVIEW_ALL_AT_ONCE = 4;
+/** How many saves run at once when many transactions change together. */
+const SAVES_AT_ONCE = 4;
 
-export interface MarkAllResult {
-  /** Marked reviewed (and saved, when a backend is set up). */
+export interface SaveManyResult {
+  /** Changed (and saved, when a backend is set up). */
   saved: number;
   /** Not saved: put back as they were, when nothing else changed them since. */
   failed: number;
 }
 
 /**
- * Marks many transactions reviewed at once (the "Mark all reviewed" button in
- * the review queue). The screen shows them all reviewed at once. With a
- * backend, each one goes to POST /v1/transactions/:id/review (there is no
- * bulk route), a few at a time. A failed save puts back only that
- * transaction, if nothing else changed it since, so one failure never undoes
- * the others. The banner then says how many were not saved.
+ * Changes many transactions together. The screen shows them all changed at
+ * once. With a backend each one is its own request (there is no bulk route),
+ * a few at a time. A failed save puts back only that transaction, if nothing
+ * else changed it since, so one failure never undoes the others. The banner
+ * then says how many were not saved. `what` names the change there.
  */
-export async function markAllReviewed(ids: readonly string[]): Promise<MarkAllResult> {
+async function saveMany(
+  what: string,
+  ids: Iterable<string>,
+  change: (txn: Transaction, now: string) => Transaction,
+  send: (id: string) => Promise<TxnResponse>,
+): Promise<SaveManyResult> {
   const wanted = new Set(ids);
   const previous = new Map(
     getFinance()
-      .transactions.filter((t) => wanted.has(t.id) && !t.reviewed)
+      .transactions.filter((t) => wanted.has(t.id))
       .map((t) => [t.id, t]),
   );
   if (previous.size === 0) return { saved: 0, failed: 0 };
   const now = nowIso();
   updateFinance((d) => ({
     ...d,
-    transactions: d.transactions.map((t) =>
-      previous.has(t.id) ? { ...t, reviewed: true, reviewedAt: now, updatedAt: now } : t,
-    ),
+    transactions: d.transactions.map((t) => (previous.has(t.id) ? change(t, now) : t)),
   }));
   if (!canSaveToBackend()) return { saved: previous.size, failed: 0 };
 
@@ -141,10 +147,7 @@ export async function markAllReviewed(ids: readonly string[]): Promise<MarkAllRe
     for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
       if (superseded) return;
       try {
-        const r = await api<TxnResponse>('POST', `/v1/transactions/${id}/review`, {
-          reviewed: true,
-        });
-        saved.push(r.transaction);
+        saved.push((await send(id)).transaction);
       } catch (e) {
         if (isSuperseded(e)) {
           superseded = true;
@@ -155,9 +158,7 @@ export async function markAllReviewed(ids: readonly string[]): Promise<MarkAllRe
       }
     }
   };
-  await Promise.all(
-    Array.from({ length: Math.min(REVIEW_ALL_AT_ONCE, waiting.length) }, () => work()),
-  );
+  await Promise.all(Array.from({ length: Math.min(SAVES_AT_ONCE, waiting.length) }, () => work()));
   // The data on screen is no longer this backend's: nothing to merge, undo or report.
   if (superseded || getBackendConfig().scope !== scope) return { saved: 0, failed: 0 };
   mergeTransactions(saved);
@@ -170,44 +171,90 @@ export async function markAllReviewed(ids: readonly string[]): Promise<MarkAllRe
       ),
     }));
     const count = failed.length === 1 ? '1 transaction' : `${failed.length} transactions`;
-    reportBackendError(`Not saved (review ${count}). ${errorText(reason)}`);
+    reportBackendError(`Not saved (${what} ${count}). ${errorText(reason)}`);
   }
   return { saved: saved.length, failed: failed.length };
+}
+
+/** "Mark all reviewed" in the review queue, and r with a selection in the table. */
+export function markAllReviewed(ids: readonly string[]): Promise<SaveManyResult> {
+  const left = new Set(
+    getFinance()
+      .transactions.filter((t) => !t.reviewed)
+      .map((t) => t.id),
+  );
+  return saveMany(
+    'review',
+    ids.filter((id) => left.has(id)),
+    (t, now) => ({ ...t, reviewed: true, reviewedAt: now, updatedAt: now }),
+    (id) => api<TxnResponse>('POST', `/v1/transactions/${id}/review`, { reviewed: true }),
+  );
+}
+
+const BULK_LABEL: Record<BulkChange['type'], string> = {
+  category: 'category of',
+  tags: 'tags of',
+  excluded: 'edit',
+  kind: 'kind of',
+  reviewed: 'review',
+};
+
+/** Stores one change for many transactions, as worked out by `planBulk`. */
+export function editMany(plan: BulkPlan, change: BulkChange): Promise<SaveManyResult> {
+  if (change.type === 'reviewed') return markAllReviewed([...plan.patches.keys()]);
+  return saveMany(
+    BULK_LABEL[change.type],
+    plan.patches.keys(),
+    (t, now) => applyPatch(t, plan.patches.get(t.id) ?? {}, now),
+    (id) => api<TxnResponse>('PATCH', `/v1/transactions/${id}`, plan.patches.get(id)),
+  );
+}
+
+/** An edit as it will look once saved, a picked category and "reviewed" included. */
+function applyPatch(t: Transaction, patch: TransactionPatchRequest, now: string): Transaction {
+  const { reviewed, ...fields } = patch;
+  const next = { ...applyEdit(t, fields, now), updatedAt: now };
+  if (reviewed !== undefined) {
+    next.reviewed = reviewed;
+    next.reviewedAt = reviewed ? now : null;
+  }
+  if (patch.categoryId !== undefined) {
+    next.categorySource = 'user';
+    next.aiCategoryConfidence = null;
+  }
+  return next;
 }
 
 /**
  * The person picked a category: it counts as a correction. The AI score no
  * longer applies, the field is marked as theirs so sync and AI leave it
- * alone, and the transaction counts as reviewed.
+ * alone, and the transaction counts as reviewed. Both go in one save; with
+ * the category alone the Worker's answer would put it back in the queue.
  */
 export function setCategory(transactionId: string, categoryId: string): void {
   const now = nowIso();
   const before = getFinance();
+  const patch: TransactionPatchRequest = { categoryId, reviewed: true };
   updateFinance((d) => ({
     ...d,
     transactions: d.transactions.map((t) =>
-      t.id === transactionId
-        ? {
-            ...t,
-            categoryId,
-            categorySource: 'user',
-            aiCategoryConfidence: null,
-            reviewed: true,
-            reviewedAt: now,
-            userEditedFields: t.userEditedFields.includes('categoryId')
-              ? t.userEditedFields
-              : [...t.userEditedFields, 'categoryId'],
-            updatedAt: now,
-          }
-        : t,
+      t.id === transactionId ? applyPatch(t, patch, now) : t,
     ),
   }));
   void persist(
     'category',
     before,
-    () => api<TxnResponse>('POST', `/v1/transactions/${transactionId}/category`, { categoryId }),
+    () => api<TxnResponse>('PATCH', `/v1/transactions/${transactionId}`, patch),
     { onSaved: savedTxn },
   );
+}
+
+/** A category picked for a row of a list. On a shared purchase it goes on your own part. */
+export function pickCategory(txn: Transaction, categoryId: string, lookups: Lookups): void {
+  const target = categoryTarget(txn, lookups);
+  if (!target) return;
+  setCategory(target.id, categoryId);
+  if (target.id !== txn.id && !txn.reviewed) setReviewed(txn.id, true);
 }
 
 /**
@@ -224,7 +271,7 @@ export function editTransaction(transactionId: string, patch: TransactionPatchRe
   updateFinance((d) => ({
     ...d,
     transactions: d.transactions.map((t) =>
-      t.id === transactionId ? applyEdit(t, patch, now) : t,
+      t.id === transactionId ? applyPatch(t, patch, now) : t,
     ),
   }));
   const txn = before.transactions.find((t) => t.id === transactionId);
@@ -402,60 +449,132 @@ export function removeReceipt(receiptId: string): void {
 
 // Splits --------------------------------------------------------------------
 
-/** Split a transaction. Returns an error message, or null when it worked. */
+/** The backend's parts replace the ones made on the phone (their ids differ). */
+function savedSplit({ parent, children }: SplitResponse): void {
+  const local = getFinance()
+    .transactions.filter((t) => t.splitParentId === parent.id)
+    .map((t) => t.id);
+  mergeTransactions(
+    [parent, ...children],
+    Object.fromEntries(
+      local.filter((id) => !children.some((c) => c.id === id)).map((id) => [id, '']),
+    ),
+  );
+}
+
+const reviewOnWorker = (id: string) =>
+  api<TxnResponse>('POST', `/v1/transactions/${id}/review`, { reviewed: true });
+
+/**
+ * Split a transaction. Returns an error message, or null when it worked. By
+ * hand it counts as reviewed; the Worker keeps the review state through a
+ * split, so that is saved first.
+ */
 export function splitTransaction(
   transactionId: string,
   lines: readonly SplitLineInput[],
   idempotencyKey: string = newId('split'),
+  /** false when the app splits it by itself: it still waits for your check. */
+  reviewed = true,
 ): string | null {
   const now = nowIso();
   const before = getFinance();
-  const result = applySplit(before, transactionId, lines, idempotencyKey, now);
+  const result = applySplit(before, transactionId, lines, idempotencyKey, now, reviewed);
   if (result.error) return result.error;
+  const was = before.transactions.find((t) => t.id === transactionId)?.reviewed;
   updateFinance(() => result.data);
   void persist(
     'split',
     before,
-    () =>
-      api<SplitResponse>('POST', `/v1/transactions/${transactionId}/split`, {
+    async () => {
+      if (reviewed && !was) await reviewOnWorker(transactionId);
+      return api<SplitResponse>('POST', `/v1/transactions/${transactionId}/split`, {
         lines,
         idempotencyKey,
-      }),
-    {
-      onSaved: ({ parent, children }) => {
-        // The backend's children replace the ones made on the phone (their ids differ).
-        const local = getFinance()
-          .transactions.filter((t) => t.splitParentId === transactionId)
-          .map((t) => t.id);
-        mergeTransactions(
-          [parent, ...children],
-          Object.fromEntries(
-            local.filter((id) => !children.some((c) => c.id === id)).map((id) => [id, '']),
-          ),
-        );
-      },
+      });
     },
+    { onSaved: savedSplit },
   );
   return null;
 }
 
-export function undoSplit(transactionId: string): void {
+/**
+ * Splits a transaction that is split already in another way: the old parts go
+ * and the new ones come, in one step on screen. Returns an error message, or
+ * null.
+ */
+export function splitAgain(
+  transactionId: string,
+  lines: readonly SplitLineInput[],
+  idempotencyKey: string,
+): string | null {
   const now = nowIso();
   const before = getFinance();
-  updateFinance((d) => applyUndoSplit(d, transactionId, now));
+  const result = applySplit(
+    applyUndoSplit(before, transactionId, now),
+    transactionId,
+    lines,
+    idempotencyKey,
+    now,
+  );
+  if (result.error) return result.error;
+  const was = before.transactions.find((t) => t.id === transactionId)?.reviewed;
+  updateFinance(() => result.data);
+  void persist(
+    'split',
+    before,
+    async () => {
+      try {
+        if (!was) await reviewOnWorker(transactionId);
+        await api('DELETE', `/v1/transactions/${transactionId}/split`);
+        return await api<SplitResponse>('POST', `/v1/transactions/${transactionId}/split`, {
+          lines,
+          idempotencyKey,
+        });
+      } catch (e) {
+        // It may have stopped half way, with the old parts gone: show what is there now.
+        scheduleRefresh();
+        throw e;
+      }
+    },
+    { onSaved: savedSplit },
+  );
+  return null;
+}
+
+/** `then` changes the whole once it is one again, such as to the category a part had. */
+export function undoSplit(transactionId: string, then: TransactionPatchRequest = {}): void {
+  const now = nowIso();
+  const before = getFinance();
+  const patched = Object.keys(then).length > 0;
+  updateFinance((d) => {
+    const undone = applyUndoSplit(d, transactionId, now);
+    if (!patched || undone === d) return undone;
+    return {
+      ...undone,
+      transactions: undone.transactions.map((t) =>
+        t.id === transactionId ? applyPatch(t, then, now) : t,
+      ),
+    };
+  });
   void persist(
     'undo split',
     before,
-    () => api('DELETE', `/v1/transactions/${transactionId}/split`),
-    {
-      refreshAfter: true,
+    async () => {
+      await api('DELETE', `/v1/transactions/${transactionId}/split`);
+      if (patched) await api<TxnResponse>('PATCH', `/v1/transactions/${transactionId}`, then);
     },
+    { refreshAfter: true, onSaved: () => splitUndone(transactionId) },
   );
 }
 
 // Cash ----------------------------------------------------------------------
 
 /** Add a cash transaction. Returns the new transaction's id. */
+/** The newest entry made by hand: its id, and the one it has once the backend saved it (null when it didn't). */
+let newestCash: { id: string; saved: Promise<string | null> } | null = null;
+export const newestCashEntry = () => newestCash;
+
 export function addCashTransaction(
   entry: Omit<CashEntry, 'id' | 'now' | 'date'> & { date?: string },
 ): string {
@@ -471,12 +590,14 @@ export function addCashTransaction(
       amount: entry.direction === 'expense' ? -entry.amount : entry.amount,
       currency: account.currency,
       categoryId: entry.categoryId,
-      name: entry.note?.trim() || undefined,
+      name: entry.name?.trim() || undefined,
+      notes: entry.notes?.trim() || undefined,
       date,
       accountId: account.id,
       idempotencyKey: newRetryKey(),
     };
-    void persist(
+    const live = canSaveToBackend();
+    const answer = persist(
       'cash',
       before,
       () => sendKeyed(() => api<CashResponse>('POST', '/v1/cash', body)),
@@ -486,6 +607,7 @@ export function addCashTransaction(
         refreshAfter: true,
       },
     );
+    newestCash = { id, saved: answer.then((a) => (live ? (a?.transaction.id ?? null) : id)) };
   }
   return id;
 }

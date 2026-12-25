@@ -43,6 +43,7 @@ export const SIDEBAR_LINKS: readonly SidebarLink[] = [
     href: '/networth/investments',
   },
   { id: 'planning', title: 'Planning', icon: 'piggy-bank', href: '/planning' },
+  { id: 'shared', title: 'Shared costs', icon: 'users', href: '/shared' },
 ];
 
 /** The bottom-bar tab to mark for a tab route. */

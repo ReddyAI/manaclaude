@@ -198,6 +198,31 @@ describe('tiingo', () => {
     ).rejects.toBeInstanceOf(UnsupportedSymbolError);
   });
 
+  it('brings closes from before a split into the units of today', async () => {
+    const day = (date: string, close: number, splitFactor: number) => ({
+      date: `${date}T00:00:00.000Z`,
+      close,
+      splitFactor,
+    });
+    const fetch = fakeFetch({
+      [`GET ${base}/tiingo/daily/brk-b/prices`]: {
+        json: [
+          day('2026-11-02', 1000, 1),
+          day('2026-11-03', 101, 10),
+          day('2026-11-04', 50.75, 2),
+          day('2026-11-05', 51, 1),
+        ],
+      },
+    });
+    const rows = await tiingoProvider.history(
+      makeCtx(KEYS, fetch),
+      { symbol: 'BRK.B' },
+      '2026-11-02',
+      '2026-11-05',
+    );
+    expect(rows.map((r) => r.close)).toEqual(['50', '50.5', '50.75', '51']);
+  });
+
   it('reads crypto history and unknown tickers', async () => {
     const fetch = fakeFetch({
       [`GET ${base}/tiingo/crypto/prices`]: { json: fixture('tiingo', 'crypto_btc.json') },
@@ -266,6 +291,31 @@ describe('eodhd', () => {
       ['2026-11-03', '2500', 'INR'],
       ['2026-11-04', '2510.75', 'INR'],
     ]);
+  });
+
+  it('takes splits out of older closes and leaves dividends in', async () => {
+    const day = (date: string, close: number, adjusted_close: number) => ({
+      date,
+      close,
+      adjusted_close,
+    });
+    const fetch = fakeFetch({
+      [`GET ${base}/eod/RELIANCE.NSE`]: {
+        // A dividend of 20 on the 3rd and a bonus issue of one for one on the 4th.
+        json: [
+          day('2026-11-02', 2500, 1240),
+          day('2026-11-03', 2480, 1240),
+          day('2026-11-04', 1250, 1250),
+        ],
+      },
+    });
+    const rows = await eodhdProvider.history(
+      makeCtx(KEYS, fetch),
+      RELIANCE,
+      '2026-11-02',
+      '2026-11-04',
+    );
+    expect(rows.map((r) => r.close)).toEqual(['1250', '1240', '1250']);
   });
 
   it('asks for repair on 401', async () => {

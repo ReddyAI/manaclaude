@@ -34,6 +34,11 @@ class MemoryFile {
   delete(): void {
     files.delete(this.path);
   }
+  async move(to: MemoryFile): Promise<void> {
+    files.set(to.path, files.get(this.path) ?? '');
+    files.delete(this.path);
+    this.path = to.path;
+  }
   async text(): Promise<string> {
     return files.get(this.path) ?? '';
   }
@@ -41,4 +46,4 @@ class MemoryFile {
 
 export const fileSystemMock = { File: MemoryFile, Paths: { document: '/doc' } };
 
-export const CACHE_FILE = '/doc/billionaire-dataset.json';
+export const CACHE_FILE = '/doc/passbook-dataset.json';

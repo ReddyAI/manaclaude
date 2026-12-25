@@ -174,7 +174,13 @@ describe('Ask AI context', () => {
       });
       expect(response.status).toBe(201);
     }
-    await addTxn(account, { date: '2026-11-01', amount: -1000, categoryId: 'cat_dining' });
+    // The bill's own charge, in a category other money is spent from too, counts once.
+    await addTxn(account, {
+      date: '2026-11-01',
+      amount: -1000,
+      categoryId: 'cat_dining',
+      recurringId: 'bill',
+    });
     await addTxn(account, { date: '2026-11-02', amount: -2200, categoryId: 'cat_gifts' });
     await addTxn(account, { date: '2026-11-01', amount: -700, kind: 'card_payment' });
     await addTxn(account, { date: '2026-11-03', amount: -1500 });
@@ -186,6 +192,20 @@ describe('Ask AI context', () => {
         })
       ).body.answer;
     expect(await readPlan()).toContain('$218.00 left');
+    await updateSettings(db, {
+      plannedCosts: [
+        { id: 'pc_1', name: 'Fixture', amount: 1800, currency: 'USD', date: '2026-11-20' },
+      ],
+    });
+    expect(await readPlan()).toContain('$18.00 for planned costs');
+    expect(await readPlan()).toContain('$200.00 left');
+    await updateSettings(db, {
+      plannedCosts: [],
+      plannedIncome: { '2026-11': { amount: 50000, currency: 'USD' } },
+    });
+    expect(await readPlan()).toContain('$418.00 left');
+    expect(await readPlan()).toContain('Income is $500.00, set by hand');
+    await updateSettings(db, { plannedIncome: {} });
     const foreign = await addAccount({ type: 'checking', currency: 'INR' });
     await addTxn(foreign, { date: '2026-11-01', amount: -8500 });
     expect(await readPlan()).toContain('Exchange rates are missing');
@@ -206,8 +226,8 @@ describe('Ask AI context', () => {
     const ai = fakeAi({ text: 'One rate missing.' });
     const caller = client({ ...ai.deps, now });
     expect((await caller.api('POST', ask, { question })).status).toBe(200);
-    expect(ai.calls[0]!.prompt).toContain('1 transaction omitted for missing exchange rates');
-    expect(ai.calls[0]!.prompt).not.toContain('$87.65');
+    expect(ai.calls[0]!.system).toContain('1 transaction omitted for missing exchange rates');
+    expect(ai.calls[0]!.system).not.toContain('$87.65');
   });
   const turn = {
     question: 'What did I spend at restaurants?',
@@ -237,10 +257,10 @@ describe('Ask AI context', () => {
     });
     const req = ai.calls[0]!;
     expect(req.prompt).toContain(JSON.stringify(history));
-    expect(req.prompt).toContain('Restaurants $43.21');
-    expect(req.prompt).toContain('unknown balance');
-    expect(req.prompt).not.toContain('Hidden wallet');
-    expect(req.prompt).not.toContain('Private transaction text');
+    expect(req.system).toContain('Restaurants $43.21');
+    expect(req.system).toContain('unknown balance');
+    expect(req.system).not.toContain('Hidden wallet');
+    expect(req.system + req.prompt).not.toContain('Private transaction text');
     expect(req.system).not.toContain(turn.answer);
     expect(req.prompt.endsWith(question)).toBe(true);
     await caller.api('POST', ask, { question: 'What are my balances?' });

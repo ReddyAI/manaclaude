@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Platform, Pressable, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedStyle,
@@ -13,6 +13,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { haptic } from '../../haptics';
 import { Text } from '../Text';
 import { arcPath, areaPath, bandPath, extent, linePath, slotAt, toPoints } from './paths';
+import { Press } from '../Press';
 
 /**
  * Chart wrapper and charts. Colours, sizes and motion come from the theme;
@@ -337,6 +338,8 @@ export interface BarChartProps {
   role2?: ChartRole;
   /** Highlight one bar (the current month). */
   highlightIndex?: number;
+  /** A dashed line across at this value: the usual amount, a limit. */
+  level?: number;
   /** Makes each bar with its label a button, to open that month or week. */
   onSelect?: (index: number) => void;
   accessibilityLabel: string;
@@ -348,6 +351,7 @@ export function BarChart({
   role = 'spending',
   role2 = 'income',
   highlightIndex,
+  level,
   onSelect,
   accessibilityLabel,
   testID,
@@ -358,7 +362,8 @@ export function BarChart({
   const [width, onLayout] = useWidth();
   const h = theme.size.chartHeight * 0.7;
   const labelH = theme.type.micro.lineHeight + theme.space.xs;
-  const max = Math.max(1, ...data.map((d) => Math.max(d.value, d.value2 ?? 0)));
+  const max = Math.max(1, level ?? 0, ...data.map((d) => Math.max(d.value, d.value2 ?? 0)));
+  const levelY = h - ((level ?? 0) / max) * (h - theme.space.xs);
   const groups = data.length;
   const groupW = groups ? width / groups : 0;
   const paired = data.some((d) => d.value2 !== undefined);
@@ -408,6 +413,15 @@ export function BarChart({
                 </G>
               );
             })}
+            {level ? (
+              <Path
+                d={`M0,${levelY}H${width}`}
+                stroke={theme.colors.chartComparison}
+                strokeWidth={1.5}
+                strokeDasharray="4 5"
+                fill="none"
+              />
+            ) : null}
           </Svg>
         ) : null}
       </View>
@@ -428,7 +442,7 @@ export function BarChart({
       {onSelect ? (
         <View style={styles.barTargets}>
           {data.map((d, i) => (
-            <Pressable
+            <Press
               key={d.label}
               onPress={() => {
                 haptic('selection');

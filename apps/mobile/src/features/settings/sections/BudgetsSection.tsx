@@ -14,7 +14,7 @@ export function BudgetsSection() {
     <SettingsGroup title="Budgets and planning">
       <SettingsRow
         label="Flex budgeting"
-        description="Group budgets as fixed, flexible and non-monthly"
+        description="One number to watch: what is left of your flexible money, with fixed and non-monthly costs apart"
         control={
           <Switch
             value={settings.flexBudgeting ?? false}

@@ -13,6 +13,22 @@ export type PassKind = 'gift_card' | 'membership' | 'loyalty' | 'ticket' | 'othe
 /** How the code is drawn for a scanner. 'none' shows it as text only. */
 export type PassCodeFormat = 'qr' | 'code128' | 'none';
 
+/** The other kinds of barcode a card can carry, one-line ones first. */
+export const PASS_CODE_KINDS = [
+  'ean13',
+  'ean8',
+  'upca',
+  'upce',
+  'code39',
+  'code93',
+  'codabar',
+  'itf',
+  'pdf417',
+  'aztec',
+  'datamatrix',
+] as const;
+export type PassCodeKind = (typeof PASS_CODE_KINDS)[number];
+
 /** One change to a gift card's balance. */
 export interface PassEntry {
   /** Chosen by the app; unique within the pass. */
@@ -37,6 +53,8 @@ export interface Pass {
   /** The text the barcode or QR code holds, or a number to show. */
   code: string | null;
   codeFormat: PassCodeFormat;
+  /** The kind the card really carries. `codeFormat` is then the nearest one an older app can draw. */
+  codeKind?: PassCodeKind | null;
   expiresOn: LocalDate | null;
   notes: string | null;
   archived: boolean;

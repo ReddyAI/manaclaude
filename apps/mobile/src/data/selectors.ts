@@ -1,10 +1,12 @@
 import {
   buildTreatmentContext,
+  sharedCosts,
   todayLocal,
   type Account,
   type Category,
   type FinanceDataset,
   type Merchant,
+  type SharedCosts,
   type Transaction,
   type TransferLink,
   type TreatmentContext,
@@ -20,6 +22,8 @@ export interface Lookups {
   linksById: ReadonlyMap<string, TransferLink>;
   transactionsById: ReadonlyMap<string, Transaction>;
   treatment: TreatmentContext;
+  /** People you share costs with, the purchases divided with them and who owes what. */
+  shared: SharedCosts;
 }
 
 /** Kept with the list it was made from, so a change to transactions leaves the categories' map alone. */
@@ -38,6 +42,9 @@ export function buildLookups(
     linksById: byId(data.transferLinks),
     transactionsById: byId(data.transactions),
     treatment: buildTreatmentContext(policies, data.categories, data.transferLinks),
+    shared: memoOn(data.transactions, 'shared', data.tags, () =>
+      sharedCosts(data.transactions, data.tags),
+    ),
   };
 }
 

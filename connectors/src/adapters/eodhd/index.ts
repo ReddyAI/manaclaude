@@ -5,7 +5,9 @@ import { toDecimalString } from '../../util/decimal';
 import { appSecret, defineAdapter, emptyResult } from '../../kit';
 import {
   SymbolNotFoundError,
+  dashedClass,
   defaultCurrency,
+  inTodaysUnits,
   type DailyClose,
   type MarketDataProvider,
   type Quote,
@@ -29,7 +31,8 @@ export const EODHD_API = 'https://eodhd.com/api';
 export function eodhdSymbol(ref: SymbolRef): string {
   const s = ref.symbol.toUpperCase();
   if (ref.kind === 'crypto') return `${s}-${ref.currency ?? 'USD'}.CC`;
-  return `${s}.${ref.exchange === 'NSE' || ref.exchange === 'BSE' ? ref.exchange : 'US'}`;
+  if (ref.exchange === 'NSE' || ref.exchange === 'BSE') return `${s}.${ref.exchange}`;
+  return `${dashedClass({ currency: 'USD', ...ref })}.US`;
 }
 
 function client(ctx: ConnectorContext): HttpClient {
@@ -63,7 +66,7 @@ export const eodhdProvider: MarketDataProvider = {
     };
   },
   async history(ctx, ref, from: LocalDate, to: LocalDate): Promise<DailyClose[]> {
-    const rows = await client(ctx).get<{ date: string; close: number }[]>(
+    const rows = await client(ctx).get<{ date: string; close: number; adjusted_close?: number }[]>(
       `/eod/${encodeURIComponent(eodhdSymbol(ref))}`,
       {
         from,
@@ -74,13 +77,23 @@ export const eodhdProvider: MarketDataProvider = {
         fmt: 'json',
       },
     );
-    return (Array.isArray(rows) ? rows : []).flatMap((p) => {
+    let before: number | null = null;
+    const days = (Array.isArray(rows) ? rows : []).flatMap((p) => {
       const date = toLocalDate(p.date);
       const close = toDecimalString(p.close);
-      return date && close
-        ? [{ symbol: ref.symbol.toUpperCase(), date, close, currency: defaultCurrency(ref) }]
-        : [];
+      if (!date || !close) return [];
+      // It says how far a close is from today's units, but dividends are in that too: they move it
+      // by a few percent, and a split by far more.
+      const share: number = p.adjusted_close && p.close ? p.adjusted_close / p.close : 1;
+      const step = before === null ? 1 : share / before;
+      before = share;
+      return [{ date, close, newPerOld: step > 1.2 || step < 0.8 ? step : 1 }];
     });
+    return inTodaysUnits(days).map((d) => ({
+      symbol: ref.symbol.toUpperCase(),
+      ...d,
+      currency: defaultCurrency(ref),
+    }));
   },
 };
 

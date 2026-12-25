@@ -3,6 +3,7 @@ import { formatMoney, type Account, type ImportPreview } from '@manaclaude/share
 import { Button } from '../../design/components/Button';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
+import { fileDate } from './fileDates';
 
 const SHOWN = 20;
 
@@ -96,7 +97,7 @@ export function PolicyExcludedSection({
               <VStack gap="xxs" flex={1}>
                 <Text variant="caption">{r.rawName || r.categoryName || 'No description'}</Text>
                 <Text variant="caption" tone="muted">
-                  {`Line ${r.line} · ${r.date} · ${exclusionText(r.exclusionReason)}`}
+                  {`Line ${r.line} · ${fileDate(r.date)} · ${exclusionText(r.exclusionReason)}`}
                 </Text>
               </VStack>
               <Text variant="caption" numeric>

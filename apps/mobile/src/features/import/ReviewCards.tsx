@@ -14,6 +14,7 @@ import { Badge, Switch } from '../../design/components/Controls';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { fileDate } from './fileDates';
 import { duplicateAnswer, transferPartners, type MergeChoice, type Review } from './importFlow';
 
 const SHOWN = 40;
@@ -88,7 +89,7 @@ function Side({
         {name || 'No description'}
       </Text>
       <Text variant="caption" tone="muted">
-        {date}
+        {fileDate(date)}
       </Text>
       <Text variant="amount" tone={amount < 0 ? 'default' : 'income'}>
         {formatMoney(amount, currency)}
@@ -305,7 +306,7 @@ function MergePanel({
   return (
     <VStack gap="sm" testID={`import-merge-${line}`}>
       <Text variant="caption" tone="muted">
-        {`The file's row is not added. "${transaction.name}" on ${transaction.date} keeps its amount and links; choose what it takes from the file.`}
+        {`The file's row is not added. "${transaction.name}" on ${fileDate(transaction.date)} keeps its amount and links; choose what it takes from the file.`}
       </Text>
       {notes.available ? (
         <HStack gap="sm" align="center" justify="space-between">

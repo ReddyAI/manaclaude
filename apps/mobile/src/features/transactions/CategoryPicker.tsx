@@ -1,15 +1,15 @@
 import { Fragment, useMemo, useState } from 'react';
-import type { Category } from '@manaclaude/shared';
+import type { Category, Tag } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { TextField } from '../../design/components/Controls';
-import { IconBadge } from '../../design/components/Decor';
-import { Icon } from '../../design/components/Icon';
+import { Avatar, IconBadge } from '../../design/components/Decor';
 import { VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { SheetRows } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { useFinanceSelector } from '../../data/store';
+import { sortCategories } from './sortCategories';
 
 /** A list longer than this gets a search field, and headings. */
 const SEARCH_FROM = 8;
@@ -27,6 +27,8 @@ export function CategoryPicker({
   title = 'Category',
   kinds,
   categories,
+  people = [],
+  onPickPerson,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -37,6 +39,9 @@ export function CategoryPicker({
   kinds?: readonly Category['kind'][];
   /** The list to pick from, in place of every category in the app's data. */
   categories?: readonly Category[];
+  /** Where a part can be someone else's: who, listed first. */
+  people?: readonly Tag[];
+  onPickPerson?: (person: Tag) => void;
 }) {
   const stored = useFinanceSelector((d) => d.categories);
   const groups = useFinanceSelector((d) => d.categoryGroups);
@@ -49,19 +54,11 @@ export function CategoryPicker({
     if (visible) setQuery('');
   }
   const { sorted, headings } = useMemo(() => {
-    const rank = { expense: 0, income: 1, transfer: 2 } as const;
     const groupOf = new Map(groups.map((g) => [g.id, g]));
-    const place = (c: Category) => groupOf.get(c.groupId)?.order ?? Number.MAX_SAFE_INTEGER;
-    const list = all
-      .filter((c) => !c.archived && (!kinds || kinds.includes(c.kind)))
-      .sort(
-        (a, b) =>
-          rank[a.kind] - rank[b.kind] ||
-          place(a) - place(b) ||
-          a.groupId.localeCompare(b.groupId) ||
-          a.order - b.order ||
-          a.name.localeCompare(b.name),
-      );
+    const list = sortCategories(
+      all.filter((c) => !c.archived && (!kinds || kinds.includes(c.kind))),
+      groups,
+    );
     // The group's name above its first category.
     const first = new Map<string, string>();
     list.forEach((c, i) => {
@@ -72,6 +69,7 @@ export function CategoryPicker({
   }, [all, groups, kinds]);
   const asked = query.trim().toLowerCase();
   const found = asked ? sorted.filter((c) => c.name.toLowerCase().includes(asked)) : sorted;
+  const who = asked ? people.filter((p) => p.name.toLowerCase().includes(asked)) : people;
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title={title} testID="category-picker">
@@ -91,12 +89,28 @@ export function CategoryPicker({
             testID="category-search"
           />
         ) : null}
-        {found.length === 0 ? (
+        {found.length === 0 && who.length === 0 ? (
           <Text variant="body" tone="muted" testID="category-none">
             {`No category called "${query.trim()}".`}
           </Text>
         ) : (
           <SheetRows>
+            {who.length > 0 ? (
+              <Text variant="label" tone="muted" style={styles.heading}>
+                {"Someone else's part"}
+              </Text>
+            ) : null}
+            {who.map((p) => (
+              <ListRow
+                key={p.id}
+                title={p.name}
+                leading={<Avatar label={p.name} color={p.color} size="sm" />}
+                chosen={p.id === selectedId}
+                dense
+                onPress={() => onPickPerson?.(p)}
+                testID={`category-person-${p.id}`}
+              />
+            ))}
             {found.map((c) => (
               <Fragment key={c.id}>
                 {!asked && sorted.length > SEARCH_FROM && headings.has(c.id) ? (
@@ -107,9 +121,7 @@ export function CategoryPicker({
                 <ListRow
                   title={c.name}
                   leading={<IconBadge icon={c.icon} color={c.color} size="sm" />}
-                  trailing={
-                    c.id === selectedId ? <Icon name="check" size="sm" tone="accent" /> : undefined
-                  }
+                  chosen={c.id === selectedId}
                   dense
                   onPress={() => onPick(c)}
                   testID={`category-${c.id}`}

@@ -13,11 +13,13 @@ import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
+import { useBills } from '../../data/bills';
 import { useLookups, useToday } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
 import { ShowOlder } from '../../data/backend/ShowOlder';
-import { dismiss, loadAlerts, loadMoreAlerts, useAlerts } from './alertsStore';
+import { dismiss, loadAlerts, loadMoreAlerts } from './alertsStore';
 import { DismissedAlerts } from './DismissedAlerts';
+import { useShownAlerts } from './shownAlerts';
 
 const KIND: Record<string, { label: string; tone: BadgeTone; amount: string }> = {
   duplicate: { label: 'Possible duplicate', tone: 'pending', amount: 'Charged' },
@@ -39,9 +41,10 @@ export function alertKind(type: string) {
 export function AlertsScreen() {
   const config = useBackendConfig();
   const ready = isBackendReady(config);
-  const { alerts, loading, error, dismissing, nextCursor, loadingMore } = useAlerts();
+  const { alerts, loading, error, dismissing, nextCursor, loadingMore } = useShownAlerts();
   const lookups = useLookups();
   const today = useToday();
+  const { items: bills } = useBills();
   const { theme } = useUnistyles();
   const [pulling, setPulling] = useState(false);
 
@@ -61,6 +64,7 @@ export function AlertsScreen() {
     const kind = alertKind(a.type);
     const txn = a.transactionId ? lookups.transactionsById.get(a.transactionId) : undefined;
     const account = txn ? lookups.accountsById.get(txn.accountId) : undefined;
+    const bill = bills.find((r) => r.id === a.recurringId);
     const busy = dismissing.includes(a.id);
     return (
       <View key={a.id} style={styles.row} testID={`alert-${a.id}`}>
@@ -105,10 +109,10 @@ export function AlertsScreen() {
           ) : null}
           {a.recurringId ? (
             <Button
-              label="See recurring"
+              label={bill ? 'See the bill' : 'See recurring'}
               size="sm"
               variant="secondary"
-              onPress={() => router.navigate('/recurring')}
+              onPress={() => router.navigate(bill ? `/recurring/${bill.id}` : '/recurring')}
               testID={`alert-recurring-${a.id}`}
             />
           ) : null}

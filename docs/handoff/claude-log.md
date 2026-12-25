@@ -1827,3 +1827,177 @@ Checking off a transaction with every tab loaded took about 550 ms halfway throu
 - The app says "backend" everywhere.
 - In a browser, choosing another look draws the page again.
 - A menu row's second line may wrap to two lines, so it is never cut off.
+
+## 2026-12-25: Finding, splitting and sharing transactions
+
+Sankar asked for whatever the first plan promised and the app didn't have yet, and lifted the split of folders between Claude and Codex. He also asked what happens to a bank charge that is partly his roommates'.
+
+### Transactions
+
+- Filters by period, account, category, tag, amount, kind and more, with the total of what is found, kept as named views (`features/transactions/filters.ts`, `Settings.savedViews`).
+- Any purchase can be split by hand in amounts or percentages. A receipt is no longer needed for that.
+- Many can be changed at once on the phone too: category, tags, reviewed, left out of reports.
+- A view can be exported as CSV (`features/export/`).
+
+### Shared costs
+
+- Share on a purchase divides it with people, who are only a name in the app. `Always share` does the same to every later purchase at that shop, and a bill or a whole card can be set up the same way.
+- The review queue asks about a purchase only at a shop where one of the last five was shared.
+- A payment comes off what someone owes by itself when the name on it is theirs in full, or was confirmed before, and the amount fits. A first name alone, or only a matching amount, is a question in the review queue.
+- `/shared` lists who owes what. A person's page has the history, a message that asks for the money, cash, and things they paid for.
+- Reports, budgets, bills left to pay and the spending plan count only his part.
+- The live backend (from before this) raises a false "charged twice" alert for two equal parts, which the app hides, and reads a shared bill's price from his part, which the app allows for. Both are fixed in the backend code and wait for its next release.
+
+### The assistant works the app itself
+
+Sankar asked for an assistant that presses the buttons in front of him, stops to ask when something is missing, checks before it saves, and leaves the result open.
+
+- The button at the top of the main pages opens "Ask or tell". A question goes to the Ask page. A command is carried out on the screen with a pointer that shows every press, and a bar with Stop. Touching the screen pauses it, and Continue has it look again.
+- Adding cash ("Add $45.50 at Shell for gas yesterday at 3pm") and opening a page are understood on the device. Everything else goes to the AI chosen in Settings, one look at the page at a time, through `POST /v1/assistant/step`. That route waits for the next release of the backend.
+- It never presses a delete, a disconnect, or anything that leaves the app: it opens the place and hands the last press over. Keys, sign-in pages and gift card codes are hidden from it.
+- A save is pressed only straight after it has read the filled form back.
+- How it reads a page, and what that asks of new components, is in `docs/design-system.md`. The browser tests answer in place of an AI (`e2e/harness/fakeAi.ts`), so no real model has been tried yet.
+- Fixed on the way: opening a page right after launch built all the tabs a second time, out of sight; and FlashList asked about rows that were no longer there while a search was narrowing a list, which made React redraw the page or threw "index out of bounds". `design/components/List.tsx` now answers for those rows, and every list goes through it.
+
+### The app is called Passbook
+
+Sankar asked for a new name in place of Billionaire, visible nowhere except in GitHub's history. He picked the logo from four drawings of seven glass pages: three on each side of one that faces you, with a dollar sign on it.
+
+- The logo is drawn once in 3D and cut into the icon files: `assets/images/` for the phone (the book, the backdrop and a one-colour shape apart, so Android can move and tint them), `public/` for the web version, and `logo.png` for the sidebar (`design/components/Logo.tsx`).
+- Renamed: the app, the web version, the sign-in pages the backend shows, the name sent to banks' services, the guides, and the files GitHub builds (`passbook-<commit>.apk` in `passbook-android-apk`, `passbook-web`, `passbook-backup-encrypted`).
+- The first start after the update moves what the app kept on the device to the new name (`data/backend/oldName.ts`), so the connection, unsaved changes and the saved copy stay.
+- The package id, the Worker, the Pages project and the repository keep their names. The new app installs over the old one.
+- The old name stays in four places, none of them on a screen: the code that moves the stored things; the app's second link name, which a Worker from before the rename sends the browser back to; the Worker accepting that link from an older app; and the label behind the token that lets a release pause the running Worker.
+- The connector in his Claude and Perplexity apps has the name he typed there, so he renames that himself.
+
+### Which AI answers
+
+Sankar wants the best model as the brain, at the thinking level he picks, for Claude and for ChatGPT.
+
+- Settings, AI has the key, the model and the thinking of each service. The list of models comes from the service itself, so new ones appear without a new version of the app, and an id can be typed by hand. Nothing picked means the usual model with medium thinking.
+- What he asks (Ask, the assistant, Try it) gets the level he picked. Sorting purchases, receipts, statements and the night jobs always get low, because they are many and simple.
+- A model that doesn't take the picked level gets the next lower one it does take, and the page shows that one.
+- A key is tried on its service before it is kept. It is stored encrypted beside the banks' logins (`ai-key:<provider>` in `connection_credentials`), is used in place of the one set in GitHub, and no answer of the backend contains it.
+- Try it gives the model a practice page with one right button, and shows how long it took and whether it pressed that one.
+- The assistant sends the last five requests and how they ended, so "make that 350" works. They are in memory only, and belong to one backend.
+- ChatGPT is asked through OpenAI's Responses API with `store: false`. Gemini and other services go through chat completions.
+- The app waits longer for more thinking: a minute and a half at low and medium, ten minutes at max.
+- No real model has been tried from here: tests and browser tests use stand-ins, and need a release of the backend plus his key for the real thing.
+
+### Ask looks things up
+
+- Ask answered from six months of totals only. Now the AI looks up single purchases, bills, holdings, trades, receipts, orders, shared costs, goals and gift cards when a question needs them, and the answer lists what it looked up. A look-up of transactions opens the list, to check the answer against.
+- One request is one round, so a long answer never runs into the free plan's limits, and Stop works between rounds.
+- The connector for his Claude and Perplexity apps got five more read tools on the same code: single items bought, trades and dividends, shared costs, goals, gift cards (`docs/mcp.md`).
+- A small model that doesn't manage the asked-for format gets one try in plain words.
+- Reading rows from D1 takes about a quarter of the time it did (`backend/src/db/table.ts`): 5,000 transactions went from 75 to about 17 ms of processor time.
+
+### Reports by category, and a year in review
+
+- The reports page can be split by category, group, shop or account, as a list or as blocks whose size is their share, and says how the period compares with the one before it.
+- A category has its own page: this month against a usual one, twelve months of bars, the budget, the shops and the transactions. Budget, reports and recaps all open it.
+- `/recaps/year` looks back at a whole year: the dearest and cheapest months, what was kept, the shops paid the most, the biggest purchases.
+- Comparisons are with the same number of days right before, and only where the history reaches that far. A usual month is the average of up to 12 full months, at least two, never the month the history starts in.
+- The month sums come from one pass over the history (`features/reports/months.ts`), which insights use too.
+
+### Insights, and choosing Home's cards
+
+- The Insights card and its page say what is worth knowing: an account running low, bills before payday that the balance doesn't cover, a gift card about to run out, a price that went up, a budget heading over, a category well above a usual month, what was kept last month, a goal reached, a round number of net worth, months of spending sitting in checking. They are worked out on the device from rules (`features/insights/insights.ts`), with no AI.
+- One that was put away stays away until there is something new to say. Those that can't wait move the card up under the alerts.
+- A low-balance reminder is off until an amount is set for that account.
+- Home's cards can be moved, taken off and put back from the end of Home or from Settings, Display. An arrangement made by hand is never changed by the app.
+
+### A page for every bill
+
+- A bill, subscription or pay opens a page of its own (`/recurring/<id>`): when the next charge comes, what a year of it costs, every charge so far, the price rise, whether to keep it, and how to cancel it with whoever bills it. The steps for Apple, Google Play, Amazon and PayPal come from search results, because their own pages couldn't be opened from here. An address to cancel at is one he adds himself.
+- Everything on a bill can be changed. How often it comes and "the amount changes" hold for good; an amount or a date holds until the next charge, which says what it really was.
+- "It repeats" on a transaction ties it to a bill, with every other charge of that name, with those of about that amount, or alone. A new bill can be made from it. "Change bill" moves it or takes it off, and the nightly run leaves it the way he put it.
+- The Recurring list has what is still due this month, what was paid and when, what comes later, and at the end those that weren't charged lately, with the question whether he cancelled them.
+- "Before payday" adds up what is due until the next pay, and what the bank accounts hold after it. Bills on a credit card are named apart, because they leave the bank with the card's payment.
+- A charge that came in today counts for its bill at once, before the nightly run ties it (`data/bills.ts`). Every screen reads bills from there.
+- A bill counts as late, and stays in what is left to pay, for 15 days (6 for weekly ones, 10 for every two weeks, 30 for quarterly and longer).
+- A trial's or a plan's last day can be noted, and Insights says so a week before.
+- The backend has two new columns (`0023_recurring_edits.sql`) and routes for tying charges. Until its next release the app says that it can't keep these changes, and undoes them.
+
+### The spending plan, planned costs and Flex mode's one number
+
+- The spending plan takes the pay and the bills that fall in the month (three paydays count as three), then savings and planned costs, and what is left is what he can spend. The app, Ask and the connector use the same sum (`packages/shared/src/planning/plan.ts`).
+- A tap on the income sets an amount of his own for that month. It holds for later months too while no regular pay is known. "Count it" goes back to what comes in.
+- Bills that come less often than monthly take a month's share each month, with a line of their own.
+- Savings are 0 until he sets them. The backend used to assume $2,500 a month that nobody had set.
+- A planned cost (a trip, a present, a repair) is set aside until it is ticked as paid. An unpaid one of an earlier month comes along to this one. A purchase within ten days and a tenth of the amount shows as "Paid already?".
+- In Flex mode Budgets and Home lead with one number: what is left of the flexible budgets, and about how much a day. Fixed and non-monthly budgets are apart. Spending without a budget counts as flexible, bills left out.
+- A budget nobody gave a kind counts as fixed or non-monthly when bills take most of it (`likelyFlexType`).
+
+### Investments day by day, and paying off cards and loans
+
+- Investments says what the last trading day did, in money and percent, with the three biggest movers each way. The day is compared with the close before it. Market holidays are not known, so on one the change is 0. Coins go by the day in UTC.
+- Prices are kept from every sync, and the nightly run asks for two weeks of daily closes and two years of month-end ones. Yahoo needs no key but can't be reached from here, so it is tested against recorded answers only; Twelve Data, Tiingo and EODHD are used when their key is set. A price in another currency, or more than twice or less than half the broker's, is ignored.
+- A split no longer looks like a crash: closes are kept in today's units.
+- A position opens a page of its own (`/networth/investments/<id>`) with its price over two weeks, a year or two, what it made him, its lots and its trades. All trades and dividends are on `/networth/investments/activity`, month by month.
+- An S&P 500 fund (SPY) is added to compare with once something is held.
+- Net worth goes back a month, three, six, a year or all of it, and what he owns and owes show how they moved over the same time.
+- Cards and loans have a due day, a smallest payment and an interest rate. Plaid sends them; for the other banks he types them in, and what he types wins. The account's page shows them, with whether this month's payment came in.
+- A due date is in Coming up, on Recurring and in its calendar, and Insights brings it up five days before, unless it is paid automatically. A missed one is told for a week, and only where payments were seen before. None of the totals count it, because the purchases do already. A loan that has a bill is left to that bill.
+- `/networth/debts` works out when it is all paid off with some money on top, and what that saves next to paying only the minimums. The extra goes to the highest interest or to the smallest debt first, and what a finished debt took goes to the next. It assumes that nothing new is charged. Cards paid in full are left out.
+- Ask and the connector can answer "when is my card due?" (`cards_and_loans`).
+- The backend has four new columns on accounts (`0024_debts.sql`), a nightly step for prices, and the setting `debtPlan`. Until its next release the app keeps what he types on the device.
+
+### Everything in a file
+
+- Settings has "Export your data": all transactions as a CSV file, or everything as one ZIP with a CSV for each kind of data, one `everything.json` for other programs and a page that says what is what.
+- It fetches the latest first, and says so when the backend couldn't be reached or gift cards and orders are missing.
+- A debt is negative in it, so the balances add up to net worth. A kind there is nothing of has no file.
+- Codes of gift cards are in it, which the page says. Bank logins, keys, photos of receipts and the files he imported are not.
+- Android has "Save to this phone" (the phone's own Save as) next to Share. It is tested against a stand-in, not on a phone.
+
+### Real barcodes, a bright screen, and gift cards in net worth
+
+- A scanned card keeps its own kind of barcode: EAN-13, EAN-8, UPC-A, UPC-E, Code 39, Code 93, Codabar, ITF, PDF417, Aztec and Data Matrix, besides Code 128 and QR. They used to be redrawn as one of those two, which some tills don't read. The form has them under "Other kinds", and says when a number can't be right for its kind.
+- The library that draws them (bwip-js) is loaded when the first one is opened. A test draws every kind and reads it back with another library.
+- While a code is on the screen the phone is at full brightness and doesn't switch itself off. Both are put back on leaving, also when the app goes to the background. No permission is needed.
+- Every bar gets the same whole number of pixels, and touching parts are one shape, so no thin lines show in a code.
+- The backend has a new column (`0025_pass_code_kind.sql`). Until its next release the kind stays on the phone, and is handed over after it.
+- Net worth can count gift cards, from the page with the cards. It is off at first. A card counts from the day it was added until it runs out or is put away, in the history too. The app, recaps, Ask and the connector use the same sum.
+- A card about to run out says how many days are left, and Insights brings it up 30 days before.
+
+### What was in the box: Amazon and Target orders
+
+- A Chrome extension of our own (`extensions/orders`) reads his Amazon and Target orders on his computer and sends them to his backend. The app has a page for it (Transactions, Orders, Chrome extension) with the download, the steps and a code. The code can add orders and nothing else, is shown once, and only its hash is kept.
+- It sends order numbers, days, item names and amounts. Addresses, card numbers and passwords aren't read. It opens a tab that stays in the background, waits between pages as a person would, and comes to the front only for a sign-in or the shop's own check.
+- Every card charge gets its own entry, so an order charged in parts finds each of its charges. When the shop doesn't say which items a charge paid for, each item takes its share.
+- A charge from one of these shops shows what was bought on its own page, with a button that splits it by item. "Split all" does every matched order and can be stopped. The AI sorts the new lines by what the item is.
+- Taking a split back opens the order again at once. The browser test found that this needed a reload before.
+- Amazon's own order file still works, now next to the extension.
+- When a shop changes its pages, the extension can copy the page's layout with every letter and digit hidden, which is enough to repair it.
+- The readers are written from the field notes of two open-source projects and tested against made-up shops, in a real Chromium too. They have not run against his own accounts.
+- The backend's table of orders now takes Target too, and there is one for the key (`0026_shop_orders.sql`). Until its next release the page says that the backend is older.
+
+### Venmo's statement
+
+- Accounts, Import a statement has Venmo's own row with the steps. Its CSV is recognised by its header.
+- A payment his bank lists already gives the bank's line the person and the note, and adds no row. A name he typed stays.
+- What was paid from the Venmo balance goes into an account called Venmo. Money between Venmo and the bank is linked as a transfer. Fees are rows of their own, and payments that didn't go through are left out.
+- Leaving the Venmo account out still names the bank's lines. Undoing the import takes names, notes and the balance back, unless they were changed since.
+- A payment to a person teaches the AI nothing about that person: the note decides the category.
+- The closing balance of a statement (Venmo, OFX, PDF) now becomes the balance of an account kept by hand, when the rows add up to it.
+- Tested with invented statements. Venmo's help page confirms where the file is, but no real one was tried.
+
+### Testing all of it
+
+- Five more browser tests press through what had only been tested in parts: sharing a purchase and always sharing a shop, changing a bill and putting a charge on it, the spending plan and a payoff plan, the export, and edits of many transactions at once with a split by hand (`apps/mobile/e2e/README.md`).
+- The new app was opened against the code of the backend that is live now (`940c195`): every page, phone and desktop, and the main actions. Nothing broke. What needs a newer backend says so and is undone, and settings an older backend refuses stay on the device.
+- That check found a real mistake: told "Add 12 dollars for lunch", the assistant took rupees, because "dollars" has "rs" in it. How it reads amounts is now a file of its own (`features/assistant/amount.ts`). It knows 14 currencies by sign, code and name, "12 dollars and 50 cents", "1.5 lakh", "2 thousand 500" and numbers in words. It asks when two numbers could be the price, or when a price is for one of several, and a sentence with two purchases goes to the AI.
+- Dates in the import, stored statements, account and rules pages were written like 2026-12-18. They now read "Dec 18", with the year when it isn't this one.
+- A filtered list opened from a report had no way back on the page in a wide window. It has a trail now, and a test checks that every page has one.
+- With 5,055 transactions, opening a page from a tab took about 4 seconds in a browser. The router hides the tabs with `display: none`, where every row of the Transactions list measures nothing, so the list went on to draw all of them. `public/index.html` now keeps a page under another one at its size, out of sight, and the same press takes under 0.1 second. Android was never affected.
+- The site is one file now instead of one for each page (`asyncRoutes: false` in `app.json`). Loaded one by one, every page's first opening waited about 0.3 seconds, and it takes about 0.05 now. The first visit loads about 155 KB more, and Home shows sooner on a fast connection (0.56 seconds, 0.93 before) and at about the same time on a slow phone.
+- On GitHub's slower computers the assistant stopped in a wide window: it read the page before it was drawn, with only the sidebar beside it, and took that for the page. It waits for the page itself now. `E2E_SLOW=3` slows the browser tests' processor, which shows faults like that one here too. Slowed five times, the cash form once opened after the assistant had stopped waiting for it, and it said that the form was closed. A form now gets ten seconds, and if none opens it says so.
+- When a browser test fails, the local Worker of that width starts over with a fresh database. Before, the second try GitHub allows found what the first one had saved, and failed over that.
+- Eighty sentences the way they come out of dictation went through the assistant's reader. New in it: days such as "on the twenty-third" and "2 days back", hours without am or pm, "had lunch at Chipotle today, it was 15 dollars", and "Can you add $20 for lunch?", which was taken for a question. For "last week" it asks which day it was. "Add 1 lakh rupees to my NRE account" is no cash entry and goes to the AI.
+
+### What waits
+
+- A release of the backend. Until then these don't work: the assistant's AI part, the choice of model, look-ups in Ask, edits of bills, daily prices, card due dates from the bank, new barcode kinds, the extension's code with Target orders, and Venmo statements. The release adds migrations 0023 to 0026.
+- That release can't run while the repository is private: `deploy-worker.yml` asks for Sankar's approval through a GitHub environment with a required reviewer, and GitHub's Free, Pro and Team plans offer that only to public repositories. He decides: make the repository public again, or have the release ask for his approval another way.
+- Never tried for real: a real AI service, his real Amazon and Target accounts, a real Venmo file, prices from Yahoo, and "Save to this phone" on a phone.

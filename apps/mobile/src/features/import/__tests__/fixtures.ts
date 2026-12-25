@@ -125,6 +125,100 @@ export function monefyPreview(patch: Partial<ImportPreview> = {}): ImportPreview
   });
 }
 
+/**
+ * A Venmo preview: one payment the bank lists already, one paid from the
+ * balance, one a card made whose own line isn't here yet, and a transfer.
+ */
+export function venmoPreview(patch: Partial<ImportPreview> = {}): ImportPreview {
+  const venmo = {
+    accountName: 'Venmo',
+    accountId: null,
+    currency: 'USD',
+    decision: 'needs_account' as const,
+    fingerprint: null,
+  };
+  return makePreview({
+    sourceFormat: 'venmo',
+    fileName: 'VenmoStatement_October_2026.csv',
+    rows: [
+      row(4, {
+        ...venmo,
+        amount: -23_40,
+        rawName: 'Venmo to Priya Nair',
+        name: 'Priya Nair',
+        notes: 'Pizza night',
+        externalId: 'venmo:1',
+        paidWith: 'Sample Bank Checking',
+        decision: 'existing',
+        matchedTransactionId: 'txn_bank',
+        bankLine: { accountId: 'acc_checking', name: 'VENMO PAYMENT 1029384', date: '2026-10-05' },
+      }),
+      row(5, {
+        ...venmo,
+        amount: -4_00,
+        rawName: 'Venmo to Dev Rao',
+        name: 'Dev Rao',
+        notes: 'Coffee',
+        externalId: 'venmo:2',
+      }),
+      row(6, {
+        ...venmo,
+        amount: -60_00,
+        rawName: 'Venmo to Kiran Shah',
+        name: 'Kiran Shah',
+        externalId: 'venmo:3',
+        paidWith: 'Sample Card',
+        also: [
+          {
+            part: 'bank',
+            amount: 60_00,
+            rawName: 'Venmo Transfer from Sample Card',
+            name: 'Transfer from Sample Card',
+            categoryName: null,
+            kindHint: 'transfer',
+          },
+        ],
+      }),
+      row(7, {
+        ...venmo,
+        amount: -19_65,
+        rawName: 'Venmo Instant Transfer to your bank',
+        name: 'Transfer to your bank',
+        externalId: 'venmo:4',
+        transferHint: true,
+        kindHint: 'transfer',
+        also: [
+          {
+            part: 'fee',
+            amount: -35,
+            rawName: 'Venmo fee',
+            name: 'Venmo fee',
+            categoryName: 'Fees',
+            kindHint: null,
+          },
+        ],
+      }),
+    ],
+    accountsToCreate: [
+      {
+        name: 'Venmo',
+        type: 'checking',
+        currency: 'USD',
+        mask: null,
+        balance: 26_00,
+        balanceDate: '2026-10-28',
+      },
+    ],
+    statementCheck: {
+      openingBalance: 50_00,
+      closingBalance: 26_00,
+      computedClosing: 26_00,
+      balances: true,
+    },
+    ...patch,
+  });
+}
+
 export function record(patch: Partial<ImportRecord> = {}): ImportRecord {
   return {
     id: 'imp_1',

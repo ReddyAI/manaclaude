@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Icon, type IconName } from '../design/components/Icon';
+import { Logo } from '../design/components/Logo';
 import { PressableRow } from '../design/components/PressableRow';
 import { Text } from '../design/components/Text';
 import { SIDEBAR_LINKS, TABS, type SidebarLink, type TabDef } from './tabs';
@@ -40,9 +41,10 @@ export function Sidebar({
   );
   return (
     <View style={styles.sidebar} accessibilityRole="tablist">
-      <Text variant="pageTitle" style={styles.brand}>
-        Billionaire
-      </Text>
+      <View style={styles.brand}>
+        <Logo />
+        <Text variant="pageTitle">Passbook</Text>
+      </View>
       {action ? <View style={styles.action}>{action}</View> : null}
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.group}>{DAILY.map(tab)}</View>
@@ -108,7 +110,13 @@ const styles = StyleSheet.create((theme, rt) => ({
     paddingBottom: rt.insets.bottom + theme.space.lg,
     paddingHorizontal: theme.space.md,
   },
-  brand: { paddingHorizontal: theme.space.md, paddingBottom: theme.space.lg },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space.sm,
+    paddingHorizontal: theme.space.md,
+    paddingBottom: theme.space.lg,
+  },
   action: { paddingHorizontal: theme.space.xs, paddingBottom: theme.space.lg },
   scroll: { gap: theme.space.lg },
   group: { gap: theme.space.xxs },

@@ -5,7 +5,7 @@ import type { FinanceDataset } from '@manaclaude/shared';
  * is too big). Like the phone's copy, it records which backend it came from
  * and is only shown for that one.
  */
-const KEY = 'billionaire.dataset.v1';
+const KEY = 'passbook.dataset.v1';
 
 export interface CachedDataset {
   data: FinanceDataset;

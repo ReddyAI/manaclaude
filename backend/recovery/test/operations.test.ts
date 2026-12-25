@@ -27,7 +27,7 @@ const png = Buffer.from(
 const headers = { authorization: 'Bearer invented-app-token', 'content-type': 'application/json' };
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'billionaire-workflow-test-'));
+  root = await mkdtemp(join(tmpdir(), 'passbook-workflow-test-'));
   const portServer = createServer();
   await new Promise<void>((r) => portServer.listen(0, '127.0.0.1', r));
   const address = portServer.address();
