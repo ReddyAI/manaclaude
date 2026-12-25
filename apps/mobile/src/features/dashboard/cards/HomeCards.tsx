@@ -4,6 +4,7 @@ import { ScrollView } from 'react-native';
 import {
   daysBetween,
   formatComingDate,
+  formatShortDate,
   type Category,
   type LocalDate,
   type Transaction,
@@ -31,6 +32,7 @@ type Categories = ReadonlyMap<string, Category>;
 /** "Today", "Tomorrow", "In 5 days", then the date. */
 export function dueLabel(date: LocalDate, today: LocalDate): string {
   const days = daysBetween(today, date);
+  if (days < 0) return `Was due ${formatShortDate(date, today)}`;
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   if (days <= 7) return `In ${days} days`;
@@ -84,7 +86,7 @@ export const UpcomingCard = memo(function UpcomingCard({
               subtitle={dueLabel(date, today)}
               leading={<IconBadge {...look(item.categoryId)} size="sm" />}
               trailing={<BillAmount item={item} mine={mine} />}
-              onPress={open}
+              onPress={() => router.navigate(`/recurring/${item.id}`)}
             />
           ))
       ) : (
@@ -96,7 +98,7 @@ export const UpcomingCard = memo(function UpcomingCard({
           {upcoming.slice(0, 10).map(({ item, date, mine }) => (
             <PressableRow
               key={`${item.id}-${date}`}
-              onPress={open}
+              onPress={() => router.navigate(`/recurring/${item.id}`)}
               pressHaptic="tap"
               accessibilityLabel={`${item.name}, ${dueLabel(date, today)}`}
               style={styles.tile}

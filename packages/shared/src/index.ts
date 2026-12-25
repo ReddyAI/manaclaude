@@ -30,3 +30,4 @@ export * from './planning/budgets';
 export * from './planning/fire';
 export * from './planning/recap';
 export * from './planning/recurring';
+export * from './planning/bills';

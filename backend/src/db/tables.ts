@@ -242,6 +242,8 @@ export const recurringTable = defineTable<RecurringItem>({
     priceHistory: 'json',
     detectedBy: 'text',
     aiConfidence: 'real',
+    edits: 'json',
+    matches: 'json',
   },
 });
 

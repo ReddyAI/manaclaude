@@ -23,7 +23,8 @@ import type { FinanceDataset } from '../model/dataset';
 import type { FxRate } from '../model/fx';
 import type { Receipt } from '../model/receipt';
 import type { Recap } from '../model/recap';
-import type { RecurringItem } from '../model/recurring';
+import type { ChargeMatch, RecurringItem } from '../model/recurring';
+import type { Alike, BillFields } from '../planning/bills';
 import type { Rule } from '../model/rule';
 import type {
   SplitLineInput,
@@ -1314,6 +1315,28 @@ export interface RecurringCreateRequest {
 export interface RecurringCreateResponse {
   recurring: RecurringItem;
   created: boolean;
+}
+
+/**
+ * PATCH /v1/recurring/:id: what changed about a bill, subscription or pay. How
+ * often it comes holds for good; an amount or a date until the next charge.
+ * `matches` is the list of names left after taking some away.
+ */
+export type RecurringEditRequest = BillFields & { matches?: ChargeMatch[] };
+
+/** POST /v1/recurring/:id/charges ties a transaction to it; `alike` brings others like it along. */
+export interface RecurringChargeRequest {
+  transactionId: Id;
+  alike: Alike;
+}
+
+/** Answers PATCH, POST .../charges and DELETE .../charges/:transactionId. */
+export interface RecurringChangeResponse {
+  recurring: RecurringItem;
+  /** The transactions that changed with it. An older Worker leaves this out of a PATCH. */
+  transactions?: Transaction[];
+  /** The bill a charge was moved from. */
+  left?: RecurringItem;
 }
 
 /** DELETE /v1/recurring/:id: also clears it from its transactions. */

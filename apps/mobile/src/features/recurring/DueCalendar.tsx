@@ -7,8 +7,8 @@ import { ListRow } from '../../design/components/ListRow';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { useBills } from '../../data/bills';
 import { useLookups, useToday } from '../../data/selectors';
-import { useFinance } from '../../data/store';
 import { BillAmount } from '../sharing/BillAmount';
 import { useBillParts } from '../sharing/useBillParts';
 import { calendarDays, type CalendarDay } from './calendarDays';
@@ -28,14 +28,14 @@ export function DueCalendar({
   weeks: number;
   onOpen: (recurringId: string) => void;
 }) {
-  const data = useFinance();
+  const { items, charges } = useBills();
   const lookups = useLookups();
   const today = useToday();
   const parts = useBillParts();
   const { theme } = useUnistyles();
   const days = useMemo(
-    () => calendarDays(data.recurring, data.transactions, today, weeks),
-    [data.recurring, data.transactions, today, weeks],
+    () => calendarDays(items, charges, today, weeks),
+    [items, charges, today, weeks],
   );
   const [picked, setPicked] = useState<LocalDate | null>(null);
   const next = days.find((d) => d.date >= today && d.entries.length > 0)?.date ?? today;
@@ -109,7 +109,15 @@ export function DueCalendar({
               <ListRow
                 key={e.key}
                 title={e.item.name}
-                subtitle={e.paid ? (e.amount > 0 ? 'Arrived' : 'Paid') : undefined}
+                subtitle={
+                  e.paid
+                    ? e.amount > 0
+                      ? 'Arrived'
+                      : 'Paid'
+                    : chosen.date < today
+                      ? 'Not yet'
+                      : undefined
+                }
                 leading={
                   <IconBadge icon={c?.icon ?? 'repeat'} color={c?.color ?? 'c1'} size="sm" />
                 }

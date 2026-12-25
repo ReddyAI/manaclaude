@@ -20,7 +20,7 @@ export function useInsights(): Insights {
   const lookups = useLookups();
   const today = useToday();
   const currency = useMoneyDisplay().reportCurrency;
-  const { lowBalances, dismissedInsights } = useSettings();
+  const { lowBalances, billingNotes, dismissedInsights } = useSettings();
   const config = useBackendConfig();
   const ready = isBackendReady(config);
   const { mode, lastLoadedAt } = useBackendStatus();
@@ -37,12 +37,13 @@ export function useInsights(): Insights {
         data,
         lookups,
         lowBalances,
+        billingNotes,
         today,
         currency,
         passes: mode === 'live' ? passes : null,
         pricesInAlerts: ready,
       }),
-    [data, lookups, lowBalances, today, currency, mode, passes, ready],
+    [data, lookups, lowBalances, billingNotes, today, currency, mode, passes, ready],
   );
   return useMemo(() => {
     const away = new Set(dismissedInsights);

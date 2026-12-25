@@ -1,5 +1,4 @@
 import {
-  addDays,
   addMonthsToMonth,
   classifyAccountType,
   convertAmount,
@@ -237,18 +236,4 @@ function buildMonthSpending(
     dayOfMonth,
     noRate: transactionsWithoutRate(data, ctx, firstDayOfMonth(month), today, currency),
   };
-}
-
-/** Recurring charges due between today and `days` from now, soonest first. */
-export function upcomingRecurring(data: FinanceDataset, today: LocalDate, days: number) {
-  const until = addDays(today, days);
-  return data.recurring
-    .filter(
-      (r) =>
-        r.status === 'active' &&
-        r.nextDueDate !== null &&
-        r.nextDueDate >= today &&
-        r.nextDueDate <= until,
-    )
-    .sort((a, b) => (a.nextDueDate ?? '').localeCompare(b.nextDueDate ?? ''));
 }

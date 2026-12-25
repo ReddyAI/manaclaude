@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import {
+  canBeCharge,
   formatMoney,
   formatShortDate,
   isPersonTag,
   personOn,
   reportTreatment,
   whyNotShared,
+  type RecurringItem,
   type Transaction,
 } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
@@ -18,6 +20,7 @@ import { SheetActions, SheetConfirm, SheetRows } from '../../design/components/S
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useOpened } from '../../design/useOpened';
+import { useBills } from '../../data/bills';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import type { Lookups } from '../../data/selectors';
@@ -36,11 +39,20 @@ import { LOW_CONFIDENCE } from './reviewQueue';
 import { ReceiptSection } from './ReceiptSection';
 import { SplitSheet } from './SplitSheet';
 import { OrderItemsSection } from '../orders/OrderItemsSection';
+import { BillPickSheet } from '../recurring/BillPickSheet';
+import { billOf } from '../recurring/pickBill';
 import { PaidBackSheet } from '../sharing/PaidBackSheet';
 import { SharedSection } from '../sharing/SharedSection';
 import { ShareSheet } from '../sharing/ShareSheet';
 import { LinkTransferButton, TransferSection } from './TransferSection';
 import { useCashDelete, type CashDeleted } from './useCashDelete';
+
+const BILL_LABEL: Record<RecurringItem['kind'], string> = {
+  subscription: 'Subscription',
+  bill: 'Bill',
+  income: 'Income',
+  transfer: 'Repeats',
+};
 
 /** The bank's own text, when it says more than the name does. */
 function bankText(txn: Transaction): string | null {
@@ -57,17 +69,22 @@ export function TransactionDetailSheet({
   txn,
   lookups,
   onClose,
+  openedFrom,
 }: {
   txn: Transaction | null;
   lookups: Lookups;
   onClose: () => void;
+  /** The page it is opened on, so a link back to that page only closes it. */
+  openedFrom?: string;
 }) {
   const data = useFinance();
+  const bills = useBills();
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<EditPart | null>(null);
   const [splitting, setSplitting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [paidBack, setPaidBack] = useState(false);
+  const [billing, setBilling] = useState(false);
   /** The tags of a shared purchase are those of your part of it. */
   const [editingTags, setEditingTags] = useState(false);
   const pickOpened = useOpened(picking);
@@ -75,6 +92,7 @@ export function TransactionDetailSheet({
   const splitOpened = useOpened(splitting);
   const shareOpened = useOpened(sharing);
   const paidBackOpened = useOpened(paidBack);
+  const billOpened = useOpened(billing);
   const { sharing: shareChoices } = useSettings();
   const [deleted, setDeleted] = useState<{ id: string; outcome: CashDeleted } | null>(null);
   const [again, setAgain] = useState<string | null>(null);
@@ -97,6 +115,7 @@ export function TransactionDetailSheet({
   if ((!current || gone) && splitting) setSplitting(false);
   if ((!current || gone) && sharing) setSharing(false);
   if ((!current || gone) && paidBack) setPaidBack(false);
+  if ((!current || gone) && billing) setBilling(false);
   const edit = (part: EditPart) => {
     setEditingTags(part === 'tags');
     setEditing(part);
@@ -126,6 +145,7 @@ export function TransactionDetailSheet({
     current !== null &&
     (current.amount < 0 || reportTreatment(current, lookups.treatment).kind === 'spending');
   const account = current ? lookups.accountsById.get(current.accountId) : undefined;
+  const bill = current ? billOf(bills, current) : undefined;
   // Cash you typed in has no bank behind it, and all of it is yours.
   const byHand = current !== null && isHandEnteredCash(current, data);
   const bank = current && !byHand ? bankText(current) : null;
@@ -336,6 +356,19 @@ export function TransactionDetailSheet({
                 onPress={() => edit('notes')}
                 testID="change-notes"
               />
+              {bill ? (
+                <DetailRow
+                  label={BILL_LABEL[bill.kind]}
+                  value={bill.name}
+                  onPress={() => {
+                    const path = `/recurring/${bill.id}`;
+                    onClose();
+                    if (path !== openedFrom) goTo(path);
+                  }}
+                  action="Open"
+                  testID="open-bill"
+                />
+              ) : null}
               {current.kind === 'regular' || personOn(current) ? null : (
                 <DetailRow label="Kind" value={kindLabel(current.kind)} />
               )}
@@ -460,6 +493,21 @@ export function TransactionDetailSheet({
                     testID="split-transaction"
                   />
                 ) : null}
+                {bill || canBeCharge(current) ? (
+                  <Button
+                    label={bill ? 'Change bill' : 'It repeats'}
+                    icon="repeat"
+                    variant="secondary"
+                    size="sm"
+                    accessibilityLabel={
+                      bill
+                        ? 'Change which bill this is part of'
+                        : 'It repeats: make it part of a bill, subscription or pay'
+                    }
+                    onPress={() => setBilling(true)}
+                    testID="pick-bill"
+                  />
+                ) : null}
                 <LinkTransferButton txn={current} link={link} suggestion={suggestion} />
                 {canRepeat ? (
                   <Button
@@ -511,6 +559,9 @@ export function TransactionDetailSheet({
       ) : null}
       {current && !gone && paidBackOpened ? (
         <PaidBackSheet txn={current} visible={paidBack} onClose={() => setPaidBack(false)} />
+      ) : null}
+      {current && !gone && billOpened ? (
+        <BillPickSheet txn={current} visible={billing} onClose={() => setBilling(false)} />
       ) : null}
       {current && !gone && splitOpened ? (
         <SplitSheet txn={current} visible={splitting} onClose={() => setSplitting(false)} />

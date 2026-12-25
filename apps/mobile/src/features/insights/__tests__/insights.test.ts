@@ -50,6 +50,7 @@ function told(
     data: all,
     lookups: buildLookups(all, DEFAULT_MONEY_POLICIES),
     lowBalances: undefined,
+    billingNotes: undefined,
     today,
     currency: 'USD',
     passes: null,
@@ -123,6 +124,37 @@ describe('bills before payday', () => {
     const accounts = [account('main', { balance: 100_000 })];
     const [first] = told('2026-11-10', { accounts, recurring: [rent, power, later] });
     expect(first!.body).toBe('$1,490 is due in the next 14 days, and it holds $1,000.');
+  });
+});
+
+describe('a trial or plan that ends', () => {
+  const trial = item('trial', { nextDueDate: '2026-11-20', expectedAmount: -1_299 });
+  const ends = (endsOn: string) => ({ billingNotes: { trial: { endsOn } } });
+
+  it('comes up a week before, and is pressing from three days before', () => {
+    const recurring = [trial];
+    expect(titles(told('2026-11-10', { recurring }, ends('2026-11-18')))).toEqual([]);
+    expect(told('2026-11-10', { recurring }, ends('2026-11-17'))).toEqual([
+      expect.objectContaining({
+        id: 'ends:trial:2026-11-17',
+        title: 'trial ends on Nov 17',
+        body: "Cancel before then if you don't want to pay $12.99 for more.",
+        urgent: false,
+        href: '/recurring/trial',
+      }),
+    ]);
+    expect(told('2026-11-14', { recurring }, ends('2026-11-17'))[0]).toMatchObject({
+      urgent: true,
+    });
+    expect(titles(told('2026-11-16', { recurring }, ends('2026-11-17')))).toEqual([
+      'trial ends tomorrow',
+    ]);
+  });
+
+  it('is gone once it has ended or you cancelled it', () => {
+    expect(told('2026-11-18', { recurring: [trial] }, ends('2026-11-17'))).toEqual([]);
+    const recurring = [{ ...trial, status: 'cancelled' as const }];
+    expect(told('2026-11-16', { recurring }, ends('2026-11-17'))).toEqual([]);
   });
 });
 

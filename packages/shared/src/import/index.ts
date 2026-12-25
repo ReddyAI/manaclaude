@@ -7,4 +7,5 @@ export * from './ofx';
 export * from './sure';
 export * from './actual';
 export * from './fingerprint';
+export * from './merchant';
 export * from './statement';

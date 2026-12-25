@@ -7,6 +7,7 @@ import {
   parseMoneyInput,
   spendingPlan,
   toMajor,
+  type RecurringItem,
   type YearMonth,
 } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
@@ -18,6 +19,7 @@ import { HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { useBills } from '../../data/bills';
 import { useLookups, useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { DualAmount } from '../currency/Amount';
@@ -47,7 +49,8 @@ export function SpendingPlanView({
   const planning = usePlanning();
   const parts = useBillParts();
   // A shared bill costs you your part.
-  const recurring = useMemo(() => asMine(data.recurring, parts), [data.recurring, parts]);
+  const { items: billed } = useBills();
+  const recurring = useMemo(() => asMine(billed, parts), [billed, parts]);
   const [savingsText, setSavingsText] = useState(
     String(toMajor(planning.monthlyContribution, planning.currency)),
   );
@@ -88,10 +91,10 @@ export function SpendingPlanView({
   // What the plan's totals leave out for want of an exchange rate (they add 0).
   const noRate = useMemo(() => {
     const cur = display.reportCurrency;
-    const counted = (r: (typeof data.recurring)[number]) =>
+    const counted = (r: RecurringItem) =>
       r.status === 'active' &&
       (r.kind === 'income' || r.kind === 'bill' || r.kind === 'subscription');
-    const items = data.recurring.filter(
+    const items = billed.filter(
       (r) =>
         counted(r) && convertAmount(monthlyEquivalent(r), r.currency, cur, data.fxRates) === null,
     );
@@ -104,7 +107,13 @@ export function SpendingPlanView({
       items: skippedItemsText(items, cur),
       savings: savings ? savingsNoRateText(planning.currency, cur) : null,
     };
-  }, [data, display.reportCurrency, planning.monthlyContribution, planning.currency]);
+  }, [
+    billed,
+    data.fxRates,
+    display.reportCurrency,
+    planning.monthlyContribution,
+    planning.currency,
+  ]);
 
   const commitSavings = () => {
     const parsed = parseMoneyInput(savingsText, planning.currency);

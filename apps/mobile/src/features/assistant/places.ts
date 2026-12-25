@@ -88,7 +88,7 @@ export const PLACES: readonly Place[] = [
     'recurring',
     '/recurring',
     ['Recurring', 'bills', 'subscriptions'],
-    'bills, subscriptions and income that repeat; the plus adds one',
+    'bills, subscriptions and income that repeat; each opens a page of its own to change, pause or cancel it; the plus adds one',
     { via: 'tab-recurring' },
   ),
   page(

@@ -1,4 +1,5 @@
 import {
+  billCharges,
   summarizeSpending,
   type Alert,
   type RecurringItem,
@@ -194,7 +195,8 @@ it('the calendar shows a shared charge once, as the bank took it', () => {
   change(txn.id, { recurringId: 'rec_x', date: TODAY });
   sharePurchase(txn.id, equally(SAM));
   expect(partsOf(txn.id)[0]!.recurringId).toBe('rec_x');
-  const days = calendarDays([item], getFinance().transactions, TODAY, 1);
+  const charges = billCharges([item], getFinance().transactions);
+  const days = calendarDays([item], charges, TODAY, 1);
   const entries = days.flatMap((d) => d.entries);
   expect(entries.map((e) => e.amount)).toEqual([txn.amount]);
 });

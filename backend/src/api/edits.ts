@@ -10,6 +10,7 @@ import type { AppDeps } from './app';
 import { insertStatement, selectAll, selectOne } from '../db/table';
 import { budgetsTable, goalsTable, receiptsTable, recurringTable, tagsTable } from '../db/tables';
 import { nameWrites } from '../nightly/store';
+import { editBill, tieToBill, untieFromBill } from '../services/bills';
 import { mergeCategory, removeTag } from '../services/merge';
 import { receiptCandidates } from '../receipts/service';
 import { recurringNameKey } from '../nightly/transactions';
@@ -224,27 +225,48 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     return c.json({ deleted: !!before });
   });
 
+  const recurringPatch = recurringBody
+    .omit({ id: true, currency: true })
+    .extend({
+      decision: z.enum(['keep', 'cancel', 'review']).nullable(),
+      status: z.enum(['active', 'paused', 'cancelled']),
+      matches: z
+        .array(z.object({ name: z.string().min(1).max(200), about: money.optional() }).strict())
+        .max(50),
+    })
+    .partial()
+    .strict();
   app.patch('/v1/recurring/:id', async (c) => {
+    const patch = await parse(c, recurringPatch);
+    const today = nowIso(c.get('deps').now?.()).slice(0, 10);
+    return c.json(await editBill(c.env.DB, c.req.param('id'), patch, today));
+  });
+
+  // A charge you tie to a bill, or take off it, stays that way: the nightly run
+  // never changes it.
+  app.post('/v1/recurring/:id/charges', async (c) => {
     const b = await parse(
       c,
       z
         .object({
-          decision: z.enum(['keep', 'cancel', 'review']).nullable(),
-          status: z.enum(['active', 'paused', 'cancelled']),
+          transactionId: z.string().min(1).max(100),
+          alike: z.enum(['none', 'all', 'about']),
         })
-        .partial()
         .strict(),
     );
-    const item = await selectOne(c.env.DB, recurringTable, 'id = ?', [c.req.param('id')]);
-    if (!item) throw notFound('Recurring item not found.');
-    const decision =
-      b.status === 'cancelled' ? 'cancel' : b.decision !== undefined ? b.decision : item.decision;
-    const status = b.status ?? item.status;
-    await c.env.DB.prepare('UPDATE recurring_items SET decision = ?, status = ? WHERE id = ?')
-      .bind(decision, status, item.id)
-      .run();
-    return c.json({ recurring: { ...item, decision, status } });
+    const now = nowIso(c.get('deps').now?.());
+    return c.json(await tieToBill(c.env.DB, c.req.param('id'), b.transactionId, b.alike, now));
   });
+  app.delete('/v1/recurring/:id/charges/:transactionId', async (c) =>
+    c.json(
+      await untieFromBill(
+        c.env.DB,
+        c.req.param('id'),
+        c.req.param('transactionId'),
+        nowIso(c.get('deps').now?.()),
+      ),
+    ),
+  );
 
   // ---- Goals ----------------------------------------------------------------------
   // PUT makes or replaces one goal under the id the app chose, so sending the

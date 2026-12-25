@@ -34,6 +34,7 @@ const PAGES: Readonly<Record<string, PageDef>> = {
   alerts: { label: 'Alerts', parent: 'tab:index' },
   insights: { label: 'Insights', parent: 'tab:index' },
   ask: { label: 'Ask AI', parent: 'tab:index' },
+  'recurring/[id]': { label: 'Bill', parent: 'tab:recurring' },
   'recaps/month': { label: 'Month in review', parent: 'tab:budgets' },
   'recaps/weekly': { label: 'Weekly recap', parent: 'tab:budgets' },
   'recaps/year': { label: 'Year in review', parent: 'tab:budgets' },

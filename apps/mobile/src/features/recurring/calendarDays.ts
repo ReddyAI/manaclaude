@@ -1,10 +1,10 @@
 import {
   addDays,
   daysBetween,
-  upcomingCharges,
+  expectedCharges,
+  type BillCharges,
   type LocalDate,
   type RecurringItem,
-  type Transaction,
 } from '@manaclaude/shared';
 
 /** One bill, subscription or payday on a day of the calendar. */
@@ -29,12 +29,12 @@ export function weekStart(date: LocalDate): LocalDate {
 }
 
 /**
- * Whole weeks from this one on. Days gone show what was charged, from the
- * transactions; today and later show what is expected.
+ * Whole weeks from this one on. Days gone show what was charged, and what was
+ * due and hasn't come yet; today and later show what is expected.
  */
 export function calendarDays(
   recurring: readonly RecurringItem[],
-  transactions: readonly Transaction[],
+  charges: BillCharges,
   today: LocalDate,
   weeks: number,
 ): CalendarDay[] {
@@ -44,17 +44,15 @@ export function calendarDays(
     entries: [],
   }));
   const last = days[days.length - 1]!.date;
-  const byId = new Map(recurring.map((r) => [r.id, r]));
   const put = (date: LocalDate, entry: DueEntry) =>
     days[daysBetween(start, date)]?.entries.push(entry);
-  for (const t of transactions) {
-    // A charge you split shows once, as the bank took it.
-    if (t.date < start || t.date > today || !t.recurringId || t.splitParentId) continue;
-    const item = byId.get(t.recurringId);
-    if (item && item.kind !== 'transfer')
-      put(t.date, { key: t.id, item, paid: true, amount: t.amount });
+  for (const item of recurring) {
+    if (item.kind === 'transfer') continue;
+    for (const t of charges.get(item.id) ?? [])
+      if (t.date >= start && t.date <= today)
+        put(t.date, { key: t.id, item, paid: true, amount: t.amount });
   }
-  for (const { item, date } of upcomingCharges(recurring, today, daysBetween(today, last))) {
+  for (const { item, date } of expectedCharges(recurring, today, daysBetween(today, last))) {
     if (item.kind === 'transfer') continue;
     // Charged today already: shown once, as paid.
     if (
@@ -62,7 +60,8 @@ export function calendarDays(
       days[daysBetween(start, today)]?.entries.some((e) => e.item.id === item.id)
     )
       continue;
-    put(date, { key: `${item.id}-${date}`, item, paid: false, amount: item.expectedAmount });
+    if (date >= start)
+      put(date, { key: `${item.id}-${date}`, item, paid: false, amount: item.expectedAmount });
   }
   return days;
 }

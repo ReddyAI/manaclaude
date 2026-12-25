@@ -14,6 +14,7 @@ import {
   type YearMonth,
 } from '@manaclaude/shared';
 import { memoOn } from '../../data/memo';
+import { billsOf } from '../../data/bills';
 import { netWorthHistory } from '../../data/metrics';
 import type { Lookups } from '../../data/selectors';
 import { partsBy, type Part } from '../reports/breakdown';
@@ -132,10 +133,12 @@ function buildYear(
   const bills = new Set(
     data.recurring.filter((r) => r.expectedAmount < 0).map((r) => r.name.toLowerCase()),
   );
+  const { charges } = billsOf(data);
+  const billed = new Set([...charges.values()].flat().map((t) => t.id));
   const biggest = new Map<string, { txn: Transaction; amount: MinorUnits }>();
   for (const { txn, side, amount } of now) {
     if (side !== 'spending' || amount <= 0) continue;
-    if (txn.recurringId || bills.has(txn.name.toLowerCase())) continue;
+    if (txn.recurringId || billed.has(txn.id) || bills.has(txn.name.toLowerCase())) continue;
     const top = biggest.get(txn.name);
     if (!top || amount > top.amount) biggest.set(txn.name, { txn, amount });
   }

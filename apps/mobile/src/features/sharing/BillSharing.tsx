@@ -9,7 +9,6 @@ import {
 } from '@manaclaude/shared';
 import { IconBadge } from '../../design/components/Decor';
 import { ListRow } from '../../design/components/ListRow';
-import { SheetRows } from '../../design/components/SheetActions';
 import { useOpened } from '../../design/useOpened';
 import { useLookups, useToday } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
@@ -41,25 +40,23 @@ export function BillSharing({
   const nameOf = (person: string) => lookups.shared.people.get(person)?.name ?? 'Someone';
   return (
     <>
-      <SheetRows>
-        <ListRow
-          title={rule ? 'Shared' : 'Share this bill'}
-          subtitle={
-            rule
-              ? [
-                  splitText(rule.split, nameOf),
-                  mine === undefined ? null : `yours ${formatMoney(Math.abs(mine), item.currency)}`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-              : 'With roommates or friends, every time it is charged'
-          }
-          leading={<IconBadge icon="users" color="c5" size="sm" />}
-          showChevron
-          onPress={() => setOpen(true)}
-          testID="bill-sharing"
-        />
-      </SheetRows>
+      <ListRow
+        title={rule ? 'Shared' : 'Share this bill'}
+        subtitle={
+          rule
+            ? [
+                splitText(rule.split, nameOf),
+                mine === undefined ? null : `yours ${formatMoney(Math.abs(mine), item.currency)}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : 'With roommates or friends, every time it is charged'
+        }
+        leading={<IconBadge icon="users" color="c5" size="sm" />}
+        showChevron
+        onPress={() => setOpen(true)}
+        testID="bill-sharing"
+      />
       {opened ? (
         <RuleSheet
           rule={rule}

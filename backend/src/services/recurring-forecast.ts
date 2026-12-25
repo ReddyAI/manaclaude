@@ -1,13 +1,10 @@
 import {
   addDays,
-  addMonths,
   assertMinorUnits,
   formatMoney,
-  lastDayOfMonth,
-  monthOf,
   PER_YEAR,
+  scheduledDate,
   type RecurringItem,
-  type RecurringFrequency,
 } from '@manaclaude/shared';
 import { selectAll } from '../db/table';
 import { recurringTable } from '../db/tables';
@@ -24,24 +21,6 @@ export function forecastItems(db: D1Database) {
 interface Occurrence {
   item: RecurringItem;
   date: string;
-}
-
-/** Derive every date from the original anchor so Jan 31 returns to Mar 31. */
-export function scheduledDate(
-  anchor: string,
-  frequency: RecurringFrequency,
-  periods: number,
-  history: readonly { date: string }[],
-) {
-  if (frequency === 'weekly' || frequency === 'biweekly')
-    return addDays(anchor, periods * (frequency === 'weekly' ? 7 : 14));
-  const next = addMonths(anchor, periods * (12 / PER_YEAR[frequency]));
-  const monthEnd = (date: string) => lastDayOfMonth(monthOf(date));
-  return anchor === monthEnd(anchor) &&
-    history.length >= 3 &&
-    history.slice(-3).every((p) => p.date === monthEnd(p.date))
-    ? monthEnd(next)
-    : next;
 }
 
 function schedule(item: RecurringItem, start: string, end: string): Occurrence[] {

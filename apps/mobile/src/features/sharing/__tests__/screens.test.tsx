@@ -7,6 +7,7 @@ import { getFinance } from '../../../data/store';
 import { renderScreen } from '../../planning/__tests__/helpers';
 import { ReviewInbox } from '../../dashboard/cards/ReviewInbox';
 import { useHome } from '../../dashboard/useHome';
+import { BillScreen } from '../../recurring/BillScreen';
 import { RecurringScreen } from '../../recurring/RecurringScreen';
 import { TransactionDetailSheet } from '../../transactions/TransactionDetailSheet';
 import { sharePurchase } from '../actions';
@@ -293,11 +294,13 @@ describe('elsewhere', () => {
     await view.unmount();
   });
 
-  it('shares a bill from its own sheet and counts your part of it', async () => {
+  it('shares a bill from its own page and counts your part of it', async () => {
     const rent = getFinance().recurring.find((r) => r.categoryId === 'cat_rent')!;
-    await renderScreen(<RecurringScreen />);
+    const list = await renderScreen(<RecurringScreen />);
     const before = text('recurring-monthly');
-    await press(`recurring-${rent.id}`);
+    await list.unmount();
+    mockParams = { id: rent.id };
+    const page = await renderScreen(<BillScreen />);
     await press('bill-sharing');
     await press(`share-with-${SAM.id}`);
     await press('share-rule-save');
@@ -305,7 +308,9 @@ describe('elsewhere', () => {
     // Under the name its charges have, which is not what the bill is called.
     expect(rule).toMatchObject({ on: 'shop', split: equally(SAM) });
     expect(rule!.match).not.toBe(rent.name);
-    expect(text(`bill-mine-${rent.id}`)).toBe('yours $1,175.00');
+    expect(text('bill-mine')).toBe('Your part is $1,175.00');
+    await page.unmount();
+    await renderScreen(<RecurringScreen />);
     expect(text('recurring-monthly')).not.toBe(before);
   });
 });

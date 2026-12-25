@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import {
   addDays,
   billParts,
+  expectedCharges,
   NO_SHARING,
-  upcomingCharges,
   type BudgetMonthResult,
   type CurrencyCode,
   type LocalDate,
@@ -11,6 +11,7 @@ import {
   type RecurringItem,
   type Transaction,
 } from '@manaclaude/shared';
+import { billsOf } from '../../data/bills';
 import {
   currentNetWorth,
   monthSpending,
@@ -99,15 +100,10 @@ export function useHome(): HomeData {
     const history = netWorthHistory(data, currency);
     const monthAgo = history.find((p) => p.date >= addDays(today, -30));
     // Weekly charges count every time they fall due, like on Recurring. A shared bill costs you your part.
-    const parts = billParts(
-      data.recurring,
-      sharing.rules,
-      lookups.shared,
-      data.transactions,
-      today,
-    );
+    const { items } = billsOf(data);
+    const parts = billParts(items, sharing.rules, lookups.shared, data.transactions, today);
     const due = (days: number): UpcomingCharge[] =>
-      upcomingCharges(data.recurring, today, days).map((u) => {
+      expectedCharges(items, today, days).map((u) => {
         const mine = parts.get(u.item.id);
         return mine === undefined ? u : { ...u, mine };
       });

@@ -44,6 +44,7 @@ const FIELD_LABEL: Partial<Record<Transaction['userEditedFields'][number], strin
   notes: 'notes',
   tagIds: 'tags',
   excluded: 'left out of reports',
+  recurringId: 'bill',
 };
 
 /** "Name and category": what a person changed, so a sync leaves it alone. Null when nothing was. */

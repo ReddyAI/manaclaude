@@ -79,6 +79,7 @@ test('sets a budget through the AI, reading the form back before it saves', asyn
     const amount = look.line(/Budget for the month/);
     if (!amount && turn === 2)
       return { say: 'Opening Restaurants', steps: [look.tap(/Restaurants/)] };
+    if (!amount && turn === 3) return { say: 'Changing its budget', steps: [look.tap(/Edit/)] };
     if (!amount) return { status: 'done', say: 'Restaurants has $300 now.' };
     if (!amount.includes('300'))
       return {

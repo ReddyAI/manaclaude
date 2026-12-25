@@ -4,6 +4,7 @@ import {
   convertAmount,
   daysBetween,
   daysInMonth,
+  expectedCharges,
   formatComingDate,
   formatMoney,
   formatMonth,
@@ -11,7 +12,6 @@ import {
   passBalance,
   priceIncrease,
   untilPayday,
-  upcomingCharges,
   type Account,
   type ColorSlot,
   type CurrencyCode,
@@ -22,6 +22,7 @@ import {
   type Pass,
   type Settings,
 } from '@manaclaude/shared';
+import { billsOf } from '../../data/bills';
 import { isBalanceUnknown } from '../../data/manualBalance';
 import { netWorthHistory, currentNetWorth } from '../../data/metrics';
 import type { Lookups } from '../../data/selectors';
@@ -55,6 +56,7 @@ export interface InsightInput {
   data: FinanceDataset;
   lookups: Lookups;
   lowBalances: Settings['lowBalances'];
+  billingNotes: Settings['billingNotes'];
   today: LocalDate;
   currency: CurrencyCode;
   /** Gift cards and passes; null until they are loaded. */
@@ -65,6 +67,8 @@ export interface InsightInput {
 
 /** A gift card is brought up this many days before it runs out. */
 const EXPIRES_WITHIN = 30;
+/** A trial or plan is brought up this many days before it ends. */
+const ENDS_WITHIN = 7;
 /** Bills looked at when no payday is known. */
 const WITHOUT_PAYDAY = 14;
 /** Price rises stay worth a look for this long. */
@@ -81,6 +85,7 @@ export function buildInsights(input: InsightInput): Insight[] {
   const all = [
     ...balances(input),
     ...beforePayday(input),
+    ...endingPlans(input),
     ...expiring(input),
     ...prices(input),
     ...budgets(input),
@@ -127,11 +132,12 @@ function balances({ data, lowBalances, today }: InsightInput): Insight[] {
 
 /** Bills that come to more than the account they are paid from holds. */
 function beforePayday({ data, today }: InsightInput): Insight[] {
-  const pay = untilPayday(data.recurring, today);
+  const { items } = billsOf(data);
+  const pay = untilPayday(items, today);
   const until = pay?.payday ?? addDays(today, WITHOUT_PAYDAY);
   const charges =
     pay?.charges ??
-    upcomingCharges(data.recurring, today, WITHOUT_PAYDAY).filter((c) => c.item.expectedAmount < 0);
+    expectedCharges(items, today, WITHOUT_PAYDAY).filter((c) => c.item.expectedAmount < 0);
   const out: Insight[] = [];
   for (const a of data.accounts) {
     if (a.hidden || !isSpendable(a) || isBalanceUnknown(a) || a.balance <= 0) continue;
@@ -155,6 +161,29 @@ function beforePayday({ data, today }: InsightInput): Insight[] {
       color: 'c11',
       urgent: true,
       href: '/recurring',
+    });
+  }
+  return out;
+}
+
+/** Trials and plans that charge again unless you cancel in time. */
+function endingPlans({ data, billingNotes, today }: InsightInput): Insight[] {
+  const out: Insight[] = [];
+  for (const item of billsOf(data).items) {
+    const ends = billingNotes?.[item.id]?.endsOn;
+    if (!ends || item.status === 'cancelled') continue;
+    const days = daysBetween(today, ends);
+    if (days < 0 || days > ENDS_WITHIN) continue;
+    const when =
+      days === 0 ? 'today' : days === 1 ? 'tomorrow' : `on ${formatComingDate(ends, today)}`;
+    out.push({
+      id: `ends:${item.id}:${ends}`,
+      title: `${item.name} ends ${when}`,
+      body: `Cancel before then if you don't want to pay ${formatMoney(Math.abs(item.expectedAmount), item.currency)} for more.`,
+      icon: 'clock',
+      color: 'c8',
+      urgent: days <= 3,
+      href: `/recurring/${item.id}`,
     });
   }
   return out;
@@ -190,7 +219,7 @@ function expiring({ passes, today }: InsightInput): Insight[] {
 function prices({ data, today, pricesInAlerts }: InsightInput): Insight[] {
   if (pricesInAlerts) return [];
   const out: Insight[] = [];
-  for (const item of data.recurring) {
+  for (const item of billsOf(data).items) {
     if (item.status !== 'active') continue;
     const up = priceIncrease(item);
     if (!up || daysBetween(up.since, today) > PRICE_DAYS) continue;
@@ -201,7 +230,7 @@ function prices({ data, today, pricesInAlerts }: InsightInput): Insight[] {
       icon: 'trending-up',
       color: 'c8',
       urgent: false,
-      href: '/recurring',
+      href: `/recurring/${item.id}`,
     });
   }
   return out;

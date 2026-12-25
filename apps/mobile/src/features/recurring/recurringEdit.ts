@@ -1,6 +1,9 @@
 import {
+  minorDigits,
   parseDateWithFormat,
   parseMoneyInput,
+  toMajor,
+  type BillFields,
   type CurrencyCode,
   type Id,
   type RecurringCreateRequest,
@@ -54,6 +57,7 @@ export interface RecurringDraft {
   /** "YYYY-MM-DD" or empty. */
   nextDueDate: string;
   accountId: Id | null;
+  categoryId: Id | null;
   isVariable: boolean;
 }
 
@@ -66,7 +70,25 @@ export function newRecurringDraft(currency: CurrencyCode): RecurringDraft {
     frequency: 'monthly',
     nextDueDate: '',
     accountId: null,
+    categoryId: null,
     isVariable: false,
+  };
+}
+
+/** The form filled with a bill as it is. */
+export function draftOf(item: RecurringItem): RecurringDraft {
+  return {
+    name: item.name,
+    kind: item.kind === 'transfer' ? 'bill' : item.kind,
+    amount: toMajor(Math.abs(item.expectedAmount), item.currency).toFixed(
+      minorDigits(item.currency),
+    ),
+    currency: item.currency,
+    frequency: item.frequency,
+    nextDueDate: item.nextDueDate ?? '',
+    accountId: item.accountId,
+    categoryId: item.categoryId,
+    isVariable: item.isVariable,
   };
 }
 
@@ -100,12 +122,28 @@ export function checkRecurring(
       expectedAmount: draft.kind === 'income' ? amount : -amount,
       currency: draft.currency,
       accountId: draft.accountId,
-      categoryId: null,
+      categoryId: draft.categoryId,
       nextDueDate: due === '' ? null : due,
       isVariable: draft.isVariable,
     },
     problems,
   };
+}
+
+/** What the form changes on a bill; null while something in it can't be saved. */
+export function changedFields(
+  item: RecurringItem,
+  draft: RecurringDraft,
+): { fields: BillFields | null; problems: Partial<Record<RecurringField, string>> } {
+  const { body, problems } = checkRecurring(item.id, draft);
+  if (!body) return { fields: null, problems };
+  const { id: _id, currency: _currency, ...fields } = body;
+  const was = draftOf(item);
+  const now = Object.entries(fields).filter(([field, value]) =>
+    // The form shows a transfer as a bill; that alone changes nothing.
+    field === 'kind' ? draft.kind !== was.kind : item[field as keyof RecurringItem] !== value,
+  );
+  return { fields: Object.fromEntries(now) as BillFields, problems };
 }
 
 /** The item as the Worker stores one made by hand (for the phone's own copy). */

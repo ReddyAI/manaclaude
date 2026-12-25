@@ -1906,3 +1906,15 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - One that was put away stays away until there is something new to say. Those that can't wait move the card up under the alerts.
 - A low-balance reminder is off until an amount is set for that account.
 - Home's cards can be moved, taken off and put back from the end of Home or from Settings, Display. An arrangement made by hand is never changed by the app.
+
+### A page for every bill
+
+- A bill, subscription or pay opens a page of its own (`/recurring/<id>`): when the next charge comes, what a year of it costs, every charge so far, the price rise, whether to keep it, and how to cancel it with whoever bills it. The steps for Apple, Google Play, Amazon and PayPal come from search results, because their own pages couldn't be opened from here. An address to cancel at is one he adds himself.
+- Everything on a bill can be changed. How often it comes and "the amount changes" hold for good; an amount or a date holds until the next charge, which says what it really was.
+- "It repeats" on a transaction ties it to a bill, with every other charge of that name, with those of about that amount, or alone. A new bill can be made from it. "Change bill" moves it or takes it off, and the nightly run leaves it the way he put it.
+- The Recurring list has what is still due this month, what was paid and when, what comes later, and at the end those that weren't charged lately, with the question whether he cancelled them.
+- "Before payday" adds up what is due until the next pay, and what the bank accounts hold after it. Bills on a credit card are named apart, because they leave the bank with the card's payment.
+- A charge that came in today counts for its bill at once, before the nightly run ties it (`data/bills.ts`). Every screen reads bills from there.
+- A bill counts as late, and stays in what is left to pay, for 15 days (6 for weekly ones, 10 for every two weeks, 30 for quarterly and longer).
+- A trial's or a plan's last day can be noted, and Insights says so a week before.
+- The backend has two new columns (`0023_recurring_edits.sql`) and routes for tying charges. Until its next release the app says that it can't keep these changes, and undoes them.

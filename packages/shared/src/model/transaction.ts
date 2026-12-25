@@ -30,7 +30,9 @@ export type UserEditableField =
   | 'kind'
   | 'notes'
   | 'tagIds'
-  | 'excluded';
+  | 'excluded'
+  /** You tied it to a bill, or said it belongs to none. */
+  | 'recurringId';
 
 export interface Transaction extends Timestamps {
   id: Id;
