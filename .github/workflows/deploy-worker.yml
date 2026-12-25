@@ -246,6 +246,8 @@ jobs:
           EXPO_PUBLIC_API_URL: ${{ needs.worker.outputs.worker_url }}
           EXPO_PUBLIC_BUILD_COMMIT: ${{ github.sha }}
         run: npx expo export --platform web --output-dir dist
+      - name: Put the Chrome extension in it, to download there
+        run: node extensions/orders/build.mjs --into apps/mobile/dist
       - name: Deploy to Cloudflare Pages
         id: pages
         run: npx wrangler pages deploy apps/mobile/dist --project-name manaclaude --branch main --commit-dirty=true

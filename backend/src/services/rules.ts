@@ -1,4 +1,10 @@
-import { applyRules, type Id, type Rule, type Transaction } from '@manaclaude/shared';
+import {
+  applyRules,
+  type Id,
+  type Rule,
+  type Transaction,
+  type UserEditableField,
+} from '@manaclaude/shared';
 import { bulkUpdateSpecs, toStatement, type RowUpdate } from '../db/bulk';
 import { insertStatement, selectAll, updateStatement } from '../db/table';
 import { rulesTable, transactionsTable } from '../db/tables';
@@ -78,10 +84,14 @@ async function plan(
     );
     for (const txn of txns) {
       // An active transfer owns its classification, including older imported links.
-      const input: Transaction =
-        txn.transferLinkId && !txn.userEditedFields.includes('kind')
-          ? { ...txn, userEditedFields: [...txn.userEditedFields, 'kind'] }
-          : txn;
+      // A part of a purchase has the category picked for that part, not the shop's.
+      const kept: UserEditableField[] = [
+        ...(txn.transferLinkId ? (['kind'] as const) : []),
+        ...(txn.splitParentId && txn.categoryId ? (['categoryId'] as const) : []),
+      ];
+      const input: Transaction = kept.length
+        ? { ...txn, userEditedFields: [...new Set([...txn.userEditedFields, ...kept])] }
+        : txn;
       const { transaction, appliedRuleIds } = applyRules(input, rules);
       const changed = fields.filter(
         (k) => JSON.stringify(txn[k]) !== JSON.stringify(transaction[k]),

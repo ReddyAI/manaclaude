@@ -444,7 +444,12 @@ export function TransactionDetailSheet({
               </VStack>
             ) : null}
 
-            <OrderItemsSection transactionId={current.id} />
+            <OrderItemsSection
+              txn={current}
+              merchant={
+                current.merchantId ? lookups.merchantsById.get(current.merchantId)?.name : undefined
+              }
+            />
 
             {!link && !current.splitParentId ? (
               <ReceiptSection txn={current} receipt={receipt} />

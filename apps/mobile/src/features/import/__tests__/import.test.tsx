@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { formatMoney, type CsvMapping, type ImportCommitResult } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { router } from 'expo-router';
@@ -20,7 +20,8 @@ import {
   previewDuplicateMetadata,
 } from '../importApi';
 import { ImportScreen } from '../ImportScreen';
-import { makePreview, monefyPreview, record, row } from './fixtures';
+import { pickStatementFile } from '../pickFile';
+import { makePreview, monefyPreview, record, row, venmoPreview } from './fixtures';
 import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 jest.mock('expo-router', () => ({
@@ -84,6 +85,35 @@ const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 const disabled = (id: string) => Boolean(screen.getByTestId(id).props.accessibilityState?.disabled);
 /** The options the n-th preview request was made with. */
 const asked = (n = -1) => preview.mock.calls.at(n)![1] as Record<string, unknown>;
+
+/** A file from a bank, with dates that can be read two ways. */
+const mapping: CsvMapping = {
+  delimiter: ',',
+  hasHeader: true,
+  skipRows: 0,
+  dateColumn: 0,
+  dateFormat: 'DD/MM/YYYY',
+  amountMode: 'single',
+  amountColumn: 2,
+  debitColumn: null,
+  creditColumn: null,
+  invertSign: false,
+  decimalSeparator: '.',
+  descriptionColumn: 1,
+  notesColumn: null,
+  categoryColumn: null,
+  currencyColumn: null,
+  idColumn: null,
+};
+const csv = {
+  headers: ['Txn Date', 'Narration', 'Withdrawal', 'Deposit'],
+  signature: 'txn_date|narration|withdrawal|deposit',
+  suggestedMapping: mapping,
+  missing: [],
+  dateFormatAmbiguous: true,
+  dateFormatCandidates: ['DD/MM/YYYY' as const, 'MM/DD/YYYY' as const],
+  usedSavedMapping: false,
+};
 
 async function openWithPreview() {
   await render(<ImportScreen />);
@@ -509,34 +539,6 @@ describe('single rows left out by hand', () => {
 });
 
 describe('bank CSV layout', () => {
-  const mapping: CsvMapping = {
-    delimiter: ',',
-    hasHeader: true,
-    skipRows: 0,
-    dateColumn: 0,
-    dateFormat: 'DD/MM/YYYY',
-    amountMode: 'single',
-    amountColumn: 2,
-    debitColumn: null,
-    creditColumn: null,
-    invertSign: false,
-    decimalSeparator: '.',
-    descriptionColumn: 1,
-    notesColumn: null,
-    categoryColumn: null,
-    currencyColumn: null,
-    idColumn: null,
-  };
-  const csv = {
-    headers: ['Txn Date', 'Narration', 'Withdrawal', 'Deposit'],
-    signature: 'txn_date|narration|withdrawal|deposit',
-    suggestedMapping: mapping,
-    missing: [],
-    dateFormatAmbiguous: true,
-    dateFormatCandidates: ['DD/MM/YYYY' as const, 'MM/DD/YYYY' as const],
-    usedSavedMapping: false,
-  };
-
   it('confirms the date order, sets debit and credit columns and skips lines at the top', async () => {
     preview.mockResolvedValue(makePreview({ csv, mapping }));
     await openWithPreview();
@@ -1339,6 +1341,112 @@ describe('same purchase: copy notes or category from a duplicate (Codex #57)', (
     expect(screen.queryByTestId('import-merge-2')).toBeNull();
     expect(disabled('import-confirm')).toBe(true);
     expect(commit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a Venmo statement', () => {
+  const pick = pickStatementFile as jest.Mock;
+  const file = (name: string) => ({ uri: 'file:///' + name, name, mimeType: 'text/csv' });
+  const said = () => screen.getAllByTestId('import-said').map((t) => t.props.children as string);
+
+  it('says how to get it, and picks it from there', async () => {
+    preview.mockResolvedValue(venmoPreview());
+    pick.mockResolvedValueOnce(null);
+    pick.mockResolvedValueOnce(file('VenmoStatement_October_2026.csv'));
+    await render(<ImportScreen />);
+    await press('import-open-venmo');
+    expect(screen.getByText('Pick a month, then press Download CSV.')).toBeTruthy();
+    // Nothing picked: the steps are still there.
+    await press('import-venmo-choose');
+    expect(screen.getByTestId('import-venmo-sheet')).toBeTruthy();
+    await press('import-venmo-choose');
+    await waitFor(() => expect(screen.queryByTestId('import-venmo-sheet')).toBeNull(), {
+      timeout: 3000,
+    });
+    expect(screen.getByText('VenmoStatement_October_2026.csv')).toBeTruthy();
+  });
+
+  it("shows what goes on the bank's list and what is added", async () => {
+    preview.mockResolvedValue(venmoPreview());
+    commit.mockResolvedValue(saved({ added: 3, matched: 1, bankLinesNamed: 1 }));
+    await openWithPreview();
+    expect(screen.getByTestId('import-counts')).toHaveTextContent(
+      "3 to import · 1 on your bank's list",
+    );
+    expect(said()).toEqual([
+      'Your bank already lists 1 of these payments. It gets the name and the note, and nothing is added twice.',
+      "A bank or card made 1 payment that isn't on its own list here yet. It is saved with a transfer from there, which takes the bank's line once it arrives.",
+    ]);
+    const priya = within(screen.getByTestId('import-row-4'));
+    expect(priya.getByText('Priya Nair')).toBeTruthy();
+    expect(priya.getByText('2026-10-03 · Pizza night')).toBeTruthy();
+    expect(priya.getByText(/Names "VENMO PAYMENT 1029384" of Oct 5 in /)).toBeTruthy();
+    expect(priya.getByText("Bank's line")).toBeTruthy();
+    expect(within(screen.getByTestId('import-row-6')).getByText('Paid with Sample Card'));
+    expect(within(screen.getByTestId('import-row-7')).getByText('And a fee of $0.35'));
+    expect(screen.getByText(/Its balance is the statement's, \$26.00./)).toBeTruthy();
+
+    expect(screen.getByText('Import 4 rows')).toBeTruthy();
+    await press('import-confirm');
+    await waitFor(() => expect(screen.getByTestId('import-result')).toBeTruthy());
+    expect(commit.mock.calls[0]![1]).toEqual({ skipLines: [], keepLines: [] });
+    expect(screen.getByTestId('import-result')).toHaveTextContent(
+      "3 added, 0 already there, 0 left out. 1 payment on your bank's list got the name and the note.",
+    );
+
+    (undoImportResult as jest.Mock).mockResolvedValue({
+      removed: 3,
+      metadataRestored: 1,
+      metadataKept: 0,
+    });
+    await press('import-undo');
+    expect(
+      screen.getByText(
+        "Remove the 3 transactions this import added, and the names and notes on 1 of your bank's lines?",
+      ),
+    ).toBeTruthy();
+    await press('import-undo-confirm');
+    await waitFor(() => expect(screen.getByTestId('import-undone')).toBeTruthy());
+    expect(screen.getByTestId('import-undone')).toHaveTextContent(
+      /Names and notes copied onto 1 saved transaction were put back as they were./,
+    );
+  });
+
+  it('needs no account when the bank lists every payment', async () => {
+    preview.mockResolvedValue(
+      venmoPreview({ rows: venmoPreview().rows.slice(0, 1), accountsToCreate: [] }),
+    );
+    await openWithPreview();
+    expect(screen.getByTestId('import-no-account-needed')).toBeTruthy();
+    expect(screen.getByText('Import 1 row')).toBeTruthy();
+    expect(disabled('import-confirm')).toBe(false);
+  });
+
+  it('gives the account you keep by hand the closing balance', async () => {
+    const account = getFinance().accounts.find((a) => a.id === 'acc_savings')!;
+    preview.mockResolvedValue(
+      venmoPreview({
+        rows: venmoPreview()
+          .rows.slice(1, 2)
+          .map((r) => ({ ...r, accountId: account.id, decision: 'new' as const })),
+        accountsToCreate: [],
+        balance: { accountId: account.id, amount: 26_00, currency: 'USD', date: '2026-10-28' },
+      }),
+    );
+    await openWithPreview();
+    expect(said()).toEqual([`${account.name} gets the closing balance of Oct 28: $26.00.`]);
+  });
+
+  it('says so when the backend took it for a file from a bank', async () => {
+    pick.mockResolvedValueOnce(file('VenmoStatement_October_2026.csv'));
+    preview.mockResolvedValue(makePreview({ csv, mapping }));
+    await render(<ImportScreen />);
+    await press('import-pick');
+    await press('import-preview');
+    await waitFor(() => expect(screen.getByTestId('import-notice')).toBeTruthy());
+    expect(screen.getByTestId('import-notice')).toHaveTextContent(
+      /looks like a Venmo statement, but your backend read it as a file from a bank/,
+    );
   });
 });
 

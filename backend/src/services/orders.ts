@@ -3,8 +3,9 @@ import {
   parseDateWithFormat,
   itemsForCharge,
   orderCandidates,
+  orderNumber,
   orderSplitLines,
-  addDays,
+  orderWindow,
   type Id,
   type Merchant,
   type Order,
@@ -60,10 +61,53 @@ export async function reconcileOrders(db: D1Database, now = nowIso()): Promise<v
   ]);
 }
 
+/** What the shop says it charged for this order, when it was one charge on a known day. */
+function knownChargeDay(order: Order): string | null {
+  const [charge, ...more] = order.shipments;
+  return charge && more.length === 0 && charge.amount === order.total ? charge.chargedOn : null;
+}
+
+/**
+ * Orders of one price from the same shop, with as many charges as orders: when
+ * the shop says which day it charged each, the days put them in pairs. An order
+ * without a charge day in the group leaves all of it for the person.
+ */
+function pairByDay(
+  waiting: readonly { order: Order; found: readonly Transaction[] }[],
+): Map<Id, Id> {
+  const groups = new Map<string, { order: Order; found: readonly Transaction[] }[]>();
+  for (const w of waiting) {
+    if (w.found.length === 0) continue;
+    const key = [w.order.source, w.order.currency, w.order.total].join('|');
+    groups.set(key, [...(groups.get(key) ?? []), w]);
+  }
+  const pairs = new Map<Id, Id>();
+  for (const group of groups.values()) {
+    if (group.length < 2 || group.length > PAIR_MAX) continue;
+    if (group.some((w) => knownChargeDay(w.order) === null)) continue;
+    const charges = [...new Map(group.flatMap((w) => w.found).map((t) => [t.id, t])).values()].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
+    );
+    if (charges.length !== group.length) continue;
+    const orders = [...group].sort(
+      (a, b) =>
+        knownChargeDay(a.order)!.localeCompare(knownChargeDay(b.order)!) ||
+        a.order.externalOrderId.localeCompare(b.order.externalOrderId),
+    );
+    if (orders.every((w, i) => w.found.some((t) => t.id === charges[i]!.id)))
+      orders.forEach((w, i) => pairs.set(w.order.id, charges[i]!.id));
+  }
+  return pairs;
+}
+
+/** Same-price orders looked at together; more than this is left for the person. */
+const PAIR_MAX = 12;
+
 /**
  * Matches every order that waits (unmatched or ambiguous) against the stored
  * charges. Auto-match only when the order and charge are each other's
- * sole candidate. Keep existing matches reserved across imports.
+ * sole candidate, or when the shop's own charge days put same-price orders in
+ * pairs. Keep existing matches reserved across imports.
  */
 export async function matchOrders(db: D1Database, now = nowIso()): Promise<Map<Id, OrderStatus>> {
   await reconcileOrders(db, now);
@@ -76,8 +120,9 @@ export async function matchOrders(db: D1Database, now = nowIso()): Promise<Map<I
   );
   const result = new Map<Id, OrderStatus>();
   if (waiting.length === 0) return result;
-  const first = waiting[0]!.orderedOn;
-  const last = addDays(waiting.at(-1)!.orderedOn, 8);
+  const windows = waiting.map(orderWindow);
+  const first = windows.reduce((d, w) => (w.from < d ? w.from : d), windows[0]!.from);
+  const last = windows.reduce((d, w) => (w.to > d ? w.to : d), windows[0]!.to);
   const [txns, merchants, held] = await Promise.all([
     selectAll(
       db,
@@ -94,8 +139,8 @@ export async function matchOrders(db: D1Database, now = nowIso()): Promise<Map<I
   ]);
   const taken = new Set(held.results.map((r) => r.id));
   const byId = new Map<Id, Merchant>(merchants.map((m) => [m.id, m]));
-  // Keep only the sole candidate per order and a set of contested IDs,
-  // even if many same-price orders share hundreds of possible charges.
+  // Keep a few candidates per order and a set of contested IDs, even if many
+  // same-price orders share hundreds of possible charges.
   const seen = new Set<Id>();
   const contested = new Set<Id>();
   const candidates = waiting.map((order) => {
@@ -104,11 +149,18 @@ export async function matchOrders(db: D1Database, now = nowIso()): Promise<Map<I
       if (seen.has(txn.id)) contested.add(txn.id);
       seen.add(txn.id);
     }
-    return { order, count: found.length, sole: found.length === 1 ? found[0]!.id : null };
+    return {
+      order,
+      count: found.length,
+      sole: found.length === 1 ? found[0]!.id : null,
+      found: found.slice(0, PAIR_MAX + 1),
+    };
   });
+  const paired = pairByDay(candidates);
   const writes: [Id, OrderStatus, Id | null, string][] = [];
   for (const { order, count, sole } of candidates) {
-    const matchedTransactionId = sole && !contested.has(sole) ? sole : null;
+    const matchedTransactionId =
+      (sole && !contested.has(sole) ? sole : null) ?? paired.get(order.id) ?? null;
     const status: OrderStatus = matchedTransactionId
       ? 'matched'
       : count
@@ -138,6 +190,56 @@ export async function matchOrders(db: D1Database, now = nowIso()): Promise<Map<I
 }
 
 /**
+ * Amazon's file has an order as one entry; the extension has one per charge
+ * when the card was charged in parts ("113-1/2582"). Both must not wait for the
+ * same charge, and the charges are what the card shows, so the parts win: they
+ * take the place of a whole order nobody settled, and a whole order arriving
+ * after its parts is left out. A settled whole order keeps its parts out.
+ */
+async function withoutTwins(
+  db: D1Database,
+  source: OrderSource,
+  incoming: readonly OrderImportItem[],
+): Promise<{ orders: OrderImportItem[]; leftOut: number; replaced: Id[] }> {
+  if (incoming.length === 0) return { orders: [], leftOut: 0, replaced: [] };
+  const isPart = (id: string) => id !== orderNumber(id);
+  const { results: savedParts } = await db
+    .prepare(
+      `SELECT DISTINCT substr(external_order_id, 1, instr(external_order_id, '/') - 1) AS number
+       FROM orders WHERE source = ? AND instr(external_order_id, '/') > 0`,
+    )
+    .bind(source)
+    .all<{ number: string }>();
+  const inParts = new Set(savedParts.map((r) => r.number));
+  const partsComing = new Set(
+    incoming.filter((o) => isPart(o.externalOrderId)).map((o) => orderNumber(o.externalOrderId)),
+  );
+  const wholes = new Map<string, Order>();
+  const numbers = [...partsComing];
+  for (let i = 0; i < numbers.length; i += 90) {
+    const chunk = numbers.slice(i, i + 90);
+    const rows = await selectAll(
+      db,
+      ordersTable,
+      `source = ? AND external_order_id IN (${chunk.map(() => '?').join(', ')})`,
+      [source, ...chunk],
+    );
+    for (const r of rows) wholes.set(r.externalOrderId, r);
+  }
+  const orders = incoming.filter((o) => {
+    const number = orderNumber(o.externalOrderId);
+    if (!isPart(o.externalOrderId)) return !inParts.has(number) && !partsComing.has(number);
+    const whole = wholes.get(number);
+    return !whole || !SETTLED.includes(whole.status);
+  });
+  return {
+    orders,
+    leftOut: incoming.length - orders.length,
+    replaced: [...wholes.values()].filter((o) => !SETTLED.includes(o.status)).map((o) => o.id),
+  };
+}
+
+/**
  * Saves the orders of one import. A known order (same source and shop order
  * number) is updated, never duplicated; one that is applied or dismissed is
  * left as it is. When an order's date, total, currency or shipments change,
@@ -150,8 +252,10 @@ export async function importOrders(
   now = nowIso(),
 ): Promise<OrderImportResponse> {
   // The last copy of a repeated order number in one request wins.
-  const unique = new Map<string, OrderImportItem>();
-  for (const o of incoming) unique.set(o.externalOrderId, o);
+  const sent = new Map<string, OrderImportItem>();
+  for (const o of incoming) sent.set(o.externalOrderId, o);
+  const { orders, leftOut, replaced } = await withoutTwins(db, source, [...sent.values()]);
+  const unique = new Map(orders.map((o) => [o.externalOrderId, o]));
   const ids = [...unique.keys()];
   const existing = new Map<string, Order>();
   for (let i = 0; i < ids.length; i += 90) {
@@ -167,12 +271,18 @@ export async function importOrders(
   const counts: OrderImportResponse = {
     new: 0,
     updated: 0,
-    unchanged: 0,
+    unchanged: leftOut,
     matched: 0,
     ambiguous: 0,
     unmatched: 0,
   };
-  const writes: D1PreparedStatement[] = [];
+  const writes: D1PreparedStatement[] = replaced.map((id) =>
+    db
+      .prepare(
+        "DELETE FROM orders WHERE id = ? AND status IN ('unmatched', 'ambiguous', 'matched')",
+      )
+      .bind(id),
+  );
   const touched: Id[] = [];
   for (const o of unique.values()) {
     const old = existing.get(o.externalOrderId);
@@ -248,6 +358,61 @@ export async function importOrders(
   return counts;
 }
 
+// ---- What a charge paid for ----------------------------------------------------------
+
+const BOUGHT_MAX = 300;
+
+/**
+ * What money was for, where something says it better than the bank does. For
+ * the charges an order belongs to, and the lines an order was split into, it is
+ * the item titles: the bank only knows the shop. For a Venmo payment it is the
+ * note: a person gets paid for all sorts of things.
+ */
+export async function boughtFor(
+  db: D1Database,
+  txns: readonly Pick<
+    Transaction,
+    'id' | 'amount' | 'name' | 'rawName' | 'notes' | 'splitParentId' | 'userEditedFields'
+  >[],
+): Promise<Map<Id, string>> {
+  const bought = new Map<Id, string>();
+  const charges = [...new Set(txns.map((t) => t.splitParentId ?? t.id))];
+  if (charges.length === 0) return bought;
+  const orders = await selectAll(
+    db,
+    ordersTable,
+    `status IN ('matched', 'applied')
+     AND matched_transaction_id IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify(charges)],
+  );
+  const byCharge = new Map(orders.map((o) => [o.matchedTransactionId!, o]));
+  for (const t of txns) {
+    const order = byCharge.get(t.splitParentId ?? t.id);
+    if (!order) {
+      const said = /venmo/i.test(t.rawName) ? venmoSays(t) : '';
+      if (said) bought.set(t.id, said);
+      continue;
+    }
+    if (t.splitParentId) {
+      // A line of a split made by hand has the owner's own words, not an item's.
+      if (order.status === 'applied') bought.set(t.id, oneLine(t.name));
+      continue;
+    }
+    const items = itemsForCharge(order, -t.amount).map((i) => oneLine(i.title).slice(0, 100));
+    bought.set(t.id, items.join('; ').slice(0, BOUGHT_MAX));
+  }
+  return bought;
+}
+
+/** "Priya Nair: pizza". The bank's own line for it only says "VENMO PAYMENT 1029384". */
+function venmoSays(t: Pick<Transaction, 'name' | 'notes' | 'userEditedFields'>): string {
+  const name = t.userEditedFields.includes('name') ? t.name : null;
+  return oneLine([name, t.notes].filter(Boolean).join(': ')).slice(0, BOUGHT_MAX);
+}
+
+/** Text from a shop's page or a note, safe to put in one row of a list. */
+const oneLine = (text: string) => text.replace(/[\s|]+/g, ' ').trim();
+
 // ---- Listing --------------------------------------------------------------------------
 
 const MAX_LIMIT = 2000;
@@ -279,6 +444,7 @@ export async function listOrders(
     to?: string;
     search?: string;
     status?: string;
+    transactionId?: string;
     limit?: string;
     cursor?: string;
   },
@@ -312,6 +478,10 @@ export async function listOrders(
       SELECT 1 FROM json_each(orders.items) item
       WHERE instr(lower(json_extract(item.value, '$.title')), lower(?)) > 0))`);
     params.push(search, search);
+  }
+  if (q.transactionId !== undefined) {
+    where.push('matched_transaction_id = ?');
+    params.push(q.transactionId);
   }
   // Status tabs count the entire filtered history, independent of page and selected tab.
   const scope = where.length ? 'WHERE ' + where.join(' AND ') : '';
@@ -435,12 +605,25 @@ export async function applyOrder(db: D1Database, id: Id): Promise<OrderApplyResp
     throw e;
   }
   const now = nowIso();
-  await updateStatement(db, ordersTable, { id }, { status: 'applied', updatedAt: now }).run();
+  await db.batch([
+    updateStatement(db, ordersTable, { id }, { status: 'applied', updatedAt: now }),
+    // Nobody picked these categories: they are the charge's own until the items decide.
+    db
+      .prepare(
+        `UPDATE transactions SET category_source = 'ai' WHERE split_parent_id = ?
+         AND category_source = 'user' AND user_edited_fields = '[]'`,
+      )
+      .bind(txn.id),
+  ]);
   return {
     order: { ...order, status: 'applied', updatedAt: now },
     parent: split.parent,
-    children: split.children,
+    children: await linesOf(db, txn.id),
   };
+}
+
+export async function linesOf(db: D1Database, parentId: Id): Promise<Transaction[]> {
+  return selectAll(db, transactionsTable, 'split_parent_id = ?', [parentId], 'created_at, id');
 }
 
 /** Forget an unlinked export record without ever modifying the ledger. */

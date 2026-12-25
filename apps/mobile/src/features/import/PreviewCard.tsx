@@ -1,4 +1,9 @@
-import { formatMoney, type Account, type ImportPreview } from '@manaclaude/shared';
+import {
+  formatMoney,
+  type Account,
+  type ImportPreview,
+  type ImportPreviewRow,
+} from '@manaclaude/shared';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -19,8 +24,9 @@ import {
   type Review,
   type TotalLine,
 } from './importFlow';
-
 import { PolicyExcludedSection } from './PolicyExcludedSection';
+import { balanceText, venmoRowNote, venmoSummary } from './venmoText';
+
 /** Rows listed at first, and how many each "show more" adds. A long file is not drawn all at once. */
 const SHOWN_ROWS = 60;
 const MORE_ROWS = 100;
@@ -89,22 +95,25 @@ export function PreviewCard({
   const candidates = new Set((preview.duplicateCandidates ?? []).map((c) => c.line));
   const creatable = new Set(preview.accountsToCreate.map((a) => a.name));
   const excluded = preview.dateRange?.excluded ?? 0;
+  const venmo = preview.sourceFormat === 'venmo';
   // Once the date order has been chosen, the backend's "confirm the dates" note is answered.
   const warnings = preview.warnings.filter(
     (w) => !(dateOrderChosen && /dates are ambiguous|dates could be/i.test(w)),
   );
   const parts = [
     `${plan.importing.length} to import`,
+    plan.named ? `${plan.named} on your bank's list` : null,
     plan.alreadyThere ? `${plan.alreadyThere} already there` : null,
     plan.merged ? `${plan.merged} same as saved ones, details copied` : null,
     leftOutText(plan),
     plan.unplaced ? `${plan.unplaced} with no account` : null,
   ].filter(Boolean);
 
-  const badge = (line: number, decision: string, accountName: string | null) => {
+  const badge = ({ line, decision, accountName, bankLine }: ImportPreviewRow) => {
     let label = 'New';
     let tone: BadgeTone = 'income';
     if (skipped.has(line)) [label, tone] = ['Left out', 'neutral'];
+    else if (bankLine) [label, tone] = ["Bank's line", 'accent'];
     else if (decision === 'already_imported' || decision === 'existing')
       [label, tone] = ['Already in', 'neutral'];
     else if (candidates.has(line))
@@ -150,17 +159,26 @@ export function PreviewCard({
         {preview.statementCheck ? (
           <Text variant="caption" tone={preview.statementCheck.balances ? 'income' : 'pending'}>
             {preview.statementCheck.balances
-              ? 'Opening balance plus these rows equals the closing balance.'
+              ? venmo
+                ? 'What went through your Venmo balance adds up to the closing balance.'
+                : 'Opening balance plus these rows equals the closing balance.'
               : 'The rows do not add up to the closing balance. Check the rows before you confirm.'}
           </Text>
         ) : null}
+        {(venmo ? venmoSummary(preview, plan, accounts) : balanceText(preview, accounts)).map(
+          (said) => (
+            <Text key={said} variant="caption" tone="muted" testID="import-said">
+              {said}
+            </Text>
+          ),
+        )}
         {warnings.map((w) => (
           <Text key={w} variant="caption" tone="pending">
             {w}
           </Text>
         ))}
         <TotalsTable totals={plan.totals} />
-        {plan.totals.length > 0 ? (
+        {plan.totals.length > 0 && !venmo ? (
           <Text variant="caption" tone="faint">
             These are the amounts as written in the file, before any transfer or refund handling.
             Compare them with the totals in the app or statement the file came from.
@@ -192,7 +210,8 @@ export function PreviewCard({
       </View>
       {preview.rows.slice(0, shown).map((r) => {
         const choice = choices.get(r.line);
-        const name = r.rawName || r.categoryName || 'No description';
+        const name = r.name || r.rawName || r.categoryName || 'No description';
+        const note = venmo ? venmoRowNote(r, accounts) : null;
         const out = skipped.has(r.line);
         return (
           <View key={`${r.line}-${r.date}`} style={styles.row} testID={`import-row-${r.line}`}>
@@ -220,8 +239,15 @@ export function PreviewCard({
                 {name}
               </Text>
               <Text variant="caption" tone="muted" numberOfLines={1}>
-                {[r.date, r.accountName, r.categoryName].filter(Boolean).join(' · ')}
+                {[r.date, venmo ? r.notes?.split('\n')[0] : r.accountName, r.categoryName]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Text>
+              {note ? (
+                <Text variant="caption" tone="muted">
+                  {note}
+                </Text>
+              ) : null}
             </VStack>
             <VStack gap="xxs" align="flex-end">
               <Text variant="amount" tone={out ? 'muted' : r.amount < 0 ? 'default' : 'income'}>
@@ -230,7 +256,7 @@ export function PreviewCard({
                   r.currency ?? accounts.find((a) => a.id === r.accountId)?.currency ?? 'USD',
                 )}
               </Text>
-              {badge(r.line, r.decision, r.accountName)}
+              {badge(r)}
             </VStack>
           </View>
         );

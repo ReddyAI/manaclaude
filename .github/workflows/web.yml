@@ -9,6 +9,7 @@ on:
       - 'apps/mobile/**'
       - 'packages/**'
       - 'connectors/**'
+      - 'extensions/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/web.yml'
@@ -39,6 +40,8 @@ jobs:
         env:
           CI: '1'
         run: npx expo export --platform web --output-dir dist
+      - name: Put the Chrome extension in it, to download there
+        run: node extensions/orders/build.mjs --into apps/mobile/dist
       - uses: actions/upload-artifact@v4
         with:
           name: passbook-web

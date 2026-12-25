@@ -1960,3 +1960,25 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - The backend has a new column (`0025_pass_code_kind.sql`). Until its next release the kind stays on the phone, and is handed over after it.
 - Net worth can count gift cards, from the page with the cards. It is off at first. A card counts from the day it was added until it runs out or is put away, in the history too. The app, recaps, Ask and the connector use the same sum.
 - A card about to run out says how many days are left, and Insights brings it up 30 days before.
+
+### What was in the box: Amazon and Target orders
+
+- A Chrome extension of our own (`extensions/orders`) reads his Amazon and Target orders on his computer and sends them to his backend. The app has a page for it (Transactions, Orders, Chrome extension) with the download, the steps and a code. The code can add orders and nothing else, is shown once, and only its hash is kept.
+- It sends order numbers, days, item names and amounts. Addresses, card numbers and passwords aren't read. It opens a tab that stays in the background, waits between pages as a person would, and comes to the front only for a sign-in or the shop's own check.
+- Every card charge gets its own entry, so an order charged in parts finds each of its charges. When the shop doesn't say which items a charge paid for, each item takes its share.
+- A charge from one of these shops shows what was bought on its own page, with a button that splits it by item. "Split all" does every matched order and can be stopped. The AI sorts the new lines by what the item is.
+- Taking a split back opens the order again at once. The browser test found that this needed a reload before.
+- Amazon's own order file still works, now next to the extension.
+- When a shop changes its pages, the extension can copy the page's layout with every letter and digit hidden, which is enough to repair it.
+- The readers are written from the field notes of two open-source projects and tested against made-up shops, in a real Chromium too. They have not run against his own accounts.
+- The backend's table of orders now takes Target too, and there is one for the key (`0026_shop_orders.sql`). Until its next release the page says that the backend is older.
+
+### Venmo's statement
+
+- Accounts, Import a statement has Venmo's own row with the steps. Its CSV is recognised by its header.
+- A payment his bank lists already gives the bank's line the person and the note, and adds no row. A name he typed stays.
+- What was paid from the Venmo balance goes into an account called Venmo. Money between Venmo and the bank is linked as a transfer. Fees are rows of their own, and payments that didn't go through are left out.
+- Leaving the Venmo account out still names the bank's lines. Undoing the import takes names, notes and the balance back, unless they were changed since.
+- A payment to a person teaches the AI nothing about that person: the note decides the category.
+- The closing balance of a statement (Venmo, OFX, PDF) now becomes the balance of an account kept by hand, when the rows add up to it.
+- Tested with invented statements. Venmo's help page confirms where the file is, but no real one was tried.

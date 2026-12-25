@@ -240,16 +240,19 @@ export function useImportFlow() {
   /** Puts back every row that was left out one by one. */
   const putRowsBack = useCallback(() => setReview({ leftOut: {} }), [setReview]);
 
-  const pick = useCallback(async () => {
+  /** Whether a file was picked. */
+  const pick = useCallback(async (): Promise<boolean> => {
     set({ busy: 'pick', error: null });
     try {
       const picked = await pickStatementFile();
-      if (!picked) return;
+      if (!picked) return false;
       const old = ref.current.preview;
       if (old && !ref.current.saved) void discardImport(old.importId).catch(() => {});
       set({ ...START, ...keep(ref.current), file: picked });
+      return true;
     } catch (e) {
       set({ error: errorText(e) });
+      return true;
     } finally {
       set({ busy: null });
     }
@@ -305,6 +308,13 @@ export function useImportFlow() {
               names.map((n) => [n, { kind: 'account' as const, accountId: picked }]),
             ),
           };
+        if (/venmo/i.test(file.name) && next.csv)
+          notice = [
+            notice,
+            'This looks like a Venmo statement, but your backend read it as a file from a bank. Either the backend is older than this app, or Venmo changed the file.',
+          ]
+            .filter(Boolean)
+            .join(' ');
         // Each preview is its own import record; the one it replaces is not needed any more.
         if (old) void discardImport(old.importId).catch(() => {});
         const sameErrors =

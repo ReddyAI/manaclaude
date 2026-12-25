@@ -14,7 +14,7 @@ Playwright needs Chromium once: `npx playwright install chromium` (the cloud con
 Options, all environment variables:
 
 - `E2E_WEB_DIR=<folder>`: use a web export you already made (`npx expo export --platform web --output-dir <folder>`) instead of exporting again.
-- `E2E_PORT_BASE=8790`: the static server uses this port, the 412 px Worker the next one and the 1280 px Worker the one after.
+- `E2E_PORT_BASE=8790`: the static server uses this port, the 412 px Worker the next one and the 1280 px Worker the one after. The two after those are the stand-in AI and the made-up shops.
 - `E2E_OUT_DIR=<folder>`: where failure screenshots (and on CI the HTML report) go. Defaults to a folder in the system's temporary directory, never the repo.
 - `E2E_KEEP_RUN_DIR=1`: keep the run folder (Worker logs, databases) instead of deleting it.
 
@@ -23,7 +23,7 @@ Options, all environment variables:
 `harness/globalSetup.ts`:
 
 1. Makes a temporary folder outside the repo.
-2. Exports the web build into it (unless `E2E_WEB_DIR` is set) and serves it.
+2. Exports the web build into it, with the Chrome extension to download (unless `E2E_WEB_DIR` is set), and serves it.
 3. Writes a throwaway `.dev.vars` there with invented values and `ALLOW_SAMPLE_SEED=true`. The only provider set up is a stand-in for an AI service on this computer (port base plus 3), which answers only while a test runs it (`harness/fakeAi.ts`).
 4. For each screen width: applies every migration to a fresh database, starts `wrangler dev --local`, calls `POST /v1/dev/seed`, then plants what the tests look for (`harness/plant.ts` through the Worker's routes, `fixtures/plant.sql` for rows no route can make).
 5. Stops the Workers and deletes the folder when the run ends. (`wrangler dev` itself leaves bundling temp files in `backend/.wrangler/tmp`, which git ignores.)
@@ -53,4 +53,5 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `tabs.spec.ts`: a tab you are not on is out of reach (no drawing, no Tab key, no screen reader), and is as you left it when you return.
 - `assistant.spec.ts`: the assistant adds cash and leaves the entry open, asks for a missing amount, sets a budget through the stand-in AI with a second look before it saves, and leaves a delete to the person. Everything it saved is read back from the Worker.
 - `passes.spec.ts`: a barcode reader reads ten kinds of code off pictures of the screen, a gift card is added through the form, and gift cards count in net worth once switched on.
+- `orders.spec.ts`: the Chrome extension for Amazon and Target orders in a real Chromium, with made-up shops behind the shops' own addresses (`harness/fakeShops.ts`): a code made in the app connects it, orders of both shops come in and find their charges, a charge is split by item, undone and split again, the rest in one go, and a disconnected extension is told so. At 1280 px only.
 - `audit.spec.ts`: the full screen-by-screen check of block U, every screen and sheet in every look and scheme. It only runs with `E2E_AUDIT=1` (`E2E_AUDIT=1 npm run e2e -w @manaclaude/mobile -- audit`), takes about 25 minutes, never fails on a finding, and writes screenshots and `audit.json` per look under `E2E_OUT_DIR/audit/`. `harness/audit.ts` holds the checks both use.

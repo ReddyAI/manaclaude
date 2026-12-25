@@ -1,5 +1,6 @@
 import {
   classifyAccountType,
+  orderNumber,
   passBalance,
   type Account,
   type CurrencyCode,
@@ -260,7 +261,7 @@ function tables(data: FinanceDataset, { passes, orders }: Extras, lookups: Looku
         return o.items.map((i): Cell[] => [
           o.orderedOn,
           words(o.source),
-          o.externalOrderId,
+          orderNumber(o.externalOrderId),
           i.title,
           i.quantity,
           decimal(i.amount, o.currency),

@@ -1,4 +1,5 @@
 import type {
+  Id,
   Order,
   OrderApplyResponse,
   OrderImportItem,
@@ -15,6 +16,14 @@ export const IMPORT_CHUNK = 500;
 /** GET /v1/orders: newest first, 500 a page, with counts by status for all of them. */
 export function listOrders(cursor?: string | null): Promise<OrdersResponse> {
   return api<OrdersResponse>('GET', pagePath('/v1/orders', cursor));
+}
+
+/** The order a charge belongs to, however old it is. An older backend answers with its first page. */
+export function ordersOfCharge(transactionId: Id): Promise<OrdersResponse> {
+  return api<OrdersResponse>(
+    'GET',
+    `/v1/orders?transactionId=${encodeURIComponent(transactionId)}`,
+  );
 }
 
 const ZERO: OrderImportResponse = {

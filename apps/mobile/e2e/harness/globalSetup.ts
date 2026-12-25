@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FullConfig } from '@playwright/test';
+import { putExtensionInto } from './fakeShops';
 import { seedAndPlant } from './plant';
 import { serveStatic } from './staticServer';
 import { E2E_TOKEN, startWorker, type LocalWorker } from './worker';
 
 const APP_DIR = path.resolve(__dirname, '../..');
 
-/** Exports the web build unless E2E_WEB_DIR points at one already made. */
+/** Exports the web build, with the Chrome extension to download, unless E2E_WEB_DIR points at one already made. */
 function webBuild(runDir: string): string {
   const given = process.env.E2E_WEB_DIR;
   if (given) {
@@ -26,6 +27,7 @@ function webBuild(runDir: string): string {
     timeout: 600_000,
   });
   if (r.status !== 0) throw new Error(`expo export failed:\n${r.stdout}\n${r.stderr}`);
+  putExtensionInto(out, runDir);
   return out;
 }
 

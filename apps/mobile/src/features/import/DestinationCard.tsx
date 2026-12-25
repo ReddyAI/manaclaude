@@ -1,4 +1,9 @@
-import type { Account, CurrencyCode, ImportPreview } from '@manaclaude/shared';
+import {
+  formatMoney,
+  type Account,
+  type CurrencyCode,
+  type ImportPreview,
+} from '@manaclaude/shared';
 import { useState } from 'react';
 import { Button } from '../../design/components/Button';
 import { Chip } from '../../design/components/Controls';
@@ -99,6 +104,17 @@ export function DestinationCard({
   const usable = importableAccounts(accounts);
   const sources = preview ? sourcesOf(preview) : [];
 
+  if (preview?.sourceFormat === 'venmo' && sources.length === 0) {
+    return (
+      <Section title="3. Where it goes" padded>
+        <Text variant="caption" tone="muted" testID="import-no-account-needed">
+          Every payment in this file is on your bank&apos;s list already, so it needs no account of
+          its own.
+        </Text>
+      </Section>
+    );
+  }
+
   if (preview && sources.length > 0) {
     const choose = (name: string, choice: SourceChoice) =>
       onChange({ sources: { ...options.sources, [name]: choice } });
@@ -122,7 +138,7 @@ export function DestinationCard({
                 : resolved && !options.sources[source.name]
                   ? `Goes to ${accountLabel(resolved)}, matched by its name or number.`
                   : source.create
-                    ? `A new account "${source.create.name}" (${source.create.currency ?? 'USD'}, ${ACCOUNT_TYPE_LABEL[source.create.type ?? 'checking']}) will be made.${preview.sourceFormat === 'monefy' ? ' It is kept out of net worth, because the file has no balances.' : ''}`
+                    ? `A new account "${source.create.name}" (${source.create.currency ?? 'USD'}, ${ACCOUNT_TYPE_LABEL[source.create.type ?? 'checking']}) will be made.${preview.sourceFormat === 'monefy' ? ' It is kept out of net worth, because the file has no balances.' : ''}${preview.sourceFormat === 'venmo' && source.create.balance !== null ? ` Its balance is the statement's, ${formatMoney(source.create.balance, source.create.currency ?? 'USD')}.` : ''}`
                     : resolved
                       ? `Goes to ${accountLabel(resolved)}.`
                       : 'No account for these rows yet. Pick one of yours, or leave them out.';

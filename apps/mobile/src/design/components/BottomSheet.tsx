@@ -231,7 +231,13 @@ const SheetContent = memo(
 
 const styles = StyleSheet.create((theme, rt) => ({
   backdropWrap: { ...StyleSheet.absoluteFillObject },
-  backdrop: { flex: 1, backgroundColor: theme.colors.overlay },
+  backdrop: {
+    flex: 1,
+    backgroundColor: theme.colors.overlay,
+    // A browser puts the focus here when a sheet opens: a ring around the whole page says nothing.
+    outlineStyle: 'solid',
+    outlineWidth: 0,
+  },
   anchor: {
     flex: 1,
     justifyContent: { xs: 'flex-end', md: 'center' },

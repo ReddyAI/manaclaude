@@ -8,7 +8,7 @@ import {
   type Merchant,
 } from '@manaclaude/shared';
 import type { Env } from '../../env';
-import { batchInChunks, selectAll, updateStatement } from '../../db/table';
+import { batchInChunks, selectAll } from '../../db/table';
 import {
   categoriesTable,
   merchantsTable,
@@ -17,6 +17,7 @@ import {
 } from '../../db/tables';
 import { nowIso } from '../../util/ids';
 import { getSettings } from '../../services/settings';
+import { boughtFor } from '../../services/orders';
 import { merchantKey } from '../merchant';
 import { completeJson, tryGetAi, type AiDeps, type JsonSchema } from '../provider';
 
@@ -43,6 +44,8 @@ const SCHEMA: JsonSchema = {
 
 /** Confidence given to a category copied from the user's own earlier correction. */
 export const LEARNED_CONFIDENCE = 0.95;
+/** The same, when an order or a note says what it was for and only the AI could tell from that. */
+const SHOP_ONLY_CONFIDENCE = 0.5;
 const BATCH = 40;
 
 export interface CategorizeScope {
@@ -51,6 +54,8 @@ export interface CategorizeScope {
   categories: Category[];
   merchants: Merchant[];
   examples: { normalized_name: string; raw_name: string; category_id: string; amount: number }[];
+  /** What it was for, by transaction, where a shop order or a Venmo note says so. */
+  bought: ReadonlyMap<Id, string>;
   proposed?: (
     values: Map<Id, { categoryId: Id; confidence: number }>,
     authoritative: Set<Id>,
@@ -70,6 +75,9 @@ export interface CategorizeOptions {
  * 1. the user's own corrections (learned examples) for the same merchant
  * 2. the merchant's default category
  * 3. the AI for the rest, with few-shot examples from past corrections
+ * When a shop order says what was bought, the AI goes by the items first: one
+ * shop sells everything, so what was learned about the shop is only a fallback.
+ * The same goes for the note of a Venmo payment.
  * Every change goes through mergeRespectingUserEdits, so a category the user
  * set is never touched. With AI off, steps 1 and 2 still run.
  */
@@ -145,12 +153,21 @@ export async function runCategorization(
   );
   const categoryByName = new Map(categories.map((c) => [c.name.toLowerCase(), c]));
 
+  const ai = await tryGetAi(env, settings, deps);
+  const bought = scope?.bought ?? (await boughtFor(db, candidates));
   const proposals = new Map<Id, { categoryId: Id; confidence: number }>();
   const forAi: Transaction[] = [];
   const authoritative = new Set<Id>();
   for (const t of candidates) {
     const fromLearned = learned.get(merchantKey(t.rawName));
-    if (fromLearned) {
+    if (ai && bought.has(t.id)) {
+      if (t.userEditedFields.includes('categoryId')) continue;
+      const usual = fromLearned ?? (t.merchantId ? merchantDefault.get(t.merchantId) : undefined);
+      // A line keeps the category of its charge until the AI knows better.
+      if (usual && !t.categoryId)
+        proposals.set(t.id, { categoryId: usual, confidence: SHOP_ONLY_CONFIDENCE });
+      forAi.push(t);
+    } else if (fromLearned) {
       authoritative.add(t.id);
       proposals.set(t.id, { categoryId: fromLearned, confidence: LEARNED_CONFIDENCE });
     } else if (t.merchantId && merchantDefault.has(t.merchantId)) {
@@ -161,7 +178,6 @@ export async function runCategorization(
     }
   }
 
-  const ai = await tryGetAi(env, settings, deps);
   let usedAi = false;
   let note: string | null = ai
     ? null
@@ -183,8 +199,15 @@ export async function runCategorization(
             'You categorize personal bank and card transactions. Pick exactly one category name from the list for each transaction. Give a confidence from 0 to 1; use below 0.6 when you are guessing. Money in (positive amounts) is usually income or a refund. Return JSON only.',
           prompt: `Categories: ${categories.map((c) => `${c.name} (${c.kind})`).join(', ')}\n\n${
             fewShot ? `The user corrected these before:\n${fewShot}\n\n` : ''
-          }Transactions (id | description | signed amount):\n${batch
-            .map((t) => `${t.id} | ${t.rawName} | ${(t.amount / 100).toFixed(2)} ${t.currency}`)
+          }Transactions (id | description | signed amount${
+            batch.some((t) => bought.has(t.id)) ? ' | what it was for, where known' : ''
+          }):\n${batch
+            .map(
+              (t) =>
+                `${t.id} | ${t.rawName} | ${(t.amount / 100).toFixed(2)} ${t.currency}${
+                  bought.has(t.id) ? ` | ${bought.get(t.id)}` : ''
+                }`,
+            )
             .join('\n')}`,
           schema: SCHEMA,
           maxTokens: 4000,
@@ -224,18 +247,21 @@ export async function runCategorization(
     ) {
       continue;
     }
+    // The AI can take a while: a change made in the meantime wins.
     statements.push(
-      updateStatement(
-        db,
-        transactionsTable,
-        { id },
-        {
-          categoryId: transaction.categoryId,
-          categorySource: transaction.categorySource,
-          aiCategoryConfidence: transaction.aiCategoryConfidence,
-          updatedAt: now,
-        },
-      ),
+      db
+        .prepare(
+          `UPDATE transactions SET category_id = ?, category_source = ?, ai_category_confidence = ?,
+             updated_at = ? WHERE id = ? AND updated_at = ?`,
+        )
+        .bind(
+          transaction.categoryId,
+          transaction.categorySource,
+          transaction.aiCategoryConfidence,
+          now,
+          id,
+          t.updatedAt,
+        ),
     );
   }
   await (scope?.save ?? ((statements) => batchInChunks(db, statements)))(statements);

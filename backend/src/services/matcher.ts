@@ -3,6 +3,7 @@ import {
   convertAmount,
   daysBetween,
   impliedRateOf,
+  isVenmoId,
   personOn,
   relativeDifference,
   type Account,
@@ -23,6 +24,7 @@ import {
   transferLinksTable,
 } from '../db/tables';
 import { newId, nowIso } from '../util/ids';
+import { pairInOrder } from '../util/pairs';
 
 /** Matching window and tolerance from the addendum. */
 export const MATCH_MAX_DAYS = 5;
@@ -52,9 +54,33 @@ function eligible(t: Transaction): boolean {
     t.transferLinkId === null &&
     // A friend paying you back is not money from another account of yours.
     personOn(t) === null &&
+    // Venmo's own file says which of its rows are transfers.
+    (!isVenmoId(t.externalId) || t.kind === 'transfer') &&
     t.amount !== 0
   );
 }
+
+/**
+ * A transfer from a Venmo file and the bank's line for it, which has Venmo in
+ * its text. That is surer than amounts alone, so several of the same amount
+ * pair up too, in the order of their dates.
+ */
+function venmoPairs(pool: readonly Transaction[], known: ReadonlySet<string>) {
+  return pairInOrder(
+    pool.filter((t) => isVenmoId(t.externalId)),
+    pool.filter((t) => !isVenmoId(t.externalId) && /venmo/i.test(t.rawName)),
+    (ours, banks) =>
+      ours.accountId !== banks.accountId &&
+      ours.currency === banks.currency &&
+      ours.amount === -banks.amount &&
+      Math.abs(daysBetween(ours.date, banks.date)) <= MATCH_MAX_DAYS &&
+      !known.has(pairKey(ours, banks)),
+  ).map(([ours, banks]) => (ours.amount < 0 ? ([ours, banks] as const) : ([banks, ours] as const)));
+}
+
+/** The same whichever of the two comes first. */
+const pairKey = (a: Transaction, b: Transaction) =>
+  a.amount < 0 ? `${a.id}>${b.id}` : `${b.id}>${a.id}`;
 
 export function linkKind(
   outAcc: Account,
@@ -85,7 +111,8 @@ function userSaysNotTransfer(t: Transaction, categories: ReadonlyMap<Id, Categor
  * Pairs money out of one account with money into another account of yours:
  * opposite signs, equal amounts (within 2% after FX for cross-currency pairs),
  * dates within 5 days. Memos with transfer words score higher. A pair with
- * exactly one candidate on both sides is linked automatically; anything else
+ * exactly one candidate on both sides is linked automatically, and so is what
+ * a Venmo file calls a transfer with the bank's line for it; anything else
  * becomes suggestions. Pairs already stored (including rejected ones) are
  * never proposed again.
  */
@@ -101,9 +128,18 @@ export function planTransferMatches(input: {
   const knownPairs = new Set(
     input.existingLinks.map((l) => `${l.outTransactionId}>${l.inTransactionId}`),
   );
-  const pool = input.transactions.filter(
+  const all = input.transactions.filter(
     (t) => eligible(t) && accounts.has(t.accountId) && !userSaysNotTransfer(t, categories),
   );
+  const sure = venmoPairs(all, knownPairs).map(([out, into]): MatchCandidate => ({
+    out,
+    in: into,
+    kind: linkKind(accounts.get(out.accountId)!, accounts.get(into.accountId)!, out, into),
+    score: 1,
+    impliedRate: 1,
+  }));
+  const settled = new Set(sure.flatMap((c) => [c.out.id, c.in.id]));
+  const pool = all.filter((t) => !settled.has(t.id));
   const outs = pool.filter((t) => t.amount < 0);
   const ins = pool.filter((t) => t.amount > 0);
   const byOut = new Map<Id, MatchCandidate[]>();
@@ -151,7 +187,7 @@ export function planTransferMatches(input: {
       if (knownPairs.has(key)) known.add(candidate);
     }
   }
-  const auto: MatchCandidate[] = [];
+  const auto = sure;
   const suggested: MatchCandidate[] = [];
   for (const list of byOut.values()) {
     const fresh = list.filter((c) => !known.has(c));

@@ -1,5 +1,6 @@
 import {
   daysBetween,
+  isVenmoId,
   parseDateWithFormat,
   type Account,
   type ImportPreview,
@@ -10,6 +11,7 @@ import {
 import { selectAll } from '../db/table';
 import { transactionsTable } from '../db/tables';
 import type { ImportHistoryReview } from '../history/imports';
+import type { BalanceBefore } from './balance';
 import type { MonefyAccountLabel, MonefyTransferPair } from './monefy';
 import { badRequest } from '../util/errors';
 
@@ -20,9 +22,10 @@ export interface DuplicateCandidate {
 
 /** Additive backend contract; mobile/shared adoption belongs to the next UI task. */
 export interface SafeImportPreview extends ImportPreview {
+  /** Written when saved, for an undo. */
+  balanceBefore?: BalanceBefore;
   historyPolicy?: ImportHistoryReview;
   reviewedBoundaryPairs?: { monefyTransactionId: string; bankTransactionIds: string[] }[];
-  sourceFormat?: 'monefy';
   monefyAccounts?: MonefyAccountLabel[];
   monefyTransfers?: MonefyTransferPair[];
   duplicateCandidates?: DuplicateCandidate[];
@@ -81,7 +84,10 @@ export function sameImportIdentity(row: ImportPreviewRow, txn: Transaction): boo
   );
 }
 
-/** Similarity is a review candidate, never evidence to silently discard a row. */
+/**
+ * Similarity is a review candidate, never evidence to silently discard a row.
+ * Two payments of Venmo's own with two ids of its own are two payments.
+ */
 export function duplicateCandidates(
   rows: readonly ImportPreviewRow[],
   existing: readonly Transaction[],
@@ -98,6 +104,7 @@ export function duplicateCandidates(
           t.currency === currency &&
           t.amount === row.amount &&
           !t.splitParentId &&
+          !(isVenmoId(row.externalId) && isVenmoId(t.externalId)) &&
           Math.abs(daysBetween(t.date, row.date)) <= 3,
       )
       .map((t) => t.id);

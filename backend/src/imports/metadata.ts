@@ -37,7 +37,10 @@ type Metadata = Pick<
   | 'aiCategoryConfidence'
   | 'userEditedFields'
   | 'updatedAt'
->;
+> & {
+  /** Only where Venmo's file named the line. */
+  name?: string;
+};
 interface MergeEntry {
   importId: string;
   line: number;
@@ -73,22 +76,28 @@ const sourceKey = (accountId: string | null, identity: string | null) =>
 /** Resolve the file identity without overwriting the kept transaction's provider or import IDs. */
 export async function mergedSources(db: D1Database, rows: readonly ImportPreviewRow[]) {
   const accountIds = [...new Set(rows.flatMap((row) => (row.accountId ? [row.accountId] : [])))];
-  if (!accountIds.length) return new Map<string, string>();
+  // What a bank paid for Venmo is in the bank's account, whichever account the row is for.
+  const paid = new Set(rows.flatMap((row) => (row.paidWith ? (sourceIdentity(row) ?? []) : [])));
+  if (!accountIds.length && !paid.size) return new Map<string, string>();
   const matches = await db
     .prepare(
       `SELECT m.account_id, m.source_identity, m.transaction_id
     FROM import_metadata_merges m JOIN transactions t ON t.id = m.transaction_id AND t.account_id = m.account_id
-    WHERE m.undo_outcome IS NULL AND m.account_id IN (SELECT value FROM json_each(?))`,
+    WHERE m.undo_outcome IS NULL AND (m.account_id IN (SELECT value FROM json_each(?))
+      OR m.source_identity IN (SELECT value FROM json_each(?)))`,
     )
-    .bind(JSON.stringify(accountIds))
+    .bind(JSON.stringify(accountIds), JSON.stringify([...paid]))
     .all<{ account_id: string; source_identity: string; transaction_id: string }>();
   return new Map(
-    matches.results.map((m) => [sourceKey(m.account_id, m.source_identity), m.transaction_id]),
+    matches.results.map((m) => [
+      sourceKey(paid.has(m.source_identity) ? null : m.account_id, m.source_identity),
+      m.transaction_id,
+    ]),
   );
 }
 
 export function mergedTarget(row: ImportPreviewRow, sources: ReadonlyMap<string, string>) {
-  return sources.get(sourceKey(row.accountId, sourceIdentity(row)));
+  return sources.get(sourceKey(row.paidWith ? null : row.accountId, sourceIdentity(row)));
 }
 
 export function changedDuplicate() {
@@ -100,6 +109,17 @@ export function changedDuplicate() {
 
 function invalidDuplicate(message: string) {
   return badRequest(message, 'invalid_import_merge');
+}
+
+const NOTES_MAX = 2000;
+
+/** The file's note below your own, or your own as it is when it has that one already. */
+function withNote(current: string | null, imported: string | null): string | null {
+  const added = imported?.trim();
+  // Compare full note paragraphs so an existing 'Tea' in 'Tea and cake' is
+  // not mistaken for an exact copy of the incoming note.
+  const has = ('\n\n' + (current?.trim() ?? '') + '\n\n').includes('\n\n' + added + '\n\n');
+  return added && !has ? [current, added].filter(Boolean).join('\n\n') : current;
 }
 
 export async function describeMetadataMerge(
@@ -131,21 +151,12 @@ export async function describeMetadataMerge(
   )
     throw changedDuplicate();
 
-  const importedNotes = row.notes?.trim() || null;
-  // Compare full note paragraphs so an existing 'Tea' in 'Tea and cake' is
-  // not mistaken for an exact copy of the incoming note.
-  const sameNote =
-    importedNotes &&
-    ('\n\n' + (transaction.notes?.trim() ?? '') + '\n\n').includes('\n\n' + importedNotes + '\n\n');
-  const appended =
-    importedNotes && !sameNote
-      ? [transaction.notes, importedNotes].filter(Boolean).join('\n\n')
-      : transaction.notes;
+  const appended = withNote(transaction.notes, row.notes);
   const notes = {
     current: transaction.notes,
-    imported: importedNotes,
+    imported: row.notes?.trim() || null,
     proposed: appended,
-    available: appended !== transaction.notes && (appended?.length ?? 0) <= 2000,
+    available: appended !== transaction.notes && (appended?.length ?? 0) <= NOTES_MAX,
   };
 
   const fileLabel = row.categoryName;
@@ -289,6 +300,42 @@ export function metadataMergeSpecs(
       undoOutcome: null,
     };
   });
+  return mergeSpecs(entries);
+}
+
+/** A payment from Venmo's file and the bank's own line for it. */
+export interface NamedLine {
+  row: ImportPreviewRow;
+  target: Transaction;
+}
+
+/** Puts who got the money, and what for, on the bank's lines. A name you typed stays. */
+export function nameLinesSpecs(importId: string, named: readonly NamedLine[], now: string) {
+  return mergeSpecs(
+    named.map(({ row, target }): MergeEntry => {
+      const before = { ...transactionMetadata(target), name: target.name };
+      const fields = new Set<UserEditableField>(before.userEditedFields);
+      const name = fields.has('name') ? before.name : (row.name ?? row.rawName);
+      const noted = withNote(before.notes, row.notes);
+      const notes = (noted?.length ?? 0) <= NOTES_MAX ? noted : before.notes;
+      // Marked as yours, so the next sync doesn't bring the bank's words back.
+      if (name !== before.name) fields.add('name');
+      if (notes !== before.notes) fields.add('notes');
+      return {
+        importId,
+        line: row.line,
+        accountId: target.accountId,
+        transactionId: target.id,
+        sourceIdentity: sourceIdentity(row)!,
+        beforeJson: before,
+        afterJson: { ...before, name, notes, userEditedFields: [...fields], updatedAt: now },
+        undoOutcome: null,
+      };
+    }),
+  );
+}
+
+function mergeSpecs(entries: readonly MergeEntry[]) {
   return [
     ...bulkUpdateSpecs(
       transactionsTable,
@@ -301,9 +348,37 @@ export function metadataMergeSpecs(
   ];
 }
 
-/** Run after taking the undo in the same batch, before removing imported transactions. */
+/** An entry that named a bank's line has the name in it. */
+const NAMED = "json_type(m.after_json, '$.name') IS NOT NULL";
+
+/**
+ * Run after taking the undo in the same batch, before removing imported
+ * transactions. The last one counts what went back and what stayed.
+ */
 export function undoMetadataStatements(db: D1Database, importId: string, now: string) {
   return [
+    // A name and a note are taken off a bank's line whatever else changed on it since.
+    db
+      .prepare(
+        `UPDATE import_metadata_merges AS m SET undo_outcome = CASE WHEN EXISTS (
+      SELECT 1 FROM transactions t WHERE t.id = m.transaction_id AND t.account_id = m.account_id
+        AND t.name IS json_extract(m.after_json, '$.name')
+        AND t.notes IS json_extract(m.after_json, '$.notes')
+    ) THEN 'restored' ELSE 'kept' END WHERE m.import_id = ? AND undo_outcome IS NULL AND ${NAMED}`,
+      )
+      .bind(importId),
+    db
+      .prepare(
+        `UPDATE transactions AS t SET name = json_extract(m.before_json, '$.name'),
+        notes = json_extract(m.before_json, '$.notes'),
+        user_edited_fields = (SELECT json_group_array(f.value) FROM json_each(t.user_edited_fields) f
+          WHERE f.value NOT IN ('name', 'notes')
+            OR f.value IN (SELECT value FROM json_each(m.before_json, '$.userEditedFields'))),
+        updated_at = ?
+      FROM import_metadata_merges m WHERE m.import_id = ? AND m.undo_outcome = 'restored'
+        AND ${NAMED} AND t.id = m.transaction_id`,
+      )
+      .bind(now, importId),
     db
       .prepare(
         `UPDATE import_metadata_merges AS m SET undo_outcome = CASE WHEN EXISTS (
@@ -316,7 +391,8 @@ export function undoMetadataStatements(db: D1Database, importId: string, now: st
         AND json(t.user_edited_fields) IS json(json_extract(m.after_json, '$.userEditedFields'))
     ) AND (json_extract(m.before_json, '$.categoryId') IS NULL OR EXISTS (
       SELECT 1 FROM categories WHERE id = json_extract(m.before_json, '$.categoryId')
-    )) THEN 'restored' ELSE 'kept' END WHERE m.import_id = ? AND undo_outcome IS NULL`,
+    )) THEN 'restored' ELSE 'kept' END
+      WHERE m.import_id = ? AND undo_outcome IS NULL AND NOT (${NAMED})`,
       )
       .bind(importId),
     db
@@ -326,7 +402,8 @@ export function undoMetadataStatements(db: D1Database, importId: string, now: st
         category_source = json_extract(m.before_json, '$.categorySource'),
         ai_category_confidence = json_extract(m.before_json, '$.aiCategoryConfidence'),
         user_edited_fields = json_extract(m.before_json, '$.userEditedFields'), updated_at = ?
-      FROM import_metadata_merges m WHERE m.import_id = ? AND m.undo_outcome = 'restored' AND t.id = m.transaction_id`,
+      FROM import_metadata_merges m WHERE m.import_id = ? AND m.undo_outcome = 'restored'
+        AND NOT (${NAMED}) AND t.id = m.transaction_id`,
       )
       .bind(now, importId),
     db

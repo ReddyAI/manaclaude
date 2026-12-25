@@ -324,10 +324,10 @@ export function TransactionsScreen({
           ) : null}
           {canSaveToBackend() && !opened ? (
             <Chip
-              label="Amazon orders"
+              label="Orders"
               icon="shopping-bag"
               onPress={() => goTo('/orders')}
-              testID="open-amazon-orders"
+              testID="open-orders"
             />
           ) : null}
         </ChipRow>

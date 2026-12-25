@@ -297,6 +297,19 @@ export interface ImportPreviewRow extends ParsedImportRow {
   categoryId: Id | null;
   decision: ImportRowDecision;
   matchedTransactionId: Id | null;
+  /**
+   * Venmo: your bank lists this payment already ("VENMO PAYMENT 1029384").
+   * Saving puts the person and the note on that line and adds no row.
+   */
+  bankLine?: { accountId: Id; name: string; date: LocalDate };
+}
+
+/** The closing balance of a statement, for an account you keep by hand. */
+export interface ImportBalance {
+  accountId: Id;
+  amount: MinorUnits;
+  currency: CurrencyCode;
+  date: LocalDate;
 }
 
 /**
@@ -339,6 +352,8 @@ export interface ImportPreviewOptions {
   mapping?: CsvMapping;
   /** CSV: lines of bank preamble before the header. */
   skipRows?: number;
+  /** Where you are ("America/Chicago"), for files whose times are in UTC (Venmo). */
+  timeZone?: string;
 }
 
 export interface CsvPreviewInfo {
@@ -380,8 +395,10 @@ export interface ImportPreview {
   statementCheck: StatementCheck | null;
   periodStart: LocalDate | null;
   periodEnd: LocalDate | null;
-  /** 'monefy' when the dedicated Monefy reader recognised the file. */
-  sourceFormat?: 'monefy';
+  /** Set when the reader for that app's own files recognised this one. */
+  sourceFormat?: 'monefy' | 'venmo';
+  /** What saving makes the balance of an account kept by hand; absent when it stays as it is. */
+  balance?: ImportBalance;
   /** Rows that need an explicit keep or skip before saving. They stay `decision: 'new'`. */
   duplicateCandidates?: ImportDuplicateCandidate[];
   dateRange?: ImportDateRange;
@@ -488,6 +505,8 @@ export interface ImportCommitResult {
   policyExcluded?: number;
   /** Lines in `mergeLines` whose notes or category were copied (also counted in `matched`). */
   metadataMerged?: number;
+  /** Venmo: payments put on the bank's own line (also counted in `matched`). */
+  bankLinesNamed?: number;
 }
 
 /**
@@ -563,7 +582,7 @@ export interface ImportDetail extends ImportRecord {
 /** DELETE /v1/imports/:id/transactions (undo): how many transactions were removed. */
 export interface ImportUndoResult {
   removed: number;
-  /** Transactions whose notes or category went back to what they were before the import. */
+  /** Transactions whose name, notes or category went back to what they were before the import. */
   metadataRestored?: number;
   /** Ones left as they are now, because they changed after the import. */
   metadataKept?: number;

@@ -17,6 +17,7 @@ import { ChipSet, Form, FormGroup } from '../../design/components/Form';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Section } from '../../design/components/Section';
 import { FieldsToFix, SheetActions } from '../../design/components/SheetActions';
+import { Steps } from '../../design/components/Steps';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useOpened } from '../../design/useOpened';
@@ -60,16 +61,7 @@ export function BillingSection({
           testID="bill-billed-by"
         />
         <View style={styles.steps}>
-          {steps.map((step, i) => (
-            <HStack key={step} gap="md" align="flex-start">
-              <Text variant="label" tone="muted" numeric>
-                {String(i + 1)}
-              </Text>
-              <Text variant="body" style={styles.step}>
-                {step}
-              </Text>
-            </HStack>
-          ))}
+          <Steps steps={steps} />
           {note ? (
             <Text variant="caption" tone="muted">
               {note}
@@ -253,5 +245,4 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.sm,
   },
-  step: { flex: 1 },
 }));

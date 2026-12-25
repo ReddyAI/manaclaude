@@ -36,7 +36,8 @@ describe('breadcrumb trails', () => {
     expect(labels(['reports', 'category'])).toEqual(['Home', 'Cash flow', 'Category']);
     expect(labels(['passes', '[id]'])).toEqual(['Accounts', 'Gift cards and passes', 'Pass']);
     expect(labels(['vault', '[id]'])).toEqual(['Accounts', 'Stored statements', 'Stored file']);
-    expect(labels(['orders'])).toEqual(['Transactions', 'Amazon orders']);
+    expect(labels(['orders'])).toEqual(['Transactions', 'Orders']);
+    expect(labels(['orders', 'extension'])).toEqual(['Transactions', 'Orders', 'Chrome extension']);
     expect(labels(['planning'])).toEqual(['Accounts', 'Planning']);
     expect(labels(['history', 'reviews'])).toEqual(['Settings', 'History sources', 'Bank reviews']);
   });

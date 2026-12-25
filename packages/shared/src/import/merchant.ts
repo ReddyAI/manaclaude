@@ -4,6 +4,7 @@ const PREFIXES = [
   /^(sq|tst|sp|py|pp|paypal|square|toast|clover)\s*\*\s*/i,
   /^(pos|debit card purchase|card purchase|purchase|recurring payment|checkcard|visa|ach debit|ach)\s+/i,
   /^(upi|imps|neft|rtgs)[-/ ]+/i,
+  /^venmo (to|from) /i,
 ];
 const SUFFIXES = [
   /\s+(store|str|#)\s*\d+.*$/i,

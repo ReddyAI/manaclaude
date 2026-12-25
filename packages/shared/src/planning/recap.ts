@@ -165,9 +165,11 @@ export function buildRecap(data: FinanceDataset, options: BuildRecapOptions): Re
   const big = biggest[0];
   if (big) {
     const t = data.transactions.find((x) => x.id === big.transactionId);
-    const merchant = t?.merchantId
-      ? data.merchants.find((m) => m.id === t.merchantId)?.name
-      : undefined;
+    // A name of your own goes before the shop's.
+    const merchant =
+      t?.merchantId && !t.userEditedFields.includes('name')
+        ? data.merchants.find((m) => m.id === t.merchantId)?.name
+        : undefined;
     highlights.push(
       `Biggest purchase: ${money(big.amount)}${merchant ? ` at ${merchant}` : t?.name ? ` (${t.name})` : ''}.`,
     );

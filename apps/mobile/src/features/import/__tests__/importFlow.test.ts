@@ -20,7 +20,7 @@ import {
   type Review,
 } from '../importFlow';
 import { leftOutText } from '../PreviewCard';
-import { makePreview, monefyPreview, record, row } from './fixtures';
+import { makePreview, monefyPreview, record, row, venmoPreview } from './fixtures';
 
 const accounts = createSampleData().accounts;
 const opts = (patch: Partial<ImportOptions> = {}): ImportOptions => ({
@@ -453,6 +453,47 @@ describe('small helpers', () => {
       first: '2025-12-31',
       last: '2026-03-04',
     });
+  });
+});
+
+describe('a Venmo statement', () => {
+  const plan = (patch = {}, options = EMPTY_OPTIONS, review = EMPTY_REVIEW) =>
+    planImport(venmoPreview(patch), options, options, review, []);
+
+  it("saves the bank's lines apart from the rows it adds", () => {
+    const all = plan();
+    expect(all.importing.map((r) => r.line)).toEqual([5, 6, 7]);
+    expect(all).toMatchObject({ named: 1, alreadyThere: 0, leftOut: 0, blockers: [] });
+    expect(all.totals).toMatchObject([{ label: 'Venmo', isNew: true, count: 3 }]);
+    // Only the rows that go into the account count for it.
+    expect(sourcesOf(venmoPreview())).toMatchObject([{ name: 'Venmo', rows: 3 }]);
+  });
+
+  it("is worth saving for the bank's lines alone, and they can be left out one by one", () => {
+    const rows = venmoPreview().rows.slice(0, 1);
+    const only = venmoPreview({ rows, accountsToCreate: [] });
+    expect(sourcesOf(only)).toEqual([]);
+    expect(plan({ rows, accountsToCreate: [] })).toMatchObject({ named: 1, blockers: [] });
+    expect(rowChoices(only, EMPTY_OPTIONS, EMPTY_REVIEW).get(4)).toBe('in');
+    const review = { ...EMPTY_REVIEW, leftOut: { 4: markOf(rows[0]!) } };
+    expect(plan({ rows, accountsToCreate: [] }, EMPTY_OPTIONS, review)).toMatchObject({
+      named: 0,
+      leftOut: 1,
+      blockers: ['Nothing new to import.'],
+    });
+  });
+
+  it("leaves the account out and still names the bank's lines", () => {
+    const options = { ...EMPTY_OPTIONS, sources: { Venmo: { kind: 'skip' as const } } };
+    expect(plan({}, options)).toMatchObject({ named: 1, leftOut: 3, importing: [], blockers: [] });
+    expect(commitLines(venmoPreview(), options, EMPTY_REVIEW).skipLines).toEqual([5, 6, 7]);
+  });
+
+  it("asks for no account once a row has settled on the bank's list", () => {
+    const rows = [
+      { ...venmoPreview().rows[0]!, decision: 'already_imported' as const, bankLine: undefined },
+    ];
+    expect(sourcesOf(venmoPreview({ rows, accountsToCreate: [] }))).toEqual([]);
   });
 });
 

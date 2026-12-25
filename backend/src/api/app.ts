@@ -82,6 +82,7 @@ import { loadDataset } from '../services/dataset';
 import { editTransaction } from '../services/edits';
 import { confirmLink, linkManually, listLinks, rejectLink } from '../services/links';
 import { runTransferMatcher } from '../services/matcher';
+import { isOrderKey } from '../services/order-key';
 import { previewRule, runRules, saveRule } from '../services/rules';
 import { ensureDefaultCategories, loadDatasetIntoDb } from '../services/seed';
 import { getSettings, updateSettings } from '../services/settings';
@@ -308,7 +309,11 @@ async function fileFrom(c: Context<AppEnv>): Promise<{ form: FormData; file: Fil
   return { form, file };
 }
 
-/** The API under /v1. Bearer APP_API_TOKEN on every request; fails closed when the secret is missing. */
+/**
+ * The API under /v1. Bearer APP_API_TOKEN on every request; fails closed when
+ * the secret is missing. The one other key is the Chrome extension's, which can
+ * only send orders in (services/order-key.ts).
+ */
 export function createApp(deps: AppDeps = {}) {
   const app = new Hono<AppEnv>();
 
@@ -337,7 +342,10 @@ export function createApp(deps: AppDeps = {}) {
         503,
       );
     const got = (c.req.header('authorization') ?? '').replace(/^Bearer\s+/i, '');
-    if (!got || !safeEqual(got, expected))
+    if (got && safeEqual(got, expected)) return next();
+    const sendsOrders =
+      c.req.method === 'POST' && new URL(c.req.url).pathname === '/v1/orders/import';
+    if (!sendsOrders || !(await isOrderKey(c.env.DB, got, c.get('deps').now?.())))
       return c.json({ error: 'unauthorized', message: 'Missing or wrong API token.' }, 401);
     await next();
   });
@@ -703,6 +711,7 @@ export function createApp(deps: AppDeps = {}) {
         preferDayFirst: form.get('preferDayFirst')
           ? form.get('preferDayFirst') === 'true'
           : undefined,
+        timeZone: (form.get('timeZone') as string | null) || undefined,
       },
       c.get('deps'),
     );

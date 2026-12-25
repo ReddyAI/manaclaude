@@ -102,9 +102,15 @@ export function requestKey(options: ImportOptions): string {
   );
 }
 
+/** Venmo: the row's name and note go on a line your bank lists already. No row is added. */
+function namesBankLine(row: ImportPreviewRow): boolean {
+  return row.bankLine !== undefined && row.decision === 'existing';
+}
+
 /** One account named in the file, and what the backend would do with it by itself. */
 export interface SourceInfo {
   name: string;
+  /** The rows that go into it. What is on another account's list is not among them. */
   rows: number;
   /** The existing account its rows resolved to (by mapping, name or number). */
   resolvedAccountId: Id | null;
@@ -115,7 +121,9 @@ export interface SourceInfo {
 export function sourcesOf(preview: ImportPreview): SourceInfo[] {
   const byName = new Map<string, SourceInfo>();
   for (const row of preview.rows) {
-    if (!row.accountName) continue;
+    // Settled on another account's list, now or by an earlier import.
+    if (!row.accountName || (row.matchedTransactionId && !row.accountId) || namesBankLine(row))
+      continue;
     const info = byName.get(row.accountName);
     if (info) info.rows += 1;
     else
@@ -168,7 +176,12 @@ export function markOf(row: ImportPreviewRow): RowMark {
 export const EMPTY_REVIEW: Review = { decisions: {}, skipErrors: false, leftOut: {} };
 
 function leftOutBySource(row: ImportPreviewRow, options: ImportOptions): boolean {
-  return row.accountName !== null && options.sources[row.accountName]?.kind === 'skip';
+  return (
+    row.accountName !== null &&
+    options.sources[row.accountName]?.kind === 'skip' &&
+    // Its place is the bank's line, so it needs no account.
+    !namesBankLine(row)
+  );
 }
 
 /**
@@ -267,7 +280,10 @@ export function rowChoices(
   for (const row of preview.rows) {
     if (leftOutBySource(row, options) || candidates.has(row.line)) continue;
     if (review.leftOut[row.line]) choices.set(row.line, 'out');
-    else if (row.decision !== 'already_imported' && row.decision !== 'existing')
+    else if (
+      namesBankLine(row) ||
+      (row.decision !== 'already_imported' && row.decision !== 'existing')
+    )
       choices.set(row.line, 'in');
   }
   return choices;
@@ -311,6 +327,8 @@ export interface ImportPlan {
   undecided: ImportDuplicateCandidate[];
   /** Duplicates confirmed as the same purchase: not added, their notes or category copied. */
   merged: number;
+  /** Venmo: payments whose name and note go on the bank's own line. */
+  named: number;
   /** Monefy transfers a save would add, both sides each. */
   transfers: number;
   /** Unreadable lines not yet acknowledged. */
@@ -339,9 +357,11 @@ export function planImport(
   let alreadyThere = 0;
   let leftOut = 0;
   let unplaced = 0;
+  let named = 0;
   for (const row of preview.rows) {
     if (skip.has(row.line)) leftOut += 1;
     else if (mergedLines.has(row.line)) continue;
+    else if (namesBankLine(row)) named += 1;
     else if (row.decision === 'already_imported' || row.decision === 'existing') alreadyThere += 1;
     else if (
       row.decision === 'needs_account' &&
@@ -403,7 +423,7 @@ export function planImport(
       blockers.push(
         `${plural(unreadable, 'line', 'lines')} could not be read. Fix the file, or choose to leave ${unreadable === 1 ? 'it' : 'them'} out.`,
       );
-    if (importing.length === 0 && mergedLines.size === 0 && blockers.length === 0)
+    if (importing.length + mergedLines.size + named === 0 && blockers.length === 0)
       blockers.push('Nothing new to import.');
   }
   return {
@@ -415,6 +435,7 @@ export function planImport(
     unplaced,
     undecided,
     merged: mergedLines.size,
+    named,
     transfers,
     unreadable,
     blockers,

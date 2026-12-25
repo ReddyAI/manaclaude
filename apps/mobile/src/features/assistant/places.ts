@@ -67,8 +67,16 @@ export const PLACES: readonly Place[] = [
   page(
     'orders',
     '/orders',
-    ['Amazon orders', 'orders'],
-    'Amazon orders and the charges they belong to',
+    ['Orders', 'Amazon orders', 'Target orders', 'online orders'],
+    'Amazon and Target orders, the charges they belong to, splitting a charge by item',
+    { via: 'open-orders' },
+  ),
+  page(
+    'orders-extension',
+    '/orders/extension',
+    ['Chrome extension', 'orders extension'],
+    'how to set up the Chrome extension that reads Amazon and Target orders',
+    { via: 'orders-extension' },
   ),
   page(
     'shared',
@@ -159,7 +167,12 @@ export const PLACES: readonly Place[] = [
     ['Rules'],
     'rules that sort transactions by themselves; the plus adds one',
   ),
-  page('import', '/import', ['Import a statement', 'import'], 'reads a bank statement or CSV file'),
+  page(
+    'import',
+    '/import',
+    ['Import a statement', 'import', 'Venmo statement'],
+    'reads a statement from a bank, Venmo or Monefy',
+  ),
   page('statements', '/vault', ['Stored statements', 'statements'], 'statement files kept'),
   page('connect', '/link', ['Add account', 'connect a bank'], 'banks and brokers to connect'),
   page(

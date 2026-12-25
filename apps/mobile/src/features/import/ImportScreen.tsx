@@ -22,6 +22,7 @@ import { planImport, requestKey } from './importFlow';
 import { PreviewCard, TotalsTable } from './PreviewCard';
 import { DuplicateReviewCard, ParseErrorsCard } from './ReviewCards';
 import { useImportFlow } from './useImportFlow';
+import { VenmoSheet } from './VenmoSheet';
 import { WhatToImportCard } from './WhatToImportCard';
 
 type Tab = 'import' | 'history' | 'layouts';
@@ -32,7 +33,7 @@ const TABS = [
 ] as const;
 
 /**
- * Import a statement or an app's history (Monefy, bank CSV, OFX, QIF, PDF).
+ * Import a statement or an app's history (Monefy, Venmo, bank CSV, OFX, QIF, PDF).
  * Pick a file, say which dates and where each account in it goes, read the
  * preview, answer what needs an answer (date order, unreadable lines,
  * possible duplicates), then import. Nothing is saved before that last
@@ -48,6 +49,7 @@ export function ImportScreen() {
   const [tab, setTab] = useState<Tab>('import');
   const [showColumns, setShowColumns] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
+  const [venmoOpen, setVenmoOpen] = useState(false);
 
   const currencies = useMemo(
     () => [
@@ -75,11 +77,13 @@ export function ImportScreen() {
   const shownMapping = options.mapping ?? preview?.mapping ?? csv?.suggestedMapping ?? null;
   const needsMapping = preview?.status === 'needs_mapping';
   const working = busy !== null;
+  const rowsToSave = plan ? plan.importing.length + plan.named : 0;
 
   const body = () => {
     if (saved) {
       const { result } = saved;
       const undone = state.undone !== null;
+      const named = result.bankLinesNamed ?? 0;
       return (
         <Card>
           <VStack gap="md">
@@ -88,14 +92,14 @@ export function ImportScreen() {
               <Text variant="body" tone="muted" testID="import-undone">
                 {`Removed ${state.undone} ${state.undone === 1 ? 'transaction' : 'transactions'} from ${saved.fileName}. The file stays in the vault. Accounts and categories the import made are still there.${
                   state.undoneMetadata
-                    ? `${state.undoneMetadata.restored ? ` Notes and categories copied onto ${state.undoneMetadata.restored} saved ${state.undoneMetadata.restored === 1 ? 'transaction were' : 'transactions were'} put back as they were.` : ''}${state.undoneMetadata.kept ? ` ${state.undoneMetadata.kept} ${state.undoneMetadata.kept === 1 ? 'was' : 'were'} changed after the import, so ${state.undoneMetadata.kept === 1 ? 'it keeps' : 'they keep'} what ${state.undoneMetadata.kept === 1 ? 'it has' : 'they have'} now.` : ''}`
+                    ? `${state.undoneMetadata.restored ? ` ${named ? 'Names and notes' : 'Notes and categories'} copied onto ${state.undoneMetadata.restored} saved ${state.undoneMetadata.restored === 1 ? 'transaction were' : 'transactions were'} put back as they were.` : ''}${state.undoneMetadata.kept ? ` ${state.undoneMetadata.kept} ${state.undoneMetadata.kept === 1 ? 'was' : 'were'} changed after the import, so ${state.undoneMetadata.kept === 1 ? 'it keeps' : 'they keep'} what ${state.undoneMetadata.kept === 1 ? 'it has' : 'they have'} now.` : ''}`
                     : ''
                 }`}
               </Text>
             ) : (
               <>
                 <Text variant="body" tone="muted" testID="import-result">
-                  {`${result.added} added, ${result.matched} already there, ${result.skipped} left out${result.policyExcluded ? ` (${result.policyExcluded} of them by History sources)` : ''}.${result.linked ? ` ${result.linked} linked as transfers.` : ''}${result.metadataMerged ? ` Notes or categories copied onto ${result.metadataMerged} saved ${result.metadataMerged === 1 ? 'transaction' : 'transactions'}.` : ''}`}
+                  {`${result.added} added, ${result.matched - named} already there, ${result.skipped} left out${result.policyExcluded ? ` (${result.policyExcluded} of them by History sources)` : ''}.${named ? ` ${named} ${named === 1 ? 'payment' : 'payments'} on your bank's list got the name and the note.` : ''}${result.linked ? ` ${result.linked} linked as transfers.` : ''}${result.metadataMerged ? ` Notes or categories copied onto ${result.metadataMerged} saved ${result.metadataMerged === 1 ? 'transaction' : 'transactions'}.` : ''}`}
                 </Text>
                 {(result.warnings ?? []).map((w) => (
                   <Banner key={w} tone="pending" icon="triangle-alert">
@@ -116,7 +120,9 @@ export function ImportScreen() {
             {!undone && confirmUndo ? (
               <VStack gap="xs">
                 <Text variant="caption">
-                  {`Remove the ${result.added} ${result.added === 1 ? 'transaction' : 'transactions'} this import added?`}
+                  {result.added === 0 && named > 0
+                    ? `Take the names and notes off ${named} of your bank's lines?`
+                    : `Remove the ${result.added} ${result.added === 1 ? 'transaction' : 'transactions'} this import added${named > 0 ? `, and the names and notes on ${named} of your bank's lines` : ''}?`}
                 </Text>
                 <HStack gap="sm">
                   <Button
@@ -201,7 +207,7 @@ export function ImportScreen() {
         <Section title="1. File" padded>
           <VStack gap="md">
             <Text variant="body" tone={file ? undefined : 'muted'}>
-              {file ? file.name : 'Monefy or bank CSV, OFX, QFX, QIF or PDF'}
+              {file ? file.name : 'Monefy, Venmo or bank CSV, OFX, QFX, QIF or PDF'}
             </Text>
             <HStack gap="sm">
               <Button
@@ -327,8 +333,8 @@ export function ImportScreen() {
             <HStack gap="sm">
               <Button
                 label={
-                  plan.importing.length > 0
-                    ? `Import ${plan.importing.length} ${plan.importing.length === 1 ? 'row' : 'rows'}`
+                  rowsToSave > 0
+                    ? `Import ${rowsToSave} ${rowsToSave === 1 ? 'row' : 'rows'}`
                     : plan.merged > 0
                       ? `Copy details to ${plan.merged} saved ${plan.merged === 1 ? 'transaction' : 'transactions'}`
                       : 'Nothing to import'
@@ -376,8 +382,8 @@ export function ImportScreen() {
       ) : (
         <>
           <Text variant="label" tone="muted">
-            For Monefy history, India NRE and NRO statements, or any bank without a connector.
-            Nothing is saved until you press Import, and an import can be undone.
+            For Monefy history, Venmo, India NRE and NRO statements, or any bank without a
+            connector. Nothing is saved until you press Import, and an import can be undone.
           </Text>
           {state.error ? (
             <Banner tone="danger" icon="triangle-alert">
@@ -396,14 +402,28 @@ export function ImportScreen() {
           {body()}
           <Section>
             <ListRow
-              title="Amazon orders"
-              subtitle="Match them to card charges and split by item"
+              title="Venmo"
+              subtitle="See who each payment went to and what it was for"
+              leading={<IconBadge icon="users" color="c2" />}
+              onPress={() => setVenmoOpen(true)}
+              showChevron
+              testID="import-open-venmo"
+            />
+            <ListRow
+              title="Orders"
+              subtitle="Match Amazon and Target orders to card charges and split them by item"
               leading={<IconBadge icon="shopping-bag" color="c5" />}
               onPress={() => router.push('/orders')}
               showChevron
               testID="import-open-orders"
             />
           </Section>
+          <VenmoSheet
+            visible={venmoOpen}
+            onClose={() => setVenmoOpen(false)}
+            picking={busy === 'pick'}
+            onChoose={() => void flow.pick().then((done) => done && setVenmoOpen(false))}
+          />
         </>
       )}
     </Screen>

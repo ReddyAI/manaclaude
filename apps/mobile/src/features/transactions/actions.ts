@@ -31,6 +31,7 @@ import { reportBackendError } from '../../data/backend/status';
 import { fileForm, imageTypeOf } from '../../data/backend/upload';
 import { getFinance, updateFinance } from '../../data/store';
 import type { Lookups } from '../../data/selectors';
+import { splitUndone } from '../orders/ordersStore';
 import type { BulkChange, BulkPlan } from './bulk';
 import { applyAddCash, type CashEntry } from './cash';
 import {
@@ -563,7 +564,7 @@ export function undoSplit(transactionId: string, then: TransactionPatchRequest =
       await api('DELETE', `/v1/transactions/${transactionId}/split`);
       if (patched) await api<TxnResponse>('PATCH', `/v1/transactions/${transactionId}`, then);
     },
-    { refreshAfter: true },
+    { refreshAfter: true, onSaved: () => splitUndone(transactionId) },
   );
 }
 

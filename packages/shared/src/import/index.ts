@@ -9,3 +9,4 @@ export * from './actual';
 export * from './fingerprint';
 export * from './merchant';
 export * from './statement';
+export * from './venmo';

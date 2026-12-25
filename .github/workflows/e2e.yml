@@ -16,6 +16,7 @@ on:
       - 'packages/**'
       - 'connectors/**'
       - 'backend/**'
+      - 'extensions/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/e2e.yml'

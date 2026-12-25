@@ -22,6 +22,17 @@ export interface ParsedSplitLine {
   memo: string | null;
 }
 
+/** Part of a row that is a transaction of its own, saved in the same account. */
+export interface ParsedAlsoRow {
+  /** Told apart by this, behind the row's own id: "venmo:123/fee". */
+  part: 'fee' | 'bank';
+  amount: MinorUnits;
+  rawName: string;
+  name: string;
+  categoryName: string | null;
+  kindHint: TransactionKind | null;
+}
+
 /**
  * One transaction read from a file, before it is matched to an account or
  * deduplicated. Amounts already follow the model's sign rule
@@ -36,6 +47,8 @@ export interface ParsedImportRow {
   currency: CurrencyCode | null;
   /** Description exactly as the file has it. */
   rawName: string;
+  /** What to call it, where the file says it better than its description (Venmo). */
+  name?: string;
   notes: string | null;
   /** Category label from the file (matched to categories by name). */
   categoryName: string | null;
@@ -49,6 +62,10 @@ export interface ParsedImportRow {
   transferHint: boolean;
   kindHint: TransactionKind | null;
   pending: boolean;
+  /** Venmo: the bank or card that paid by itself. It lists the payment too. */
+  paidWith?: string;
+  /** Saved or left out together with this row: the fee in it, the transfer that paid for it. */
+  also?: ParsedAlsoRow[];
 }
 
 /** Account named in a multi-account file. */

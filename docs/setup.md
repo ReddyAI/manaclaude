@@ -261,6 +261,33 @@ These have no connector, so they come in as files: a Monefy CSV export, or a sta
 
 Importing the same file again adds nothing. A row that looks like one already in the account from another source is shown for you to decide; it is never dropped or doubled without your answer. Every import is listed under History and can be undone there; undo removes its transactions and keeps the file. PDF statements are read by Workers AI on your Worker.
 
+### Venmo
+
+Venmo has no public link for personal accounts, so its statement comes in as a file, a month at a time.
+
+1. On a computer, sign in at venmo.com, open Statements, pick the year and month, and press Download CSV. (Venmo's app has no download.)
+2. In the app: Accounts, Import a statement, Venmo statement. It has the same steps and opens the file. Then go on as above.
+
+What happens with the rows:
+
+- A payment that your bank paid or received directly is on the bank's list already. That line gets the person's name and the note ("Priya Nair", "Pizza night"), and no second row is added. A name you typed yourself stays.
+- A payment from your Venmo balance goes into an account called Venmo, which the first statement makes for you. Money moved between Venmo and the bank is linked as a transfer, so it isn't counted twice.
+- Fees are their own rows. Payments that didn't go through are left out.
+- The Venmo account's balance is taken from the statement when the rows add up to it.
+
+If you leave the Venmo account out, the bank's lines still get their names. Undo under History takes the names, notes and the balance back too.
+
+### Amazon and Target orders
+
+A card charge says "AMZN Mktp US". The order says what it was for. There are two ways to bring orders in, both under Transactions, Orders.
+
+- The Chrome extension reads Amazon and Target on your computer. Open Orders, then Chrome extension, in Chrome there: the page has the download, the steps and the code. It takes about five minutes once. The code can add orders and nothing else.
+- Amazon's own file has every order you ever placed. Ask Amazon for it (the sheet in the app has the steps), then choose the file.
+
+Each order is matched to its charge by shop, amount and date. When two charges fit, the app asks. The charge's page then lists what was bought, and Split by item makes one line per item with its share of tax and shipping and a category of its own. Split all does that for every matched order.
+
+The extension needs a release of the backend that has its routes; until then its page says so. How it works and how to update it: [extensions/orders/README.md](../extensions/orders/README.md).
+
 ### Fill a gap month from the bank (Sophtron or SimpleFIN)
 
 Months where Monefy has few or no entries can come from the bank instead, if the bank connection still reaches that far back.

@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Passbook orders",
+  "version": "1.0.0",
+  "description": "Reads your own Amazon and Target orders and sends them to your Passbook, so a charge shows what you bought.",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5ot/fRkz3hL9RMFRy9eWr58+5JP9Mws5KFOBtHBaUzaW8eOqAOHM1EvIaap/YyFEP2xfEPTKWh7rLFqIfDO4mW3DND1oqhAVsnervgQzbRA0aCA20BOFnb3c3O+0Znlul3f4J3v0EDvcIu+3f34Apj+o6ljIph4OMz/xirWzWWdCPaxzIvSrUWFVq4yzkHTU2ga4uMpwbo6oORM2xpIqNByycwfNlNn0n7+TW/XizWRcA9pZRZJaYsvNHJ+63Zq85Sac6oYG92GkGvwwIDvg1k8CdVUh9gvDpwMr1L/ZklHLHK+tMojzg9tE0oOrLNI9IFs+XjGmqG1jDE23bd9UdwIDAQAB",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Passbook orders",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
+  },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["storage", "scripting", "webRequest", "alarms"],
+  "host_permissions": [
+    "https://www.amazon.com/*",
+    "https://www.target.com/*",
+    "https://api.target.com/*"
+  ],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]
+}

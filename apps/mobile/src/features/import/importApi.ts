@@ -62,6 +62,8 @@ export async function previewImport(
     preferDayFirst: opts.preferDayFirst === undefined ? undefined : String(opts.preferDayFirst),
     mapping: opts.mapping ? JSON.stringify(opts.mapping) : undefined,
     skipRows: opts.skipRows ? String(opts.skipRows) : undefined,
+    // Venmo writes its times in UTC; the day is the one it was here.
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
   const res = await api<ImportResponse>('POST', '/v1/imports', form, { timeoutMs: 120_000 });
   return res.preview;

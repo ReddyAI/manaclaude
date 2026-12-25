@@ -53,6 +53,25 @@ Change the model only by adding things (a field, a type, a union member). Don't 
 
 Each option has an alternative value so Settings can change it later; tests cover both.
 
+## Shop orders
+
+One `Order` stands for one card charge (`packages/shared/src/orders/match.ts`).
+
+- An order the shop charged in parts is several rows, with ids like `112-0000001-0000001/4799`; `orderNumber` gives the shop's own number. The parts take the place of the whole order from Amazon's file unless that one was split or put away already.
+- `orderCandidates` finds the charge: the same shop, the exact amount, from the order's day to a week after, or around the day the shop says it charged. The app and the Worker use the same function. Several charges that fit make the order `ambiguous`; orders of one price are paired by the shop's own charge days first.
+- `itemsForCharge` and `orderSplitLines` make the lines of a split. Tax and shipping are shared out by price, so the lines add up to the charge. An applied order is an ordinary split; undoing the split makes the order `matched` again.
+- The key of the Chrome extension (`pbo_...`) is stored as a hash and opens `POST /v1/orders/import` only.
+
+## Venmo statements
+
+A row of Venmo's CSV (`packages/shared/src/import/venmo.ts`) becomes one of three things.
+
+- Paid by or into a bank directly: the bank has the same line already, so no row is added. The bank's transaction gets the person's name and the note, marked as edited (`userEditedFields`), and the import remembers what it was before.
+- Paid from the Venmo balance, or a transfer to the bank: a row in the account "Venmo", with `venmo:<id>` as its identity.
+- A direct payment the bank hasn't listed yet: a row in "Venmo" together with the transfer that paid for it (`venmo:<id>/bank`). When the bank's line arrives, the matcher links the two. A fee is a row of its own (`venmo:<id>/fee`).
+
+The balance of an account kept by hand is taken from a statement (Venmo, OFX or PDF) when the statement's rows add up to its closing balance and it is newer than the balance there.
+
 ## Shared costs
 
 A purchase shared with other people is an ordinary split, so the backend stores nothing new for it (`packages/shared/src/sharing/`).
