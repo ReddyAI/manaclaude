@@ -71,7 +71,7 @@ export async function startWorker(runDir: string, port: number): Promise<LocalWo
     runDir,
   );
 
-  const log = fs.openSync(path.join(runDir, `wrangler-${port}.log`), 'w');
+  const log = fs.openSync(path.join(runDir, `wrangler-${port}.log`), 'a');
   const child = spawn(
     'npx',
     [

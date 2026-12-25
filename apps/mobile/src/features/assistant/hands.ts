@@ -61,8 +61,10 @@ const TYPING_MS = 700;
 const CALM_LOOKS = 40;
 /** Saving to the backend can take a while. */
 const BUSY_LOOKS = 300;
-/** How long a press may take to show, about a second. */
-const LATE_LOOKS = 14;
+/** How long a press may take to show, about two seconds. */
+const LATE_LOOKS = 28;
+/** How long a form may take to open, about ten seconds: on a slow device it comes late, but it comes. */
+const FORM_LOOKS = 150;
 
 /** The bar's height and some room, for telling when it is in the way. */
 const BAR_ROOM = 150;
@@ -70,7 +72,8 @@ const BAR_ROOM = 150;
 /**
  * Waits until the page stops moving and nothing on it is still at work. With
  * the page as it was before a press, it also gives that press time to show.
- * A page that is still empty is on its way.
+ * A page with nothing on it is on its way: a slow computer takes the old one
+ * away well before it has drawn the new one.
  */
 export async function settle(checkpoint: Checkpoint, was?: Page): Promise<Page> {
   // A form that opens with the cursor in a field brings up the keyboard, which nobody types on now.
@@ -82,10 +85,10 @@ export async function settle(checkpoint: Checkpoint, was?: Page): Promise<Page> 
     await checkpoint();
     page = readPage();
     const last = page.controls.at(-1);
-    const busy = page.controls.some((c) => controlAt(c.node)?.busy);
+    const busy = !page.drawn || page.controls.some((c) => controlAt(c.node)?.busy);
     const now = `${page.front} ${page.text} ${JSON.stringify(rectOf(last?.node))}`;
     const late = was !== undefined && look < LATE_LOOKS && samePage(was, page);
-    if (now === before && !busy && !late && page.text) break;
+    if (now === before && !busy && !late) break;
     // Something that never stops moving is no reason to wait forever.
     if (!busy && look >= CALM_LOOKS) break;
     before = now;
@@ -140,9 +143,9 @@ function target(
 const no = (said: string): Outcome => ({ said, ok: false });
 const yes = (said: string): Outcome => ({ said, ok: true });
 
-/** Waits until something has taken effect, for about a second at most. */
-async function soon(holds: () => boolean, checkpoint: Checkpoint): Promise<boolean> {
-  for (let look = 0; look < 15; look += 1) {
+/** Waits until something has taken effect, for about a second unless it is given longer. */
+async function soon(holds: () => boolean, checkpoint: Checkpoint, looks = 15): Promise<boolean> {
+  for (let look = 0; look < looks; look += 1) {
     if (holds()) return true;
     await rest(PACE.look);
     await checkpoint();
@@ -217,7 +220,8 @@ async function open(id: string, checkpoint: Checkpoint): Promise<Outcome> {
     if (place.press && !found) return no(`"${name}" could not be opened from here.`);
   }
   if (found) await press(found.node, checkpoint);
-  if (place.press) await soon(() => frontSheet() !== null, checkpoint);
+  if (place.press && !(await soon(() => frontSheet() !== null, checkpoint, FORM_LOOKS)))
+    return no(`"${name}" was pressed, but nothing opened.`);
   return yes(`Opened ${name}.`);
 }
 

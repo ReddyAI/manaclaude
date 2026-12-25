@@ -1,4 +1,5 @@
 import {
+  addDays,
   formatDayHeader,
   formatMoney,
   formatShortDate,
@@ -80,6 +81,14 @@ async function complete(first: CashCommand, talk: Talk, today: LocalDate): Promi
       if (CANCEL.test(answer)) return null;
       known = withAnswer({ ...known, later: null }, answer, data, today);
       again = '';
+    } else if (known.someDay) {
+      const like = formatShortDate(addDays(today, -7), today);
+      const answer = await talk.ask(
+        `${again}Which day was it, ${known.someDay}? Say it like ${like}.`,
+      );
+      if (CANCEL.test(answer)) return null;
+      known = withAnswer(known, answer, data, today);
+      again = known.someDay ? "I didn't see a day in that. " : '';
     } else if (!known.categoryId) {
       const usual = quickAddCategories(data, known.income ? 'income' : 'expense', today);
       const answer = await talk.ask(
@@ -91,7 +100,7 @@ async function complete(first: CashCommand, talk: Talk, today: LocalDate): Promi
       known = { ...known, categoryId: id };
       again = id ? '' : `There is no category "${answer}". `;
     }
-    if (isFilled(known) && !known.later) return known;
+    if (isFilled(known) && !known.later && !known.someDay) return known;
   }
   return null;
 }

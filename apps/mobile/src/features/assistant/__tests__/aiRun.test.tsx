@@ -353,6 +353,8 @@ it('gives a page that is slow to open time to show', async () => {
   });
   await render(
     <Root>
+      {/* In a wide window this is there all the time, with or without a page beside it. */}
+      <Text>The sidebar</Text>
       <Slow />
     </Root>,
   );

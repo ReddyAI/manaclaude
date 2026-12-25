@@ -8,7 +8,7 @@ import {
   type Id,
   type LocalDate,
 } from '@manaclaude/shared';
-import { AMOUNT_FIRST, GOT_MONEY, SEVERAL, takeAmount } from './amount';
+import { AMOUNT_FIRST, GOT_MONEY, HAD_FOR, SEVERAL, takeAmount } from './amount';
 import { Said } from './said';
 
 /**
@@ -26,7 +26,9 @@ export interface CashCommand {
   date: LocalDate | null;
   /** The day that was said, when it hasn't come yet. */
   later: LocalDate | null;
-  /** "6:30 PM" */
+  /** "last month": some day, but which one has to be asked. */
+  someDay: string | null;
+  /** "6:30 PM", or "8" when that could be either half of the day. */
   time: string | null;
   /** Where the money went or came from, else what it was for. */
   name: string | null;
@@ -55,10 +57,32 @@ const COUNTS: Record<string, number> = {
   five: 5,
   six: 6,
 };
+const NINE = 'first second third fourth fifth sixth seventh eighth ninth'.split(' ');
+/** The days of a month in words. */
+const NTH = [
+  ...NINE,
+  ...'tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth'.split(' '),
+  ...'seventeenth eighteenth nineteenth twentieth'.split(' '),
+  ...NINE.map((word) => `twenty[ -]${word}`),
+  'thirtieth',
+  'thirty[ -]first',
+];
+/** "on the first", "December twenty-fifth". Not "the first aid kit". */
+const NTH_SAID = new RegExp(
+  `\\b(on|the|${MONTH})\\s+(${NTH.join('|')})\\b(?!\\s+(?!of|for|at|from|to|in|with|on)\\w)`,
+  'i',
+);
+const PART_OF_DAY = '(?:\\s+(?:morning|afternoon|evening|night))?';
+/** Some day, and nothing says which. "Rent for this month" is what it was for. */
+const SOME_DAY =
+  /(?<!\bfor\s+)\b(?:(?:last|this)\s+(?:week|weekend|month|year)|(?:the\s+)?other\s+day|recently|(?:a\s+)?(?:few|couple(?:\s+of)?)\s+(?:day|week|month)s\s+(?:ago|back))\b/i;
 
 /** Says more than one cash entry can hold, so it is the AI's to work out. */
 const MORE =
-  /\b(split|shar(?:e|ed|ing)|half|halves|budgets?|goals?|rules?|recurring|repeats?|every|monthly|weekly|yearly|transfer(?:red)?|subscriptions?|rename|delete|remove|receipts?|tags?|tagged|roommates?|owes?|owed|pa(?:y|id)(?: \w+)? back|then|also)\b/i;
+  /\b(split|shar(?:e|ed|ing)|half|halves|budgets?|goals?|rules?|recurring|repeats?|every|monthly|weekly|yearly|transfer(?:red)?|subscriptions?|rename|delete|remove|receipts?|tags?|tagged|roommates?|owes?|owed|pa(?:y|id)(?: \w+)? back|then|also|and (?:mark|open|show|move|change|set|tell|check|attach|link|remind))\b/i;
+/** "Add $500 to my savings account" moves money, and nothing was spent. */
+const TO_ACCOUNT =
+  /^(?!.*\b(?:expenses?|spent|paid|bought|purchase|payment|income|received)\b)(?:(?:please|hey|can you|could you)\s+)*(?:add|put|log|record|enter)\b.*\b(?:to|into)\s+(?:[^\s,.;]+\s+){0,3}?(?:accounts?|savings|checking|wallet|fund|balance)\b/i;
 const QUESTION = /^(how|what|which|when|why|where|who|did|do|does|is|are|was|were)\b|\?\s*$/i;
 /** Starts as something done to what is there already, or to the app. */
 const TO_THE_APP =
@@ -73,21 +97,30 @@ const FILED = /\b(?:to|under|in|into|as)\s+(?:the\s+)?[\p{L}& ]+[.!]?$/iu;
 const ENTRY =
   /\b(?:add|log|record|enter|note|put|save|create|make)\b.*\b(?:expenses?|spending|cash|purchase|payment|income|transaction|entry)\b|\b(?:spent|paid|bought|received|earned|gave)\b|\bgot\b.*\bfrom\b/i;
 const INCOME =
-  /\b(received|earned|income|refund(?:ed)?|gave me|paid me|pays me|got (?:some )?(?:money|cash))\b/i;
+  /\b(received|earned|income|refund(?:ed)?|gave me|paid me|pays me|got (?:some )?(?:money|cash)|got (?:\w+ ){0,2}?(?:pay ?check|salary|bonus|wages|stipend|cash ?back|gift of))\b/i;
 
-export const isQuestion = (text: string): boolean => QUESTION.test(text.trim());
+/** Said before what is meant: "okay, can you please". */
+const LEAD =
+  /^(?:(?:ok(?:ay)?|so|well|hey|um+|uh+|yes|yeah|please|now|and|just|passbook|(?:can|could|would|will) you|i (?:want|need|would like) (?:you )?to|i'd like (?:you )?to|let's)\b[\s,]*)+/i;
+/** "Can you add $20 for lunch?" asks for something to be done, and dictation gives it a question mark. */
+const ASKED_NICELY =
+  /^(?:(?:ok(?:ay)?|so|hey|please)[\s,]+)*(?:can|could|would|will) you (?:please |just )?(?:add|log|record|enter|put|note|save|create|make|set|change|edit|move|delete|remove|open|mark|split|share|tag|rename|turn|switch|go)\b/i;
+
+export const isQuestion = (text: string): boolean =>
+  !ASKED_NICELY.test(text.trim()) && QUESTION.test(text.trim());
 
 /** Ways to pay that the bank or the app itself reports. */
 const NOT_CASH =
-  '(?:(?<!gift )card|visa|mastercard|amex|zelle|venmo|cash app|paypal|upi|gpay|google pay|apple pay|phonepe|paytm)';
+  '(?:(?<!gift )card|visa|mastercard|amex|zelle|venmo|cash app|paypal|upi|gpay|google pay|apple pay|phonepe|paytm|(?:checking|savings|current|salary|bank|nre|nro) account)';
 
 export const paidByCard = (text: string): boolean =>
   new RegExp(`\\b${NOT_CASH}\\b`, 'i').test(text);
 
 /** True for something this file can do from start to end. */
 export function isCashCommand(text: string): boolean {
-  const said = text.trim();
-  if (isQuestion(said) || TO_THE_APP.test(said) || MORE.test(said)) return false;
+  const said = text.trim().replace(LEAD, '');
+  if (isQuestion(text) || TO_THE_APP.test(said) || MORE.test(said) || TO_ACCOUNT.test(said))
+    return false;
   // "Add a note to ..." is about what is there, "..., note that it was a gift" isn't.
   if (/^(?:please\s+)?(?:add|put|write)\s+(?:an?\s+|the\s+)?note\b/i.test(said)) return false;
   if (
@@ -96,7 +129,17 @@ export function isCashCommand(text: string): boolean {
   )
     return false;
   if (SEVERAL.test(said.replace(NOTE, ''))) return false;
-  return ENTRY.test(said) || AMOUNT_FIRST.test(said);
+  return ENTRY.test(said) || AMOUNT_FIRST.test(said) || HAD_FOR.test(said);
+}
+
+/** Which half of the day an hour is in when that isn't said. Null when it could be either. */
+function halfOf(hour: number, text: string): 'AM' | 'PM' | null {
+  if (/\b(?:morning|breakfast)\b/i.test(text)) return hour === 12 ? null : 'AM';
+  const small = hour === 12 || hour < 5;
+  if (/\b(?:last night|tonight|at night|midnight)\b/i.test(text)) return small ? null : 'PM';
+  if (/\b(?:afternoon|evening|night|dinner)\b/i.test(text)) return 'PM';
+  // Hardly anything is bought between one and six in the morning.
+  return small || hour < 7 ? 'PM' : null;
 }
 
 function takeTime(said: Said): string | null {
@@ -107,10 +150,25 @@ function takeTime(said: Said): string | null {
   );
   if (clock && Number(clock[1]) >= 1 && Number(clock[1]) <= 12)
     return `${Number(clock[1])}:${clock[2] ?? '00'} ${clock[3]!.toUpperCase()}M`;
+  const whole = said.text;
   const day = said.take(/\b(?:at\s+|around\s+)?([01]?\d|2[0-3]):([0-5]\d)\b/);
   if (!day) return null;
   const hour = Number(day[1]);
-  return `${hour % 12 === 0 ? 12 : hour % 12}:${day[2]} ${hour < 12 ? 'AM' : 'PM'}`;
+  const said24 = hour === 0 || hour > 12 || day[1]!.startsWith('0');
+  const half = said24 ? (hour < 12 ? 'AM' : 'PM') : halfOf(hour, whole);
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${day[2]}${half ? ` ${half}` : ''}`;
+}
+
+/** "at 1": the hour alone. Read once the amount is known, which it could be mistaken for. */
+function takeHour(said: Said, whole: string): string | null {
+  const hour = Number(
+    said.take(
+      /\b(?:at|around|about|by)\s+(1[0-2]|[1-9])(?:\s*o'?clock)?(?=\s*(?:$|[,.;!]|(?:for|on|in|at|with|from|to|and)\b))/i,
+    )?.[1],
+  );
+  if (!hour) return null;
+  const half = halfOf(hour, whole);
+  return half ? `${hour}:00 ${half}` : String(hour);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -134,19 +192,27 @@ function lastTime(month: number, day: number, today: LocalDate): LocalDate | nul
 function takeDate(said: Said, today: LocalDate): LocalDate | null {
   if (said.take(/\b(?:the\s+)?day before yesterday\b/i)) return addDays(today, -2);
   if (said.take(/\btomorrow\b/i)) return addDays(today, 1);
-  if (said.take(/\b(?:yesterday(?:\s+(?:morning|afternoon|evening|night))?|last night)\b/i))
+  if (said.take(new RegExp(`\\b(?:yesterday${PART_OF_DAY}|last night)\\b`, 'i')))
     return addDays(today, -1);
   if (
     said.take(
-      /\b(?:today|tonight|just now|right now|earlier|this (?:morning|afternoon|evening))\b/i,
+      new RegExp(
+        `\\b(?:today${PART_OF_DAY}|tonight|just now|right now|earlier|this (?:morning|afternoon|evening)|(?:\\d+|an?|half an|two|three|a few) (?:minute|min|hour|hr)s? (?:ago|back))\\b`,
+        'i',
+      ),
     )
   )
     return today;
-  const ago = said.take(/\b(\d+|an?|one|two|three|four|five|six)\s+(day|week)s?\s+ago\b/i);
+  const ago = said.take(/\b(\d+|an?|one|two|three|four|five|six)\s+(day|week)s?\s+(?:ago|back)\b/i);
   if (ago) {
     const count = COUNTS[ago[1]!.toLowerCase()] ?? Number(ago[1]);
     return addDays(today, -count * (ago[2]!.toLowerCase() === 'week' ? 7 : 1));
   }
+  said.text = said.text.replace(NTH_SAID, (_all, before: string, ...rest: string[]) => {
+    // The month in it is a group of its own.
+    const word = rest[1]!.toLowerCase().replace('-', ' ');
+    return `${before} ${NTH.findIndex((n) => n.replace('[ -]', ' ') === word) + 1}th`;
+  });
   const iso = said.take(/\b(?:on\s+)?(\d{4})-(\d{1,2})-(\d{1,2})\b/i);
   if (iso) return dayOf(Number(iso[1]), Number(iso[2]), Number(iso[3]));
   const named =
@@ -181,7 +247,10 @@ function takeDate(said: Said, today: LocalDate): LocalDate | null {
     const back = (dayOfWeek(today) - wanted + 7) % 7;
     return addDays(today, -(back === 0 && /last/i.test(weekday[1] ?? '') ? 7 : back));
   }
-  const nth = said.take(/\b(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)\b/i);
+  // "on the 15th", "on 15th". 5th Avenue is a street.
+  const nth = said.take(
+    /\b(?:on\s+(?:the\s+)?|the\s+)(\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:ave|st|street|road|rd|floor)\w*)/i,
+  );
   if (nth) {
     const month = Number(today.slice(5, 7));
     const year = Number(today.slice(0, 4));
@@ -209,7 +278,7 @@ const WORDS: readonly (readonly [RegExp, RegExp])[] = [
     /grocer/i,
   ],
   [
-    /\b(lunch|dinner|breakfast|brunch|meals?|food|snacks?|restaurant|pizza|burgers?|tacos?|biryani|dosa|chipotle|takeout|drinks?)\b/i,
+    /\b(lunch|dinner|breakfast|brunch|meals?|food|snacks?|restaurant|pizza|burgers?|tacos?|sandwich|sushi|noodles|salad|biryani|dosa|samosas?|donuts?|bagels?|ice cream|juice|beer|wine|vending|chipotle|takeout|drinks?)\b/i,
     /restaurant|dining|eating|food/i,
   ],
   [/\b(gas|petrol|fuel|diesel|shell|exxon|chevron)\b/i, /\bgas\b|fuel|petrol/i],
@@ -226,6 +295,7 @@ const WORDS: readonly (readonly [RegExp, RegExp])[] = [
   ],
   [/\b(gym|yoga|fitness)\b/i, /fitness|gym|sport/i],
   [/\b(haircut|salon|barber|laundry)\b/i, /personal|care|household/i],
+  [/\b(maid|cleaner|cleaning|detergent)\b/i, /household|home|clean/i],
   [/\b(flights?|hotels?|airbnb|visa fee|luggage)\b/i, /travel|trip/i],
   [/\b(clothes|clothing|shoes|shirt|amazon|target|electronics)\b/i, /shopping|cloth/i],
   [/\b(electricity|power bill|water bill)\b/i, /utilit/i],
@@ -241,6 +311,14 @@ const wordsOf = (text: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w.length > 2)
     .map(stem);
+
+/** "costco" is what "Costco Wholesale" is called. "auto" is only a part of "Auto loan interest". */
+function isCalled(name: string, wanted: string): boolean {
+  if (!name.toLowerCase().includes(wanted)) return false;
+  const parts = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+  const [all, some] = [parts(name), parts(wanted)];
+  return some.length * 2 >= all.length && ` ${all.join(' ')} `.includes(` ${some.join(' ')} `);
+}
 
 /** Categories an entry can go in. */
 export const usable = (data: Pick<FinanceDataset, 'categories'>, income: boolean): Category[] =>
@@ -267,8 +345,7 @@ export function guessCategory(
   if (wanted.length > 2)
     for (const t of data.transactions) {
       if (!t.categoryId || t.amount < 0 === income || t.isSplitParent) continue;
-      if (t.name.toLowerCase().includes(wanted))
-        seen.set(t.categoryId, (seen.get(t.categoryId) ?? 0) + 1);
+      if (isCalled(t.name, wanted)) seen.set(t.categoryId, (seen.get(t.categoryId) ?? 0) + 1);
     }
   const usual = [...seen].sort((a, b) => b[1] - a[1])[0]?.[0];
   if (usual && list.some((c) => c.id === usual)) return usual;
@@ -314,56 +391,74 @@ function takeCategory(said: Said, list: readonly Category[]): Id | null {
 // Names -----------------------------------------------------------------------
 
 const FILLER =
-  /\b(?:please|can you|could you|hey|add|log|record|enter|note(?: down)?|put(?: down)?|save|create|make|new|expenses?|spending|purchase|payment|transaction|entry|income|cash|i|i've|we|me|my|spent|paid|bought|got|received|earned|gave|worth|of|was|were|it|this|that|an?|the|some|and|with|by|in|like|about|around|only|just|almost|nearly)\b/gi;
+  /\b(?:please|can you|could you|hey|add|log|record|enter|note(?: down)?|put(?: down)?|save|create|make|new|expenses?|spending|purchase|payment|transaction|entry|income|cash|i|i've|we|me|my|spent|paid|bought|got|received|earned|gave|had|ate|took|grabbed|ordered|cost|worth|of|was|were|is|it|this|that|which|an?|the|some|and|with|by|in|so|ok(?:ay)?|like|about|around|only|just|almost|nearly)\b/gi;
 
-function tidy(text: string | undefined | null): string | null {
+function tidy(text: string | undefined | null, capital = true): string | null {
   const words = (text ?? '')
     .replace(/^[\s,.;:!-]+|[\s,.;:!-]+$/g, '')
     .replace(/^(?:an?|the|my|some|our)\s+/i, '')
-    .replace(/\s+(?:in|with|by|using)\s+cash$/i, '')
+    .replace(/\s+(?:(?:in|with|by|using)\s+)?cash$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!words) return null;
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return capital ? words.charAt(0).toUpperCase() + words.slice(1) : words;
 }
 
 /** ", and note that it was with friends", "with a note: for the trip" */
 const NOTE =
   /(?:[,.;]\s*|\s+)(?:and\s+|with\s+)*(?:(?:add|write|put)\s+)?(?:an?\s+|the\s+)?note(?:\s*:|\s+(?:that|saying|says|it as|down))?\s+(?!down\b)(.+)$/i;
 
-const STOP = '(?=\\s+(?:for|on|to|at|from|in cash|with cash|by cash)\\b|[,;]|\\.(?:\\s|$)|$)';
+const STOP =
+  '(?=\\s+(?:for|on|to|at|from|in cash|with cash|by cash|(?:and\\s+)?(?:it|that|which)\\s+(?:was|is|cost)|and\\s+(?:put|file)\\s+it)\\b|[,;]|\\.(?:\\s|$)|$)';
 
 export function readCash(
   text: string,
   data: Pick<FinanceDataset, 'categories' | 'transactions'>,
   today: LocalDate,
 ): CashCommand {
-  const said = new Said(text.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim());
+  const said = new Said(
+    text
+      .replace(/[‘’]/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(LEAD, '')
+      .replace(/[?!]+$/, ''),
+  );
   const note = tidy(said.take(NOTE)?.[1]);
   const income = INCOME.test(said.text) || GOT_MONEY.test(said.text);
-  const time = takeTime(said);
+  const whole = said.text;
+  const clock = takeTime(said);
   const day = takeDate(said, today);
+  const someDay = day ? null : (said.take(SOME_DAY)?.[0].toLowerCase() ?? null);
   // The price of one isn't what was paid, so the whole is asked for.
   const each = said.take(/\b(?:each|apiece|per (?:person|head|piece))\b/i);
   const { amount, currency } = takeAmount(said);
+  const time = clock ?? takeHour(said, whole);
+  said.take(/\b(?:in the (?:morning|afternoon|evening)|at night)\b/i);
+  // It goes in the cash wallet anyway.
+  said.take(/\b(?:to|into|in|from)\s+(?:my\s+|the\s+)?(?:cash\s+(?:account|wallet)|wallet)\b/i);
   let categoryId = takeCategory(said, usable(data, income));
   // How it was paid is not where or what for.
   said.take(
-    new RegExp(`\\b(?:with|on|using|by|from|via|through)\\s+(?:\\w+\\s+){0,3}?${NOT_CASH}\\b`, 'i'),
+    new RegExp(
+      `\\b(?:with|on|using|by|from|via|through|in|into|to)\\s+(?:\\w+\\s+){0,3}?${NOT_CASH}\\b`,
+      'i',
+    ),
   );
   said.text = said.text.replace(/\s+/g, ' ').trim();
   const place = tidy(
     (said.take(new RegExp(`(?:\\b(?:at|from)\\s+|@\\s*)(.+?)${STOP}`, 'i')) ??
       (income ? null : said.take(new RegExp(`\\bto\\s+(.+?)${STOP}`, 'i'))))?.[1],
   );
-  const reason = tidy(said.take(new RegExp(`\\b(?:for|on)\\s+(.+?)${STOP}`, 'i'))?.[1]);
+  const forWhat = said.take(new RegExp(`\\b(?:for|on)\\s+(.+?)${STOP}`, 'i'))?.[1];
+  const reason = tidy(forWhat);
   const left = tidy(said.text.replace(/\b(?:at|from|to|for|on)\s*$/i, '').replace(FILLER, ' '));
-  const what = reason ?? left;
+  const guess = (words: string | null) => (words ? guessCategory(words, data, income) : null);
+  // "Gift for mom": the first word says what it was, and the last alone wouldn't.
+  const both = Boolean(reason && left && !guess(reason) && guess(left));
+  const what = both ? `${left} for ${tidy(forWhat, false)}` : (reason ?? left);
   const guessed = categoryId === null;
-  if (!categoryId)
-    categoryId =
-      (what ? guessCategory(what, data, income) : null) ??
-      (place ? guessCategory(place, data, income) : null);
+  categoryId ??= (both ? guess(left) : guess(what)) ?? guess(place);
   // "Groceries" alone is the category, which an entry without a name is called anyway.
   const plain = data.categories.find((c) => c.id === categoryId)?.name.toLowerCase();
   const onlyCategory = !place && what?.toLowerCase() === plain;
@@ -373,6 +468,7 @@ export function readCash(
     income,
     date: day !== null && day <= today ? day : null,
     later: day !== null && day > today ? day : null,
+    someDay,
     time,
     name: onlyCategory ? null : (place ?? what),
     what: place ? what : null,
@@ -397,6 +493,7 @@ export function withAnswer(
     income: known.income,
     date: known.date ?? more.date,
     later: (known.date ?? more.date) ? null : (more.later ?? known.later),
+    someDay: (known.date ?? more.date ?? more.later) ? null : (known.someDay ?? more.someDay),
     time: known.time ?? more.time,
     name: place,
     what: known.what ?? (known.name ? null : more.what),

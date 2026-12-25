@@ -105,8 +105,24 @@ describe('reading the page', () => {
     expect(readPage()).toMatchObject({ title: 'Budgets', sheet: false });
     expect(lines()).toEqual(['The sidebar', 'Budgets', 'This tab', 'The bar of the tabs']);
     await page.rerender(nested(true));
-    expect(readPage()).toMatchObject({ title: 'Rules', sheet: false });
+    expect(readPage()).toMatchObject({ title: 'Rules', sheet: false, drawn: true });
     expect(lines()).toEqual(['The sidebar', 'Rules', 'Opened from a tab']);
+  });
+
+  it('knows when there is no page beside the sidebar yet', async () => {
+    const page = await render(
+      <Root>
+        <Text>The sidebar</Text>
+      </Root>,
+    );
+    expect(readPage()).toMatchObject({ text: 'The sidebar', drawn: false });
+    await page.rerender(
+      <Root>
+        <Text>The sidebar</Text>
+        <Screen title="Rules">{null}</Screen>
+      </Root>,
+    );
+    expect(readPage()).toMatchObject({ text: 'The sidebar\nRules', drawn: true });
   });
 
   it('reads only the sheet in front, and the one under it once that is closed', async () => {

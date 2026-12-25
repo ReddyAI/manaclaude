@@ -1,11 +1,13 @@
+import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { addDays, DEFAULT_SETTINGS, todayLocal } from '@manaclaude/shared';
 import { resetBackendForTests } from '../../../data/backend/sync';
 import { updateSettings } from '../../../data/settingsStore';
 import { getFinance } from '../../../data/store';
+import { Button } from '../../../design/components/Button';
 import { Screen } from '../../../design/components/Screen';
 import { goTo } from '../../../navigation/navigate';
-import { CashQuickAddButton } from '../../transactions/CashQuickAdd';
+import { CashQuickAddButton, CashQuickAddSheet } from '../../transactions/CashQuickAdd';
 import { resetFinance } from '../../transactions/__tests__/helpers';
 import { goLive } from '../../transactions/__tests__/live';
 import { json } from '../../../data/backend/__tests__/helpers';
@@ -100,6 +102,56 @@ it('asks about a day that has not come yet', async () => {
   await fireEvent.press(screen.getByText('Yesterday'));
   await until('done');
   expect(added()[0]!.date).toBe(addDays(today, -1));
+});
+
+it('waits for the form on a device that is slow to open it', async () => {
+  function SlowToOpen() {
+    const [open, setOpen] = useState(false);
+    return (
+      <Screen title="Home">
+        <Button
+          label="Add cash"
+          testID="cash-quick-add"
+          onPress={() => setTimeout(() => setOpen(true), 300)}
+        />
+        <CashQuickAddSheet visible={open} onClose={() => setOpen(false)} />
+      </Screen>
+    );
+  }
+  await screen.rerender(
+    <Root>
+      <SlowToOpen />
+    </Root>,
+  );
+  expect(await tell('spent $6 on coffee', 'done')).toMatch(/^Added: \$6\.00 spent/);
+  expect(added()).toHaveLength(1);
+});
+
+it('says so when the form never opens', async () => {
+  await screen.rerender(
+    <Root>
+      <Screen title="Home">
+        <Button label="Add cash" testID="cash-quick-add" onPress={() => {}} />
+      </Screen>
+    </Root>,
+  );
+  expect(await tell('spent $6 on coffee', 'stuck')).toBe(
+    '"Add cash" was pressed, but nothing opened.',
+  );
+  expect(added()).toHaveLength(0);
+});
+
+it('asks which day it was when only the week or the month was said', async () => {
+  expect(await tell('spent $40 on gas last week', 'asking')).toBe(
+    'Which day was it, last week? Say it like Oct 29.',
+  );
+  expect(await reply('no idea', 'asking')).toBe(
+    "I didn't see a day in that. Which day was it, last week? Say it like Oct 29.",
+  );
+  await reply('Oct 30', 'done');
+  expect(added()).toEqual([
+    expect.objectContaining({ amount: -4_000, categoryId: 'cat_gas', date: '2026-10-30' }),
+  ]);
 });
 
 it('warns before it adds something the bank will report', async () => {

@@ -35,14 +35,18 @@ function webBuild(runDir: string): string {
  * One fresh run: a temporary folder (outside the repo) holding the web
  * export, the throwaway .dev.vars and one database per screen width. Returns
  * the teardown, which stops everything and deletes the folder.
+ *
+ * A new test process starts after each failure. Its Worker starts over as
+ * well, so a second try doesn't find what the first one saved.
  */
 export default async function globalSetup(config: FullConfig) {
   const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'passbook-e2e-'));
-  const workers: LocalWorker[] = [];
+  const workers = new Map<number, LocalWorker>();
+  const used = new Set<number>();
   let server: Awaited<ReturnType<typeof serveStatic>> | null = null;
 
   const teardown = async () => {
-    await Promise.all(workers.map((w) => w.stop()));
+    await Promise.all([...workers.values()].map((w) => w.stop()));
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
     if (process.env.E2E_KEEP_RUN_DIR) {
       console.warn(`Kept the run folder: ${runDir}`);
@@ -51,20 +55,28 @@ export default async function globalSetup(config: FullConfig) {
     }
   };
 
+  const start = async (port: number) => {
+    await workers.get(port)?.stop();
+    const worker = await startWorker(runDir, port);
+    workers.set(port, worker);
+    await seedAndPlant(runDir, worker);
+  };
+  const readyWorker = async (port: number) => {
+    if (used.has(port)) await start(port);
+    used.add(port);
+  };
+
   try {
     const web = webBuild(runDir);
     const webPort = Number(new URL(config.projects[0]?.use.baseURL ?? '').port);
-    server = await serveStatic(web, webPort);
+    server = await serveStatic(web, webPort, readyWorker);
 
     const ports = [
       ...new Set(config.projects.map((p) => (p.use as { backendPort?: number }).backendPort ?? 0)),
     ].filter((p) => p > 0);
-    for (const port of ports) {
-      const worker = await startWorker(runDir, port);
-      workers.push(worker);
-      await seedAndPlant(runDir, worker);
-    }
+    for (const port of ports) await start(port);
     process.env.E2E_TOKEN = E2E_TOKEN;
+    process.env.E2E_WORKER_URL = `http://127.0.0.1:${webPort}/worker/`;
     process.env.E2E_RUN_DIR = runDir;
   } catch (e) {
     await teardown();

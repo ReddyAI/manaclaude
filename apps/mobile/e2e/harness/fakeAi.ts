@@ -116,7 +116,8 @@ export async function startFakeAi(
         reply = answer(look, looks.length);
       } catch (e) {
         problems.push(String(e));
-        reply = { status: 'stuck', say: 'The test did not expect this page.' };
+        // The assistant shows this, and a test that waits for it to be done fails with it.
+        reply = { status: 'stuck', say: `The test did not expect this page. ${String(e)}` };
       }
       const content = JSON.stringify({
         status: 'working',

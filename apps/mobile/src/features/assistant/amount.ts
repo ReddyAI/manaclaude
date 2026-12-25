@@ -76,13 +76,17 @@ const bare = (source: string) => source.replace(/\((?!\?)/g, '(?:');
 const MONEY_SAID = `(?:${bare(SIGNED)}|${bare(NAMED)})`;
 const ABOUT = '(?:(?:of|about|around|like|only|just|almost|nearly|another)\\s+)*';
 
-/** The sentence starts with an amount: "$20 groceries", "add 15 for lunch". */
+/** The sentence starts with an amount: "$20 groceries", "add 15 for lunch", "expense 35 haircut". */
 export const AMOUNT_FIRST = pattern(
-  `^(?:(?:add|log|record|enter|cash)\\s+${ABOUT})?(?:${MONEY_SAID}|${NUMBER}${STOP}|${DIGITS}k?\\b)`,
+  `^(?:(?:add|log|record|enter|cash|(?:new\\s+)?(?:expense|income))\\s*:?\\s+${ABOUT})?(?:${MONEY_SAID}|${NUMBER}${STOP}|${DIGITS}k?\\b)`,
 );
 /** "$5 for tea and $6 for coffee" is more than one entry. */
 export const SEVERAL = pattern(
   `${MONEY_SAID}.*?${MONEY_SAID}|\\b(?:and|plus)\\s+${NUMBER}\\s+(?:for|on|at)\\b`,
+);
+/** "Had lunch for $15", "took a cab, it was 20 dollars". Not "had 50 dollars left". */
+export const HAD_FOR = pattern(
+  `\\b(?:had|ate|took|got|grabbed|ordered)\\s+(?!${ABOUT}(?:${MONEY_SAID}|${NUMBER}${STOP})).*?(?:\\b(?:for|was|cost(?:\\s+me)?)\\s+|[,:]\\s*)${ABOUT}${MONEY_SAID}`,
 );
 /** "Got $100 from dad" is money that came in, "got 2 coffees" isn't. */
 export const GOT_MONEY = pattern(`\\bgot\\s+(?:paid\\b|(?:${MONEY_SAID}|${NUMBER})${STOP})`);

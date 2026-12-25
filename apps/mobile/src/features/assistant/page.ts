@@ -29,6 +29,8 @@ export interface Page {
   title: string;
   /** True for a form or a list on top of a page. */
   sheet: boolean;
+  /** False while the page in front has nothing on it yet, whatever the sidebar beside it says. */
+  drawn: boolean;
   /** The page as text, one line for each thing on it. */
   text: string;
   controls: readonly PageControl[];
@@ -111,12 +113,19 @@ interface Found {
 export function readPage(): Page {
   const sheet = frontSheet();
   const layer = sheet ?? frontScreen();
-  const root = sheet ? sheet.node() : (appNode() ?? layer?.node() ?? null);
+  const front = layer?.node() ?? null;
+  const root = sheet ? front : (appNode() ?? front);
   const hidden = outOfSight();
   const lines: (string | Found)[] = [];
+  let drawn = false;
 
   const walk = (node: PageNode | string, inside: Found | null): void => {
     if (typeof node === 'string') return;
+    const before = lines.length;
+    read(node, inside);
+    if (node === front) drawn = lines.length > before;
+  };
+  const read = (node: PageNode, inside: Found | null): void => {
     if (hidden.has(node) || node.getAttribute?.('aria-hidden') === 'true') return;
     const why = passedBy(node);
     if (why === 'private') lines.push(PRIVATE_LINE);
@@ -160,6 +169,7 @@ export function readPage(): Page {
     front: `${sheet ? 'sheet' : 'page'} ${layer?.id ?? PAGE_LAYER}`,
     title: layer?.title ?? '',
     sheet: sheet !== null,
+    drawn,
     text: text.filter(Boolean).join('\n'),
     controls,
   };

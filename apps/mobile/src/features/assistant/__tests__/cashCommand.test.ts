@@ -2,6 +2,7 @@ import { createSampleData } from '@manaclaude/shared/sample';
 import {
   categoryNamed,
   isCashCommand,
+  isQuestion,
   readCash,
   withAnswer,
   type CashCommand,
@@ -25,6 +26,7 @@ describe('a cash entry in words', () => {
       income: false,
       date: '2026-12-24',
       later: null,
+      someDay: null,
       time: '6:30 PM',
       name: 'Shell',
       what: 'Gas',
@@ -72,6 +74,24 @@ describe('a cash entry in words', () => {
     ['record a $7 parking expense on the 3rd', '7', '2026-12-03', 'Parking', 'cat_car'],
     ['spent $60 at Kroger on Monday', '60', '2026-12-21', 'Kroger', 'cat_groceries'],
     ['add 2k for a laptop bag from Target', '2000', null, 'Target', null],
+    // The way it comes out of dictation.
+    ['Paid $1,200 rent on the first', '1200', '2026-12-01', null, 'cat_rent'],
+    ['had lunch at Chipotle today, it was 15 dollars', '15', TODAY, 'Chipotle', 'cat_dining'],
+    ['took an Uber for 23 dollars yesterday', '23', '2026-12-24', 'Uber', 'cat_rideshare'],
+    ["spent 22 dollars at Trader Joe's and it was for groceries", '22', null, "Trader Joe's", null],
+    ['expense 35 haircut', '35', null, 'Haircut', 'cat_household'],
+    ['new expense: 20 dollars, pizza', '20', null, 'Pizza', 'cat_dining'],
+    ['okay so I spent 20 dollars for lunch', '20', null, 'Lunch', 'cat_dining'],
+    ['Can you add 20 dollars for lunch?', '20', null, 'Lunch', 'cat_dining'],
+    ["I'd like to log 6 dollars for coffee", '6', null, null, 'cat_coffee'],
+    // What it was, and who for.
+    ['add 40 dollars gift for mom', '40', null, 'Gift for mom', 'cat_gifts'],
+    ['add 25 dollars medicine for dad', '25', null, 'Medicine for dad', 'cat_health'],
+    // It goes in the cash wallet as it is.
+    ['paid 2000 rupees to maid yesterday cash', '2000', '2026-12-24', 'Maid', 'cat_household'],
+    ['add an expense of 45 dollars to my cash account for gas', '45', null, null, 'cat_gas'],
+    // "Auto loan interest" is no reason to file a ride under loans.
+    ['spent five hundred rupees on auto', '500', null, 'Auto', 'cat_rideshare'],
   ])('%s', (text, amount, date, name, categoryId) => {
     const got = read(text);
     expect(got).toMatchObject({ amount, date, name });
@@ -174,6 +194,35 @@ describe('a cash entry in words', () => {
     // In January, December is the one that just was.
     expect(readCash('spent 5 on Dec 28', data, '2027-01-04').date).toBe('2026-12-28');
     expect(day('on Feb 31')).toBeNull();
+    expect(day('on the first')).toBe('2026-12-01');
+    expect(day('on the twenty-third')).toBe('2026-12-23');
+    expect(day('on December twenty first')).toBe('2026-12-21');
+    expect(day('on twentieth')).toBe('2026-12-20');
+    expect(day('on 20th')).toBe('2026-12-20');
+    expect(day('2 days back')).toBe('2026-12-23');
+    expect(day('an hour ago')).toBe(TODAY);
+    expect(day('today morning')).toBe(TODAY);
+  });
+
+  it('knows when only the week or the month was said', () => {
+    expect(read('spent 40 on gas last week')).toMatchObject({ date: null, someDay: 'last week' });
+    expect(read('spent 60 on shoes the other day')).toMatchObject({
+      date: null,
+      someDay: 'the other day',
+      name: 'Shoes',
+    });
+    expect(read('paid 1200 rent for this month').someDay).toBeNull();
+    const asked = withAnswer(read('spent 40 on gas last week'), 'on Friday', data, TODAY);
+    expect(asked).toMatchObject({ date: TODAY, someDay: null });
+  });
+
+  it('leaves what only sounds like a day alone', () => {
+    expect(read('spent 15 at Saks on 5th Avenue')).toMatchObject({ date: null, name: 'Saks' });
+    expect(read('add 20 for the first aid kit')).toMatchObject({
+      date: null,
+      name: 'First aid kit',
+    });
+    expect(read('spent 9 at First Watch')).toMatchObject({ date: null, name: 'First Watch' });
   });
 
   it('reads times, and leaves shops with numbers alone', () => {
@@ -182,6 +231,19 @@ describe('a cash entry in words', () => {
     expect(time('spent 5 at 7:05 a.m.')).toBe('7:05 AM');
     expect(time('spent 5 around 19:30')).toBe('7:30 PM');
     expect(time('spent 5 at noon')).toBe('12:00 PM');
+    // Without am or pm: by the meal, or by when shops are open.
+    expect(time('add 12 dollars for lunch at 1')).toBe('1:00 PM');
+    expect(time('add 30 dollars for dinner at 7:30')).toBe('7:30 PM');
+    expect(time('spent 9 on breakfast at 8')).toBe('8:00 AM');
+    expect(time('took an Uber for $23 yesterday at 9 at night')).toBe('9:00 PM');
+    expect(time("spent 80 dollars at the store at 3 o'clock")).toBe('3:00 PM');
+    // Either half of the day, so it is noted as it was said.
+    expect(time('add 12 dollars at 10:30 for donuts')).toBe('10:30');
+    expect(parts('spent 12 at 7-Eleven at 11')).toMatchObject({
+      time: '11',
+      name: '7-Eleven',
+      amount: '12',
+    });
     expect(parts('spent $5 at 7-Eleven')).toMatchObject({
       time: null,
       name: '7-Eleven',
@@ -207,6 +269,7 @@ describe('a cash entry in words', () => {
       income: false,
       date: null,
       later: null,
+      someDay: null,
       time: null,
       name: null,
       what: null,
@@ -259,6 +322,12 @@ describe('what is left to the AI', () => {
     'add $5 for tea and $6 for coffee',
     'add 5 for tea and 6 for coffee',
     'spent 12 dollars at Kroger and 8 dollars at Shell',
+    'add 6.50 for coffee and mark it reviewed',
+    'Add 1 lakh rupees to my NRE account',
+    'add 100 dollars to my emergency fund',
+    'I had 50 dollars in my wallet',
+    'Can you set the grocery budget to $300?',
+    'Can I spend $200 on shoes this month?',
   ])('%s', (text) => {
     expect(isCashCommand(text)).toBe(false);
   });
@@ -280,6 +349,14 @@ describe('what is left to the AI', () => {
   ])('but not %s', (text) => {
     expect(isCashCommand(text)).toBe(true);
   });
+});
+
+it('tells a question from something to do that was asked nicely', () => {
+  expect(isQuestion('Can you add $20 for lunch?')).toBe(false);
+  expect(isQuestion('okay, could you please open my budgets?')).toBe(false);
+  expect(isQuestion('Can I spend $200 on shoes?')).toBe(true);
+  expect(isQuestion('did I pay rent this month')).toBe(true);
+  expect(isQuestion('Would you say I spend too much on food?')).toBe(true);
 });
 
 it('finds a page by what people call it', () => {

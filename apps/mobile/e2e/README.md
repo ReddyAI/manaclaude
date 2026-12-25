@@ -16,6 +16,7 @@ Options, all environment variables:
 - `E2E_WEB_DIR=<folder>`: use a web export you already made (`npx expo export --platform web --output-dir <folder>`) instead of exporting again.
 - `E2E_PORT_BASE=8790`: the static server uses this port, the 412 px Worker the next one and the 1280 px Worker the one after. The two after those are the stand-in AI and the made-up shops.
 - `E2E_OUT_DIR=<folder>`: where failure screenshots (and on CI the HTML report) go. Defaults to a folder in the system's temporary directory, never the repo.
+- `E2E_SLOW=3`: slows Chromium's processor this many times. GitHub's computers are slower than most, and what goes wrong only there shows up this way.
 - `E2E_KEEP_RUN_DIR=1`: keep the run folder (Worker logs, databases) instead of deleting it.
 
 ## What one run does
@@ -26,7 +27,8 @@ Options, all environment variables:
 2. Exports the web build into it, with the Chrome extension to download (unless `E2E_WEB_DIR` is set), and serves it.
 3. Writes a throwaway `.dev.vars` there with invented values and `ALLOW_SAMPLE_SEED=true`. The only provider set up is a stand-in for an AI service on this computer (port base plus 3), which answers only while a test runs it (`harness/fakeAi.ts`).
 4. For each screen width: applies every migration to a fresh database, starts `wrangler dev --local`, calls `POST /v1/dev/seed`, then plants what the tests look for (`harness/plant.ts` through the Worker's routes, `fixtures/plant.sql` for rows no route can make).
-5. Stops the Workers and deletes the folder when the run ends. (`wrangler dev` itself leaves bundling temp files in `backend/.wrangler/tmp`, which git ignores.)
+5. After a failure Playwright goes on in a new process, for the second try GitHub allows and for the tests after it. The Worker of that width then starts over with a fresh database, so nothing finds what an earlier try saved. The same goes for `--repeat-each`.
+6. Stops the Workers and deletes the folder when the run ends. (`wrangler dev` itself leaves bundling temp files in `backend/.wrangler/tmp`, which git ignores.)
 
 Each test opens the app with the Worker's address and token in the browser's `localStorage` (`passbook.backendUrl`, `passbook.apiToken`), waits for `GET /v1/dataset`, and fails on any page error or console error. Results are read back from the Worker's own API.
 
@@ -56,7 +58,7 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `planning.spec.ts`: Planning's range of outcomes gives the same answer after a reload, says it is an estimate, and updates within 2 seconds with Chromium's CPU slowed four times (block W).
 - `layout.spec.ts`: in all three looks, light and dark, five screens have no text below WCAG AA contrast, nothing cut off or overlapping, no sideways scrolling and no control without a name (block U).
 - `looks.spec.ts`: a look's own text sizes are used when it was chosen on another device, and as soon as it is chosen in Settings, without leaving the page.
-- `tabs.spec.ts`: a tab you are not on is out of reach (no drawing, no Tab key, no screen reader), and is as you left it when you return.
+- `tabs.spec.ts`: a page opened from a tab is there with no empty screen in between, and the long list in a tab under it doesn't grow. A tab you are not on is out of reach (no drawing, no Tab key, no screen reader), and is as you left it when you return.
 - `assistant.spec.ts`: the assistant adds cash and leaves the entry open, asks for a missing amount, sets a budget through the stand-in AI with a second look before it saves, leaves a delete to the person, answers a question after looking things up, and uses the key, model and thinking picked in Settings. Everything it saved is read back from the Worker.
 - `passes.spec.ts`: a barcode reader reads ten kinds of code off pictures of the screen, a gift card is added through the form, and gift cards count in net worth once switched on.
 - `orders.spec.ts`: the Chrome extension for Amazon and Target orders in a real Chromium, with made-up shops behind the shops' own addresses (`harness/fakeShops.ts`): a code made in the app connects it, orders of both shops come in and find their charges, a charge is split by item, undone and split again, the rest in one go, and a disconnected extension is told so. At 1280 px only.
