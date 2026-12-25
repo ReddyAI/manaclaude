@@ -271,7 +271,7 @@ export function SophtronFlow({ connectionId, onLinked, reviewAccounts }: FlowPro
               <HStack gap="sm">
                 <ActivityIndicator accessibilityLabel="Reloading Accounts" />
                 <Text variant="body" tone="muted">
-                  Reloading Accounts from your Worker...
+                  Reloading Accounts from your backend...
                 </Text>
               </HStack>
             ) : (
@@ -330,11 +330,11 @@ function answerRefused(e: unknown): boolean {
 function unconfirmedText(why: Unconfirmed, repair: boolean): string {
   if (why === 'start_lost')
     return repair
-      ? "The answer from your Worker didn't arrive, so the repair may have started at the bank anyway. Nothing was sent again."
-      : "The answer from your Worker didn't arrive, so a sign-in may have started at the bank anyway. Nothing was sent again.";
+      ? "The answer from your backend didn't arrive, so the repair may have started at the bank anyway. Nothing was sent again."
+      : "The answer from your backend didn't arrive, so a sign-in may have started at the bank anyway. Nothing was sent again.";
   return repair
-    ? "Your Worker can't confirm how this repair ended, so the app has not marked anything repaired and has not started another sign-in."
-    : "Your Worker can't confirm how this sign-in ended, so the app has not linked anything and has not started another sign-in.";
+    ? "Your backend can't confirm how this repair ended, so the app has not marked anything repaired and has not started another sign-in."
+    : "Your backend can't confirm how this sign-in ended, so the app has not linked anything and has not started another sign-in.";
 }
 
 function reloadedText(reloaded: boolean, repair: boolean, bank: string | null): string {

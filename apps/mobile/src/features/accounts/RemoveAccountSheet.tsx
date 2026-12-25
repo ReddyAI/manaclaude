@@ -3,6 +3,7 @@ import { classifyAccountType, type AccountDeletionPreview } from '@manaclaude/sh
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { HStack, VStack } from '../../design/components/Layout';
+import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -109,13 +110,13 @@ export function RemoveAccountSheet({
       await getAccountDetail(accountId);
       if (mine !== session.current) return;
       await load(
-        "Your Worker's answer was lost, and the account is still there, so it was not removed. Read the details again and confirm if you still want to remove it.",
+        "Your backend's answer was lost, and the account is still there, so it was not removed. Read the details again and confirm if you still want to remove it.",
       );
     } catch (e) {
       if (mine !== session.current || isSuperseded(e)) return;
       if (e instanceof BackendError && e.status === 404) {
         removed(
-          "Removed. Your Worker's answer was lost, but the account is gone. Pull down on Accounts to see where quick cash entries go now.",
+          "Removed. Your backend's answer was lost, but the account is gone. Pull down on Accounts to see where quick cash entries go now.",
         );
         return;
       }
@@ -142,7 +143,7 @@ export function RemoveAccountSheet({
       haptic('reject');
       if (e instanceof BackendError && e.status === 409 && e.code === 'account_changed') {
         await load(
-          'Something about this account changed after you looked, so nothing was removed. Below is what your Worker has now. Read it again and confirm if you still want to remove it.',
+          'Something about this account changed after you looked, so nothing was removed. Below is what your backend has now. Read it again and confirm if you still want to remove it.',
         );
       } else if (
         e instanceof BackendError &&
@@ -150,10 +151,10 @@ export function RemoveAccountSheet({
         e.code === 'account_delete_refused'
       ) {
         await load(
-          'Your Worker refused, because something now stops this removal. Nothing was removed. The reasons are below.',
+          'Your backend refused, because something now stops this removal. Nothing was removed. The reasons are below.',
         );
       } else if (e instanceof BackendError && e.status === 404) {
-        removed('This account was already gone from your Worker.');
+        removed('This account was already gone from your backend.');
       } else if (e instanceof BackendError && (e.offline || e.status >= 500)) {
         await checkAfterLost();
       } else {
@@ -170,83 +171,124 @@ export function RemoveAccountSheet({
   const cashLine =
     preview && account ? quickCashText(preview.defaultCash, account, accounts) : null;
 
+  const keep = <Button label="Keep it" variant="secondary" onPress={onClose} />;
+  const footer =
+    phase === 'loading' ? null : phase === 'gone' ? (
+      <SheetActions>
+        <Button
+          label="Close"
+          variant="secondary"
+          onPress={() => removed('This account is no longer on your backend.')}
+          fullWidth
+        />
+      </SheetActions>
+    ) : phase === 'load-failed' ? (
+      <SheetActions>
+        <Button label="Try again" variant="secondary" onPress={() => void load()} fullWidth />
+      </SheetActions>
+    ) : phase === 'unsure' ? (
+      <SheetActions>
+        <Button
+          label="Check again"
+          variant="secondary"
+          onPress={() => void checkAfterLost()}
+          fullWidth
+          testID="remove-check"
+        />
+      </SheetActions>
+    ) : preview && account ? (
+      <SheetActions
+        note={
+          problem ? (
+            <Text variant="caption" tone="danger" testID="remove-problem">
+              {problem}
+            </Text>
+          ) : null
+        }
+        aside={keep}
+      >
+        {preview.allowed ? (
+          <Button
+            label="Remove"
+            accessibilityLabel={`Remove ${account.name}`}
+            variant="danger"
+            loading={phase === 'deleting'}
+            onPress={() => void confirm()}
+            fullWidth
+            testID="remove-confirm"
+          />
+        ) : (
+          <Button
+            label="Check again"
+            variant="secondary"
+            onPress={() => void load()}
+            fullWidth
+            testID="remove-recheck"
+          />
+        )}
+      </SheetActions>
+    ) : null;
+
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
       title="Remove account"
-      scrollable
+      footer={footer}
       testID="remove-account-sheet"
     >
       {phase === 'loading' ? (
         <Text variant="body" tone="muted" testID="remove-loading">
-          Asking your Worker what removing this account would do...
+          Asking your backend what removing this account would do...
         </Text>
       ) : phase === 'gone' ? (
-        <VStack gap="md">
-          <Text variant="body" testID="remove-gone">
-            This account is no longer on your Worker.
-          </Text>
-          <Button
-            label="Close"
-            variant="secondary"
-            onPress={() => removed('This account is no longer on your Worker.')}
-          />
-        </VStack>
+        <Text variant="body" testID="remove-gone">
+          This account is no longer on your backend.
+        </Text>
       ) : phase === 'load-failed' ? (
-        <VStack gap="md">
-          <Text variant="body" tone="danger" testID="remove-load-failed">
-            {`Your Worker could not say what removing this account would do, so nothing can be removed yet. ${problem ?? ''}`}
-          </Text>
-          <Button label="Try again" variant="secondary" onPress={() => void load()} />
-        </VStack>
+        <Text variant="body" tone="danger" testID="remove-load-failed">
+          {`Your backend could not say what removing this account would do, so nothing can be removed yet. ${problem ?? ''}`}
+        </Text>
       ) : phase === 'unsure' ? (
-        <VStack gap="md">
-          <Text variant="body" tone="danger" testID="remove-unsure">
-            {`Your Worker did not answer, so it is not known whether the account was removed. Check before doing anything else. ${problem ?? ''}`}
-          </Text>
-          <Button
-            label="Check again"
-            variant="secondary"
-            onPress={() => void checkAfterLost()}
-            testID="remove-check"
-          />
-        </VStack>
+        <Text variant="body" tone="danger" testID="remove-unsure">
+          {`Your backend did not answer, so it is not known whether the account was removed. Check before doing anything else. ${problem ?? ''}`}
+        </Text>
       ) : preview && account ? (
-        <VStack gap="md">
+        <VStack gap="lg">
           {notice ? (
             <Text variant="body" tone="pending" testID="remove-notice">
               {notice}
             </Text>
           ) : null}
-          <VStack gap="xxs">
-            <Text variant="bodyStrong" testID="remove-account-name">
-              {account.name}
-            </Text>
-            <Text variant="caption" tone="muted">
-              {`${KIND_LABEL[account.type]} · ${account.currency}`}
-            </Text>
-            <HStack gap="xs" align="center">
-              <Text variant="caption" tone="muted">
-                {liability ? 'Owed:' : 'Balance:'}
+          <HStack gap="lg" justify="space-between">
+            <VStack gap="xxs" flex={1}>
+              <Text variant="bodyStrong" testID="remove-account-name">
+                {account.name}
               </Text>
+              <Text variant="caption" tone="muted">
+                {`${KIND_LABEL[account.type]} · ${account.currency}`}
+              </Text>
+            </VStack>
+            <VStack gap="xxs" align="flex-end">
               {isBalanceUnknown(account) ? (
-                <Text variant="caption" testID="remove-balance-unknown">
+                <Text variant="body" tone="muted" testID="remove-balance-unknown">
                   Unknown
                 </Text>
               ) : (
                 <Amount
                   amount={liability ? -account.balance : account.balance}
                   currency={account.currency}
-                  size="small"
                   testID="remove-balance"
                 />
               )}
-            </HStack>
-          </VStack>
+              <Text variant="caption" tone="muted">
+                {liability ? 'Owed' : 'Balance'}
+              </Text>
+            </VStack>
+          </HStack>
 
           {preview.allowed ? (
-            <VStack gap="xs" testID="remove-effects">
+            <VStack gap="sm" testID="remove-effects">
               {removalEffects(preview).map((line) => (
                 <Text key={line} variant="body">
                   {line}
@@ -264,7 +306,7 @@ export function RemoveAccountSheet({
               ) : null}
             </VStack>
           ) : (
-            <VStack gap="sm" testID="remove-blocked">
+            <VStack gap="md" testID="remove-blocked">
               <Text variant="bodyStrong">{"This account can't be removed yet."}</Text>
               {preview.blockers.map((b) => {
                 const t = blockerText(b, preview);
@@ -279,31 +321,6 @@ export function RemoveAccountSheet({
               })}
             </VStack>
           )}
-
-          {problem ? (
-            <Text variant="caption" tone="danger" testID="remove-problem">
-              {problem}
-            </Text>
-          ) : null}
-          <HStack gap="sm" wrap>
-            {preview.allowed ? (
-              <Button
-                label={`Remove "${account.name}"`}
-                variant="danger"
-                loading={phase === 'deleting'}
-                onPress={() => void confirm()}
-                testID="remove-confirm"
-              />
-            ) : (
-              <Button
-                label="Check again"
-                variant="secondary"
-                onPress={() => void load()}
-                testID="remove-recheck"
-              />
-            )}
-            <Button label="Keep it" variant="secondary" onPress={onClose} />
-          </HStack>
         </VStack>
       ) : null}
     </BottomSheet>

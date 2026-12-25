@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Chip, Switch, TextField } from '../../design/components/Controls';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Chip, TextField } from '../../design/components/Controls';
+import { ChipSet, Form, FormGroup, SwitchRow } from '../../design/components/Form';
+import { FieldsToFix, SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -88,12 +89,39 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
       visible={visible}
       onClose={onClose}
       title="Add a cash account"
-      scrollable
+      footer={
+        !live ? null : made ? (
+          <SheetActions>
+            <Button label="Done" onPress={onClose} fullWidth testID="cash-account-done" />
+          </SheetActions>
+        ) : (
+          <SheetActions
+            note={
+              <>
+                <FieldsToFix show={tried && !check.body} />
+                {problem ? (
+                  <Text variant="caption" tone="danger" testID="cash-account-problem">
+                    {problem}
+                  </Text>
+                ) : null}
+              </>
+            }
+          >
+            <Button
+              label="Add"
+              loading={busy}
+              onPress={() => void save()}
+              fullWidth
+              testID="cash-account-save"
+            />
+          </SheetActions>
+        )
+      }
       testID="cash-account-sheet"
     >
       {!ready ? (
         <Text variant="body" tone="muted" testID="cash-account-no-backend">
-          Cash accounts are kept by your Worker. Enter its address and your API token in Settings,
+          Cash accounts are kept by your backend. Enter its address and your API token in Settings,
           Backend.
         </Text>
       ) : !live ? (
@@ -102,14 +130,11 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
           again.
         </Text>
       ) : made ? (
-        <VStack gap="md">
-          <Text variant="body" testID="cash-account-made">
-            {`"${made}" is ready. It is listed under Cash on the Accounts tab.`}
-          </Text>
-          <Button label="Done" onPress={onClose} testID="cash-account-done" />
-        </VStack>
+        <Text variant="body" testID="cash-account-made">
+          {`"${made}" is ready. It is listed under Cash on the Accounts tab.`}
+        </Text>
       ) : (
-        <VStack gap="md">
+        <Form>
           <TextField
             label="Name"
             value={draft.name}
@@ -119,11 +144,8 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
             error={tried || draft.name ? check.problems.name : undefined}
             testID="cash-account-name"
           />
-          <VStack gap="xs">
-            <Text variant="label" tone="muted">
-              Currency
-            </Text>
-            <HStack gap="xs" wrap>
+          <FormGroup label="Currency">
+            <ChipSet>
               {currencyChoices(accounts).map((c) => (
                 <Chip
                   key={c}
@@ -133,8 +155,8 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
                   testID={`cash-account-currency-${c}`}
                 />
               ))}
-            </HStack>
-          </VStack>
+            </ChipSet>
+          </FormGroup>
           <TextField
             label={`Cash on hand now (${draft.currency})`}
             value={draft.balance}
@@ -146,36 +168,18 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
           />
           {existingDefault ? (
             <Text variant="caption" tone="muted" testID="cash-account-has-default">
-              {`Quick cash entries in ${draft.currency} go to "${existingDefault.name}". The Worker has no way yet to move them to a new account, so this one is not offered for that.`}
+              {`Quick cash entries in ${draft.currency} go to "${existingDefault.name}". The backend has no way yet to move them to a new account, so this one is not offered for that.`}
             </Text>
           ) : (
-            <HStack gap="md" align="center" justify="space-between">
-              <VStack gap="xxs" flex={1}>
-                <Text variant="bodyStrong">{`Use for quick cash entries in ${draft.currency}`}</Text>
-                <Text variant="caption" tone="muted">
-                  The quick cash button on Home, Transactions and Accounts adds cash here.
-                </Text>
-              </VStack>
-              <Switch
-                value={draft.isDefault}
-                onValueChange={(isDefault) => set({ isDefault })}
-                accessibilityLabel={`Use for quick cash entries in ${draft.currency}`}
-                testID="cash-account-default"
-              />
-            </HStack>
+            <SwitchRow
+              title={`Use for quick cash entries in ${draft.currency}`}
+              note="The quick cash button on Home, Transactions and Accounts adds cash here."
+              value={draft.isDefault}
+              onValueChange={(isDefault) => set({ isDefault })}
+              testID="cash-account-default"
+            />
           )}
-          {problem ? (
-            <Text variant="caption" tone="danger" testID="cash-account-problem">
-              {problem}
-            </Text>
-          ) : null}
-          <Button
-            label="Add"
-            loading={busy}
-            onPress={() => void save()}
-            testID="cash-account-save"
-          />
-        </VStack>
+        </Form>
       )}
     </BottomSheet>
   );

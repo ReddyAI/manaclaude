@@ -9,10 +9,11 @@ import {
 } from '@manaclaude/shared';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import { Card } from '../../design/components/Card';
-import { Chip, TextField } from '../../design/components/Controls';
+import { Chip } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
 import { Banner } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { dateProblem, needsDateConfirmation, rowSpan, type ImportOptions } from './importFlow';
 import { dateFormatLabel } from './labels';
@@ -63,7 +64,7 @@ export function WhatToImportCard({
     (preview === null || (preview.format === 'qif' && preview.rows.some((r) => !r.accountId)));
 
   return (
-    <Card>
+    <Section title="2. Dates and how to read the file" padded>
       <VStack gap="md">
         <VStack gap="xs">
           <Text variant="label" tone="muted">
@@ -71,26 +72,22 @@ export function WhatToImportCard({
           </Text>
           <HStack gap="sm">
             <View style={styles.half}>
-              <TextField
+              <DateField
                 label="From"
                 value={options.fromDate}
-                onChangeText={(fromDate) => onChange({ fromDate: fromDate.trim() })}
-                placeholder="YYYY-MM-DD"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="numbers-and-punctuation"
+                onChange={(fromDate) => onChange({ fromDate })}
+                optional
+                none="The first"
                 testID="import-from"
               />
             </View>
             <View style={styles.half}>
-              <TextField
+              <DateField
                 label="To"
                 value={options.toDate}
-                onChangeText={(toDate) => onChange({ toDate: toDate.trim() })}
-                placeholder="YYYY-MM-DD"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="numbers-and-punctuation"
+                onChange={(toDate) => onChange({ toDate })}
+                optional
+                none="The last"
                 testID="import-to"
               />
             </View>
@@ -212,7 +209,7 @@ export function WhatToImportCard({
           </VStack>
         ) : null}
       </VStack>
-    </Card>
+    </Section>
   );
 }
 

@@ -79,6 +79,25 @@ describe.each(Object.values(themes).map((t) => [t.name, t] as const))('%s', (_na
     expect(contrast(c.tabActive, bar)).toBeGreaterThanOrEqual(AA);
   });
 
+  // Chips, secondary buttons, text fields and the bill tiles on Home. "Faint" is too weak there.
+  it.each(['text', 'textMuted'] as const)('%s on the grey fill', (key) => {
+    for (const [name, bg] of Object.entries(surfaces)) {
+      const fill = over(parse(c.fill), onCanvas(bg));
+      expect([name, contrast(c[key], hex(fill)) >= AA]).toEqual([name, true]);
+    }
+  });
+
+  it('the chosen half of a switch stands out from its track, also in a pop-up', () => {
+    for (const [name, bg] of Object.entries(surfaces)) {
+      const track = over(parse(c.fill), onCanvas(bg));
+      const thumb = over(parse(c.segmentThumb), track);
+      // White on pale grey has a shadow to help it; the dark schemes have none.
+      const enough = theme.scheme === 'light' ? 1.08 : 1.4;
+      expect([name, contrast(hex(thumb), hex(track)) >= enough]).toEqual([name, true]);
+      expect([name, contrast(c.text, hex(thumb)) >= AA]).toEqual([name, true]);
+    }
+  });
+
   it('text on an accent button', () => {
     expect(contrast(c.onAccent, c.accent)).toBeGreaterThanOrEqual(AA);
   });

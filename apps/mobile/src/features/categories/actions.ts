@@ -70,7 +70,7 @@ function reorderText(e: unknown): unknown {
     return new BackendError(
       409,
       e.code,
-      'The list changed on your Worker meanwhile, so nothing moved. It has been loaded again; try once more.',
+      'The list changed on your backend meanwhile, so nothing moved. It has been loaded again; try once more.',
     );
   return e;
 }

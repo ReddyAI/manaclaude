@@ -82,9 +82,8 @@ const styles = StyleSheet.create((theme) => ({
   looks: {
     flexDirection: 'row',
     gap: theme.space.sm,
-    padding: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
+    paddingHorizontal: theme.space.lg,
+    paddingVertical: theme.space.sm,
   },
   lookCard: (selected: boolean) => ({
     flex: 1,

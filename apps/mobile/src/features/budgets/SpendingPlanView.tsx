@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import {
   convertAmount,
@@ -11,9 +11,11 @@ import {
 import { StyleSheet } from 'react-native-unistyles';
 import { Card } from '../../design/components/Card';
 import { ProgressBar, TextField } from '../../design/components/Controls';
-import { IconBadge, SectionHeader } from '../../design/components/Decor';
+import { IconBadge } from '../../design/components/Decor';
+import { Hero } from '../../design/components/Hero';
 import { HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { useLookups, useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
@@ -28,7 +30,14 @@ import { spentByCategory } from './useBudgetData';
  * spend. Bills and income come from the recurring list (per-month equivalent);
  * savings is the monthly contribution from the Planning screen.
  */
-export function SpendingPlanView({ month }: { month: YearMonth }) {
+export function SpendingPlanView({
+  month,
+  trailing,
+}: {
+  month: YearMonth;
+  /** The month switcher, beside the number's label. */
+  trailing?: ReactNode;
+}) {
   const data = useFinance();
   const lookups = useLookups();
   const today = useToday();
@@ -90,7 +99,7 @@ export function SpendingPlanView({ month }: { month: YearMonth }) {
   };
 
   const row = (label: string, sign: '+' | '−' | '=', pick: (v: typeof p) => number, id: string) => (
-    <View style={styles.row} key={id} testID={`plan-${id}`}>
+    <View key={id} style={styles.row(sign === '=')} testID={`plan-${id}`}>
       <HStack gap="md">
         <Text variant="title" tone="muted" style={styles.sign}>
           {sign}
@@ -98,42 +107,38 @@ export function SpendingPlanView({ month }: { month: YearMonth }) {
         <VStack flex={1}>
           <Text variant={sign === '=' ? 'bodyStrong' : 'body'}>{label}</Text>
         </VStack>
-        <DualAmount {...pickDual(display, plan, pick)} size="small" format={{ cents: 'never' }} />
+        <DualAmount {...pickDual(display, plan, pick)} format={{ cents: 'never' }} />
       </HStack>
     </View>
   );
 
   return (
     <View testID="spending-plan">
-      <VStack gap="lg">
-        <Card>
-          <VStack gap="xs">
-            <Text variant="label" tone="muted">
-              Left to spend this month
-            </Text>
-            <DualAmount
-              {...pickDual(display, plan, (v) => v.remaining)}
-              size="large"
-              align="left"
-              tone={p.remaining < 0 ? 'danger' : 'default'}
-              format={{ cents: 'never' }}
-              testID="plan-remaining"
-            />
-            <Text variant="caption" tone="muted">
-              {p.remaining < 0
-                ? 'Over the plan by this much'
-                : 'After bills, savings and what you already spent'}
-            </Text>
-            <ProgressBar value={used} accessibilityLabel="Share of spendable money used" />
-          </VStack>
-        </Card>
+      <VStack gap="md">
+        <Hero
+          label={p.remaining < 0 ? 'Over the plan by' : 'Left to spend this month'}
+          trailing={trailing}
+          caption="After bills, savings and what you already spent"
+          footer={
+            <ProgressBar value={used} pace accessibilityLabel="Share of spendable money used" />
+          }
+        >
+          <DualAmount
+            {...pickDual(display, plan, (v) => Math.abs(v.remaining))}
+            size="hero"
+            align="left"
+            tone={p.remaining < 0 ? 'danger' : 'default'}
+            format={{ cents: 'never' }}
+            testID="plan-remaining"
+          />
+        </Hero>
 
-        <Card padding="none">
+        <Section title="The plan">
           {row('Expected income', '+', (v) => v.income, 'income')}
           {row('Bills and subscriptions', '−', (v) => v.bills, 'bills')}
           {row('Savings', '−', (v) => v.savings, 'savings')}
           {row('You can spend', '=', (v) => v.leftToSpend, 'left')}
-        </Card>
+        </Section>
         {noRate.items ? (
           <Text variant="caption" tone="muted" testID="plan-items-no-rate">
             {noRate.items}
@@ -162,53 +167,51 @@ export function SpendingPlanView({ month }: { month: YearMonth }) {
           </VStack>
         </Card>
 
-        <View>
-          <SectionHeader title="Bills in this plan" />
-          <Card padding="none">
-            {bills.map((r) => {
-              const cat = r.categoryId ? lookups.categoriesById.get(r.categoryId) : undefined;
-              const perMonth = monthlyEquivalent(r);
-              return (
-                <ListRow
-                  key={r.id}
-                  title={r.name}
-                  subtitle={[
-                    r.frequency === 'monthly' ? 'Monthly' : `${r.frequency}, per month shown`,
-                    noRate.ids.has(r.id) ? billNoRateText(r.currency, noRate.currency) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  leading={<IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} />}
-                  trailing={
-                    <DualAmount
-                      {...pickDual(
-                        display,
-                        display.dual(
-                          (cur) => convertAmount(perMonth, r.currency, cur, data.fxRates) ?? 0,
-                        ),
-                        (v) => v,
-                      )}
-                      size="small"
-                      format={{ cents: 'never' }}
-                    />
-                  }
-                  testID={`plan-bill-${r.id}`}
-                />
-              );
-            })}
-          </Card>
-        </View>
+        <Section title="Bills in this plan" caption="What each one costs per month">
+          {bills.map((r) => {
+            const cat = r.categoryId ? lookups.categoriesById.get(r.categoryId) : undefined;
+            const perMonth = monthlyEquivalent(r);
+            return (
+              <ListRow
+                key={r.id}
+                title={r.name}
+                subtitle={[
+                  r.frequency === 'monthly' ? 'Monthly' : `${r.frequency}, per month shown`,
+                  noRate.ids.has(r.id) ? billNoRateText(r.currency, noRate.currency) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                leading={<IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} />}
+                trailing={
+                  <DualAmount
+                    {...pickDual(
+                      display,
+                      display.dual(
+                        (cur) => convertAmount(perMonth, r.currency, cur, data.fxRates) ?? 0,
+                      ),
+                      (v) => v,
+                    )}
+                    size="small"
+                    format={{ cents: 'never' }}
+                  />
+                }
+                testID={`plan-bill-${r.id}`}
+              />
+            );
+          })}
+        </Section>
       </VStack>
     </View>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
-  row: {
-    paddingHorizontal: theme.space.lg,
-    paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
-  },
+  // The result sits under a line, like the end of a sum.
+  row: (total: boolean) => ({
+    marginHorizontal: theme.space.lg,
+    paddingVertical: theme.space.sm,
+    borderTopWidth: total ? theme.size.hairline : 0,
+    borderColor: theme.colors.borderStrong,
+  }),
   sign: { width: theme.size.iconMd, textAlign: 'center' },
 }));

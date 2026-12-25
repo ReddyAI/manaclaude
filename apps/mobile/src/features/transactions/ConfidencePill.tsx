@@ -1,7 +1,11 @@
-import { Badge } from '../../design/components/Controls';
+import { Text } from '../../design/components/Text';
 import { confidenceLabel, LOW_CONFIDENCE, type ReviewItem } from './reviewQueue';
 
-/** The AI's confidence in a transaction's category. Amber below 60%, red when there is no category. */
+/**
+ * The AI's confidence in a transaction's category, as one quiet word under the
+ * amount. Amber below 60%, red when there is no category, so only the ones
+ * worth checking stand out.
+ */
 export function ConfidencePill({
   item,
 }: {
@@ -10,12 +14,13 @@ export function ConfidencePill({
   const noCategory = !item.transfer && !item.txn.categoryId;
   const low = item.confidence < LOW_CONFIDENCE;
   return (
-    <Badge
-      label={confidenceLabel(item)}
-      tone={noCategory ? 'danger' : low ? 'pending' : 'neutral'}
-      icon={
-        item.transfer ? 'link' : item.txn.aiCategoryConfidence !== null ? 'sparkles' : undefined
-      }
-    />
+    <Text
+      variant="caption"
+      tone={noCategory ? 'danger' : low ? 'pending' : 'muted'}
+      numeric
+      numberOfLines={1}
+    >
+      {confidenceLabel(item)}
+    </Text>
   );
 }

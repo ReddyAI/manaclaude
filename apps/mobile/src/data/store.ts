@@ -1,6 +1,7 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { createContext, useMemo } from 'react';
 import type { FinanceDataset } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
+import { useStoreOrHeld } from './held';
 
 /**
  * The app's data store: one FinanceDataset, sample data for now. When the
@@ -37,9 +38,12 @@ export function subscribeFinance(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
+/** The dataset a screen out of sight still shows. Set by HoldWhileHidden only. */
+export const HeldFinance = createContext<FinanceDataset | null>(null);
+
 /** The whole dataset; re-renders when it changes. */
 export function useFinance(): FinanceDataset {
-  return useSyncExternalStore(subscribeFinance, getFinance, getFinance);
+  return useStoreOrHeld(HeldFinance, subscribeFinance, getFinance);
 }
 
 /**

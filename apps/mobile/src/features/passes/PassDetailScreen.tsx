@@ -1,22 +1,25 @@
 import { formatShortDate, passBalance, todayLocal, type Pass } from '@manaclaude/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { CodeImage } from '../../design/components/CodeImage';
 import { TextField } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
 import { Banner, EmptyState } from '../../design/components/Decor';
-import { Divider, HStack, VStack } from '../../design/components/Layout';
+import { Hero } from '../../design/components/Hero';
+import { HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
-import { BackAction } from '../planning/BackAction';
 import { canEncodeCode128, code128Modules } from './code128';
 import {
   bodyOf,
@@ -112,19 +115,9 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
   }, [ready, passes, config.scope]);
 
   const placeholder = (
-    <Screen
-      title={pass?.name ?? 'Pass'}
-      actions={<BackAction fallback="/passes" />}
-      testID="screen-pass"
-    >
+    <Screen title={pass?.name ?? 'Pass'} back="/passes" testID="screen-pass">
       {!ready ? (
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Gift cards and passes are saved on your backend. Set it up in Settings, Backend."
-          />
-        </Card>
+        <NeedsBackend why="Gift cards and passes are kept on your backend." />
       ) : error ? (
         <Banner tone="danger" icon="triangle-alert">
           <Text variant="caption" testID="pass-load-error">
@@ -207,22 +200,27 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
 
   const facts = [KIND_LABEL[pass.kind], pass.merchant].filter(Boolean).join(' · ');
   const entries = [...pass.entries].reverse();
-  return (
-    <Screen title={pass.name} actions={<BackAction fallback="/passes" />} testID="screen-pass">
-      <VStack gap="xs">
-        <Text variant="caption" tone="muted" testID="pass-facts">
-          {pass.archived ? `${facts} · Archived` : facts}
+  const factLine = (
+    <HStack gap="md" wrap>
+      <Text variant="label" tone="muted" testID="pass-facts">
+        {pass.archived ? `${facts} · Archived` : facts}
+      </Text>
+      {pass.expiresOn ? (
+        <Text variant="label" tone={TONE[expiryTone(pass.expiresOn, today)]} testID="pass-expiry">
+          {expiryText(pass.expiresOn, today)}
         </Text>
-        {pass.expiresOn ? (
-          <Text
-            variant="caption"
-            tone={TONE[expiryTone(pass.expiresOn, today)]}
-            testID="pass-expiry"
-          >
-            {expiryText(pass.expiresOn, today)}
-          </Text>
-        ) : null}
-      </VStack>
+      ) : null}
+    </HStack>
+  );
+  return (
+    <Screen title={pass.name} back="/passes" width="narrow" testID="screen-pass">
+      {balance !== null ? (
+        <Hero label="Left on the card" caption={factLine}>
+          <MoneyText amount={balance} currency={currency} size="hero" testID="pass-left" />
+        </Hero>
+      ) : (
+        factLine
+      )}
       {problem ? (
         <Banner tone="danger" icon="triangle-alert">
           <Text variant="caption" testID="pass-problem">
@@ -233,19 +231,14 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
       <CodeCard pass={pass} />
 
       {balance !== null ? (
-        <Card>
-          <VStack gap="md">
-            <VStack gap="xxs">
-              <Text variant="label" tone="muted">
-                Left on the card
-              </Text>
-              <MoneyText amount={balance} currency={currency} size="large" testID="pass-left" />
-            </VStack>
-            {entryKind ? (
+        <Section
+          title={
+            entryKind === null ? 'History' : entryKind === 'spend' ? 'Record a spend' : 'Add money'
+          }
+        >
+          {entryKind ? (
+            <View style={styles.pad}>
               <VStack gap="sm" testID="entry-form">
-                <Text variant="bodyStrong">
-                  {entryKind === 'spend' ? 'Record a spend' : 'Add money'}
-                </Text>
                 <TextField
                   label={`Amount (${currency})`}
                   value={entry.amount}
@@ -254,11 +247,11 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
                   error={entryTried ? entryCheck?.problems.amount : undefined}
                   testID="entry-amount"
                 />
-                <TextField
-                  label="Date (YYYY-MM-DD)"
+                <DateField
+                  label="Date"
                   value={entry.date}
-                  onChangeText={(date) => setEntry((d) => ({ ...d, date }))}
-                  autoCapitalize="none"
+                  onChange={(date) => setEntry((d) => ({ ...d, date }))}
+                  max={today}
                   error={entryTried ? entryCheck?.problems.date : undefined}
                   testID="entry-date"
                 />
@@ -281,7 +274,9 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
                   />
                 </HStack>
               </VStack>
-            ) : (
+            </View>
+          ) : (
+            <View style={styles.pad}>
               <HStack gap="sm" wrap>
                 <Button
                   label="Record a spend"
@@ -299,42 +294,31 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
                   testID="pass-add-money"
                 />
               </HStack>
-            )}
-            {entries.length > 0 ? (
-              <VStack gap="none">
-                <Divider />
-                {entries.map((e) => (
-                  <ListRow
-                    key={e.id}
-                    title={e.note ?? (e.amount < 0 ? 'Spent' : 'Added')}
-                    subtitle={formatShortDate(e.date, today)}
-                    trailing={
-                      <MoneyText
-                        amount={e.amount}
-                        currency={currency}
-                        size="small"
-                        colorize="flow"
-                        format={{ sign: 'always' }}
-                      />
-                    }
-                    testID={`entry-${e.id}`}
-                  />
-                ))}
-                <ListRow
-                  title="Starting balance"
-                  trailing={
-                    <MoneyText
-                      amount={pass.startingBalance ?? 0}
-                      currency={currency}
-                      size="small"
-                      tone="muted"
-                    />
-                  }
+            </View>
+          )}
+          {entries.map((e) => (
+            <ListRow
+              key={e.id}
+              title={e.note ?? (e.amount < 0 ? 'Spent' : 'Added')}
+              subtitle={formatShortDate(e.date, today)}
+              trailing={
+                <MoneyText
+                  amount={e.amount}
+                  currency={currency}
+                  colorize="flow"
+                  format={{ sign: 'always' }}
                 />
-              </VStack>
-            ) : null}
-          </VStack>
-        </Card>
+              }
+              testID={`entry-${e.id}`}
+            />
+          ))}
+          <ListRow
+            title="Starting balance"
+            trailing={
+              <MoneyText amount={pass.startingBalance ?? 0} currency={currency} tone="muted" />
+            }
+          />
+        </Section>
       ) : null}
 
       {pass.notes ? (
@@ -382,6 +366,7 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
   );
 }
 
-const styles = StyleSheet.create(() => ({
+const styles = StyleSheet.create((theme) => ({
   code: { fontFamily: MONO },
+  pad: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.sm },
 }));

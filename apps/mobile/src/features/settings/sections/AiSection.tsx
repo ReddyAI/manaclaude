@@ -5,7 +5,7 @@ import { ListRow } from '../../../design/components/ListRow';
 import { Switch } from '../../../design/components/Controls';
 import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { AiJobsSheet } from '../../ask/AiJobsSheet';
-import { goTo } from '../../planning/navigate';
+import { goTo } from '../../../navigation/navigate';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
@@ -15,8 +15,16 @@ const PROVIDERS: { value: AiProvider; label: string; note: string }[] = [
     label: 'Workers AI',
     note: 'Free daily allowance on your Cloudflare account',
   },
-  { value: 'anthropic', label: 'Anthropic', note: 'Your own API key, stored as a Worker secret' },
-  { value: 'openai', label: 'OpenAI', note: 'Your own API key, stored as a Worker secret' },
+  {
+    value: 'anthropic',
+    label: 'Anthropic',
+    note: 'Your own API key, stored as a secret on your backend',
+  },
+  {
+    value: 'openai',
+    label: 'OpenAI',
+    note: 'Your own API key, stored as a secret on your backend',
+  },
   {
     value: 'openai_compatible',
     label: 'OpenAI-compatible',
@@ -79,6 +87,7 @@ export function AiSection() {
               key={p.value}
               title={p.label}
               subtitle={p.note}
+              subtitleLines={2}
               onPress={() => updateSettings({ aiProvider: p.value })}
               trailing={
                 settings.aiProvider === p.value ? <Icon name="check" tone="accent" /> : null

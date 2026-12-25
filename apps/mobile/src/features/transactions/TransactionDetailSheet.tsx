@@ -1,33 +1,41 @@
 import { useState } from 'react';
 import { formatShortDate, type Transaction } from '@manaclaude/shared';
-import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Badge } from '../../design/components/Controls';
-import { Icon } from '../../design/components/Icon';
+import { IconBadge } from '../../design/components/Decor';
 import { Divider, HStack, VStack } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
-import { PressableScale } from '../../design/components/PressableScale';
+import { SheetActions, SheetConfirm, SheetRows } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { useOpened } from '../../design/useOpened';
 import { useFinance } from '../../data/store';
 import type { Lookups } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
-import { goTo } from '../planning/navigate';
-import { setCategory, setReviewed, undoSplit, type CashDeleteOutcome } from './actions';
-import { CashDeleteSection } from './CashDeleteSection';
+import { goTo } from '../../navigation/navigate';
+import { setCategory, setReviewed, undoSplit } from './actions';
 import { CategoryPicker } from './CategoryPicker';
+import { DetailRow } from './DetailRow';
 import { activeLink, suggestedLink, transferTitle } from './display';
 import { kindLabel } from './edit';
-import { EditTransactionSheet } from './EditTransactionSheet';
+import { EditTransactionSheet, type EditPart } from './EditTransactionSheet';
 import { LOW_CONFIDENCE } from './reviewQueue';
 import { ReceiptSection } from './ReceiptSection';
 import { OrderItemsSection } from '../orders/OrderItemsSection';
-import { TransferSection } from './TransferSection';
+import { LinkTransferButton, TransferSection } from './TransferSection';
+import { useCashDelete, type CashDeleted } from './useCashDelete';
+
+/** The bank's own text, when it says more than the name does. */
+function bankText(txn: Transaction): string | null {
+  const same = txn.rawName.trim().toLowerCase() === txn.name.trim().toLowerCase();
+  return same ? null : txn.rawName;
+}
 
 /**
- * Transaction detail (session A): amounts, category picker, linked transfer
- * with both sides and unlink, receipt with line items, split by items.
+ * Transaction detail (session A): the amount, what can be changed as tappable
+ * rows, a linked transfer with both sides, the receipt with its line items,
+ * and "Mark reviewed" always in reach at the foot.
  */
 export function TransactionDetailSheet({
   txn,
@@ -40,16 +48,18 @@ export function TransactionDetailSheet({
 }) {
   const data = useFinance();
   const [picking, setPicking] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [deleted, setDeleted] = useState<{
-    id: string;
-    outcome: Extract<CashDeleteOutcome, { kind: 'deleted' }>;
-  } | null>(null);
+  const [editing, setEditing] = useState<EditPart | null>(null);
+  const pickOpened = useOpened(picking);
+  const editOpened = useOpened(editing !== null);
+  const [deleted, setDeleted] = useState<{ id: string; outcome: CashDeleted } | null>(null);
   const gone = deleted && txn && deleted.id === txn.id ? deleted.outcome : null;
   const current = txn ? (lookups.transactionsById.get(txn.id) ?? txn) : null;
   // The edit form belongs to the transaction it was opened on.
-  if ((!current || gone) && editing) setEditing(false);
+  if ((!current || gone) && editing) setEditing(null);
   if ((!current || gone) && picking) setPicking(false);
+  const cash = useCashDelete(current, (outcome) => {
+    if (current) setDeleted({ id: current.id, outcome });
+  });
   const link = current ? activeLink(current, lookups) : null;
   const suggestion = current ? suggestedLink(current, lookups) : null;
   const children = current?.isSplitParent
@@ -60,7 +70,65 @@ export function TransactionDetailSheet({
     : undefined;
   const category = current?.categoryId ? lookups.categoriesById.get(current.categoryId) : undefined;
   const account = current ? lookups.accountsById.get(current.accountId) : undefined;
-  const canEditCategory = !!current && !link && !current.isSplitParent;
+  const bank = current ? bankText(current) : null;
+  const tags = current?.tagIds
+    .map((id) => data.tags.find((t) => t.id === id)?.name ?? 'A tag not on this device')
+    .join(', ');
+
+  const footer = gone ? (
+    <SheetActions>
+      <Button label="Done" onPress={onClose} fullWidth testID="cash-deleted-done" />
+    </SheetActions>
+  ) : !current ? null : cash.asking ? (
+    <SheetConfirm
+      question={`Delete "${current.name}" from your backend for good? The cash balance moves back by what this entry did to it. Its receipt, if any, is kept.`}
+      label="Delete"
+      loading={cash.busy}
+      onConfirm={cash.confirm}
+      onKeep={cash.keep}
+      testID="cash-delete-confirm"
+      questionTestID="cash-delete-ask"
+    />
+  ) : cash.unsure ? (
+    <SheetActions
+      note={
+        <Text variant="caption" tone="danger" testID="cash-delete-unsure">
+          {cash.unsure}
+        </Text>
+      }
+    >
+      <Button
+        label="Check again"
+        variant="secondary"
+        loading={cash.busy}
+        onPress={cash.checkAgain}
+        fullWidth
+        testID="cash-delete-check"
+      />
+    </SheetActions>
+  ) : (
+    <SheetActions
+      note={
+        cash.refusal ? (
+          <Text variant="caption" tone="danger" testID="cash-delete-refused">
+            {cash.refusal}
+          </Text>
+        ) : null
+      }
+    >
+      <Button
+        label={current.reviewed ? 'Mark as not reviewed' : 'Mark reviewed'}
+        icon={current.reviewed ? undefined : 'check'}
+        variant={current.reviewed ? 'secondary' : 'primary'}
+        onPress={() => {
+          if (!current.reviewed) haptic('confirm');
+          setReviewed(current.id, !current.reviewed);
+        }}
+        fullWidth
+        testID="toggle-reviewed"
+      />
+    </SheetActions>
+  );
 
   return (
     <>
@@ -76,11 +144,12 @@ export function TransactionDetailSheet({
                 : current.name
               : ''
         }
-        scrollable
+        placement="drawer"
+        footer={footer}
         testID="transaction-detail"
       >
         {gone ? (
-          <VStack gap="md" style={styles.body} testID="cash-deleted">
+          <VStack gap="md" testID="cash-deleted">
             <Text variant="body" testID="cash-deleted-text">
               {gone.text}
             </Text>
@@ -106,10 +175,9 @@ export function TransactionDetailSheet({
                 </HStack>
               </VStack>
             ) : null}
-            <Button label="Done" onPress={onClose} fullWidth testID="cash-deleted-done" />
           </VStack>
         ) : current ? (
-          <VStack gap="md" style={styles.body}>
+          <VStack gap="lg">
             <VStack gap="xs" align="center">
               <Amount
                 amount={current.amount}
@@ -130,6 +198,9 @@ export function TransactionDetailSheet({
                   />
                 </Text>
               ) : null}
+              <Text variant="caption" tone="muted" align="center" testID="transaction-when-where">
+                {[formatShortDate(current.date), account?.name ?? 'Unknown account'].join(' · ')}
+              </Text>
               <HStack gap="xs" wrap justify="center">
                 {current.pending ? <Badge label="Pending" tone="pending" /> : null}
                 {current.excluded ? <Badge label="Left out of reports" tone="neutral" /> : null}
@@ -147,64 +218,49 @@ export function TransactionDetailSheet({
                 ) : null}
               </HStack>
             </VStack>
-            <Divider />
-            <Field label="Date" value={formatShortDate(current.date)} />
-            <Field label="Account" value={account?.name ?? 'Unknown'} />
-            {!link ? (
-              canEditCategory ? (
-                <PressableScale
+
+            <SheetRows>
+              {link || current.isSplitParent ? null : (
+                <DetailRow
+                  label="Category"
+                  value={category?.name ?? null}
+                  empty="Pick a category"
+                  leading={
+                    category ? (
+                      <IconBadge icon={category.icon} color={category.color} size="sm" />
+                    ) : undefined
+                  }
                   onPress={() => setPicking(true)}
-                  pressHaptic="tap"
-                  accessibilityLabel={`Category ${category?.name ?? 'Uncategorized'}. Change.`}
                   testID="change-category"
-                >
-                  <HStack justify="space-between">
-                    <Text variant="body" tone="muted">
-                      Category
-                    </Text>
-                    <HStack gap="xs">
-                      <Text variant="body" tone={category ? 'default' : 'pending'}>
-                        {category?.name ?? 'Uncategorized'}
-                      </Text>
-                      <Icon name="chevron-right" size="sm" tone="faint" />
-                    </HStack>
-                  </HStack>
-                </PressableScale>
-              ) : (
-                <Field label="Category" value={category?.name ?? 'Uncategorized'} />
-              )
-            ) : null}
-            <Field label="Bank description" value={current.rawName} />
-            {current.kind !== 'regular' ? (
-              <Field label="Kind" value={kindLabel(current.kind)} />
-            ) : null}
-            {current.tagIds.length > 0 ? (
-              <Field
-                label="Tags"
-                value={current.tagIds
-                  .map(
-                    (id) => data.tags.find((t) => t.id === id)?.name ?? 'A tag not on this device',
-                  )
-                  .join(', ')}
+                />
+              )}
+              {current.isSplitParent ? null : (
+                <DetailRow
+                  label="Tags"
+                  value={tags || null}
+                  empty="Add a tag"
+                  onPress={() => setEditing('tags')}
+                  testID="change-tags"
+                />
+              )}
+              <DetailRow
+                label="Notes"
+                value={current.notes || null}
+                empty="Add a note"
+                onPress={() => setEditing('notes')}
+                testID="change-notes"
               />
-            ) : null}
-            {current.notes ? <Field label="Notes" value={current.notes} /> : null}
-            <HStack>
-              <Button
-                label="Edit"
-                icon="sliders-horizontal"
-                variant="secondary"
-                size="sm"
-                onPress={() => setEditing(true)}
-                testID="edit-transaction"
-              />
-            </HStack>
+              {current.kind === 'regular' ? null : (
+                <DetailRow label="Kind" value={kindLabel(current.kind)} />
+              )}
+              {bank ? <DetailRow label="Bank text" value={bank} /> : null}
+            </SheetRows>
 
             <TransferSection txn={current} link={link} suggestion={suggestion} lookups={lookups} />
 
             {children.length > 0 ? (
               <VStack gap="sm" testID="split-children">
-                <Text variant="label" tone="muted" uppercase>
+                <Text variant="label" tone="muted">
                   Split into
                 </Text>
                 {children.map((c) => (
@@ -243,29 +299,44 @@ export function TransactionDetailSheet({
               <ReceiptSection txn={current} receipt={receipt} />
             ) : null}
 
-            <CashDeleteSection
-              txn={current}
-              onDeleted={(outcome) => setDeleted({ id: current.id, outcome })}
-            />
-
-            <Button
-              label={current.reviewed ? 'Mark as not reviewed' : 'Mark reviewed'}
-              icon={current.reviewed ? undefined : 'check'}
-              variant={current.reviewed ? 'secondary' : 'primary'}
-              onPress={() => {
-                if (!current.reviewed) haptic('confirm');
-                setReviewed(current.id, !current.reviewed);
-              }}
-              fullWidth
-              testID="toggle-reviewed"
-            />
+            <Divider />
+            <VStack gap="sm">
+              <HStack gap="sm" wrap>
+                <Button
+                  label="Edit"
+                  icon="pencil"
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => setEditing('all')}
+                  testID="edit-transaction"
+                />
+                <LinkTransferButton txn={current} link={link} suggestion={suggestion} />
+                {cash.offer && !cash.asking ? (
+                  <Button
+                    label="Delete"
+                    variant="danger"
+                    size="sm"
+                    onPress={() => {
+                      haptic('tap');
+                      cash.ask();
+                    }}
+                    testID="cash-delete-start"
+                  />
+                ) : null}
+              </HStack>
+              {cash.todo ? (
+                <Text variant="caption" tone="muted" testID="cash-delete-todo">
+                  {cash.todo}
+                </Text>
+              ) : null}
+            </VStack>
           </VStack>
         ) : null}
       </BottomSheet>
-      {current && !gone ? (
-        <EditTransactionSheet txn={current} visible={editing} onClose={() => setEditing(false)} />
+      {current && !gone && editOpened ? (
+        <EditTransactionSheet txn={current} part={editing} onClose={() => setEditing(null)} />
       ) : null}
-      {current && !gone ? (
+      {current && !gone && pickOpened ? (
         <CategoryPicker
           visible={picking}
           onClose={() => setPicking(false)}
@@ -280,21 +351,3 @@ export function TransactionDetailSheet({
     </>
   );
 }
-
-function Field({ label, value }: { label: string; value: string }) {
-  return (
-    <HStack justify="space-between" align="flex-start">
-      <Text variant="body" tone="muted">
-        {label}
-      </Text>
-      <Text variant="body" style={styles.value} align="right">
-        {value}
-      </Text>
-    </HStack>
-  );
-}
-
-const styles = StyleSheet.create((theme) => ({
-  body: { paddingBottom: theme.space.md },
-  value: { flex: 1, marginLeft: theme.space.lg },
-}));

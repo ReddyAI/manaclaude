@@ -9,6 +9,7 @@ import { renderScreen } from '../../planning/__tests__/helpers';
 import { PassDetailScreen } from '../PassDetailScreen';
 import { PassesScreen } from '../PassesScreen';
 import { getPassesState, loadPasses, resetPassesForTests } from '../passesStore';
+import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 const mockParams = { id: 'pass_gc' };
 jest.mock('expo-router', () => ({
@@ -112,11 +113,8 @@ describe('the list of passes', () => {
     setBackendConfigForTests({ token: '' });
     await renderScreen(<PassesScreen now={NOW} />);
     expect(screen.getByTestId('passes-no-backend')).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Gift cards and passes are saved on your backend. Set it up in Settings, Backend.',
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText('Gift cards and passes are kept on your backend.')).toBeTruthy();
+    expect(screen.getByLabelText('Set it up')).toBeTruthy();
     expect(backend.calls).toHaveLength(0);
   });
 
@@ -143,7 +141,7 @@ describe('the list of passes', () => {
     });
   });
 
-  it('says when there are none, and when the Worker is too old for passes', async () => {
+  it('says when there are none, and when the backend is too old for passes', async () => {
     worker({ [LIST]: () => json(200, { passes: [] }) });
     const empty = await renderScreen(<PassesScreen now={NOW} />);
     await waitFor(() => expect(screen.getByTestId('passes-empty')).toBeTruthy());
@@ -155,7 +153,7 @@ describe('the list of passes', () => {
     await renderScreen(<PassesScreen now={NOW} />);
     await waitFor(() =>
       expect(text('passes-error')).toBe(
-        'Your Worker does not keep gift cards and passes yet. Deploy the latest backend to use them.',
+        'Your backend does not keep gift cards and passes yet. Deploy the latest backend to use them.',
       ),
     );
   });
@@ -170,7 +168,7 @@ describe('the list of passes', () => {
     await type('pass-merchant', 'Invented Cafe');
     await type('pass-code', '778899');
     await type('pass-balance', '20');
-    await type('pass-expires', '2027-12-31');
+    await pickDate('pass-expires', '2027-12-31');
     await press('pass-save');
     expect(backend.sent(PUT('pass_test_new'))[0]!.body).toEqual({
       kind: 'gift_card',
@@ -269,7 +267,7 @@ describe('one pass', () => {
     expect(screen.getByTestId('pass-left').props.children).toBe('$30.00');
   });
 
-  it('puts the balance back and says why when the Worker refuses a top-up', async () => {
+  it('puts the balance back and says why when the backend refuses a top-up', async () => {
     worker({
       [PUT('pass_gc')]: () =>
         json(409, {

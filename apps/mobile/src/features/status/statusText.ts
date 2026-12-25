@@ -36,7 +36,7 @@ export function nightlyLine(status: WorkerStatusResponse): StatusLine {
   const night = formatShortDate(day, today);
   if (day < addDays(today, -2))
     return {
-      text: `The night jobs have not moved since the night of ${night}. Check the Worker's logs in Cloudflare.`,
+      text: `The night jobs have not moved since the night of ${night}. Check the backend's logs in Cloudflare.`,
       tone: 'pending',
     };
   if (phase === 'done') return { text: `Finished for the night of ${night}.`, tone: 'muted' };

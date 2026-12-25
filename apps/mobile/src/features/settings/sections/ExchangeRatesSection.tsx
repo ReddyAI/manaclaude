@@ -110,12 +110,12 @@ export function ExchangeRatesSection() {
         }
         description={
           !ready
-            ? 'Rates are fetched by your Worker. Enter its address and token in Settings, Backend.'
+            ? 'Rates are fetched by your backend. Enter its address and token in Settings, Backend.'
             : latest?.asOf
-              ? `Published ${utcText(latest.asOf)}${latest.source ? ` by ${SOURCE_LABEL[latest.source] ?? latest.source}` : ''}. The Worker fetches new rates every hour.`
+              ? `Published ${utcText(latest.asOf)}${latest.source ? ` by ${SOURCE_LABEL[latest.source] ?? latest.source}` : ''}. The backend fetches new rates every hour.`
               : error
                 ? `The rate could not be loaded. ${error}`
-                : 'The Worker fetches new rates every hour.'
+                : 'The backend fetches new rates every hour.'
         }
         below
         control={
@@ -148,8 +148,8 @@ export function ExchangeRatesSection() {
           label="How far back day rates go"
           description={
             backend.mode === 'live'
-              ? 'Reports convert each transaction with the rate on its day, or the nearest one your Worker has.'
-              : "Shown once your Worker's data has loaded; the app is showing sample data now."
+              ? 'Reports convert each transaction with the rate on its day, or the nearest one your backend has.'
+              : "Shown once your backend's data has loaded; the app is showing sample data now."
           }
           below
           control={
@@ -182,7 +182,7 @@ export function ExchangeRatesSection() {
       {ready && live && progressLines.length > 0 ? (
         <SettingsRow
           label="Past rates checked each night"
-          description="Your Worker fetches past day rates from the European Central Bank in small steps each night, back to your oldest transaction."
+          description="Your backend fetches past day rates from the European Central Bank in small steps each night, back to your oldest transaction."
           below
           control={
             <VStack gap="xxs" testID="fx-backfill">

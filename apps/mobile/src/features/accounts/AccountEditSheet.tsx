@@ -2,8 +2,11 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Account, AccountDetailResponse } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Chip, SegmentedControl, Switch, TextField } from '../../design/components/Controls';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
+import { ChipSet, Form, FormGroup, SwitchRow } from '../../design/components/Form';
+import { VStack } from '../../design/components/Layout';
+import { FieldsToFix, SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -104,8 +107,8 @@ export function AccountEditSheet({
         show(res, null);
         setNotice(
           after.why === 'lost'
-            ? "Your Worker's answer was lost, but it has your change."
-            : 'Your Worker already has this change.',
+            ? "Your backend's answer was lost, but it has your change."
+            : 'Your backend already has this change.',
         );
         setPhase(isProviderAccount(res.account) ? 'readonly' : 'saved');
         putAccountInData(res.account, { reload: true });
@@ -115,8 +118,8 @@ export function AccountEditSheet({
       show(
         res,
         after.why === 'changed'
-          ? 'This account was changed somewhere else after you opened it, so nothing was saved. The form now shows what your Worker has. Make your change again and tap Save.'
-          : "Your Worker's answer was lost and it does not have your change, so nothing was saved. The form now shows what your Worker has. Make your change again and tap Save.",
+          ? 'This account was changed somewhere else after you opened it, so nothing was saved. The form now shows what your backend has. Make your change again and tap Save.'
+          : "Your backend's answer was lost and it does not have your change, so nothing was saved. The form now shows what your backend has. Make your change again and tap Save.",
       );
     } catch (e) {
       if (mine !== session.current || isSuperseded(e)) return;
@@ -181,6 +184,7 @@ export function AccountEditSheet({
       setTried(false);
       setPhase('saved');
       putAccountInData(res.account, { reload: true });
+      onClose();
     } catch (e) {
       if (mine !== session.current || isSuperseded(e)) return;
       if (e instanceof BackendError && e.status === 409 && e.code === 'account_changed') {
@@ -207,75 +211,107 @@ export function AccountEditSheet({
   };
 
   const liveCurrency = account?.currency ?? '';
+  const editable = !!account && !!draft && !!check;
+  const footer =
+    phase === 'gone' || phase === 'readonly' ? (
+      <SheetActions>
+        <Button label="Close" variant="secondary" onPress={onClose} fullWidth />
+      </SheetActions>
+    ) : phase === 'load-failed' ? (
+      <SheetActions>
+        <Button
+          label="Try again"
+          variant="secondary"
+          onPress={() => void load()}
+          fullWidth
+          testID="account-edit-retry"
+        />
+      </SheetActions>
+    ) : phase === 'unsure' ? (
+      <SheetActions>
+        <Button
+          label="Check again"
+          variant="secondary"
+          onPress={() => {
+            const edit = pendingEdit.current;
+            void load(edit ? { edit, why: 'lost' } : undefined);
+          }}
+          fullWidth
+          testID="account-edit-check"
+        />
+      </SheetActions>
+    ) : phase !== 'loading' && editable ? (
+      <SheetActions
+        note={
+          <>
+            <FieldsToFix show={tried && Object.values(check.problems).some(Boolean)} />
+            {notice ? (
+              <Text
+                variant="body"
+                tone={phase === 'saved' ? 'income' : 'pending'}
+                testID="account-edit-notice"
+              >
+                {notice}
+              </Text>
+            ) : null}
+            {phase === 'saved' ? (
+              <Text variant="body" tone="income" testID="account-edit-saved">
+                Saved.
+              </Text>
+            ) : null}
+            {problem ? (
+              <Text variant="caption" tone="danger" testID="account-edit-problem">
+                {problem}
+              </Text>
+            ) : null}
+          </>
+        }
+      >
+        {phase === 'saved' && check.unchanged ? (
+          <Button label="Done" onPress={onClose} fullWidth testID="account-edit-done" />
+        ) : (
+          <Button
+            label="Save"
+            loading={phase === 'saving'}
+            disabled={check.unchanged}
+            onPress={() => void save()}
+            fullWidth
+            testID="account-edit-save"
+          />
+        )}
+      </SheetActions>
+    ) : null;
+
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
       title="Edit account"
-      scrollable
+      footer={footer}
       testID="account-edit-sheet"
     >
       {phase === 'loading' ? (
         <Text variant="body" tone="muted" testID="account-edit-loading">
-          Reading the account from your Worker...
+          Reading the account from your backend...
         </Text>
       ) : phase === 'gone' ? (
-        <VStack gap="md">
-          <Text variant="body" testID="account-edit-gone">
-            This account is no longer on your Worker. Nothing was changed.
-          </Text>
-          <Button label="Close" variant="secondary" onPress={onClose} />
-        </VStack>
+        <Text variant="body" testID="account-edit-gone">
+          This account is no longer on your backend. Nothing was changed.
+        </Text>
       ) : phase === 'load-failed' ? (
-        <VStack gap="md">
-          <Text variant="body" tone="danger" testID="account-edit-load-failed">
-            {`The account could not be read, so it can't be edited yet. ${problem ?? ''}`}
-          </Text>
-          <Button
-            label="Try again"
-            variant="secondary"
-            onPress={() => void load()}
-            testID="account-edit-retry"
-          />
-        </VStack>
+        <Text variant="body" tone="danger" testID="account-edit-load-failed">
+          {`The account could not be read, so it can't be edited yet. ${problem ?? ''}`}
+        </Text>
       ) : phase === 'unsure' ? (
-        <VStack gap="md">
-          <Text variant="body" tone="danger" testID="account-edit-unsure">
-            {`Your Worker did not answer, so it is not known whether your change was saved. Check again before changing anything. ${problem ?? ''}`}
-          </Text>
-          <Button
-            label="Check again"
-            variant="secondary"
-            onPress={() => {
-              const edit = pendingEdit.current;
-              void load(edit ? { edit, why: 'lost' } : undefined);
-            }}
-            testID="account-edit-check"
-          />
-        </VStack>
+        <Text variant="body" tone="danger" testID="account-edit-unsure">
+          {`Your backend did not answer, so it is not known whether your change was saved. Check again before changing anything. ${problem ?? ''}`}
+        </Text>
       ) : phase === 'readonly' && account ? (
-        <VStack gap="md">
-          <Text variant="body" testID="account-edit-readonly">
-            {readOnlyReason(account, data.connections)}
-          </Text>
-          <Button label="Close" variant="secondary" onPress={onClose} />
-        </VStack>
+        <Text variant="body" testID="account-edit-readonly">
+          {readOnlyReason(account, data.connections)}
+        </Text>
       ) : account && draft && check ? (
-        <VStack gap="md">
-          {notice ? (
-            <Text
-              variant="body"
-              tone={phase === 'saved' ? 'income' : 'pending'}
-              testID="account-edit-notice"
-            >
-              {notice}
-            </Text>
-          ) : null}
-          {phase === 'saved' ? (
-            <Text variant="body" tone="income" testID="account-edit-saved">
-              Saved.
-            </Text>
-          ) : null}
+        <Form>
           <TextField
             label="Name"
             value={draft.name}
@@ -284,42 +320,33 @@ export function AccountEditSheet({
             error={tried || draft.name !== account.name ? check.problems.name : undefined}
             testID="account-edit-name"
           />
-          <VStack gap="xs">
-            <Text variant="label" tone="muted">
-              Kind
-            </Text>
-            {lock ? (
-              <Text variant="caption" tone="muted" testID="account-edit-kind-locked">
-                {`${KIND_LABEL[account.type]}. ${lock}`}
-              </Text>
-            ) : (
-              <>
-                <HStack gap="xs" wrap>
-                  {NON_CASH_KINDS.map((t) => (
-                    <Chip
-                      key={t}
-                      label={KIND_LABEL[t]}
-                      selected={draft.type === t}
-                      onPress={() => set({ type: t })}
-                      testID={`account-edit-kind-${t}`}
-                    />
-                  ))}
-                </HStack>
-                <Text variant="caption" tone="faint">
-                  Changing the kind does not flip the sign of the balance or of any transaction.
-                </Text>
-              </>
-            )}
-            {check.problems.type ? (
-              <Text variant="caption" tone="danger">
-                {check.problems.type}
-              </Text>
-            ) : null}
-          </VStack>
-          <VStack gap="xs">
-            <Text variant="label" tone="muted">
-              {`${balanceLabel(draft.type)} now`}
-            </Text>
+          {lock ? (
+            <FormGroup
+              label="Kind"
+              note={`${KIND_LABEL[account.type]}. ${lock}`}
+              noteTestID="account-edit-kind-locked"
+              error={check.problems.type}
+            />
+          ) : (
+            <FormGroup
+              label="Kind"
+              note="Changing the kind does not flip the sign of the balance or of any transaction."
+              error={check.problems.type}
+            >
+              <ChipSet>
+                {NON_CASH_KINDS.map((t) => (
+                  <Chip
+                    key={t}
+                    label={KIND_LABEL[t]}
+                    selected={draft.type === t}
+                    onPress={() => set({ type: t })}
+                    testID={`account-edit-kind-${t}`}
+                  />
+                ))}
+              </ChipSet>
+            </FormGroup>
+          )}
+          <FormGroup label={`${balanceLabel(draft.type)} now`}>
             <SegmentedControl
               accessibilityLabel="Do you know the balance now?"
               value={draft.balance}
@@ -329,30 +356,32 @@ export function AccountEditSheet({
                 { value: 'unknown', label: 'Unknown' },
               ]}
             />
-          </VStack>
+          </FormGroup>
           {draft.balance === 'known' ? (
             <>
-              <TextField
-                label={`${balanceLabel(draft.type)} (${liveCurrency})`}
-                value={draft.amount}
-                onChangeText={(amount) => set({ amount })}
-                keyboardType="numbers-and-punctuation"
-                placeholder="0.00"
-                error={tried ? check.problems.amount : undefined}
-                testID="account-edit-amount"
-              />
-              <Text variant="caption" tone="faint">
-                {draft.type === 'cash'
-                  ? 'The cash you hold now.'
-                  : balanceLabel(draft.type) === 'Amount owed'
-                    ? 'What you owe, as a positive number. A credit in your favour is negative.'
-                    : 'What the account holds. Overdrawn is negative.'}
-              </Text>
-              <TextField
-                label="True on (YYYY-MM-DD)"
+              <VStack gap="xs">
+                <TextField
+                  label={`${balanceLabel(draft.type)} (${liveCurrency})`}
+                  value={draft.amount}
+                  onChangeText={(amount) => set({ amount })}
+                  keyboardType="numbers-and-punctuation"
+                  placeholder="0.00"
+                  error={tried ? check.problems.amount : undefined}
+                  testID="account-edit-amount"
+                />
+                <Text variant="caption" tone="muted">
+                  {draft.type === 'cash'
+                    ? 'The cash you hold now.'
+                    : balanceLabel(draft.type) === 'Amount owed'
+                      ? 'What you owe, as a positive number. A credit in your favour is negative.'
+                      : 'What the account holds. Overdrawn is negative.'}
+                </Text>
+              </VStack>
+              <DateField
+                label="True on"
                 value={draft.asOfDate}
-                onChangeText={(asOfDate) => set({ asOfDate })}
-                placeholder={today}
+                onChange={(asOfDate) => set({ asOfDate })}
+                max={today}
                 error={tried || check.problems.date ? check.problems.date : undefined}
                 testID="account-edit-date"
               />
@@ -363,31 +392,22 @@ export function AccountEditSheet({
               until you enter one. Transactions and imports do not change that.
             </Text>
           )}
-          <VStack gap="xs">
-            <HStack gap="md" align="center" justify="space-between">
-              <VStack gap="xxs" flex={1}>
-                <Text variant="bodyStrong">Count in net worth</Text>
-                <Text variant="caption" tone="muted" testID="account-edit-networth-note">
-                  {draft.balance === 'unknown'
-                    ? 'An unknown balance is always left out of net worth.'
-                    : check.balanceChanged
-                      ? 'You are changing the balance. Choose whether this balance counts in net worth.'
-                      : 'Whether this account adds to (or, for a debt, takes from) your net worth.'}
-                </Text>
-              </VStack>
-              <Switch
-                value={draft.balance === 'known' && draft.includeInNetWorth}
-                onValueChange={(includeInNetWorth) => set({ includeInNetWorth })}
-                disabled={draft.balance === 'unknown'}
-                accessibilityLabel="Count in net worth"
-                testID="account-edit-networth"
-              />
-            </HStack>
-          </VStack>
-          <VStack gap="xs">
-            <Text variant="label" tone="muted">
-              Opening balance
-            </Text>
+          <SwitchRow
+            title="Count in net worth"
+            note={
+              draft.balance === 'unknown'
+                ? 'An unknown balance is always left out of net worth.'
+                : check.balanceChanged
+                  ? 'You are changing the balance. Choose whether this balance counts in net worth.'
+                  : 'Whether this account adds to (or, for a debt, takes from) your net worth.'
+            }
+            noteTestID="account-edit-networth-note"
+            value={draft.balance === 'known' && draft.includeInNetWorth}
+            onValueChange={(includeInNetWorth) => set({ includeInNetWorth })}
+            disabled={draft.balance === 'unknown'}
+            testID="account-edit-networth"
+          />
+          <FormGroup label="Opening balance">
             <SegmentedControl
               accessibilityLabel="Record a past balance?"
               value={draft.opening}
@@ -414,11 +434,11 @@ export function AccountEditSheet({
                   error={tried ? check.problems.openingAmount : undefined}
                   testID="account-edit-opening-amount"
                 />
-                <TextField
-                  label="Opening date (YYYY-MM-DD)"
+                <DateField
+                  label="Opening date"
                   value={draft.openingDate}
-                  onChangeText={(openingDate) => set({ openingDate })}
-                  placeholder={today}
+                  onChange={(openingDate) => set({ openingDate })}
+                  max={today}
                   error={
                     tried || check.problems.openingDate ? check.problems.openingDate : undefined
                   }
@@ -426,53 +446,29 @@ export function AccountEditSheet({
                 />
               </>
             ) : null}
-            <Text variant="caption" tone="faint" testID="account-edit-opening-note">
+            <Text variant="caption" tone="muted" testID="account-edit-opening-note">
               What the account held on an earlier day. It does not change the balance now, and on
               the same day the balance now wins.
             </Text>
-          </VStack>
+          </FormGroup>
           {account.type === 'cash' ? (
-            <HStack gap="md" align="center" justify="space-between">
-              <VStack gap="xxs" flex={1}>
-                <Text variant="bodyStrong">{`Default ${account.currency} wallet`}</Text>
-                <Text variant="caption" tone="muted" testID="account-edit-default-note">
-                  {defaultCashLock(account) ??
-                    `Quick ${account.currency} cash entries and ATM withdrawals go to this wallet instead of the current default.`}
-                </Text>
-              </VStack>
-              <Switch
-                value={draft.defaultCash}
-                onValueChange={(defaultCash) => set({ defaultCash })}
-                disabled={defaultCashLock(account) !== null}
-                accessibilityLabel={`Default ${account.currency} wallet`}
-                testID="account-edit-default-cash"
-              />
-            </HStack>
+            <SwitchRow
+              title={`Default ${account.currency} wallet`}
+              note={
+                defaultCashLock(account) ??
+                `Quick ${account.currency} cash entries and ATM withdrawals go to this wallet instead of the current default.`
+              }
+              noteTestID="account-edit-default-note"
+              value={draft.defaultCash}
+              onValueChange={(defaultCash) => set({ defaultCash })}
+              disabled={defaultCashLock(account) !== null}
+              testID="account-edit-default-cash"
+            />
           ) : null}
-          <Text variant="caption" tone="faint">
+          <Text variant="caption" tone="muted">
             {`The currency (${account.currency}) cannot be changed. A new balance does not add a transaction.`}
           </Text>
-          {problem ? (
-            <Text variant="caption" tone="danger" testID="account-edit-problem">
-              {problem}
-            </Text>
-          ) : null}
-          {tried && check.unchanged ? (
-            <Text variant="caption" tone="muted" testID="account-edit-nothing">
-              Nothing has changed yet.
-            </Text>
-          ) : null}
-          <HStack gap="sm">
-            <Button
-              label="Save"
-              loading={phase === 'saving'}
-              disabled={phase === 'saved' && check.unchanged}
-              onPress={() => void save()}
-              testID="account-edit-save"
-            />
-            <Button label="Close" variant="secondary" onPress={onClose} />
-          </HStack>
-        </VStack>
+        </Form>
       ) : null}
     </BottomSheet>
   );

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { json, settle } from '../../../data/backend/__tests__/helpers';
@@ -6,6 +6,7 @@ import { resetBackendForTests } from '../../../data/backend/sync';
 import { setFinance } from '../../../data/store';
 import { goLive } from '../../transactions/__tests__/live';
 import { AccountDetailScreen } from '../AccountDetailScreen';
+import { renderScreen } from '../../planning/__tests__/helpers';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
@@ -49,21 +50,21 @@ describe('the account page', () => {
   it('says why a connected account cannot be edited, and offers nothing', async () => {
     backend = await goLive(data);
     mockParams = { id: 'acc_checking' };
-    await render(<AccountDetailScreen />);
+    await renderScreen(<AccountDetailScreen />);
     expect(screen.getByTestId('account-read-only').props.children).toMatch(/can't be changed here/);
     expect(screen.queryByTestId('account-edit')).toBeNull();
     expect(screen.queryByTestId('account-remove')).toBeNull();
   });
 
-  it('offers Edit and Remove for an account with no connection once the Worker’s data is on screen', async () => {
+  it('offers Edit and Remove for an account with no connection once the backend’s data is on screen', async () => {
     mockParams = { id: 'acc_nre' };
-    await render(<AccountDetailScreen />);
+    await renderScreen(<AccountDetailScreen />);
     // Sample data: nothing can be sent.
     expect(screen.getByTestId('account-edit-needs-backend')).toBeTruthy();
     expect(screen.queryByTestId('account-edit')).toBeNull();
     screen.unmount();
     backend = await goLive(data);
-    await render(<AccountDetailScreen />);
+    await renderScreen(<AccountDetailScreen />);
     expect(screen.getByTestId('account-edit')).toBeTruthy();
     expect(screen.getByTestId('account-remove')).toBeTruthy();
   });
@@ -101,7 +102,7 @@ describe('the account page', () => {
         }),
     });
     mockParams = { id: 'acc_cash_inr' };
-    await render(<AccountDetailScreen />);
+    await renderScreen(<AccountDetailScreen />);
     await fireEvent.press(screen.getByTestId('account-remove'));
     await settle();
     await fireEvent.press(screen.getByTestId('remove-confirm'));

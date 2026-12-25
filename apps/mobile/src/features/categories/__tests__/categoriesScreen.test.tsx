@@ -78,6 +78,10 @@ async function open() {
   await waitFor(() => expect(screen.getByTestId('category-row-cat_groceries')).toBeTruthy());
 }
 
+/** A sheet that saved slides away and is gone. */
+const closed = (sheet: string) =>
+  waitFor(() => expect(screen.queryByTestId(sheet)).toBeNull(), { timeout: 3000 });
+
 beforeEach(() => {
   jest.clearAllMocks();
   live.mockReturnValue(true);
@@ -97,7 +101,7 @@ describe('categories screen', () => {
     expect(backend.calls).toHaveLength(0);
   });
 
-  it("lists the Worker's categories by group, in order, with the archived ones apart", async () => {
+  it("lists the backend's categories by group, in order, with the archived ones apart", async () => {
     worker();
     await open();
     expect(backend.sent(GET)).toHaveLength(1);
@@ -106,6 +110,9 @@ describe('categories screen', () => {
     expect(screen.getByTestId('category-group-grp_income')).toBeTruthy();
     expect(screen.getByTestId('category-archived')).toBeTruthy();
     expect(screen.getByTestId('category-restore-cat_old')).toBeTruthy();
+    // The arrows show only while the order is being changed.
+    expect(screen.queryByTestId('category-up-cat_dining')).toBeNull();
+    await press('categories-order');
     expect(screen.queryByTestId('category-up-cat_old')).toBeNull();
     // First and last of a group cannot move further.
     expect(screen.getByTestId('category-up-cat_groceries').props.accessibilityState.disabled).toBe(
@@ -121,8 +128,8 @@ describe('categories screen', () => {
     await open();
     await press('category-row-cat_dining');
     await fireEvent.changeText(screen.getByTestId('category-name'), '  Restaurants ');
-    await press('category-save-name');
-    await waitFor(() => expect(screen.getByTestId('category-notice')).toBeTruthy());
+    await press('category-save');
+    await closed('category-sheet');
     const sent = backend.sent('PATCH /v1/categories/cat_dining');
     expect(sent).toHaveLength(1);
     expect(sent[0]!.body).toEqual({ name: 'Restaurants' });
@@ -138,8 +145,59 @@ describe('categories screen', () => {
     await press('category-row-cat_dining');
     await fireEvent.changeText(screen.getByTestId('category-name'), 'coffee');
     expect(screen.getByText('This group already has "Coffee".')).toBeTruthy();
-    await press('category-save-name');
+    expect(screen.getByTestId('category-save').props.accessibilityState.disabled).toBe(true);
+    await press('category-save');
     expect(backend.sent('PATCH /v1/categories/cat_dining')).toHaveLength(0);
+  });
+
+  it('saves everything changed on the sheet with one PATCH, and nothing else', async () => {
+    worker();
+    await open();
+    await press('category-row-cat_dining');
+    // Nothing to save yet.
+    expect(screen.getByTestId('category-save').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByTestId('category-name'), 'Restaurants');
+    await press('category-edit-color-c5');
+    await press('category-edit-group-grp_lifestyle');
+    await press('category-budget');
+    await press('category-save');
+    await closed('category-sheet');
+    const sent = backend.sent('PATCH /v1/categories/cat_dining');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toEqual({
+      name: 'Restaurants',
+      color: 'c5',
+      groupId: 'grp_lifestyle',
+      excludeFromBudget: true,
+    });
+  });
+
+  it('keeps the sheet and what was typed when the backend refuses a change', async () => {
+    worker({
+      'PATCH /v1/categories/cat_dining': () =>
+        json(409, {
+          error: 'duplicate_category',
+          message: 'Choose a distinct name in this group.',
+        }),
+    });
+    await open();
+    await press('category-row-cat_dining');
+    await fireEvent.changeText(screen.getByTestId('category-name'), 'Restaurants');
+    await press('category-save');
+    await waitFor(() => expect(screen.getByTestId('category-sheet-problem')).toBeTruthy());
+    expect(screen.getByTestId('category-name').props.value).toBe('Restaurants');
+    expect(getFinance().categories.find((c) => c.id === 'cat_dining')!.name).toBe('Dining out');
+  });
+
+  it('starts from what is saved when a category is opened again', async () => {
+    worker();
+    await open();
+    await press('category-row-cat_dining');
+    await fireEvent.changeText(screen.getByTestId('category-name'), 'Typed, not saved');
+    await fireEvent.press(screen.getByLabelText('Close'));
+    await closed('category-sheet');
+    await press('category-row-cat_dining');
+    expect(screen.getByTestId('category-name').props.value).toBe('Dining out');
   });
 
   it('leaves a category out of budgets, archives it and brings it back', async () => {
@@ -147,23 +205,29 @@ describe('categories screen', () => {
     await open();
     await press('category-row-cat_coffee');
     await press('category-budget');
+    expect(backend.sent('PATCH /v1/categories/cat_coffee')).toHaveLength(0);
+    await press('category-save');
     await waitFor(() =>
       expect(backend.sent('PATCH /v1/categories/cat_coffee')[0]?.body).toEqual({
         excludeFromBudget: true,
       }),
     );
+    await closed('category-sheet');
+    await press('category-row-cat_coffee');
     await press('category-archive');
     await waitFor(() => expect(screen.getByTestId('category-restore-cat_coffee')).toBeTruthy());
     expect(backend.sent('PATCH /v1/categories/cat_coffee')[1]!.body).toEqual({ archived: true });
     expect(getFinance().categories.find((c) => c.id === 'cat_coffee')!.archived).toBe(true);
     await press('category-restore-cat_coffee');
-    await waitFor(() => expect(screen.getByTestId('category-up-cat_coffee')).toBeTruthy());
+    await waitFor(() => expect(screen.queryByTestId('category-restore-cat_coffee')).toBeNull());
+    expect(screen.getByTestId('category-row-cat_coffee')).toBeTruthy();
     expect(backend.sent('PATCH /v1/categories/cat_coffee')[2]!.body).toEqual({ archived: false });
   });
 
   it('moves a category with one reorder call naming the whole group', async () => {
     worker();
     await open();
+    await press('categories-order');
     await press('category-down-cat_groceries');
     await waitFor(() =>
       expect(screen.getByTestId('category-up-cat_dining').props.accessibilityState.disabled).toBe(
@@ -184,10 +248,11 @@ describe('categories screen', () => {
         json(409, { error: 'reorder_changed', message: 'The list changed.' }),
     });
     await open();
+    await press('categories-order');
     await press('category-down-cat_groceries');
     await waitFor(() => expect(screen.getByTestId('categories-problem')).toBeTruthy());
     expect(
-      screen.getByText(/The list changed on your Worker meanwhile, so nothing moved/),
+      screen.getByText(/The list changed on your backend meanwhile, so nothing moved/),
     ).toBeTruthy();
     await waitFor(() => expect(backend.sent(GET)).toHaveLength(2));
   });
@@ -196,11 +261,10 @@ describe('categories screen', () => {
     worker();
     await open();
     await press('category-row-cat_dining');
-    expect(screen.getByTestId('category-save-look').props.accessibilityState.disabled).toBe(true);
     await press('category-edit-icon-coffee');
     await press('category-edit-color-c5');
-    await press('category-save-look');
-    await waitFor(() => expect(screen.getByTestId('category-notice')).toBeTruthy());
+    await press('category-save');
+    await closed('category-sheet');
     expect(backend.sent('PATCH /v1/categories/cat_dining')[0]!.body).toEqual({
       color: 'c5',
       icon: 'coffee',
@@ -211,16 +275,17 @@ describe('categories screen', () => {
     worker();
     await open();
     await press('category-row-cat_coffee');
-    await press('category-move-group-grp_lifestyle');
-    expect(screen.queryByTestId('category-move-kind')).toBeNull();
-    await press('category-move');
-    await waitFor(() => expect(screen.getByTestId('category-notice')).toBeTruthy());
+    await press('category-edit-group-grp_lifestyle');
+    expect(screen.queryByTestId('category-edit-kind')).toBeNull();
+    await press('category-save');
+    await closed('category-sheet');
     expect(backend.sent('PATCH /v1/categories/cat_coffee')[0]!.body).toEqual({
       groupId: 'grp_lifestyle',
     });
-    await press('category-move-group-grp_income');
-    expect(screen.getByTestId('category-move-kind')).toBeTruthy();
-    await press('category-move');
+    await press('category-row-cat_coffee');
+    await press('category-edit-group-grp_income');
+    expect(screen.getByTestId('category-edit-kind')).toBeTruthy();
+    await press('category-save');
     await waitFor(() => expect(backend.sent('PATCH /v1/categories/cat_coffee')).toHaveLength(2));
     expect(backend.sent('PATCH /v1/categories/cat_coffee')[1]!.body).toEqual({
       groupId: 'grp_income',
@@ -228,7 +293,7 @@ describe('categories screen', () => {
     });
   });
 
-  it('deletes an unused category after a second tap, and shows a refusal', async () => {
+  it('deletes an unused category once it is confirmed, and shows a refusal', async () => {
     worker({
       'DELETE /v1/categories/cat_coffee': () => json(200, { deleted: true }),
       'DELETE /v1/categories/cat_dining': () =>
@@ -237,13 +302,14 @@ describe('categories screen', () => {
     await open();
     await press('category-row-cat_dining');
     await press('category-delete');
+    expect(screen.getByTestId('category-delete-ask')).toBeTruthy();
     expect(backend.sent('DELETE /v1/categories/cat_dining')).toHaveLength(0);
-    await press('category-delete');
+    await press('category-delete-confirm');
     await waitFor(() => expect(screen.getByTestId('category-sheet-problem')).toBeTruthy());
     expect(screen.getByText('This category is still used.')).toBeTruthy();
     await press('category-row-cat_coffee');
     await press('category-delete');
-    await press('category-delete');
+    await press('category-delete-confirm');
     await waitFor(() => expect(screen.queryByTestId('category-row-cat_coffee')).toBeNull());
     expect(getFinance().categories.some((c) => c.id === 'cat_coffee')).toBe(false);
   });
@@ -304,8 +370,9 @@ describe('categories screen', () => {
     await open();
     await press('category-row-cat_dining');
     await fireEvent.changeText(screen.getByTestId('category-name'), 'Restaurants');
-    await press('category-save-name');
-    await waitFor(() => expect(screen.getByTestId('category-notice')).toBeTruthy());
+    await press('category-save');
+    await closed('category-sheet');
+    expect(backend.sent('PATCH /v1/categories/cat_dining')).toHaveLength(1);
     expect(getFinance().categories.find((c) => c.id === 'cat_dining')!.name).toBe('Dining out');
   });
 
@@ -335,7 +402,7 @@ describe('categories screen', () => {
 });
 
 describe('merging categories', () => {
-  it('offers only active categories of the same kind, and merges after a second tap', async () => {
+  it('offers only active categories of the same kind, and merges once it is confirmed', async () => {
     worker({
       'POST /v1/categories/cat_coffee/merge': () =>
         json(200, {
@@ -350,17 +417,19 @@ describe('merging categories', () => {
     });
     await open();
     await press('category-row-cat_coffee');
-    expect(screen.getByTestId('category-merge-target-cat_dining')).toBeTruthy();
-    expect(screen.getByTestId('category-merge-target-cat_groceries')).toBeTruthy();
+    await press('category-merge');
+    expect(screen.getByTestId('category-cat_dining')).toBeTruthy();
+    expect(screen.getByTestId('category-cat_groceries')).toBeTruthy();
     // Archived, income and itself are not offered.
-    expect(screen.queryByTestId('category-merge-target-cat_old')).toBeNull();
-    expect(screen.queryByTestId('category-merge-target-cat_pay')).toBeNull();
-    expect(screen.queryByTestId('category-merge-target-cat_coffee')).toBeNull();
-    await press('category-merge-target-cat_dining');
-    await press('category-merge');
+    expect(screen.queryByTestId('category-cat_old')).toBeNull();
+    expect(screen.queryByTestId('category-cat_pay')).toBeNull();
+    expect(screen.queryByTestId('category-cat_coffee')).toBeNull();
+    await press('category-cat_dining');
     expect(backend.sent('POST /v1/categories/cat_coffee/merge')).toHaveLength(0);
-    expect(screen.getByTestId('category-merge-confirm')).toBeTruthy();
-    await press('category-merge');
+    expect(screen.getByTestId('category-merge-ask')).toHaveTextContent(
+      /^Merge "Coffee" into "Dining out"\?/,
+    );
+    await press('category-merge-confirm');
     await waitFor(() => expect(screen.getByTestId('categories-merged')).toBeTruthy());
     expect(backend.sent('POST /v1/categories/cat_coffee/merge')[0]!.body).toEqual({
       into: 'cat_dining',
@@ -371,7 +440,7 @@ describe('merging categories', () => {
     expect(categoriesStore.get().value?.some((c) => c.id === 'cat_coffee')).toBe(false);
   });
 
-  it("shows the Worker's refusal and keeps the category", async () => {
+  it("shows the backend's refusal and keeps the category", async () => {
     worker({
       'POST /v1/categories/cat_coffee/merge': () =>
         json(400, {
@@ -381,9 +450,9 @@ describe('merging categories', () => {
     });
     await open();
     await press('category-row-cat_coffee');
-    await press('category-merge-target-cat_dining');
     await press('category-merge');
-    await press('category-merge');
+    await press('category-cat_dining');
+    await press('category-merge-confirm');
     await waitFor(() =>
       expect(screen.getByTestId('category-sheet-problem')).toHaveTextContent(
         'Only categories of the same kind can be merged.',
@@ -394,7 +463,7 @@ describe('merging categories', () => {
 });
 
 describe('tags', () => {
-  it('lists the tags and deletes one after a second tap', async () => {
+  it('lists the tags and deletes one once it is confirmed', async () => {
     worker({
       'DELETE /v1/tags/tag_tax': () => json(200, { deleted: true, transactions: 3, rules: 1 }),
     });
@@ -402,8 +471,9 @@ describe('tags', () => {
     expect(screen.getByTestId('tag-row-tag_tax')).toBeTruthy();
     await press('tag-row-tag_tax');
     await press('tag-delete');
+    expect(screen.getByTestId('tag-delete-ask')).toBeTruthy();
     expect(backend.sent('DELETE /v1/tags/tag_tax')).toHaveLength(0);
-    await press('tag-delete');
+    await press('tag-delete-confirm');
     await waitFor(() =>
       expect(screen.getByTestId('tags-notice')).toHaveTextContent(
         'Deleted "Tax" from 3 transactions and 1 rule.',
@@ -419,8 +489,8 @@ describe('tags', () => {
     await open();
     await press('tag-row-tag_india_trip');
     await press('tag-merge-target-tag_reimbursable');
-    await press('tag-merge');
-    await press('tag-merge');
+    expect(backend.sent('POST /v1/tags/tag_india_trip/merge')).toHaveLength(0);
+    await press('tag-merge-confirm');
     await waitFor(() => expect(screen.getByTestId('tags-notice')).toBeTruthy());
     expect(backend.sent('POST /v1/tags/tag_india_trip/merge')[0]!.body).toEqual({
       into: 'tag_reimbursable',
@@ -439,9 +509,9 @@ describe('tags', () => {
     await press('tag-row-tag_tax');
     await act(() => fireEvent.changeText(screen.getByTestId('tag-name'), 'reimbursable'));
     expect(screen.getByText(/is already a tag/)).toBeTruthy();
-    expect(screen.getByTestId('tag-save-name').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByTestId('tag-save').props.accessibilityState.disabled).toBe(true);
     await act(() => fireEvent.changeText(screen.getByTestId('tag-name'), 'Taxes 2026'));
-    await press('tag-save-name');
+    await press('tag-save');
     await waitFor(() =>
       expect(screen.getByTestId('tags-notice')).toHaveTextContent('Renamed to "Taxes 2026".'),
     );
@@ -493,6 +563,7 @@ describe('category groups', () => {
         name: 'Getting around',
       }),
     );
+    await press('categories-order');
     await press('group-up-grp_transport');
     await waitFor(() => expect(backend.sent('POST /v1/category-groups/reorder')).toHaveLength(1));
     expect(backend.sent('POST /v1/category-groups/reorder')[0]!.body).toEqual({
@@ -507,6 +578,7 @@ describe('category groups', () => {
         'grp_transfers',
       ],
     });
+    await press('categories-order');
     await press('group-delete-grp_transport');
     await waitFor(() =>
       expect(backend.sent('DELETE /v1/category-groups/grp_transport')).toHaveLength(1),

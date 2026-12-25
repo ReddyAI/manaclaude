@@ -1,4 +1,4 @@
-import { arcPath, extent, linePath, nearestIndex, toPoints } from '../paths';
+import { arcPath, extent, linePath, slotAt, toPoints } from '../paths';
 
 describe('chart paths', () => {
   it('computes an extent and pads flat series', () => {
@@ -20,13 +20,25 @@ describe('chart paths', () => {
     expect(pts[2]?.x).toBe(50);
   });
 
-  it('draws a path through every point and picks the nearest point', () => {
+  it('draws a path through every point', () => {
     const pts = toPoints([1, 3, 2, 4], 300, 100, extent([[1, 3, 2, 4]]));
     const d = linePath(pts);
     expect(d.startsWith('M0,')).toBe(true);
     expect(d.match(/C/g)).toHaveLength(3);
-    expect(nearestIndex(pts, 140)).toBe(1);
-    expect(nearestIndex(pts, 290)).toBe(3);
+  });
+
+  it('finds the point nearest a finger, held to the ends of the line', () => {
+    expect(slotAt(140, 0, 100, 4)).toBe(1);
+    expect(slotAt(290, 0, 100, 4)).toBe(3);
+    expect(slotAt(-40, 10, 100, 4)).toBe(0);
+    expect(slotAt(900, 10, 100, 4)).toBe(3);
+    expect(slotAt(50, 10, 0, 1)).toBe(0);
+    expect(slotAt(50, 10, 100, 0)).toBe(-1);
+  });
+
+  it('starts at zero when asked, whatever the values', () => {
+    expect(extent([[40, 90]], true)).toEqual({ min: 0, max: 90 });
+    expect(extent([[-20, 90]], true)).toEqual({ min: -20, max: 90 });
   });
 
   it('draws donut arcs', () => {

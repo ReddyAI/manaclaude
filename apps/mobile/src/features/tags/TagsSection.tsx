@@ -4,11 +4,14 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
 import { Chip, TextField } from '../../design/components/Controls';
-import { Banner, SectionHeader } from '../../design/components/Decor';
-import { VStack } from '../../design/components/Layout';
+import { Banner } from '../../design/components/Decor';
+import { ChipSet, Form, FormGroup } from '../../design/components/Form';
+import { Icon } from '../../design/components/Icon';
+import { Divider } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
+import { Section } from '../../design/components/Section';
+import { SheetActions, SheetConfirm, SheetRows } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { errorText, isSuperseded } from '../../data/backend/client';
@@ -30,40 +33,41 @@ export function TagsSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const sorted = [...tags].sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <View testID="tags-section">
-      <SectionHeader title="Tags" />
-      <VStack gap="sm">
+    <>
+      <Section title="Tags" testID="tags-section">
         {notice ? (
-          <Banner tone="accent" icon="check">
-            <Text variant="caption" testID="tags-notice">
-              {notice}
-            </Text>
-          </Banner>
+          <View style={styles.pad}>
+            <Banner tone="accent" icon="check">
+              <Text variant="caption" testID="tags-notice">
+                {notice}
+              </Text>
+            </Banner>
+          </View>
         ) : null}
         {sorted.length > 0 ? (
-          <Card padding="none">
-            {sorted.map((t) => (
-              <ListRow
-                key={t.id}
-                title={t.name}
-                onPress={() => {
-                  setNotice(null);
-                  setOpen(t);
-                }}
-                showChevron
-                testID={`tag-row-${t.id}`}
-              />
-            ))}
-          </Card>
+          sorted.map((t) => (
+            <ListRow
+              key={t.id}
+              title={t.name}
+              onPress={() => {
+                setNotice(null);
+                setOpen(t);
+              }}
+              showChevron
+              testID={`tag-row-${t.id}`}
+            />
+          ))
         ) : (
-          <Text variant="caption" tone="muted" testID="tags-empty">
+          <Text variant="body" tone="muted" style={styles.pad} testID="tags-empty">
             No tags yet.
           </Text>
         )}
-        <NewTagField onMade={(t) => setNotice(`Made the tag "${t.name}".`)} testID="tags-new" />
-      </VStack>
+        <View style={styles.pad}>
+          <NewTagField onMade={(t) => setNotice(`Made the tag "${t.name}".`)} testID="tags-new" />
+        </View>
+      </Section>
       <TagSheet tag={open} tags={tags} onClose={() => setOpen(null)} onDone={setNotice} />
-    </View>
+    </>
   );
 }
 
@@ -80,26 +84,26 @@ function TagSheet({
 }) {
   const [shown, setShown] = useState<Tag | null>(tag);
   const [name, setName] = useState(tag?.name ?? '');
-  const [target, setTarget] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<'merge' | 'delete' | null>(null);
-  const [busy, setBusy] = useState<'name' | 'merge' | 'delete' | null>(null);
+  const [ask, setAsk] = useState<{ kind: 'delete' } | { kind: 'merge'; into: Tag } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  if (tag && tag.id !== shown?.id) {
+  // A fresh form for each tag, and again each time it is opened.
+  if (tag !== shown) {
+    if (tag && tag.id !== shown?.id) {
+      setName(tag.name);
+      setAsk(null);
+      setProblem(null);
+    }
     setShown(tag);
-    setName(tag.name);
-    setTarget(null);
-    setConfirm(null);
-    setProblem(null);
   }
-  const t = tag ?? shown;
+  const t = tag;
   const others = t ? tags.filter((x) => x.id !== t.id) : [];
-  const targetName = others.find((x) => x.id === target)?.name ?? '';
   const trimmed = name.trim();
   const clash = t && trimmed ? sameName(others, trimmed) : undefined;
 
-  const run = async (kind: 'name' | 'merge' | 'delete', work: () => Promise<string>) => {
+  const run = async (work: () => Promise<string>) => {
     if (busy) return;
-    setBusy(kind);
+    setBusy(true);
     setProblem(null);
     try {
       const text = await work();
@@ -110,135 +114,125 @@ function TagSheet({
     } catch (e) {
       if (!isSuperseded(e)) setProblem(errorText(e));
     } finally {
-      setBusy(null);
-      setConfirm(null);
+      setBusy(false);
+      setAsk(null);
     }
   };
 
-  const rename = () => {
-    if (!t || !trimmed || clash || trimmed === t.name) return;
-    void run('name', async () => {
-      const { tag: saved } = await putTag(t.id, { name: trimmed, color: t.color });
-      putTagInData(saved);
-      return `Renamed to "${saved.name}".`;
-    });
-  };
-  const merge = () => {
-    if (!t || !target) return;
-    if (confirm !== 'merge') return setConfirm('merge');
-    void run('merge', async () => {
-      const r = await mergeTag(t.id, target);
-      return `Merged "${t.name}" into "${targetName}": ${count(r.transactions, 'transaction', 'transactions')} and ${count(r.rules, 'rule', 'rules')} changed.`;
-    });
-  };
-  const remove = () => {
-    if (!t) return;
-    if (confirm !== 'delete') return setConfirm('delete');
-    void run('delete', async () => {
-      const r = await deleteTag(t.id);
-      return `Deleted "${t.name}" from ${count(r.transactions, 'transaction', 'transactions')} and ${count(r.rules, 'rule', 'rules')}.`;
-    });
-  };
+  const footer = !t ? null : ask?.kind === 'delete' ? (
+    <SheetConfirm
+      question={`Delete "${t.name}"? It comes off every transaction and out of every rule. This can't be undone.`}
+      label="Delete"
+      loading={busy}
+      onConfirm={() =>
+        void run(async () => {
+          const r = await deleteTag(t.id);
+          return `Deleted "${t.name}" from ${count(r.transactions, 'transaction', 'transactions')} and ${count(r.rules, 'rule', 'rules')}.`;
+        })
+      }
+      onKeep={() => setAsk(null)}
+      testID="tag-delete-confirm"
+      questionTestID="tag-delete-ask"
+    />
+  ) : ask?.kind === 'merge' ? (
+    <SheetConfirm
+      question={`Merge "${t.name}" into "${ask.into.name}"? Transactions and rules get "${ask.into.name}" instead, then "${t.name}" is deleted. This can't be undone.`}
+      label="Merge"
+      keepLabel="Keep both"
+      loading={busy}
+      onConfirm={() => {
+        const into = ask.into;
+        void run(async () => {
+          const r = await mergeTag(t.id, into.id);
+          return `Merged "${t.name}" into "${into.name}": ${count(r.transactions, 'transaction', 'transactions')} and ${count(r.rules, 'rule', 'rules')} changed.`;
+        });
+      }}
+      onKeep={() => setAsk(null)}
+      testID="tag-merge-confirm"
+      questionTestID="tag-merge-ask"
+    />
+  ) : (
+    <SheetActions
+      note={
+        problem ? (
+          <Text variant="caption" tone="danger" testID="tag-problem">
+            {problem}
+          </Text>
+        ) : null
+      }
+    >
+      <Button
+        label="Save"
+        disabled={!trimmed || trimmed === t.name || !!clash}
+        loading={busy}
+        onPress={() =>
+          void run(async () => {
+            const { tag: saved } = await putTag(t.id, { name: trimmed, color: t.color });
+            putTagInData(saved);
+            return `Renamed to "${saved.name}".`;
+          })
+        }
+        fullWidth
+        testID="tag-save"
+      />
+    </SheetActions>
+  );
 
   return (
     <BottomSheet
-      visible={tag !== null}
+      visible={t !== null}
       onClose={onClose}
-      title={t?.name ?? 'Tag'}
+      title={t?.name ?? ''}
+      footer={footer}
       testID="tag-sheet"
     >
       {t ? (
-        <VStack gap="lg">
-          <VStack gap="sm">
-            <TextField
-              label="Name"
-              value={name}
-              onChangeText={setName}
-              maxLength={TAG_NAME_MAX}
-              error={
-                clash ? `"${clash.name}" is already a tag. Merge into it below instead.` : undefined
-              }
-              testID="tag-name"
-            />
-            <Button
-              label="Save the name"
-              variant="secondary"
-              disabled={!trimmed || trimmed === t.name || !!clash || busy !== null}
-              loading={busy === 'name'}
-              onPress={rename}
-              testID="tag-save-name"
-            />
-          </VStack>
-          <VStack gap="sm">
-            <Text variant="bodyStrong">Merge into another tag</Text>
-            <Text variant="caption" tone="muted">
-              {`Transactions and rules with "${t.name}" get the tag you pick instead, then "${t.name}" is deleted.`}
-            </Text>
-            {others.length === 0 ? (
-              <Text variant="caption" tone="muted">
-                No other tag to merge into.
-              </Text>
-            ) : (
-              <View style={styles.chips}>
+        <Form>
+          <TextField
+            label="Name"
+            value={name}
+            onChangeText={setName}
+            maxLength={TAG_NAME_MAX}
+            error={
+              clash ? `"${clash.name}" is already a tag. Merge into it below instead.` : undefined
+            }
+            testID="tag-name"
+          />
+          {others.length > 0 ? (
+            <FormGroup
+              label="Merge into another tag"
+              note={`Pick the tag that should replace "${t.name}" everywhere.`}
+            >
+              <ChipSet>
                 {others.map((x) => (
                   <Chip
                     key={x.id}
                     label={x.name}
-                    selected={target === x.id}
-                    onPress={() => {
-                      setTarget(target === x.id ? null : x.id);
-                      setConfirm(null);
-                    }}
+                    selected={ask?.kind === 'merge' && ask.into.id === x.id}
+                    onPress={() => setAsk({ kind: 'merge', into: x })}
                     testID={`tag-merge-target-${x.id}`}
                   />
                 ))}
-              </View>
-            )}
-            <Button
-              label={
-                !target
-                  ? 'Pick a tag above'
-                  : confirm === 'merge'
-                    ? `Merge into "${targetName}" for good`
-                    : `Merge into "${targetName}"`
-              }
-              variant={confirm === 'merge' ? 'danger' : 'secondary'}
-              disabled={!target || (busy !== null && busy !== 'merge')}
-              loading={busy === 'merge'}
-              onPress={merge}
-              testID="tag-merge"
-            />
-          </VStack>
-          <VStack gap="sm">
-            <Text variant="caption" tone="muted">
-              Deleting takes the tag off every transaction and out of every rule. A rule that only
-              added this tag is turned off.
-            </Text>
-            <Button
-              label={confirm === 'delete' ? `Delete "${t.name}" for good` : 'Delete tag'}
-              variant="danger"
-              disabled={busy !== null && busy !== 'delete'}
-              loading={busy === 'delete'}
-              onPress={remove}
+              </ChipSet>
+            </FormGroup>
+          ) : null}
+          <Divider />
+          <SheetRows>
+            <ListRow
+              title="Delete"
+              subtitle="Takes it off every transaction and out of every rule. A rule that only added this tag is turned off."
+              subtitleLines={2}
+              leading={<Icon name="trash" size="md" tone="muted" />}
+              onPress={() => setAsk({ kind: 'delete' })}
               testID="tag-delete"
             />
-          </VStack>
-          {confirm ? (
-            <Text variant="caption" tone="muted" testID="tag-confirm">
-              Tap again to go ahead. This cannot be undone.
-            </Text>
-          ) : null}
-          {problem ? (
-            <Text variant="caption" tone="danger" testID="tag-problem">
-              {problem}
-            </Text>
-          ) : null}
-        </VStack>
+          </SheetRows>
+        </Form>
       ) : null}
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.xs },
+  pad: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md },
 }));

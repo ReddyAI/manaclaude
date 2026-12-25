@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
 import type { Pass } from '@manaclaude/shared';
-import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
-import { HStack, VStack } from '../../design/components/Layout';
+import { DateField } from '../../design/components/DateField';
+import { AmountField, ChipSet, Form, FormGroup } from '../../design/components/Form';
+import { VStack } from '../../design/components/Layout';
+import { FieldsToFix, SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { errorText, isSuperseded } from '../../data/backend/client';
@@ -109,20 +110,41 @@ export function PassSheet({
   };
 
   const gift = draft.kind === 'gift_card';
+  const footer = (
+    <SheetActions
+      note={
+        <>
+          <FieldsToFix show={tried && Object.values(check.problems).some(Boolean)} />
+          {problem ? (
+            <Text variant="body" tone="danger" testID="pass-problem">
+              {`Not saved. ${problem}`}
+            </Text>
+          ) : null}
+        </>
+      }
+    >
+      <Button
+        label={pass ? 'Save' : 'Add'}
+        loading={busy}
+        disabled={busy}
+        onPress={() => void save()}
+        fullWidth
+        testID="pass-save"
+      />
+    </SheetActions>
+  );
+
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
       title={pass ? 'Change pass' : 'Add a gift card or pass'}
-      scrollable
+      footer={footer}
       testID="pass-sheet"
     >
-      <VStack gap="md">
-        <VStack gap="xs">
-          <Text variant="label" tone="muted">
-            What it is
-          </Text>
-          <View style={styles.chips}>
+      <Form>
+        <FormGroup label="What it is">
+          <ChipSet>
             {KINDS.map((k) => (
               <Chip
                 key={k}
@@ -133,8 +155,8 @@ export function PassSheet({
                 testID={`pass-kind-${k}`}
               />
             ))}
-          </View>
-        </VStack>
+          </ChipSet>
+        </FormGroup>
         <TextField
           label="Name"
           value={draft.name}
@@ -154,10 +176,7 @@ export function PassSheet({
           editable={!busy}
           testID="pass-merchant"
         />
-        <VStack gap="xs">
-          <Text variant="label" tone="muted">
-            How the code is shown
-          </Text>
+        <FormGroup label="How the code is shown">
           <SegmentedControl
             accessibilityLabel="How the code is shown"
             value={draft.codeFormat}
@@ -167,110 +186,81 @@ export function PassSheet({
               label: FORMAT_LABEL[f],
             }))}
           />
-        </VStack>
-        <TextField
-          label={draft.codeFormat === 'none' ? 'Number (optional)' : 'Code'}
-          value={draft.code}
-          onChangeText={(code) => setCode({ code })}
-          maxLength={LIMITS.code}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="The number under the barcode"
-          error={show('code')}
-          editable={!busy}
-          testID="pass-code"
-        />
-        {scanning ? (
-          <CodeScanner onScanned={scanned} onCancel={() => setScanning(false)} />
-        ) : canScanCodes() ? (
-          <Button
-            label="Scan code"
-            variant="secondary"
-            icon="camera"
-            onPress={() => setScanning(true)}
-            disabled={busy}
-            testID="pass-scan"
+        </FormGroup>
+        <VStack gap="sm">
+          <TextField
+            label={draft.codeFormat === 'none' ? 'Number (optional)' : 'Code'}
+            value={draft.code}
+            onChangeText={(code) => setCode({ code })}
+            maxLength={LIMITS.code}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="The number under the barcode"
+            error={show('code')}
+            editable={!busy}
+            testID="pass-code"
           />
-        ) : null}
-        {scanNote && !scanning ? (
-          <Text variant="caption" tone="muted" testID="pass-scan-note">
-            {scanNote}
-          </Text>
-        ) : null}
+          {scanning ? (
+            <CodeScanner onScanned={scanned} onCancel={() => setScanning(false)} />
+          ) : canScanCodes() ? (
+            <Button
+              label="Scan code"
+              variant="secondary"
+              icon="camera"
+              onPress={() => setScanning(true)}
+              disabled={busy}
+              testID="pass-scan"
+            />
+          ) : null}
+          {scanNote && !scanning ? (
+            <Text variant="caption" tone="muted" testID="pass-scan-note">
+              {scanNote}
+            </Text>
+          ) : null}
+        </VStack>
         {gift ? (
-          <HStack gap="sm" align="flex-start">
-            <VStack flex={1}>
-              <TextField
-                label={`Starting balance (${draft.currency})`}
-                value={draft.startingBalance}
-                onChangeText={(startingBalance) => set({ startingBalance })}
-                keyboardType="decimal-pad"
-                error={show('startingBalance')}
-                editable={!busy}
-                testID="pass-balance"
-              />
-            </VStack>
-            <VStack gap="xs">
-              <Text variant="label" tone="muted">
-                Currency
-              </Text>
-              <SegmentedControl
-                accessibilityLabel="Gift card currency"
-                value={draft.currency}
-                onChange={(currency) => set({ currency })}
-                options={[
-                  { value: 'USD', label: 'USD' },
-                  { value: 'INR', label: 'INR' },
-                ]}
-              />
-            </VStack>
-          </HStack>
+          <AmountField
+            label="Starting balance"
+            value={draft.startingBalance}
+            onChangeText={(startingBalance) => set({ startingBalance })}
+            currency={draft.currency}
+            onCurrency={(currency) => set({ currency })}
+            currencyLabel="Gift card currency"
+            error={show('startingBalance')}
+            editable={!busy}
+            testID="pass-balance"
+          />
         ) : show('startingBalance') ? (
           <Text variant="caption" tone="danger" testID="pass-kind-problem">
             {show('startingBalance')}
           </Text>
         ) : null}
-        <TextField
-          label="Expires (YYYY-MM-DD, optional)"
+        <DateField
+          label="Expires (optional)"
           value={draft.expiresOn}
-          onChangeText={(expiresOn) => set({ expiresOn })}
-          autoCapitalize="none"
-          placeholder="2027-12-31"
+          onChange={(expiresOn) => set({ expiresOn })}
+          optional
+          none="Never"
           error={show('expiresOn')}
-          editable={!busy}
+          disabled={busy}
           testID="pass-expires"
         />
-        <TextField
-          label="Notes (optional)"
-          value={draft.notes}
-          onChangeText={(notes) => set({ notes })}
-          maxLength={LIMITS.notes}
-          multiline
-          error={show('notes')}
-          editable={!busy}
-          testID="pass-notes"
-        />
-        <Text variant="caption" tone="muted">
-          {"Keep a card's PIN or security code off this app: with it, anyone can spend the card."}
-        </Text>
-        {problem ? (
-          <Text variant="body" tone="danger" testID="pass-problem">
-            {`Not saved. ${problem}`}
+        <VStack gap="xs">
+          <TextField
+            label="Notes (optional)"
+            value={draft.notes}
+            onChangeText={(notes) => set({ notes })}
+            maxLength={LIMITS.notes}
+            multiline
+            error={show('notes')}
+            editable={!busy}
+            testID="pass-notes"
+          />
+          <Text variant="caption" tone="muted">
+            {"Keep a card's PIN or security code off this app: with it, anyone can spend the card."}
           </Text>
-        ) : null}
-        <Button
-          label={pass ? 'Save changes' : 'Add'}
-          loading={busy}
-          disabled={busy}
-          onPress={() => void save()}
-          fullWidth
-          testID="pass-save"
-        />
-      </VStack>
+        </VStack>
+      </Form>
     </BottomSheet>
   );
 }
-
-const styles = StyleSheet.create((theme) => ({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.xs },
-}));

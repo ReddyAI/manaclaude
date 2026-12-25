@@ -76,7 +76,7 @@ describe('what a job did', () => {
     );
   });
 
-  it('every job the Worker takes, and nothing else', () => {
+  it('every job the backend takes, and nothing else', () => {
     expect(AI_JOBS.map((j) => j.job)).toEqual([
       'merchants',
       'categorize',
@@ -127,7 +127,7 @@ describe('Run AI jobs now', () => {
     );
   });
 
-  it('shows a job the Worker is already running as running, not as an error', async () => {
+  it('shows a job the backend is already running as running, not as an error', async () => {
     backend = await goLive(createSampleData(), {
       'POST /v1/ai/jobs/recurring': () =>
         json(409, { error: 'ai_job_in_progress', message: 'This job is already running.' }),
@@ -136,7 +136,7 @@ describe('Run AI jobs now', () => {
     await press('ai-job-run-recurring');
     await waitFor(() =>
       expect(textOf('ai-job-result-recurring')).toBe(
-        'This job is already running on your Worker. Its changes show in the app once it finishes.',
+        'This job is already running on your backend. Its changes show in the app once it finishes.',
       ),
     );
   });
@@ -174,7 +174,7 @@ describe('Run AI jobs now', () => {
     ).toBeTruthy();
   });
 
-  it('needs the Worker; Settings offers it only with one', async () => {
+  it('needs the backend; Settings offers it only with one', async () => {
     resetBackendForTests();
     await render(<AiJobsSheet visible onClose={() => {}} />);
     expect(screen.getByTestId('ai-jobs-no-backend')).toBeTruthy();

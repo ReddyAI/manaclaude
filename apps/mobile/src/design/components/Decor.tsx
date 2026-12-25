@@ -52,39 +52,13 @@ export function IconBadge({
   );
 }
 
-export function SectionHeader({
-  title,
-  action,
-  onAction,
-  trailing,
-}: {
-  title: string;
-  action?: string;
-  onAction?: () => void;
-  /** Right-aligned content such as a group total. */
-  trailing?: ReactNode;
-}) {
-  return (
-    <View style={styles.section}>
-      <Text variant="label" tone="muted" uppercase style={styles.sectionTitle}>
-        {title}
-      </Text>
-      {trailing}
-      {action && onAction ? (
-        <Text variant="label" tone="accent" onPress={onAction} accessibilityRole="button">
-          {action}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
 export function EmptyState({
   icon = 'sparkles',
   title,
   message,
   actionLabel,
   onAction,
+  actionTestID,
   testID,
 }: {
   icon?: IconName;
@@ -92,6 +66,7 @@ export function EmptyState({
   message?: string;
   actionLabel?: string;
   onAction?: () => void;
+  actionTestID?: string;
   testID?: string;
 }) {
   return (
@@ -106,26 +81,50 @@ export function EmptyState({
         </Text>
       ) : null}
       {actionLabel && onAction ? (
-        <Button label={actionLabel} onPress={onAction} variant="secondary" size="sm" />
+        <Button
+          label={actionLabel}
+          onPress={onAction}
+          variant="secondary"
+          size="sm"
+          testID={actionTestID}
+        />
       ) : null}
     </View>
   );
 }
 
-/** Notice strip for sample data, sync problems and similar. */
+/** Notice strip for sample data, sync problems and similar, with a link that does something about it. */
 export function Banner({
   tone = 'accent',
   icon = 'info',
+  action,
+  onAction,
+  actionTestID,
   children,
 }: {
   tone?: 'accent' | 'pending' | 'danger';
   icon?: IconName;
+  /** Word link on the right that does something about it. */
+  action?: string;
+  onAction?: () => void;
+  actionTestID?: string;
   children: ReactNode;
 }) {
   return (
     <View style={styles.banner(tone)}>
       <Icon name={icon} size="sm" tone={tone} />
       <View style={styles.bannerBody}>{children}</View>
+      {action && onAction ? (
+        <Text
+          variant="label"
+          tone="accent"
+          onPress={onAction}
+          accessibilityRole="button"
+          testID={actionTestID}
+        >
+          {action}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -143,15 +142,6 @@ const styles = StyleSheet.create((theme) => ({
     };
   },
   avatarText: (color: ColorSlot) => ({ color: theme.colors.categoryText[color] }),
-  section: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: theme.space.lg,
-    paddingTop: theme.space.lg,
-    paddingBottom: theme.space.sm,
-  },
-  sectionTitle: { letterSpacing: theme.type.micro.letterSpacing },
   empty: {
     alignItems: 'center',
     justifyContent: 'center',

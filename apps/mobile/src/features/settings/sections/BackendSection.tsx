@@ -48,7 +48,7 @@ export function BackendSection() {
     const nextUrl = normalizeUrl(shownUrl);
     const nextToken = token.trim() || config.token;
     if (!isValidUrl(nextUrl)) {
-      setMessage({ tone: 'danger', text: 'Enter the Worker address, starting with https://.' });
+      setMessage({ tone: 'danger', text: "Enter the backend's address, starting with https://." });
       return;
     }
     if (!nextToken) {
@@ -82,7 +82,7 @@ export function BackendSection() {
 
   const statusText =
     status.mode === 'sample'
-      ? 'Showing made-up sample data. Enter your Worker address and API token to use your own.'
+      ? "Showing made-up sample data. Enter your backend's address and API token to use your own."
       : status.loading
         ? 'Loading your data...'
         : `Using your data, loaded ${ago(status.lastLoadedAt)}${status.fromCache ? ' (saved copy)' : ''}.`;
@@ -94,7 +94,7 @@ export function BackendSection() {
           {status.error ?? statusText}
         </Text>
         <TextField
-          label="Worker URL"
+          label="Backend address"
           value={shownUrl}
           onChangeText={setUrl}
           placeholder="https://manaclaude-api.<you>.workers.dev"

@@ -1,9 +1,10 @@
 import { router, useSegments, type Href } from 'expo-router';
+import type { ReactNode } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { haptic } from '../design/haptics';
 import { breakpoints } from '../design/themes';
 import { Sidebar } from './Sidebar';
-import { TABS, type TabDef } from './tabs';
+import { linkFor, TABS, type SidebarLink, type TabDef } from './tabs';
 
 /** Screens opened from a tab, by their first path part, and the tab they belong to. */
 const HOME_TAB: Record<string, string> = {
@@ -14,6 +15,10 @@ const HOME_TAB: Record<string, string> = {
   status: 'settings',
   categories: 'settings',
   rules: 'settings',
+  passes: 'accounts',
+  vault: 'accounts',
+  orders: 'transactions',
+  recaps: 'budgets',
   reports: 'index',
 };
 
@@ -35,14 +40,28 @@ export function goToTab(tab: TabDef): void {
   } else router.replace(tabHref(tab));
 }
 
+/** Opens one of the sidebar's report screens on top of the tabs, closing any other one first. */
+export function openSidebarLink(link: SidebarLink): void {
+  haptic('selection');
+  if (router.canDismiss()) router.dismissAll();
+  router.navigate(link.href as Href);
+}
+
 /**
  * At desktop width, the sidebar beside a screen opened from a tab
  * (Investments, Import, Categories...). Inside the tabs the tab layout draws
  * its own, so this draws nothing there, and nothing on a phone.
  */
-export function PushedSidebar() {
+export function PushedSidebar({ action }: { action?: ReactNode }) {
   const segments = useSegments() as string[];
   const { width } = useWindowDimensions();
   if (width < breakpoints.md || segments.length === 0 || segments[0] === '(tabs)') return null;
-  return <Sidebar activeName={tabFor(segments)} onSelect={goToTab} />;
+  return (
+    <Sidebar
+      activeName={linkFor(segments) ?? tabFor(segments)}
+      action={action}
+      onSelect={goToTab}
+      onOpenLink={openSidebarLink}
+    />
+  );
 }

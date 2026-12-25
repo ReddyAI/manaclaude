@@ -4,14 +4,13 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Divided, HStack, VStack } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useLookups } from '../../data/selectors';
 import { useFinanceSelector } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import { confirmTransfer, rejectSuggestion } from './actions';
 import { FindTransfersCard } from './FindTransfersCard';
 import { openSuggestions } from './transfers';
@@ -29,7 +28,8 @@ export function PossibleTransfersScreen() {
   return (
     <Screen
       title="Possible transfers"
-      actions={<BackAction fallback="/transactions" />}
+      back="/transactions"
+      width="narrow"
       testID="screen-possible-transfers"
     >
       <FindTransfersCard />
@@ -66,50 +66,52 @@ export function PossibleTransfersScreen() {
                     <MoneyText amount={out.amount} currency={out.currency} colorize="signed" />
                   </HStack>
                 </View>
-                {g.links.map((l) => {
-                  const into = lookups.transactionsById.get(l.inTransactionId)!;
-                  return (
-                    <View key={l.id} style={styles.row} testID={`suggestion-${l.id}`}>
-                      <HStack justify="space-between" align="center">
-                        <VStack flex={1}>
-                          <Text variant="body" numberOfLines={1}>
-                            {`To ${lookups.accountsById.get(into.accountId)?.name ?? 'another account'}`}
-                          </Text>
-                          <Text variant="caption" tone="muted" numberOfLines={1}>
-                            {`${into.name} · ${formatShortDate(into.date)}`}
-                          </Text>
-                        </VStack>
-                        <MoneyText
-                          amount={into.amount}
-                          currency={into.currency}
-                          colorize="signed"
-                        />
-                      </HStack>
-                      <HStack gap="sm">
-                        <Button
-                          label="Confirm"
-                          icon="check"
-                          size="sm"
-                          onPress={() => {
-                            haptic('confirm');
-                            confirmTransfer(l.id);
-                          }}
-                          testID={`confirm-transfer-${l.id}`}
-                        />
-                        <Button
-                          label="Not this one"
-                          variant="secondary"
-                          size="sm"
-                          onPress={() => {
-                            haptic('tap');
-                            rejectSuggestion(l.id);
-                          }}
-                          testID={`reject-transfer-${l.id}`}
-                        />
-                      </HStack>
-                    </View>
-                  );
-                })}
+                <Divided>
+                  {g.links.map((l) => {
+                    const into = lookups.transactionsById.get(l.inTransactionId)!;
+                    return (
+                      <View key={l.id} style={styles.row} testID={`suggestion-${l.id}`}>
+                        <HStack justify="space-between" align="center">
+                          <VStack flex={1}>
+                            <Text variant="body" numberOfLines={1}>
+                              {`To ${lookups.accountsById.get(into.accountId)?.name ?? 'another account'}`}
+                            </Text>
+                            <Text variant="caption" tone="muted" numberOfLines={1}>
+                              {`${into.name} · ${formatShortDate(into.date)}`}
+                            </Text>
+                          </VStack>
+                          <MoneyText
+                            amount={into.amount}
+                            currency={into.currency}
+                            colorize="signed"
+                          />
+                        </HStack>
+                        <HStack gap="sm">
+                          <Button
+                            label="Confirm"
+                            icon="check"
+                            size="sm"
+                            onPress={() => {
+                              haptic('confirm');
+                              confirmTransfer(l.id);
+                            }}
+                            testID={`confirm-transfer-${l.id}`}
+                          />
+                          <Button
+                            label="Not this one"
+                            variant="secondary"
+                            size="sm"
+                            onPress={() => {
+                              haptic('tap');
+                              rejectSuggestion(l.id);
+                            }}
+                            testID={`reject-transfer-${l.id}`}
+                          />
+                        </HStack>
+                      </View>
+                    );
+                  })}
+                </Divided>
               </Card>
             );
           })}
@@ -130,7 +132,5 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.space.sm,
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
 }));

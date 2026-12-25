@@ -75,14 +75,14 @@ describe('the account edit form', () => {
     expect(checkAccountEdit(d, nre, ctx(nre)).body).toEqual({ includeInNetWorth: false });
   });
 
-  it('refuses what the Worker would refuse', () => {
+  it('refuses what the backend would refuse', () => {
     const d = draftFrom(nre, TODAY);
     expect(checkAccountEdit({ ...d, name: ' ' }, nre, ctx(nre)).problems.name).toBe('Type a name.');
     expect(checkAccountEdit({ ...d, amount: '1.234' }, nre, ctx(nre)).problems.amount).toMatch(
       /2 decimals/,
     );
     expect(checkAccountEdit({ ...d, asOfDate: '2026-02-30' }, nre, ctx(nre)).problems.date).toMatch(
-      /real date/,
+      /^Pick a date/,
     );
     expect(checkAccountEdit({ ...d, asOfDate: '2026-11-15' }, nre, ctx(nre)).problems.date).toMatch(
       /after today/,
@@ -131,7 +131,7 @@ describe('the account edit form', () => {
     expect(readOnlyReason(linked, base.connections)).toMatch(/can't be changed here/);
   });
 
-  it('knows when the Worker already has the edit', () => {
+  it('knows when the backend already has the edit', () => {
     const body = {
       name: 'NRE 2',
       currentBalance: { amount: 10_00, asOf: '2026-11-10T12:00:00.000Z' },
@@ -147,7 +147,7 @@ describe('the account edit form', () => {
 });
 
 describe('opening balance and default wallet', () => {
-  it('starts from the opening balance the Worker has', () => {
+  it('starts from the opening balance the backend has', () => {
     expect(draftFrom(unknown, TODAY)).toMatchObject({
       opening: 'set',
       openingAmount: '5000.00',
@@ -172,7 +172,7 @@ describe('opening balance and default wallet', () => {
     expect(checkAccountEdit(cleared, unknown, ctx(unknown)).body).toEqual({ openingBalance: null });
   });
 
-  it('refuses an opening balance the Worker would refuse', () => {
+  it('refuses an opening balance the backend would refuse', () => {
     const d = { ...draftFrom(nre, TODAY), opening: 'set' as const };
     expect(
       checkAccountEdit({ ...d, openingAmount: 'abc', openingDate: '2025-01-01' }, nre, ctx(nre))
@@ -198,7 +198,7 @@ describe('opening balance and default wallet', () => {
     expect(matchesEdit({ ...other, isDefaultCash: true }, { isDefaultCash: true })).toBe(true);
   });
 
-  it('knows when the Worker already has the opening balance', () => {
+  it('knows when the backend already has the opening balance', () => {
     expect(matchesEdit(unknown, { openingBalance: { amount: 5000_00, date: '2026-03-01' } })).toBe(
       true,
     );

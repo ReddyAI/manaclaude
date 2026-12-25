@@ -1,11 +1,18 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Platform, Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { scheduleOnRN } from 'react-native-worklets';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { haptic } from '../../haptics';
 import { Text } from '../Text';
-import { arcPath, areaPath, bandPath, extent, linePath, nearestIndex, toPoints } from './paths';
+import { arcPath, areaPath, bandPath, extent, linePath, slotAt, toPoints } from './paths';
 
 /**
  * Chart wrapper and charts. Colours, sizes and motion come from the theme;
@@ -39,14 +46,34 @@ export interface LineChartProps {
   slots?: number;
   role?: ChartRole;
   height?: 'regular' | 'small';
+  /**
+   * 'zero' draws the scale from 0, for amounts that add up (spending in a
+   * month); 'auto' fits the values, for a balance that moves around a level.
+   */
+  baseline?: 'auto' | 'zero';
   /** Called with the scrubbed index, or null when the finger lifts. */
   onScrub?: (index: number | null) => void;
   /** Fill under the line. */
   area?: boolean;
+  /** Words under the chart, spread from its left edge to its right one. */
+  labels?: readonly string[];
   accessibilityLabel: string;
   testID?: string;
 }
 
+interface ScrubGeometry {
+  /** Distance between two points. */
+  step: number;
+  /** Where the first point sits. */
+  left: number;
+  ys: number[];
+}
+
+/**
+ * A line that draws itself in once, and a cursor that follows the finger (or
+ * the mouse). The cursor moves on the UI thread; React only hears about it
+ * when it reaches another point, and only through `onScrub`.
+ */
 export function LineChart({
   values,
   compare,
@@ -54,8 +81,10 @@ export function LineChart({
   slots,
   role = 'netWorth',
   height = 'regular',
+  baseline = 'auto',
   onScrub,
   area = true,
+  labels,
   accessibilityLabel,
   testID,
 }: LineChartProps) {
@@ -63,138 +92,193 @@ export function LineChart({
   const color = useRoleColor(role);
   const [width, onLayout] = useWidth();
   const h = height === 'small' ? theme.size.chartHeightSmall : theme.size.chartHeight;
-  const [active, setActive] = useState<number | null>(null);
-  const lastIndex = useRef<number | null>(null);
   const gradientId = `grad-${role}`;
   const pad = theme.space.sm;
+  const inset = theme.space.xs;
   const total = Math.max(slots ?? values.length, compare?.length ?? 0, values.length);
 
   const geometry = useMemo(() => {
     if (width === 0) return null;
-    const domain = extent([
-      values,
-      ...(compare ? [compare] : []),
-      ...(band ? [band.low, band.high] : []),
-    ]);
-    const pts = toPoints(values, width, h, domain, total, pad, pad);
-    const cmp = compare ? toPoints(compare, width, h, domain, total, pad, pad) : null;
-    const range = band
-      ? bandPath(
-          toPoints(band.high, width, h, domain, total, pad, pad),
-          toPoints(band.low, width, h, domain, total, pad, pad),
-        )
-      : '';
+    const domain = extent(
+      [values, ...(compare ? [compare] : []), ...(band ? [band.low, band.high] : [])],
+      baseline === 'zero',
+    );
+    const inner = Math.max(1, width - inset * 2);
+    // Inset from both edges, so the dot at the end of the line is never cut in half.
+    const place = (v: readonly number[]) =>
+      toPoints(v, inner, h, domain, total, pad, pad).map((p) => ({ x: p.x + inset, y: p.y }));
+    const pts = place(values);
+    const step = total > 1 ? inner / (total - 1) : 0;
     return {
       pts,
-      cmp,
       line: linePath(pts),
       fill: areaPath(pts, h),
-      cmpLine: cmp ? linePath(cmp) : '',
-      range,
+      cmpLine: compare ? linePath(place(compare)) : '',
+      range: band ? bandPath(place(band.high), place(band.low)) : '',
+      scrub: { step, left: pts[0]?.x ?? inset, ys: pts.map((p) => p.y) } satisfies ScrubGeometry,
     };
-  }, [width, h, values, compare, band, total, pad]);
+  }, [width, h, values, compare, band, total, pad, inset, baseline]);
 
-  const update = (x: number) => {
-    if (!geometry) return;
-    const i = nearestIndex(geometry.pts, x);
-    if (i !== lastIndex.current) {
-      lastIndex.current = i;
-      setActive(i);
-      onScrub?.(i);
-      haptic('tick');
-    }
+  const geo = useSharedValue<ScrubGeometry>({ step: 0, left: 0, ys: [] });
+  /** The point under the finger, or -1. */
+  const active = useSharedValue(-1);
+  useEffect(() => {
+    if (geometry) geo.set(geometry.scrub);
+  }, [geometry, geo]);
+
+  // Draws the line in from the left the first time it has a width.
+  const reduced = useReducedMotion();
+  const drawn = useSharedValue(reduced ? 1 : 0);
+  const measured = width > 0;
+  useEffect(() => {
+    if (measured) drawn.set(withTiming(1, { duration: reduced ? 0 : theme.motion.slow * 1.6 }));
+  }, [measured, reduced, drawn, theme.motion.slow]);
+  const reveal = useAnimatedStyle(() => ({ width: drawn.get() * width }));
+
+  const report = (i: number) => {
+    onScrub?.(i < 0 ? null : i);
+    if (i >= 0) haptic('tick');
   };
-  const end = () => {
-    lastIndex.current = null;
-    setActive(null);
-    onScrub?.(null);
+  const move = (x: number) => {
+    'worklet';
+    const g = geo.get();
+    const i = slotAt(x, g.left, g.step, g.ys.length);
+    if (i < 0 || i === active.get()) return;
+    active.set(i);
+    scheduleOnRN(report, i);
+  };
+  const lift = () => {
+    'worklet';
+    if (active.get() < 0) return;
+    active.set(-1);
+    scheduleOnRN(report, -1);
   };
   const pan = usePanGesture({
-    runOnJS: true,
+    enabled: onScrub !== undefined,
     activeOffsetX: [-4, 4],
     failOffsetY: [-12, 12],
-    onBegin: (e) => update(e.x),
-    onUpdate: (e) => update(e.x),
-    onFinalize: () => end(),
+    onBegin: (e) => {
+      'worklet';
+      move(e.x);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      move(e.x);
+    },
+    onFinalize: () => {
+      'worklet';
+      lift();
+    },
   });
 
-  const activePoint = active !== null ? geometry?.pts[active] : undefined;
+  const cursor = useAnimatedStyle(() => {
+    const g = geo.get();
+    const i = active.get();
+    return {
+      opacity: i < 0 ? 0 : 1,
+      transform: [{ translateX: g.left + Math.max(0, i) * g.step }],
+    };
+  });
+  const dot = useAnimatedStyle(() => {
+    const g = geo.get();
+    const i = active.get();
+    return {
+      opacity: i < 0 ? 0 : 1,
+      transform: [
+        { translateX: g.left + Math.max(0, i) * g.step },
+        { translateY: g.ys[Math.max(0, i)] ?? 0 },
+      ],
+    };
+  });
+
+  const last = geometry?.pts[geometry.pts.length - 1];
+  // With a mouse the chart answers to hovering, no press needed.
+  const hover =
+    Platform.OS === 'web' && onScrub
+      ? {
+          onMouseMove: (e: { nativeEvent: { clientX: number }; currentTarget: unknown }) => {
+            const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            move(e.nativeEvent.clientX - box.left);
+          },
+          onMouseLeave: () => lift(),
+        }
+      : null;
 
   return (
-    <GestureDetector gesture={pan}>
-      <View
-        onLayout={onLayout}
-        style={styles.chart(h)}
-        accessibilityRole="image"
-        accessibilityLabel={accessibilityLabel}
-        testID={testID}
-      >
-        {geometry ? (
-          <Svg width={width} height={h}>
-            <Defs>
-              <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <Stop
-                  offset="0"
-                  stopColor={color}
-                  stopOpacity={theme.scheme === 'dark' ? 0.32 : 0.2}
+    <View>
+      <GestureDetector gesture={pan}>
+        <View
+          onLayout={onLayout}
+          style={styles.chart(h)}
+          accessibilityRole="image"
+          accessibilityLabel={accessibilityLabel}
+          testID={testID}
+          {...hover}
+        >
+          {geometry ? (
+            <Animated.View style={[styles.reveal, reveal]}>
+              <Svg width={width} height={h}>
+                <Defs>
+                  <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <Stop
+                      offset="0"
+                      stopColor={color}
+                      stopOpacity={theme.scheme === 'dark' ? 0.28 : 0.16}
+                    />
+                    <Stop offset="1" stopColor={color} stopOpacity={0} />
+                  </LinearGradient>
+                </Defs>
+                {geometry.cmpLine ? (
+                  <Path
+                    d={geometry.cmpLine}
+                    stroke={theme.colors.chartComparison}
+                    strokeWidth={2}
+                    strokeDasharray="4 5"
+                    fill="none"
+                  />
+                ) : null}
+                {geometry.range ? (
+                  <Path
+                    d={geometry.range}
+                    fill={color}
+                    fillOpacity={theme.scheme === 'dark' ? 0.22 : 0.14}
+                    testID={testID ? `${testID}-band` : undefined}
+                  />
+                ) : null}
+                {area ? <Path d={geometry.fill} fill={`url(#${gradientId})`} /> : null}
+                <Path
+                  d={geometry.line}
+                  stroke={color}
+                  strokeWidth={2.5}
+                  fill="none"
+                  strokeLinecap="round"
                 />
-                <Stop offset="1" stopColor={color} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            {geometry.cmp ? (
-              <Path
-                d={geometry.cmpLine}
-                stroke={theme.colors.chartComparison}
-                strokeWidth={2}
-                strokeDasharray="4 5"
-                fill="none"
-              />
-            ) : null}
-            {geometry.range ? (
-              <Path
-                d={geometry.range}
-                fill={color}
-                fillOpacity={theme.scheme === 'dark' ? 0.22 : 0.14}
-                testID={testID ? `${testID}-band` : undefined}
-              />
-            ) : null}
-            {area ? <Path d={geometry.fill} fill={`url(#${gradientId})`} /> : null}
-            <Path
-              d={geometry.line}
-              stroke={color}
-              strokeWidth={2.5}
-              fill="none"
-              strokeLinecap="round"
-            />
-            {activePoint ? (
-              <>
-                <Line
-                  x1={activePoint.x}
-                  x2={activePoint.x}
-                  y1={0}
-                  y2={h}
-                  stroke={theme.colors.borderStrong}
-                  strokeWidth={1}
-                />
-                <Circle
-                  cx={activePoint.x}
-                  cy={activePoint.y}
-                  r={5}
-                  fill={color}
-                  stroke={theme.colors.surface}
-                  strokeWidth={2}
-                />
-              </>
-            ) : (
-              (() => {
-                const last = geometry.pts[geometry.pts.length - 1];
-                return last ? <Circle cx={last.x} cy={last.y} r={4} fill={color} /> : null;
-              })()
-            )}
-          </Svg>
-        ) : null}
-      </View>
-    </GestureDetector>
+                {last ? <Circle cx={last.x} cy={last.y} r={4} fill={color} /> : null}
+              </Svg>
+            </Animated.View>
+          ) : null}
+          {geometry && onScrub ? (
+            <>
+              <Animated.View style={[styles.cursor, cursor]} pointerEvents="none">
+                <View style={styles.cursorLine(h)} />
+              </Animated.View>
+              <Animated.View style={[styles.cursor, dot]} pointerEvents="none">
+                <View style={styles.cursorDot(color)} />
+              </Animated.View>
+            </>
+          ) : null}
+        </View>
+      </GestureDetector>
+      {labels && labels.length > 0 ? (
+        <View style={styles.axis}>
+          {labels.map((l, i) => (
+            <Text key={`${i}-${l}`} variant="caption" tone="faint" numeric>
+              {l}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -253,8 +337,10 @@ export interface BarChartProps {
   role2?: ChartRole;
   /** Highlight one bar (the current month). */
   highlightIndex?: number;
+  /** Makes each bar with its label a button, to open that month or week. */
   onSelect?: (index: number) => void;
   accessibilityLabel: string;
+  testID?: string;
 }
 
 export function BarChart({
@@ -264,6 +350,7 @@ export function BarChart({
   highlightIndex,
   onSelect,
   accessibilityLabel,
+  testID,
 }: BarChartProps) {
   const { theme } = useUnistyles();
   const c1 = useRoleColor(role);
@@ -280,7 +367,12 @@ export function BarChart({
     Math.min(theme.space.xl, (groupW - theme.space.sm) / (paired ? 2 : 1) - theme.space.xxs),
   );
   return (
-    <View accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+    <View
+      // Bars that are buttons speak for themselves; an image would hide them from a screen reader.
+      accessibilityRole={onSelect ? undefined : 'image'}
+      accessibilityLabel={accessibilityLabel}
+      testID={testID}
+    >
       <View onLayout={onLayout} style={styles.chart(h)}>
         {width ? (
           <Svg width={width} height={h}>
@@ -301,7 +393,6 @@ export function BarChart({
                     rx={Math.min(theme.radius.sm, barW / 2)}
                     fill={c1}
                     opacity={dim ? 0.35 : 1}
-                    onPress={onSelect ? () => onSelect(i) : undefined}
                   />
                   {paired ? (
                     <Rect
@@ -312,7 +403,6 @@ export function BarChart({
                       rx={Math.min(theme.radius.sm, barW / 2)}
                       fill={c2}
                       opacity={dim ? 0.35 : 1}
-                      onPress={onSelect ? () => onSelect(i) : undefined}
                     />
                   ) : null}
                 </G>
@@ -335,6 +425,24 @@ export function BarChart({
           </Text>
         ))}
       </View>
+      {onSelect ? (
+        <View style={styles.barTargets}>
+          {data.map((d, i) => (
+            <Pressable
+              key={d.label}
+              onPress={() => {
+                haptic('selection');
+                onSelect(i);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={d.label}
+              accessibilityState={{ selected: highlightIndex === i }}
+              style={styles.barTarget}
+              testID={testID ? `${testID}-${i}` : undefined}
+            />
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -388,7 +496,7 @@ export function DonutChart({
           cx={dim / 2}
           cy={dim / 2}
           r={r}
-          stroke={theme.colors.surfaceSunken}
+          stroke={theme.colors.track}
           strokeWidth={stroke}
           fill="none"
         />
@@ -408,10 +516,73 @@ export function DonutChart({
   );
 }
 
+// ---------------------------------------------------------------------------
+// Stacked bar (what a total is made of)
+// ---------------------------------------------------------------------------
+
+/** One thin bar split into coloured parts: assets by kind, bills paid and still due. */
+export function StackedBar({
+  segments,
+  accessibilityLabel,
+}: {
+  segments: readonly DonutSegment[];
+  accessibilityLabel: string;
+}) {
+  const shown = segments.filter((s) => s.value > 0);
+  return (
+    <View style={styles.stacked} accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+      {shown.map((s) => (
+        <View key={s.key} style={styles.stackedPart(s.value, s.color)} />
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create((theme) => ({
   chart: (height: number) => ({ height, width: '100%' }),
+  reveal: { height: '100%', overflow: 'hidden' },
+  cursor: { position: 'absolute', left: 0, top: 0 },
+  cursorLine: (height: number) => ({
+    width: theme.size.hairline,
+    height,
+    marginLeft: -theme.size.hairline / 2,
+    backgroundColor: theme.colors.borderStrong,
+  }),
+  cursorDot: (color: string) => ({
+    width: theme.space.md,
+    height: theme.space.md,
+    marginLeft: -theme.space.md / 2,
+    marginTop: -theme.space.md / 2,
+    borderRadius: theme.radius.pill,
+    backgroundColor: color,
+    borderWidth: theme.size.focusRing,
+    borderColor: theme.colors.canvas,
+  }),
+  axis: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: theme.space.xs,
+    paddingHorizontal: theme.space.xs,
+  },
+  stacked: {
+    flexDirection: 'row',
+    height: theme.size.progressHeight,
+    borderRadius: theme.radius.pill,
+    overflow: 'hidden',
+    gap: theme.space.xxs,
+    backgroundColor: theme.colors.track,
+  },
+  stackedPart: (weight: number, color: string) => ({
+    flexGrow: weight,
+    flexBasis: 0,
+    // A part too small to draw to scale still shows.
+    minWidth: theme.space.xs,
+    backgroundColor: color,
+  }),
   barLabels: (height: number) => ({ flexDirection: 'row', height, alignItems: 'flex-end' }),
   barLabel: { flex: 1 },
+  barTargets: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
+  barTarget: { flex: 1 },
   donut: (dim: number) => ({
     width: dim,
     height: dim,

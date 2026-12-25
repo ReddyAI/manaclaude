@@ -1,8 +1,10 @@
 import {
+  classifyAccountType,
   COLOR_SLOTS,
   parseDateWithFormat,
   parseMoneyInput,
   type Account,
+  type AccountType,
   type ColorSlot,
   type CurrencyCode,
   type Goal,
@@ -104,8 +106,7 @@ export function checkGoal(draft: GoalDraft): GoalCheck {
 
   const date = draft.targetDate.trim();
   if (date !== '' && !parseDateWithFormat(date, 'YYYY-MM-DD'))
-    problems.targetDate =
-      'Enter the date as YYYY-MM-DD, for example 2027-12-31, or leave it empty.';
+    problems.targetDate = 'Pick a date, or leave it empty.';
 
   let manual: number | null = null;
   if (draft.accountIds.length === 0) {
@@ -134,14 +135,27 @@ export function checkGoal(draft: GoalDraft): GoalCheck {
   };
 }
 
-/** Accounts a goal can count: everything not hidden, assets first, then debts, by name. */
-export function goalAccounts(accounts: readonly Account[]): Account[] {
-  const debt = new Set(['credit_card', 'loan', 'mortgage']);
+/** Worth something, but nothing is saved up in them. */
+const THINGS: ReadonlySet<AccountType> = new Set(['property', 'vehicle']);
+
+/**
+ * Accounts a goal can count: everything not hidden, assets first, then debts,
+ * by name. For one kind of goal, only those that make sense: debts to pay off,
+ * or accounts money is saved in. The ones already picked always stay.
+ */
+export function goalAccounts(
+  accounts: readonly Account[],
+  kind?: GoalKind,
+  picked: readonly Id[] = [],
+): Account[] {
+  const debt = (a: Account) => classifyAccountType(a.type) === 'liability';
+  const fits = (a: Account) =>
+    kind === undefined ||
+    picked.includes(a.id) ||
+    (kind === 'debt_payoff' ? debt(a) : !debt(a) && !THINGS.has(a.type));
   return accounts
-    .filter((a) => !a.hidden)
-    .sort(
-      (a, b) => Number(debt.has(a.type)) - Number(debt.has(b.type)) || a.name.localeCompare(b.name),
-    );
+    .filter((a) => !a.hidden && fits(a))
+    .sort((a, b) => Number(debt(a)) - Number(debt(b)) || a.name.localeCompare(b.name));
 }
 
 /** A new id for a goal made on this phone: "goal_" and 24 random letters and digits. */

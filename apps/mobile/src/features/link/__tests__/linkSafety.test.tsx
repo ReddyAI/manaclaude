@@ -193,7 +193,7 @@ describe('Sophtron: one status request at a time', () => {
     expect(mocked.sophtronStatus).toHaveBeenCalledTimes(3);
   });
 
-  it('goes back to the start when the sign-in has expired on the Worker', async () => {
+  it('goes back to the start when the sign-in has expired on the backend', async () => {
     mocked.sophtronStatus.mockRejectedValue(
       new BackendError(404, 'not_found', 'This sign-in has expired. Start again.'),
     );
@@ -274,7 +274,7 @@ describe('SnapTrade and Zerodha in the browser', () => {
     expect(mocked.snaptradeComplete).toHaveBeenCalledTimes(1);
   });
 
-  it('new link: saying you finished when you did not shows the Worker’s answer', async () => {
+  it('new link: saying you finished when you did not shows the backend’s answer', async () => {
     browser.mockResolvedValue({ type: 'cancel' });
     mocked.snaptradeComplete.mockRejectedValue(
       new BackendError(409, 'not_finished', 'No new brokerage found yet.'),

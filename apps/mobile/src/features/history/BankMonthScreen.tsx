@@ -12,15 +12,16 @@ import {
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
-import { Banner, EmptyState, SectionHeader } from '../../design/components/Decor';
+import { Banner } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import {
   addedText,
   COVERAGE_NOTE,
@@ -125,16 +126,7 @@ export function BankMonthScreen() {
 
   let body;
   if (!ready)
-    body = (
-      <Card>
-        <EmptyState
-          icon="clock"
-          title="Needs your Worker"
-          message="Months are fetched by your Worker. Enter its address and token in Settings, Backend."
-          testID="backfill-no-backend"
-        />
-      </Card>
-    );
+    body = <NeedsBackend why="Months are fetched by your backend." testID="backfill-no-backend" />;
   else if (!month || !account)
     body = (
       <Card>
@@ -166,7 +158,7 @@ export function BankMonthScreen() {
           </VStack>
         ) : (
           <Text variant="body" tone="muted" testID="backfill-loading">
-            Loading from your Worker...
+            Loading from your backend...
           </Text>
         )}
       </Card>
@@ -205,7 +197,8 @@ export function BankMonthScreen() {
       subtitle={
         account && month ? `${account.name}, ${formatMonth(month)}` : 'From the bank, one month'
       }
-      actions={<BackAction fallback="/history" />}
+      back="/history"
+      width="narrow"
       testID="screen-backfill"
     >
       {body}
@@ -295,42 +288,36 @@ function FetchMonth({
           </Card>
 
           {fresh.length > 0 ? (
-            <View>
-              <SectionHeader title={`Will be added (${fresh.length})`} />
-              <Card>
-                <VStack gap="sm">
-                  {totalsOf(fresh).map((t) => (
-                    <Text
-                      key={t.currency}
-                      variant="caption"
-                      tone="muted"
-                      testID={`backfill-totals-${t.currency}`}
-                    >
-                      {`${t.count} in ${t.currency}: ${formatMoney(t.inflow, t.currency)} in, ${formatMoney(t.outflow, t.currency)} out`}
-                    </Text>
-                  ))}
-                  <RowList rows={fresh} id="new" />
-                </VStack>
-              </Card>
-            </View>
+            <Section title="Will be added" note={String(fresh.length)} padded>
+              <VStack gap="sm">
+                {totalsOf(fresh).map((t) => (
+                  <Text
+                    key={t.currency}
+                    variant="caption"
+                    tone="muted"
+                    testID={`backfill-totals-${t.currency}`}
+                  >
+                    {`${t.count} in ${t.currency}: ${formatMoney(t.inflow, t.currency)} in, ${formatMoney(t.outflow, t.currency)} out`}
+                  </Text>
+                ))}
+                <RowList rows={fresh} id="new" />
+              </VStack>
+            </Section>
           ) : null}
 
           {HELD_ORDER.some((d) => groups[d].length > 0) ? (
-            <View>
-              <SectionHeader title="Not added" />
-              <VStack gap="sm">
+            <Section title="Not added" padded>
+              <VStack gap="lg">
                 {HELD_ORDER.filter((d) => groups[d].length > 0).map((d) => (
-                  <Card key={d}>
-                    <VStack gap="sm" testID={`backfill-held-${d}`}>
-                      <Text variant="caption" tone={d === 'existing' ? 'muted' : 'pending'}>
-                        {heldText(d, groups[d].length, account.currency)}
-                      </Text>
-                      <RowList rows={groups[d]} id={d} folded={d === 'existing'} />
-                    </VStack>
-                  </Card>
+                  <VStack key={d} gap="sm" testID={`backfill-held-${d}`}>
+                    <Text variant="caption" tone={d === 'existing' ? 'muted' : 'pending'}>
+                      {heldText(d, groups[d].length, account.currency)}
+                    </Text>
+                    <RowList rows={groups[d]} id={d} folded={d === 'existing'} />
+                  </VStack>
                 ))}
               </VStack>
-            </View>
+            </Section>
           ) : null}
 
           <View style={styles.last}>

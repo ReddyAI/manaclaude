@@ -1,16 +1,40 @@
-import type { ReactElement, ReactNode } from 'react';
-import { Pressable, ScrollView, View, type RefreshControlProps } from 'react-native';
+import { useContext, useRef, type ReactElement, type ReactNode } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  View,
+  type RefreshControlProps,
+  type ScrollViewInstance,
+} from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { goBack } from '../../navigation/navigate';
+import { useTabReselect } from '../../navigation/tabReselect';
+import { PageTrail } from '../pageTrail';
+import { IconButton } from './Button';
+import { useWide } from './Columns';
 import { Text } from './Text';
 
 export interface ScreenProps {
   title: string;
   subtitle?: string;
+  /**
+   * Puts a back button left of the title, on every screen opened from another
+   * one. The value is where to go when there is nothing to go back to (a
+   * screen opened by its address). In a wide browser window the trail above
+   * the title ("Accounts / Add account") takes the button's place.
+   */
+  back?: string;
+  /** The tab this screen is, so tapping that tab again scrolls back to the top. */
+  tab?: string;
+  /** Screen reader label of the back button. */
+  backLabel?: string;
   /** Right side of the header: the currency chip and screen actions. */
   actions?: ReactNode;
   children: ReactNode;
   /** false when the screen renders its own list (FlashList). */
   scroll?: boolean;
+  /** 'narrow' keeps forms and single-column pages at a readable width on wide screens. */
+  width?: 'full' | 'narrow';
   refreshControl?: ReactElement<RefreshControlProps>;
   /** Floating element above the content (the cash quick-add button). */
   overlay?: ReactNode;
@@ -22,26 +46,37 @@ export interface ScreenProps {
 }
 
 /**
- * Top-level screen: safe-area padding, large title header, centred content
- * with a max width on big screens.
+ * Top-level screen: safe-area padding, the header (back, title, actions) and
+ * centred content with a max width on big screens.
  */
 export function Screen({
   title,
   subtitle,
+  back,
+  tab,
+  backLabel = 'Back',
   actions,
   children,
   scroll = true,
+  width = 'full',
   refreshControl,
   overlay,
   onTitleLongPress,
   titleLongPressHint,
   testID,
 }: ScreenProps) {
+  const scroller = useRef<ScrollViewInstance>(null);
+  const pageTrail = useContext(PageTrail);
+  const wide = useWide();
+  const trail = wide && back ? pageTrail : null;
+  useTabReselect(scroll ? tab : undefined, () =>
+    scroller.current?.scrollTo({ y: 0, animated: true }),
+  );
   const titleText = (
     <>
       {/* With a long-press the pressable wrapper is the header, so the title is not a second one. */}
       <Text
-        variant="title"
+        variant={back ? 'pageTitle' : 'title'}
         accessibilityRole={onTitleLongPress ? undefined : 'header'}
         numberOfLines={1}
       >
@@ -56,6 +91,16 @@ export function Screen({
   );
   const header = (
     <View style={styles.header}>
+      {back && !trail ? (
+        <View style={styles.back}>
+          <IconButton
+            icon="chevron-left"
+            accessibilityLabel={backLabel}
+            testID="back-action"
+            onPress={() => goBack(back)}
+          />
+        </View>
+      ) : null}
       {onTitleLongPress ? (
         <Pressable
           style={styles.titleBlock}
@@ -77,23 +122,29 @@ export function Screen({
       {actions ? <View style={styles.actions}>{actions}</View> : null}
     </View>
   );
+  const narrow = width === 'narrow';
   return (
     <View style={styles.root} testID={testID}>
       {scroll ? (
         <ScrollView
+          ref={scroller}
           contentContainerStyle={styles.scrollContent}
           refreshControl={refreshControl}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.column}>
+          <View style={styles.column(narrow)}>
+            {trail}
             {header}
             {children}
           </View>
         </ScrollView>
       ) : (
         <View style={styles.fixed}>
-          <View style={styles.column}>{header}</View>
-          <View style={styles.fill}>{children}</View>
+          <View style={styles.column(narrow)}>
+            {trail}
+            {header}
+          </View>
+          <View style={styles.fill(narrow)}>{children}</View>
         </View>
       )}
       {overlay}
@@ -102,29 +153,36 @@ export function Screen({
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
-  root: { flex: 1, backgroundColor: theme.colors.canvas },
+  // The inset is on the root, so scrolled content never runs under the status bar.
+  root: { flex: 1, backgroundColor: theme.colors.canvas, paddingTop: rt.insets.top },
   scrollContent: {
-    paddingTop: rt.insets.top + theme.space.sm,
+    paddingTop: theme.space.sm,
     paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xxl,
     alignItems: 'center',
   },
-  fixed: { flex: 1, paddingTop: rt.insets.top + theme.space.sm, alignItems: 'center' },
-  column: {
+  fixed: { flex: 1, paddingTop: theme.space.sm, alignItems: 'center' },
+  column: (narrow: boolean) => ({
     width: '100%',
-    maxWidth: theme.size.maxContentWidth,
+    maxWidth: narrow ? theme.size.readableWidth : theme.size.maxContentWidth,
     gap: theme.space.md,
     paddingHorizontal: {
       xs: theme.space.lg,
       md: theme.space.xl,
     },
-  },
-  fill: { flex: 1, width: '100%', maxWidth: theme.size.maxContentWidth },
+  }),
+  fill: (narrow: boolean) => ({
+    flex: 1,
+    width: '100%',
+    maxWidth: narrow ? theme.size.readableWidth : theme.size.maxContentWidth,
+  }),
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.space.md,
-    paddingVertical: theme.space.sm,
+    gap: theme.space.sm,
+    minHeight: theme.size.touchTarget + theme.space.sm,
   },
+  // Lines the arrow's tip up with the text under it.
+  back: { marginLeft: -theme.space.md },
   titleBlock: { flex: 1, gap: theme.space.xxs },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: theme.space.sm },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: theme.space.xs },
 }));

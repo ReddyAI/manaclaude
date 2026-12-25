@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { ZerodhaTradebookPreview } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { setBackendConfigForTests } from '../../../data/backend/config';
@@ -9,6 +9,7 @@ import { goLive } from '../../transactions/__tests__/live';
 import { AccountDetailScreen } from '../AccountDetailScreen';
 import { isTradebookAccount, tradebookErrorText } from '../tradebook';
 import { BackendError } from '../../../data/backend/client';
+import { renderScreen } from '../../planning/__tests__/helpers';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
@@ -97,7 +98,7 @@ afterEach(() => {
 async function openSheet(handlers: Parameters<typeof goLive>[1]) {
   backend = await goLive(data, handlers);
   mockParams = { id: 'acc_demat' };
-  await render(<AccountDetailScreen />);
+  await renderScreen(<AccountDetailScreen />);
   await act(async () => {
     fireEvent.press(screen.getByTestId('account-tradebook'));
   });
@@ -122,7 +123,7 @@ describe('past Zerodha trades', () => {
       [COMMIT]: () => json(200, { rows: 3, duplicates: 1, added: 2, warnings: [] }),
     });
     expect(screen.getByTestId('tradebook-counts').props.children).toBe(
-      '3 rows read: 2 trades to add, 1 was already on your Worker.',
+      '3 rows read: 2 trades to add, 1 was already on your backend.',
     );
     expect(screen.getByTestId('tradebook-examples')).toBeTruthy();
     expect(backend!.sent(COMMIT)).toHaveLength(0);

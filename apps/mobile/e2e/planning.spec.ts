@@ -1,4 +1,4 @@
-import { expect, open, test } from './fixtures';
+import { expect, open, pickDate, test } from './fixtures';
 
 /**
  * Block W: the range of outcomes on Planning. The same inputs give the same
@@ -45,14 +45,14 @@ test('range of outcomes: repeatable, an estimate, and quick to update', async ({
  * Goals made, changed and deleted from Planning, each step read back from the
  * real local Worker. The new goal's id is made by the app.
  */
-test('goals: add, change and delete, read back from the Worker', async ({ page, api }) => {
+test('goals: add, change and delete, read back from the backend', async ({ page, api }) => {
   const before = (await api.dataset()).goals.map((g) => g.id);
 
   await open(page, '/planning', 'screen-planning');
   await page.getByTestId('goal-add').click();
   await page.getByTestId('goal-name').fill('E2E invented car');
   await page.getByTestId('goal-target').fill('20000');
-  await page.getByTestId('goal-date').fill('2028-06-30');
+  await pickDate(page, 'goal-date', '2028-06-30');
   await page.getByTestId('goal-progress').fill('1500');
   const put = page.waitForResponse(
     (r) => /\/v1\/goals\/goal_[a-z0-9]{24}$/.test(r.url()) && r.request().method() === 'PUT',

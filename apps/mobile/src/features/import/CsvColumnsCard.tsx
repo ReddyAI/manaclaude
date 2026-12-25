@@ -1,8 +1,8 @@
 import { DATE_FORMATS, type CsvMapping, type CsvPreviewInfo } from '@manaclaude/shared';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
 import { Chip, Switch } from '../../design/components/Controls';
 import { HStack, VStack } from '../../design/components/Layout';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import type { ImportOptions } from './importFlow';
 import { dateFormatLabel } from './labels';
@@ -21,12 +21,15 @@ export function CsvColumnsCard({
   csv,
   mapping,
   options,
+  unsure = false,
   onChange,
 }: {
   csv: CsvPreviewInfo;
   /** The mapping on screen: chosen by hand, else the saved or suggested one. */
   mapping: CsvMapping;
   options: ImportOptions;
+  /** The columns could not be worked out, so they have to be chosen here. */
+  unsure?: boolean;
   onChange: (patch: Partial<ImportOptions>) => void;
 }) {
   const set = (patch: Partial<CsvMapping>) => onChange({ mapping: { ...mapping, ...patch } });
@@ -55,8 +58,14 @@ export function CsvColumnsCard({
   );
 
   return (
-    <Card>
+    <Section title="Columns in the file" padded>
       <VStack gap="md" testID="import-columns">
+        {unsure ? (
+          <Text variant="caption" tone="pending">
+            The columns could not be worked out. Choose which hold the date, the description and the
+            money.
+          </Text>
+        ) : null}
         <VStack gap="xs">
           <Text variant="label" tone="muted">
             Lines above the column names (bank name, address, account details)
@@ -175,6 +184,6 @@ export function CsvColumnsCard({
           </>
         )}
       </VStack>
-    </Card>
+    </Section>
   );
 }

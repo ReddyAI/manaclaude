@@ -27,7 +27,7 @@ describe('receipts to attach', () => {
     receipt({ id: 'r_local', matchedTransactionId: null, r2Key: 'pending-upload/r_local.jpg' }),
   ];
 
-  it('lists receipts with no transaction or needing review, newest first, and only the Worker’s', () => {
+  it('lists receipts with no transaction or needing review, newest first, and only the backend’s', () => {
     expect(receiptsToAttach({ receipts: list }).map((r) => r.id)).toEqual(
       expect.arrayContaining(['r_none', 'r_review', 'r_unsure']),
     );
@@ -81,7 +81,7 @@ describe('transactions a receipt can go to', () => {
   });
 });
 
-describe('base64 for images read from the Worker', () => {
+describe('base64 for images read from the backend', () => {
   it('matches the standard encoding', () => {
     for (const s of ['', 'f', 'fo', 'foo', 'foob', 'fooba', 'foobar'])
       expect(toBase64(new TextEncoder().encode(s))).toBe(Buffer.from(s).toString('base64'));

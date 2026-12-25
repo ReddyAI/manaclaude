@@ -33,6 +33,11 @@ jest.mock('react-native-reanimated', () => {
     withTiming: <T>(v: T) => v,
     withSpring: <T>(v: T) => v,
     withDelay: <T>(_d: number, v: T) => v,
+    // Tests never wait for a drawing or a leaving animation.
+    useReducedMotion: () => true,
+    FadeIn: undefined,
+    FadeOut: undefined,
+    LinearTransition: undefined,
     Easing: {
       linear: (t: number) => t,
       ease: (t: number) => t,

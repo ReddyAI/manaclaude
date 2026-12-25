@@ -8,9 +8,9 @@ import { EmptyState } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useFinance } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import { AccountMappingStep } from './AccountMappingStep';
 import { BrowserFlow } from './BrowserFlow';
 import { EnableBankingFlow } from './EnableBankingFlow';
@@ -97,11 +97,7 @@ export function ConnectorLinkScreen({
   const title = def ? `${connectionId ? 'Repair' : 'Link'} ${def.name}` : 'Link';
 
   return (
-    <Screen
-      title={title}
-      actions={<BackAction fallback="/link" />}
-      testID={`screen-link-${connector}`}
-    >
+    <Screen title={title} back="/link" width="narrow" testID={`screen-link-${connector}`}>
       {!Flow || !def || def.availability === 'unavailable' ? (
         <Card>
           <EmptyState
@@ -111,13 +107,7 @@ export function ConnectorLinkScreen({
           />
         </Card>
       ) : !isBackendReady(config) ? (
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Enter the Worker address and API token in Settings, Backend."
-          />
-        </Card>
+        <NeedsBackend why="Logins are kept and synced by your backend." />
       ) : linked && reviewing.length > 0 ? (
         <AccountMappingStep
           key={reviewing[0]}

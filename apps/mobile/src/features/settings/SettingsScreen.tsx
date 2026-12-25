@@ -1,8 +1,20 @@
 import Constants from 'expo-constants';
-import { Card } from '../../design/components/Card';
-import { VStack } from '../../design/components/Layout';
+import { useState, type ReactNode } from 'react';
+import { View } from 'react-native';
+import type { AiProvider, ColorSlot } from '@manaclaude/shared';
+import { StyleSheet } from 'react-native-unistyles';
+import { useWide } from '../../design/components/Columns';
+import { IconBadge } from '../../design/components/Decor';
+import type { IconName } from '../../design/components/Icon';
+import { ListRow } from '../../design/components/ListRow';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { isBackendReady, useBackendConfig } from '../../data/backend/config';
+import { useBackendStatus } from '../../data/backend/status';
+import { useSettings } from '../../data/settingsStore';
+import { goTo } from '../../navigation/navigate';
+import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigation/settingsPages';
 import { AiSection } from './sections/AiSection';
 import { AppearanceSection } from './sections/AppearanceSection';
 import { AssistantsSection } from './sections/AssistantsSection';
@@ -10,44 +22,168 @@ import { BackendSection } from './sections/BackendSection';
 import { BudgetsSection } from './sections/BudgetsSection';
 import { DisplaySection } from './sections/DisplaySection';
 import { ExchangeRatesSection } from './sections/ExchangeRatesSection';
-import { HistorySection } from './sections/HistorySection';
+import { HistoryRows } from './sections/HistorySection';
 import { HomeGoalsSection } from './sections/HomeGoalsSection';
 import { InstallSection } from './sections/InstallSection';
 import { MoneyPoliciesSection } from './sections/MoneyPoliciesSection';
-import { OrganizeSection } from './sections/OrganizeSection';
-import { PassesSection } from './sections/PassesSection';
-import { StatusSection } from './sections/StatusSection';
+import { OrganizeRows } from './sections/OrganizeSection';
+import { StatusRow } from './sections/StatusSection';
+import { SettingsPageTitle } from './SettingsRow';
 
-/**
- * Settings. Each section lives in its own file under sections/ and belongs to
- * one session, so parallel work never edits the same file. Add a new section
- * file and one line here.
- */
-export function SettingsScreen() {
-  return (
-    <Screen title="Settings" testID="screen-settings">
-      <AppearanceSection />
+/** What each page shows. Add a section's file under sections/ and put it on its page here. */
+const CONTENT: Record<SettingsPage, () => ReactNode> = {
+  appearance: () => <AppearanceSection />,
+  display: () => (
+    <>
       <DisplaySection />
       <HomeGoalsSection />
-      <ExchangeRatesSection />
-      <MoneyPoliciesSection />
-      <BudgetsSection />
-      <OrganizeSection />
-      <PassesSection />
-      <HistorySection />
+    </>
+  ),
+  budgets: () => <BudgetsSection />,
+  money: () => <MoneyPoliciesSection />,
+  rates: () => <ExchangeRatesSection />,
+  ai: () => (
+    <>
       <AiSection />
       <AssistantsSection />
-      <BackendSection />
-      <StatusSection />
-      <InstallSection />
-      <Card>
-        <VStack gap="xs">
-          <Text variant="bodyStrong">{`Billionaire ${Constants.expoConfig?.version ?? ''}`}</Text>
-          <Text variant="caption" tone="muted">
-            With no backend set, the app shows made-up sample data and nothing leaves this device.
-          </Text>
-        </VStack>
-      </Card>
+    </>
+  ),
+  backend: () => <BackendSection />,
+};
+
+const AI_NAME: Record<AiProvider, string> = {
+  workers_ai: 'Workers AI',
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  openai_compatible: 'an OpenAI-compatible service',
+  gemini_paid: 'Gemini',
+};
+
+/**
+ * Settings: how the app looks first, then a short list where each row opens
+ * its own page. On a wide screen the list stays on the left and the page opens
+ * beside it. `/settings/<page>` opens one directly.
+ */
+export function SettingsScreen({ page }: { page?: SettingsPage }) {
+  const wide = useWide();
+  const [chosen, setChosen] = useState<SettingsPage>(page ?? 'appearance');
+
+  if (wide)
+    return (
+      <Screen
+        title="Settings"
+        tab="settings"
+        testID={page ? `screen-settings-${page}` : 'screen-settings'}
+      >
+        <View style={styles.panes}>
+          <View style={styles.list}>
+            <SettingsList selected={chosen} onOpen={setChosen} />
+          </View>
+          <View style={styles.page}>{CONTENT[chosen]()}</View>
+        </View>
+      </Screen>
+    );
+
+  if (page)
+    return (
+      <Screen
+        title={SETTINGS_PAGES[page]}
+        back="/settings"
+        backLabel="Back to settings"
+        testID={`screen-settings-${page}`}
+      >
+        <SettingsPageTitle value={SETTINGS_PAGES[page]}>{CONTENT[page]()}</SettingsPageTitle>
+      </Screen>
+    );
+
+  return (
+    <Screen title="Settings" tab="settings" back="/" testID="screen-settings">
+      <AppearanceSection />
+      <SettingsList onOpen={(p) => goTo(settingsPath(p))} />
     </Screen>
   );
 }
+
+function SettingsList({
+  selected,
+  onOpen,
+}: {
+  /** The page open beside the list on a wide screen. */
+  selected?: SettingsPage;
+  onOpen: (page: SettingsPage) => void;
+}) {
+  const settings = useSettings();
+  const ready = isBackendReady(useBackendConfig());
+  const status = useBackendStatus();
+  const row = (page: SettingsPage, subtitle: string, icon: IconName, color: ColorSlot) => (
+    <ListRow
+      title={SETTINGS_PAGES[page]}
+      subtitle={subtitle}
+      leading={<IconBadge icon={icon} color={color} />}
+      onPress={() => onOpen(page)}
+      selected={page === selected}
+      showChevron={selected === undefined}
+      testID={`settings-${page}`}
+    />
+  );
+  const display = row('display', 'Currency, and what Home shows', 'monitor', 'c1');
+  return (
+    <>
+      {/* On a phone the look is set right above this list. */}
+      {selected ? (
+        <Section title="The app">
+          {row('appearance', 'Look, light or dark, haptics', 'palette', 'c11')}
+          {display}
+        </Section>
+      ) : null}
+      <Section title="Money">
+        {selected ? null : display}
+        {row('budgets', 'Flex groups, rollover, retirement', 'chart-pie', 'c4')}
+        {row('money', 'What stays out of spending', 'scale', 'c5')}
+        {row('rates', 'The rate used, and how far back', 'arrow-left-right', 'c7')}
+      </Section>
+      <Section title="Your data">
+        <OrganizeRows />
+        <HistoryRows />
+      </Section>
+      <Section
+        title="Connections"
+        foot={
+          ready
+            ? undefined
+            : 'With no backend set, the app shows made-up sample data and nothing leaves this device.'
+        }
+      >
+        {row(
+          'backend',
+          !ready
+            ? 'Not set up yet'
+            : status.error
+              ? 'Needs a look'
+              : status.mode === 'live'
+                ? 'Connected to your backend'
+                : 'Loading your data',
+          'server',
+          'c3',
+        )}
+        {row(
+          'ai',
+          settings.aiEnabled ? `On, with ${AI_NAME[settings.aiProvider]}` : 'Off',
+          'sparkles',
+          'c6',
+        )}
+        <StatusRow />
+      </Section>
+      <InstallSection />
+      <Text variant="caption" tone="faint" align="center">
+        {`Billionaire ${Constants.expoConfig?.version ?? ''}`}
+      </Text>
+    </>
+  );
+}
+
+const styles = StyleSheet.create((theme) => ({
+  panes: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.space.xl },
+  list: { width: theme.size.settingsListWidth, gap: theme.space.md },
+  page: { flex: 1, minWidth: 0, maxWidth: theme.size.readableWidth, gap: theme.space.md },
+}));

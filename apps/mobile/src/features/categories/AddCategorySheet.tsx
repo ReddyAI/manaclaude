@@ -2,8 +2,9 @@ import type { Category, CategoryIcon, ColorSlot } from '@manaclaude/shared';
 import { useRef, useState } from 'react';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Chip, Switch, TextField } from '../../design/components/Controls';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Chip, TextField } from '../../design/components/Controls';
+import { ChipSet, Form, FormGroup, SwitchRow } from '../../design/components/Form';
+import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendStatus } from '../../data/backend/status';
@@ -94,7 +95,28 @@ export function AddCategorySheet({
       visible={visible}
       onClose={onClose}
       title="Add a category"
-      scrollable
+      footer={
+        live ? (
+          <SheetActions
+            note={
+              problem ? (
+                <Text variant="caption" tone="danger" testID="category-add-problem">
+                  {problem}
+                </Text>
+              ) : null
+            }
+          >
+            <Button
+              label="Add"
+              disabled={!group || !name.trim() || nameError !== null}
+              loading={busy}
+              onPress={() => void save()}
+              fullWidth
+              testID="category-add-save"
+            />
+          </SheetActions>
+        ) : null
+      }
       testID="category-add-sheet"
     >
       {!live ? (
@@ -103,7 +125,7 @@ export function AddCategorySheet({
           Home to load it, then try again.
         </Text>
       ) : (
-        <VStack gap="lg">
+        <Form>
           <TextField
             label="Name"
             value={name}
@@ -112,11 +134,12 @@ export function AddCategorySheet({
             error={name.trim() && nameError ? nameError : undefined}
             testID="category-add-name"
           />
-          <VStack gap="sm">
-            <Text variant="label" tone="muted">
-              Group
-            </Text>
-            <HStack gap="xs" wrap>
+          <FormGroup
+            label="Group"
+            note={group?.kind ? `Kind: ${KIND_LABEL[group.kind]}, as the group.` : null}
+            noteTestID="category-add-kind"
+          >
+            <ChipSet>
               {groups.map((g) => (
                 <Chip
                   key={g.groupId}
@@ -126,13 +149,8 @@ export function AddCategorySheet({
                   testID={`category-add-group-${g.groupId}`}
                 />
               ))}
-            </HStack>
-            {group?.kind ? (
-              <Text variant="caption" tone="muted" testID="category-add-kind">
-                {`Kind: ${KIND_LABEL[group.kind]}, as the group.`}
-              </Text>
-            ) : null}
-          </VStack>
+            </ChipSet>
+          </FormGroup>
           <LookPicker
             color={chosenColor}
             icon={icon}
@@ -140,28 +158,14 @@ export function AddCategorySheet({
             onIcon={setIcon}
             testPrefix="category-add"
           />
-          <HStack gap="md" align="center" justify="space-between">
-            <Text variant="bodyStrong">Leave out of budgets</Text>
-            <Switch
-              value={excludeFromBudget}
-              onValueChange={setExclude}
-              accessibilityLabel="Leave out of budgets"
-              testID="category-add-budget"
-            />
-          </HStack>
-          {problem ? (
-            <Text variant="caption" tone="danger" testID="category-add-problem">
-              {problem}
-            </Text>
-          ) : null}
-          <Button
-            label="Add"
-            disabled={!group || !name.trim() || nameError !== null}
-            loading={busy}
-            onPress={() => void save()}
-            testID="category-add-save"
+          <SwitchRow
+            title="Leave out of budgets"
+            note="Still counted in spending and reports, with no budget line."
+            value={excludeFromBudget}
+            onValueChange={setExclude}
+            testID="category-add-budget"
           />
-        </VStack>
+        </Form>
       )}
     </BottomSheet>
   );

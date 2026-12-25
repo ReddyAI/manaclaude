@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { goToTab, PushedSidebar, tabFor } from '../PushedSidebar';
-import { TABS } from '../tabs';
+import { goToTab, openSidebarLink, PushedSidebar, tabFor } from '../PushedSidebar';
+import { linkFor, SIDEBAR_LINKS, TABS } from '../tabs';
 
 let mockSegments: string[] = [];
 let mockWidth = 1280;
@@ -50,6 +50,18 @@ describe('sidebar beside screens opened from a tab', () => {
     expect(mocked.navigate).toHaveBeenLastCalledWith('/');
   });
 
+  it('opens a report in place of the screen that was open', () => {
+    openSidebarLink(SIDEBAR_LINKS.find((l) => l.id === 'reports')!);
+    expect(mocked.dismissAll).toHaveBeenCalledTimes(1);
+    expect(mocked.navigate).toHaveBeenCalledWith('/reports');
+  });
+
+  it('marks a report for the screens under it', () => {
+    expect(linkFor(['reports', 'transactions'])).toBe('reports');
+    expect(linkFor(['networth', 'investments'])).toBe('networth/investments');
+    expect(linkFor(['transactions', 'review'])).toBeNull();
+  });
+
   it('replaces a screen opened by its address, which has nothing under it', () => {
     mocked.canDismiss.mockReturnValueOnce(false);
     goToTab(tab('accounts'));
@@ -59,9 +71,19 @@ describe('sidebar beside screens opened from a tab', () => {
 
   it('shows only at desktop width and outside the tabs', async () => {
     mockSegments = ['networth', 'investments'];
-    await render(<PushedSidebar />);
-    expect(screen.getByTestId('tab-networth').props.accessibilityState).toEqual({ selected: true });
-    expect(screen.getByTestId('tab-budgets').props.accessibilityState).toEqual({ selected: false });
+    const pushed = await render(<PushedSidebar />);
+    const selected = (id: string) => screen.getByTestId(id).props.accessibilityState.selected;
+    // Investments has its own place in the sidebar, so that is what gets marked.
+    expect(selected('link-networth/investments')).toBe(true);
+    expect(selected('tab-networth')).toBe(false);
+    expect(selected('tab-budgets')).toBe(false);
+    await pushed.unmount();
+
+    mockSegments = ['link'];
+    const link = await render(<PushedSidebar />);
+    expect(selected('tab-accounts')).toBe(true);
+    expect(selected('link-reports')).toBe(false);
+    await link.unmount();
 
     mockSegments = ['(tabs)', 'budgets'];
     await render(<PushedSidebar />);

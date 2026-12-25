@@ -60,9 +60,9 @@ export function shouldPreviewAgain(e: unknown): boolean {
 export function tradebookErrorText(e: unknown): string {
   if (!(e instanceof BackendError)) return 'The file could not be read on this device.';
   if (e.status === 409 && e.code === 'trade_conflict')
-    return 'A trade in this file disagrees with one your Worker already has, so nothing was added. Check the trade on Zerodha Console before trying again.';
+    return 'A trade in this file disagrees with one your backend already has, so nothing was added. Check the trade on Zerodha Console before trying again.';
   if (e.status === 404)
-    return 'Your Worker does not see this as a synced Zerodha INR brokerage account, so nothing was added.';
+    return 'Your backend does not see this as a synced Zerodha INR brokerage account, so nothing was added.';
   if (e.status === 400)
     return `${e.message} Use the equity tradebook CSV from Zerodha Console, up to 2 MB and 5,000 rows, with NSE or BSE trades only.`;
   return e.message;
@@ -71,7 +71,7 @@ export function tradebookErrorText(e: unknown): string {
 export function tradebookCounts(r: ZerodhaTradebookResult): string {
   const added = r.added === 1 ? '1 trade' : `${r.added} trades`;
   const had = r.duplicates === 1 ? '1 was' : `${r.duplicates} were`;
-  return `${r.rows} rows read: ${added} to add, ${had} already on your Worker.`;
+  return `${r.rows} rows read: ${added} to add, ${had} already on your backend.`;
 }
 
 /** Opens the file picker for a tradebook CSV. null when cancelled; a string when the file is too large. */

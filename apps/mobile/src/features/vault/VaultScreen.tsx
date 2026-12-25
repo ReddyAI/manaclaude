@@ -1,3 +1,4 @@
+import { formatShortDate } from '@manaclaude/shared';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { RefreshControl } from 'react-native';
@@ -6,14 +7,15 @@ import { IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Badge } from '../../design/components/Controls';
 import { Banner, EmptyState, IconBadge } from '../../design/components/Decor';
-import { HStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
-import { BackAction } from '../planning/BackAction';
 import { STATE_TONE } from './labels';
 import { clearOpenedFiles } from './openStoredFile';
+import { useToday } from '../../data/selectors';
 import { fileState, formatLabel, sizeLabel, STATE_LABEL, storedFiles } from './vaultFiles';
 import { ShowOlder } from '../../data/backend/ShowOlder';
 import { loadMoreVault, loadVault, useVault } from './vaultStore';
@@ -24,6 +26,7 @@ import { loadMoreVault, loadVault, useVault } from './vaultStore';
  * Nothing can be changed here.
  */
 export function VaultScreen() {
+  const today = useToday();
   const config = useBackendConfig();
   const ready = isBackendReady(config);
   const { records, loading, error, nextCursor, loadingMore } = useVault();
@@ -38,18 +41,8 @@ export function VaultScreen() {
 
   if (!ready) {
     return (
-      <Screen
-        title="Stored statements"
-        actions={<BackAction fallback="/accounts" />}
-        testID="screen-vault"
-      >
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Statements are kept by your Worker. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+      <Screen title="Stored statements" back="/accounts" width="narrow" testID="screen-vault">
+        <NeedsBackend why="Statements are kept on your backend." />
       </Screen>
     );
   }
@@ -58,16 +51,14 @@ export function VaultScreen() {
   return (
     <Screen
       title="Stored statements"
+      back="/accounts"
       actions={
-        <HStack gap="xs">
-          <IconButton
-            icon="refresh-cw"
-            accessibilityLabel="Reload the list"
-            onPress={() => void loadVault()}
-            testID="vault-reload"
-          />
-          <BackAction fallback="/accounts" />
-        </HStack>
+        <IconButton
+          icon="refresh-cw"
+          accessibilityLabel="Reload the list"
+          onPress={() => void loadVault()}
+          testID="vault-reload"
+        />
       }
       refreshControl={
         <RefreshControl
@@ -80,10 +71,11 @@ export function VaultScreen() {
           }}
         />
       }
+      width="narrow"
       testID="screen-vault"
     >
       <Text variant="caption" tone="muted">
-        A statement you imported stays with your Worker as it was uploaded, also after you undo the
+        A statement you imported stays with your backend as it was uploaded, also after you undo the
         import. A file you only previewed is kept for 30 days while you decide; cancelling or
         replacing that preview removes its copy.
       </Text>
@@ -110,10 +102,10 @@ export function VaultScreen() {
         </Card>
       ) : (
         <>
-          <Text variant="bodyStrong" testID="vault-count">
-            {`${files.length} ${files.length === 1 ? 'file' : 'files'}`}
-          </Text>
-          <Card padding="none">
+          <Section
+            title={`${files.length} ${files.length === 1 ? 'file' : 'files'}`}
+            titleTestID="vault-count"
+          >
             {files.map((f) => {
               const state = fileState(f.record);
               return (
@@ -123,7 +115,7 @@ export function VaultScreen() {
                   subtitle={[
                     formatLabel(f.record.format),
                     sizeLabel(f.record.size),
-                    `stored ${f.copies[0]!.createdAt.slice(0, 10)}`,
+                    formatShortDate(f.copies[0]!.createdAt.slice(0, 10), today),
                   ]
                     .filter(Boolean)
                     .join(' · ')}
@@ -135,7 +127,7 @@ export function VaultScreen() {
                 />
               );
             })}
-          </Card>
+          </Section>
           <ShowOlder
             more={nextCursor !== null}
             loading={loadingMore}

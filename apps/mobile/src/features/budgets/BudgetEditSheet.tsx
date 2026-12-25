@@ -9,10 +9,10 @@ import {
   type YearMonth,
 } from '@manaclaude/shared';
 import { Button } from '../../design/components/Button';
-import { Chip, SegmentedControl, Switch, TextField } from '../../design/components/Controls';
+import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
 import { BottomSheet } from '../../design/components/BottomSheet';
-import { HStack, VStack } from '../../design/components/Layout';
-import { Text } from '../../design/components/Text';
+import { ChipSet, Form, FormGroup, SwitchRow } from '../../design/components/Form';
+import { SheetActions } from '../../design/components/SheetActions';
 import { haptic } from '../../design/haptics';
 import { removeBudget, saveBudget } from './actions';
 
@@ -78,16 +78,32 @@ export function BudgetEditSheet({
       visible={visible}
       onClose={onClose}
       title={existing ? categoryName(existing.categoryId) : 'Add a budget'}
-      scrollable
+      footer={
+        <SheetActions
+          aside={
+            existing ? (
+              <Button
+                label="Remove"
+                variant="danger"
+                onPress={() => {
+                  removeBudget(month, existing.categoryId);
+                  haptic('reject');
+                  onClose();
+                }}
+                testID="budget-remove"
+              />
+            ) : null
+          }
+        >
+          <Button label="Save" onPress={save} disabled={!canSave} fullWidth testID="budget-save" />
+        </SheetActions>
+      }
       testID="budget-edit-sheet"
     >
-      <VStack gap="md">
+      <Form>
         {existing ? null : (
-          <VStack gap="xs">
-            <Text variant="label" tone="muted">
-              Category
-            </Text>
-            <HStack gap="xs" wrap>
+          <FormGroup label="Category">
+            <ChipSet>
               {choices.map((c) => (
                 <Chip
                   key={c.id}
@@ -96,8 +112,8 @@ export function BudgetEditSheet({
                   onPress={() => setCategoryId(c.id)}
                 />
               ))}
-            </HStack>
-          </VStack>
+            </ChipSet>
+          </FormGroup>
         )}
         <TextField
           label={`Budget for the month (${cur})`}
@@ -108,25 +124,15 @@ export function BudgetEditSheet({
           error={invalid ? 'Enter an amount like 250 or 249.99' : undefined}
           testID="budget-amount-input"
         />
-        <HStack justify="space-between">
-          <VStack flex={1} gap="xxs">
-            <Text variant="bodyStrong">Roll over</Text>
-            <Text variant="caption" tone="muted">
-              Carry what is left (or overspent) into next month
-            </Text>
-          </VStack>
-          <Switch
-            value={rollover}
-            onValueChange={setRollover}
-            accessibilityLabel="Roll over"
-            testID="budget-rollover-switch"
-          />
-        </HStack>
+        <SwitchRow
+          title="Roll over"
+          note="Carry what is left (or overspent) into next month"
+          value={rollover}
+          onValueChange={setRollover}
+          testID="budget-rollover-switch"
+        />
         {flexMode ? (
-          <VStack gap="xs">
-            <Text variant="label" tone="muted">
-              Flex type
-            </Text>
+          <FormGroup label="Flex type">
             <SegmentedControl
               accessibilityLabel="Flex type"
               value={flexType}
@@ -137,36 +143,17 @@ export function BudgetEditSheet({
                 { value: 'non_monthly', label: 'Non-monthly' },
               ]}
             />
-          </VStack>
+          </FormGroup>
         ) : null}
         {hasLaterMonths && existing ? (
-          <HStack justify="space-between">
-            <VStack flex={1}>
-              <Text variant="body">Apply to later months too</Text>
-            </VStack>
-            <Switch
-              value={later}
-              onValueChange={setLater}
-              accessibilityLabel="Apply to later months"
-            />
-          </HStack>
+          <SwitchRow
+            title="Apply to later months too"
+            value={later}
+            onValueChange={setLater}
+            accessibilityLabel="Apply to later months"
+          />
         ) : null}
-        <HStack gap="sm">
-          {existing ? (
-            <Button
-              label="Remove"
-              variant="danger"
-              onPress={() => {
-                removeBudget(month, existing.categoryId);
-                haptic('reject');
-                onClose();
-              }}
-              testID="budget-remove"
-            />
-          ) : null}
-          <Button label="Save" onPress={save} disabled={!canSave} fullWidth testID="budget-save" />
-        </HStack>
-      </VStack>
+      </Form>
     </BottomSheet>
   );
 }

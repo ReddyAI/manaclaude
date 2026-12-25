@@ -5,7 +5,7 @@ import type {
   BankHistoryReviewsResponse,
   HistoryRead,
 } from '@manaclaude/shared';
-import { expect, open, test } from './fixtures';
+import { expect, open, pickDate, test } from './fixtures';
 import { auditPage } from './harness/audit';
 import { plantCredentials, removeCredentials, startFakeSimplefin } from './harness/fakeBank';
 import { historyCutoff, PLANTED } from './harness/plant';
@@ -52,7 +52,7 @@ const monthsBefore = (date: string, n: number) => {
 /** Monefy writes day-first dates. */
 const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
-test('bank reviews: keep both and skip, read back from the Worker', async ({ page, api }) => {
+test('bank reviews: keep both and skip, read back from the backend', async ({ page, api }) => {
   const { reviews } = await api.get<BankHistoryReviewsResponse>('/v1/history-policy/bank-reviews');
   expect(reviews.map((r) => r.id).sort()).toEqual([PLANTED.reviewKeep, PLANTED.reviewSkip]);
 
@@ -113,7 +113,7 @@ test('history sources: a splitting cutoff is refused, a fitting one is saved', a
   await expect(page.getByTestId('history-version')).toContainText('No cutoff is saved yet');
 
   // Forty-five days later: the seeded bank rows before it would fall on Monefy's side.
-  await page.getByTestId('history-cutoff').fill(shift(cutoff, 45));
+  await pickDate(page, 'history-cutoff', shift(cutoff, 45));
   await page.getByTestId('history-check-button').click();
   await expect(page.getByTestId('history-check-headline')).toHaveText(
     'These settings cannot be saved yet',
@@ -124,7 +124,7 @@ test('history sources: a splitting cutoff is refused, a fitting one is saved', a
   await expect(page.getByTestId('history-save')).toHaveCount(0);
   expect((await api.get<HistoryRead>('/v1/history-policy')).version).toBe(0);
 
-  await page.getByTestId('history-cutoff').fill(cutoff);
+  await pickDate(page, 'history-cutoff', cutoff);
   await page.getByTestId(`history-month-acc_checking-${month}`).click();
   await page.getByTestId('history-check-button').click();
   await expect(page.getByTestId('history-check-headline')).toHaveText('Ready to save');

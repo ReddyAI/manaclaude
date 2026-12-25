@@ -1,4 +1,4 @@
-import { useEffect, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Pressable,
   TextInput,
@@ -93,12 +93,36 @@ export function SegmentedControl<T extends string>({
   onChange,
   accessibilityLabel,
 }: SegmentedControlProps<T>) {
+  const { theme } = useUnistyles();
+  const [width, setWidth] = useState(0);
+  const index = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
+  const gap = theme.space.xxs;
+  const thumbWidth = (width - gap * (options.length + 1)) / Math.max(1, options.length);
+  const x = useSharedValue(0);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (width === 0) return;
+    const to = gap + index * (thumbWidth + gap);
+    // The first position is where it starts, not somewhere to slide to.
+    x.set(placed.current ? withTiming(to, { duration: theme.motion.normal }) : to);
+    placed.current = true;
+  }, [index, width, thumbWidth, gap, theme.motion.normal, x]);
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
     <View
       style={styles.segmented}
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
+      {width > 0 ? (
+        <Animated.View style={[styles.thumbSlot, slide]} pointerEvents="none">
+          <View style={styles.thumb(thumbWidth)} />
+        </Animated.View>
+      ) : null}
       {options.map((o) => {
         const selected = o.value === value;
         return (
@@ -113,7 +137,7 @@ export function SegmentedControl<T extends string>({
                 onChange(o.value);
               }
             }}
-            style={styles.segment(selected)}
+            style={styles.segment}
           >
             {o.icon ? <Icon name={o.icon} size="sm" tone={selected ? 'default' : 'muted'} /> : null}
             <Text variant="label" tone={selected ? 'default' : 'muted'} numberOfLines={1}>
@@ -182,18 +206,21 @@ export function Badge({
   label,
   tone = 'neutral',
   icon,
+  align = 'start',
   testID,
 }: {
   label: string;
   tone?: BadgeTone;
   icon?: IconName;
+  /** 'end' under an amount on the right side of a row. */
+  align?: 'start' | 'end';
   testID?: string;
 }) {
   const textTone = tone === 'neutral' ? 'muted' : tone;
   return (
-    <View style={styles.badge(tone)} testID={testID}>
+    <View style={styles.badge(tone, align)} testID={testID}>
       {icon ? <Icon name={icon} size="xs" tone={textTone} /> : null}
-      <Text variant="micro" tone={textTone} uppercase>
+      <Text variant="micro" tone={textTone} numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -216,18 +243,50 @@ export interface ProgressBarProps {
   color?: string;
   /** Optional marker (0 to 1), e.g. how far through the month we are. */
   marker?: number;
+  /**
+   * Colour the fill by how the value compares with the marker: green on or
+   * under pace, amber ahead of it, red over the limit. A pace worked out
+   * elsewhere can be given instead.
+   */
+  pace?: boolean | Pace;
   accessibilityLabel?: string;
 }
 
-export function ProgressBar({ value, color, marker, accessibilityLabel }: ProgressBarProps) {
+/** Ahead of the marker by this much still counts as on pace. */
+const PACE_SLACK = 0.1;
+
+export type Pace = 'under' | 'ahead' | 'over';
+
+/**
+ * How spending compares with how much of the month has gone. Exactly 100% is a
+ * bill paid in full, which is nothing to warn about.
+ */
+export function paceOf(value: number, marker: number | undefined): Pace {
+  if (value > 1) return 'over';
+  return marker !== undefined && value !== 1 && value > marker + PACE_SLACK ? 'ahead' : 'under';
+}
+
+export function ProgressBar({ value, color, marker, pace, accessibilityLabel }: ProgressBarProps) {
   const { theme } = useUnistyles();
   const clamped = Math.max(0, Math.min(1, value));
-  const width = useSharedValue(0);
+  const shown = useSharedValue(0);
   useEffect(() => {
-    width.set(withTiming(clamped, { duration: theme.motion.slow }));
-  }, [clamped, theme.motion.slow, width]);
-  const fill = useAnimatedStyle(() => ({ width: `${width.get() * 100}%` }));
-  const fillColor = value > 1 ? theme.colors.danger : (color ?? theme.colors.accent);
+    shown.set(withTiming(clamped, { duration: theme.motion.slow }));
+  }, [clamped, theme.motion.slow, shown]);
+  // Slides a full-width fill in from the left: a transform, so no layout work per frame.
+  const fill = useAnimatedStyle(() => ({
+    transform: [{ translateX: `${(shown.get() - 1) * 100}%` as `${number}%` }],
+  }));
+  const paceColor = {
+    under: theme.colors.income,
+    ahead: theme.colors.pending,
+    over: theme.colors.danger,
+  }[typeof pace === 'string' ? pace : paceOf(value, marker)];
+  const fillColor = pace
+    ? paceColor
+    : value > 1
+      ? theme.colors.danger
+      : (color ?? theme.colors.accent);
   return (
     <View
       style={styles.progressTrack}
@@ -238,8 +297,8 @@ export function ProgressBar({ value, color, marker, accessibilityLabel }: Progre
       <Animated.View style={[styles.progressFillBase, fill]}>
         <View style={styles.progressFill(fillColor)} />
       </Animated.View>
-      {marker !== undefined ? (
-        <View style={styles.progressMarker(Math.max(0, Math.min(1, marker)))} />
+      {marker !== undefined && marker > 0 && marker < 1 ? (
+        <View style={styles.progressMarker(marker)} />
       ) : null}
     </View>
   );
@@ -249,10 +308,41 @@ export function ProgressBar({ value, color, marker, accessibilityLabel }: Progre
 // TextField
 // ---------------------------------------------------------------------------
 
+/** A field's label, the box around what it holds, and what is wrong with it. */
+export function FieldFrame({
+  label,
+  error,
+  focused = false,
+  children,
+}: {
+  label?: string;
+  error?: string;
+  focused?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.fieldWrap}>
+      {label ? (
+        <Text variant="label" tone="muted">
+          {label}
+        </Text>
+      ) : null}
+      <View style={styles.field(focused, !!error)}>{children}</View>
+      {error ? (
+        <Text variant="caption" tone="danger">
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 export interface TextFieldProps extends Omit<TextInputProps, 'style' | 'placeholderTextColor'> {
   label?: string;
   icon?: IconName;
   error?: string;
+  /** A small control at the end of the field: a currency switch, an Add button. */
+  trailing?: ReactNode;
   /** The inner TextInput, to focus it from a keyboard shortcut. */
   inputRef?: Ref<TextInputInstance>;
 }
@@ -261,6 +351,7 @@ export function TextField({
   label,
   icon,
   error,
+  trailing,
   onFocus,
   onBlur,
   inputRef,
@@ -269,37 +360,26 @@ export function TextField({
   const { theme } = useUnistyles();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={styles.fieldWrap}>
-      {label ? (
-        <Text variant="label" tone="muted">
-          {label}
-        </Text>
-      ) : null}
-      <View style={styles.field(focused, !!error)}>
-        {icon ? <Icon name={icon} size="sm" tone="muted" /> : null}
-        <TextInput
-          {...rest}
-          ref={inputRef}
-          accessibilityLabel={rest.accessibilityLabel ?? label}
-          placeholderTextColor={theme.colors.textFaint}
-          selectionColor={theme.colors.accent}
-          onFocus={(e) => {
-            setFocused(true);
-            onFocus?.(e);
-          }}
-          onBlur={(e) => {
-            setFocused(false);
-            onBlur?.(e);
-          }}
-          style={styles.input}
-        />
-      </View>
-      {error ? (
-        <Text variant="caption" tone="danger">
-          {error}
-        </Text>
-      ) : null}
-    </View>
+    <FieldFrame label={label} error={error} focused={focused}>
+      {icon ? <Icon name={icon} size="sm" tone="muted" /> : null}
+      <TextInput
+        {...rest}
+        ref={inputRef}
+        accessibilityLabel={rest.accessibilityLabel ?? label}
+        placeholderTextColor={theme.colors.textMuted}
+        selectionColor={theme.colors.accent}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
+        style={styles.input}
+      />
+      {trailing ? <View style={styles.fieldEnd}>{trailing}</View> : null}
+    </FieldFrame>
   );
 }
 
@@ -321,25 +401,36 @@ const styles = StyleSheet.create((theme) => ({
     boxShadow: `0px 1px 3px ${theme.colors.overlay}`,
   },
   segmented: {
+    width: '100%',
+    maxWidth: theme.size.sheetMaxWidth,
     flexDirection: 'row',
-    backgroundColor: theme.colors.surfaceSunken,
+    backgroundColor: theme.colors.fill,
     borderRadius: theme.look === 'compact' ? theme.radius.md : theme.radius.pill,
     padding: theme.space.xxs,
     gap: theme.space.xxs,
   },
-  segment: (selected: boolean) => ({
+  thumbSlot: {
+    position: 'absolute',
+    left: 0,
+    top: theme.space.xxs,
+    bottom: theme.space.xxs,
+  },
+  thumb: (width: number) => ({
+    flex: 1,
+    width,
+    borderRadius: theme.look === 'compact' ? theme.radius.sm : theme.radius.pill,
+    backgroundColor: theme.colors.segmentThumb,
+    boxShadow: theme.scheme === 'light' ? `0px 1px 3px ${theme.colors.border}` : undefined,
+  }),
+  segment: {
     flex: 1,
     minHeight: theme.size.chipHeight,
     paddingHorizontal: theme.space.sm,
-    borderRadius: theme.look === 'compact' ? theme.radius.sm : theme.radius.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: theme.space.xs,
-    backgroundColor: selected ? theme.colors.surfaceRaised : 'transparent',
-    boxShadow:
-      selected && theme.scheme === 'light' ? `0px 1px 3px ${theme.colors.border}` : undefined,
-  }),
+  },
   chip: (selected: boolean) => ({
     height: theme.size.chipHeight,
     paddingHorizontal: theme.space.md,
@@ -347,20 +438,20 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.space.xs,
-    backgroundColor: selected ? theme.colors.accent : theme.colors.surfaceSunken,
+    backgroundColor: selected ? theme.colors.accent : theme.colors.fill,
     borderWidth: !selected && theme.layout.card === 'outlined' ? theme.size.borderWidth : 0,
     borderColor: theme.colors.border,
   }),
-  badge: (tone: BadgeTone) => ({
+  badge: (tone: BadgeTone, align: 'start' | 'end') => ({
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
+    alignSelf: align === 'end' ? 'flex-end' : 'flex-start',
     gap: theme.space.xxs,
     height: theme.size.badgeHeight,
     paddingHorizontal: theme.space.sm,
     borderRadius: theme.radius.pill,
     backgroundColor: {
-      neutral: theme.colors.surfaceSunken,
+      neutral: theme.colors.fill,
       accent: theme.colors.accentMuted,
       income: theme.colors.incomeMuted,
       spending: theme.colors.spendingMuted,
@@ -378,11 +469,11 @@ const styles = StyleSheet.create((theme) => ({
   progressTrack: {
     height: theme.size.progressHeight,
     borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.surfaceSunken,
+    backgroundColor: theme.colors.track,
     overflow: 'hidden',
     justifyContent: 'center',
   },
-  progressFillBase: { height: '100%' },
+  progressFillBase: { height: '100%', width: '100%' },
   progressFill: (color: string) => ({
     flex: 1,
     borderRadius: theme.radius.pill,
@@ -394,7 +485,7 @@ const styles = StyleSheet.create((theme) => ({
     width: theme.size.focusRing,
     height: '100%',
     backgroundColor: theme.colors.text,
-    opacity: 0.35,
+    opacity: 0.5,
   }),
   fieldWrap: { gap: theme.space.xs },
   field: (focused: boolean, error: boolean) => ({
@@ -404,7 +495,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.space.sm,
     paddingHorizontal: theme.space.md,
     borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.surfaceSunken,
+    backgroundColor: theme.colors.fill,
     borderWidth: theme.size.focusRing / 2,
     borderColor: error ? theme.colors.danger : focused ? theme.colors.focus : 'transparent',
   }),
@@ -415,6 +506,10 @@ const styles = StyleSheet.create((theme) => ({
     ...theme.type.body,
     color: theme.colors.text,
     paddingVertical: theme.space.sm,
+    // The frame shows the focus. With only the width set, browsers still draw their own ring.
+    outlineStyle: 'solid',
     outlineWidth: 0,
   },
+  // As far from the end of the box as from its top and bottom.
+  fieldEnd: { marginRight: -theme.space.xs },
 }));

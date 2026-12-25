@@ -11,6 +11,7 @@ import { AccountsScreen } from '../AccountsScreen';
 import { createAccountByHand } from '../actions';
 import { ManualAccountSheet } from '../ManualAccountSheet';
 import { byHandOutcome, readByHand } from '../manualAccount';
+import { renderScreen } from '../../planning/__tests__/helpers';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn(), back: jest.fn() },
@@ -82,7 +83,7 @@ afterEach(() => {
 });
 
 describe('outcomes', () => {
-  it('no answer or a Worker failure is unsure, 409 a conflict, anything else refused', () => {
+  it('no answer or a backend failure is unsure, 409 a conflict, anything else refused', () => {
     expect(byHandOutcome(0)).toBe('unsure');
     expect(byHandOutcome(500)).toBe('unsure');
     expect(byHandOutcome(503)).toBe('unsure');
@@ -96,7 +97,7 @@ describe('outcomes', () => {
 describe('adding an account by hand', () => {
   it('is offered on the Connectors tab', async () => {
     backend = await goLive(createSampleData());
-    await render(<AccountsScreen />);
+    await renderScreen(<AccountsScreen />);
     await fireEvent.press(screen.getByText('Connectors'));
     await press('add-manual-account');
     expect(screen.getByTestId('manual-account-sheet')).toBeTruthy();
@@ -289,7 +290,7 @@ describe('adding an account by hand', () => {
     );
   });
 
-  it("never puts the Worker's account into sample data", async () => {
+  it("never puts the backend's account into sample data", async () => {
     resetBackendForTests();
     await act(() => setFinance(createSampleData()));
     const fake = fakeBackend({ 'POST /v1/accounts/manual': created });

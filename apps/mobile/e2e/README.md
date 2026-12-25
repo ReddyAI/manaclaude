@@ -49,4 +49,6 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `rates.spec.ts`: Settings, Exchange rates gives each currency's range of day rates, says when the oldest INR transaction is older than the oldest INR rate, and names CHF as having no rate (block V).
 - `planning.spec.ts`: Planning's range of outcomes gives the same answer after a reload, says it is an estimate, and updates within 2 seconds with Chromium's CPU slowed four times (block W).
 - `layout.spec.ts`: in all three looks, light and dark, five screens have no text below WCAG AA contrast, nothing cut off or overlapping, no sideways scrolling and no control without a name (block U).
+- `looks.spec.ts`: a look's own text sizes are used when it was chosen on another device, and as soon as it is chosen in Settings, without leaving the page.
+- `tabs.spec.ts`: a tab you are not on is out of reach (no drawing, no Tab key, no screen reader), and is as you left it when you return.
 - `audit.spec.ts`: the full screen-by-screen check of block U, every screen and sheet in every look and scheme. It only runs with `E2E_AUDIT=1` (`E2E_AUDIT=1 npm run e2e -w @manaclaude/mobile -- audit`), takes about 25 minutes, never fails on a finding, and writes screenshots and `audit.json` per look under `E2E_OUT_DIR/audit/`. `harness/audit.ts` holds the checks both use.

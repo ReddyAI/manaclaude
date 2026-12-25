@@ -14,20 +14,22 @@ import { HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
+import { SheetActions, SheetRows } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { useLookups } from '../../data/selectors';
 import { useFinance } from '../../data/store';
-import { BackAction } from '../planning/BackAction';
 import { attachReceiptOnWorker, checkAttached, type AttachOutcome } from './actions';
 import { pickReceiptImage, receiptSourcesAvailable, type ReceiptSource } from './receiptFiles';
 import { ReceiptImage } from './ReceiptImage';
 import { ReceiptRetryButton } from './ReceiptRetryButton';
-import { ReceiptMatches, useReceiptUpload } from './ReceiptMatches';
+import { ReceiptMatches, receiptMatchesFooter, useReceiptUpload } from './ReceiptMatches';
 import { attachCandidates, receiptsToAttach, waitingReason } from './receiptInbox';
 import { receiptCandidatesFor, withWorkerPicks } from './receiptCandidates';
 
@@ -60,34 +62,29 @@ export function ReceiptsToAttachScreen() {
   return (
     <Screen
       title="Receipts to attach"
-      actions={<BackAction fallback="/transactions" />}
+      back="/transactions"
       refreshControl={refreshControl}
+      width="narrow"
       testID="screen-receipts-to-attach"
     >
       {!ready ? (
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Receipts are kept by your Worker. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+        <NeedsBackend why="Receipts are kept on your backend." />
       ) : !live ? (
         <Card>
           <EmptyState
             icon="receipt"
             title="Your data has not loaded yet"
-            message="Pull down to load your data from your Worker."
+            message="Pull down to load your data from your backend."
           />
         </Card>
       ) : null}
       {ready && live ? (
-        <Card>
+        <Section title="Add a receipt photo" padded>
           <VStack gap="sm">
-            <Text variant="bodyStrong">Add a receipt photo</Text>
             <Text variant="caption" tone="muted">
-              Your Worker reads it and looks for the purchase. When one is clear it is attached;
-              otherwise you see the likely purchases and why.
+              Your backend reads it and looks for the purchase. When one is clear it is attached;
+              otherwise you see the likely purchases and why. You can also share a photo to
+              Billionaire from your gallery.
             </Text>
             <HStack gap="sm" wrap>
               {receiptSourcesAvailable().map((source) => (
@@ -109,7 +106,7 @@ export function ReceiptsToAttachScreen() {
               </Text>
             ) : null}
           </VStack>
-        </Card>
+        </Section>
       ) : null}
       {!ready || !live ? null : list.length === 0 ? (
         <Card>
@@ -120,44 +117,43 @@ export function ReceiptsToAttachScreen() {
           />
         </Card>
       ) : (
-        <>
-          <Text variant="caption" tone="muted">
-            Tap a receipt to see it and pick the purchase it belongs to.
-          </Text>
-          <Card padding="none">
-            {list.map((r) => (
-              <ListRow
-                key={r.id}
-                title={r.merchant ?? 'Receipt'}
-                subtitle={[r.date ? formatShortDate(r.date) : 'Date not read', waitingReason(r)]
-                  .filter(Boolean)
-                  .join(' · ')}
-                trailing={
-                  <VStack align="flex-end" gap="xxs">
-                    {r.total !== null && r.currency ? (
-                      <MoneyText amount={r.total} currency={r.currency} size="small" />
-                    ) : null}
-                    {r.status === 'failed' ? <Badge label="Not read" tone="danger" /> : null}
-                    {r.matchedTransactionId ? <Badge label="Check match" tone="pending" /> : null}
-                  </VStack>
-                }
-                onPress={() => setOpenId(r.id)}
-                showChevron
-                testID={`receipt-to-attach-${r.id}`}
-              />
-            ))}
-          </Card>
-        </>
+        <Section
+          title="Waiting for a purchase"
+          note={String(list.length)}
+          caption="Tap a receipt to see it and pick the purchase it belongs to."
+        >
+          {list.map((r) => (
+            <ListRow
+              key={r.id}
+              title={r.merchant ?? 'Receipt'}
+              subtitle={[r.date ? formatShortDate(r.date) : 'Date not read', waitingReason(r)]
+                .filter(Boolean)
+                .join(' · ')}
+              trailing={
+                <VStack align="flex-end" gap="xxs">
+                  {r.total !== null && r.currency ? (
+                    <MoneyText amount={r.total} currency={r.currency} size="small" />
+                  ) : null}
+                  {r.status === 'failed' ? <Badge label="Not read" tone="danger" /> : null}
+                  {r.matchedTransactionId ? <Badge label="Check match" tone="pending" /> : null}
+                </VStack>
+              }
+              onPress={() => setOpenId(r.id)}
+              showChevron
+              testID={`receipt-to-attach-${r.id}`}
+            />
+          ))}
+        </Section>
       )}
       <AttachReceiptSheet receipt={open} onClose={() => setOpenId(null)} />
       <BottomSheet
         visible={upload.state.phase !== 'idle'}
         onClose={upload.reset}
         title="Receipt"
-        scrollable
+        footer={receiptMatchesFooter(upload.state, upload.reset)}
         testID="receipt-upload-sheet"
       >
-        <ReceiptMatches state={upload.state} onDone={upload.reset} />
+        <ReceiptMatches state={upload.state} />
       </BottomSheet>
     </Screen>
   );
@@ -238,21 +234,65 @@ function AttachReceiptSheet({
     }
   };
 
+  const unsure = outcome?.kind === 'unsure';
+  // What went wrong stays above the buttons, or at the foot when there are none.
+  const refusal =
+    outcome && outcome.kind !== 'attached' ? (
+      <Text variant="caption" tone="danger" testID={unsure ? 'attach-unsure' : 'attach-refused'}>
+        {outcome.text}
+      </Text>
+    ) : null;
+  const footer = attachedTo ? (
+    <SheetActions>
+      <Button label="Done" onPress={onClose} fullWidth testID="attach-done-button" />
+    </SheetActions>
+  ) : !receipt ? null : unsure && picked ? (
+    <SheetActions note={refusal}>
+      <Button
+        label="Check again"
+        variant="secondary"
+        loading={busy}
+        onPress={() => void run(() => checkAttached(receipt.id, picked.id), picked.name)}
+        fullWidth
+        testID="attach-check"
+      />
+    </SheetActions>
+  ) : picked ? (
+    <SheetActions
+      note={
+        <>
+          {refusal}
+          <Text variant="body" testID="attach-ask">
+            {`Attach this receipt to "${picked.name}" on ${formatShortDate(picked.date)}?`}
+          </Text>
+        </>
+      }
+      aside={<Button label="Back" variant="secondary" onPress={() => setPicked(null)} />}
+    >
+      <Button
+        label="Attach"
+        loading={busy}
+        onPress={() => void run(() => attachReceiptOnWorker(receipt.id, picked.id), picked.name)}
+        fullWidth
+        testID="attach-confirm"
+      />
+    </SheetActions>
+  ) : (
+    refusal
+  );
+
   return (
     <BottomSheet
       visible={receipt !== null}
       onClose={onClose}
       title={receipt?.merchant ?? 'Receipt'}
-      scrollable
+      footer={footer}
       testID="attach-receipt-sheet"
     >
       {attachedTo ? (
-        <VStack gap="md">
-          <Text variant="body" tone="income" testID="attach-done">
-            {`Attached to "${attachedTo}".`}
-          </Text>
-          <Button label="Done" onPress={onClose} testID="attach-done-button" />
-        </VStack>
+        <Text variant="body" tone="income" testID="attach-done">
+          {`Attached to "${attachedTo}".`}
+        </Text>
       ) : receipt ? (
         <VStack gap="md">
           <ReceiptImage receipt={receipt} compact testID="attach-receipt-image" />
@@ -269,42 +309,7 @@ function AttachReceiptSheet({
           </VStack>
           <ReceiptRetryButton receipt={receipt} />
 
-          {outcome && outcome.kind !== 'attached' ? (
-            <Text
-              variant="caption"
-              tone="danger"
-              testID={outcome.kind === 'unsure' ? 'attach-unsure' : 'attach-refused'}
-            >
-              {outcome.text}
-            </Text>
-          ) : null}
-
-          {outcome?.kind === 'unsure' && picked ? (
-            <Button
-              label="Check again"
-              variant="secondary"
-              loading={busy}
-              onPress={() => void run(() => checkAttached(receipt.id, picked.id), picked.name)}
-              testID="attach-check"
-            />
-          ) : picked ? (
-            <VStack gap="sm">
-              <Text variant="body" testID="attach-ask">
-                {`Attach this receipt to "${picked.name}" on ${formatShortDate(picked.date)}?`}
-              </Text>
-              <HStack gap="sm">
-                <Button
-                  label="Attach"
-                  loading={busy}
-                  onPress={() =>
-                    void run(() => attachReceiptOnWorker(receipt.id, picked.id), picked.name)
-                  }
-                  testID="attach-confirm"
-                />
-                <Button label="Back" variant="secondary" onPress={() => setPicked(null)} />
-              </HStack>
-            </VStack>
-          ) : (
+          {picked ? null : (
             <VStack gap="sm">
               <Text variant="label" tone="muted">
                 Which purchase is it for?
@@ -322,32 +327,34 @@ function AttachReceiptSheet({
                   already have a receipt are not listed.
                 </Text>
               ) : (
-                candidates.map((t) => (
-                  <ListRow
-                    key={t.id}
-                    title={t.name}
-                    subtitle={[
-                      formatShortDate(t.date),
-                      lookups.accountsById.get(t.accountId)?.name,
-                      t.id === receipt.matchedTransactionId ? 'Attached now' : null,
-                      query.trim() === ''
-                        ? (() => {
-                            const p = workerPicks.find((m) => m.transactionId === t.id);
-                            return p ? `Likely: ${p.reason}` : null;
-                          })()
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    trailing={<MoneyText amount={t.amount} currency={t.currency} size="small" />}
-                    onPress={() => {
-                      haptic('tap');
-                      setOutcome(null);
-                      setPicked(t);
-                    }}
-                    testID={`attach-candidate-${t.id}`}
-                  />
-                ))
+                <SheetRows>
+                  {candidates.map((t) => (
+                    <ListRow
+                      key={t.id}
+                      title={t.name}
+                      subtitle={[
+                        formatShortDate(t.date),
+                        lookups.accountsById.get(t.accountId)?.name,
+                        t.id === receipt.matchedTransactionId ? 'Attached now' : null,
+                        query.trim() === ''
+                          ? (() => {
+                              const p = workerPicks.find((m) => m.transactionId === t.id);
+                              return p ? `Likely: ${p.reason}` : null;
+                            })()
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      trailing={<MoneyText amount={t.amount} currency={t.currency} size="small" />}
+                      onPress={() => {
+                        haptic('tap');
+                        setOutcome(null);
+                        setPicked(t);
+                      }}
+                      testID={`attach-candidate-${t.id}`}
+                    />
+                  ))}
+                </SheetRows>
               )}
             </VStack>
           )}

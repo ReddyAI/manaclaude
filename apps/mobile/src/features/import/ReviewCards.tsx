@@ -10,9 +10,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
 import { Badge, Switch } from '../../design/components/Controls';
 import { HStack, VStack } from '../../design/components/Layout';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { duplicateAnswer, transferPartners, type MergeChoice, type Review } from './importFlow';
 
@@ -37,9 +37,8 @@ export function ParseErrorsCard({
   if (preview.errors.length === 0) return null;
   const n = preview.errors.length;
   return (
-    <Card>
+    <Section title={`${n} ${n === 1 ? 'line' : 'lines'} could not be read`} padded>
       <VStack gap="sm" testID="import-errors">
-        <Text variant="bodyStrong">{`${n} ${n === 1 ? 'line' : 'lines'} could not be read`}</Text>
         {preview.errors.slice(0, SHOWN).map((e) => (
           <Text key={`${e.line}-${e.message}`} variant="caption" tone="pending">
             {`Line ${e.line}: ${e.message}`}
@@ -61,7 +60,7 @@ export function ParseErrorsCard({
           />
         </HStack>
       </VStack>
-    </Card>
+    </Section>
   );
 }
 
@@ -148,16 +147,13 @@ export function DuplicateReviewCard({
   const lines = candidates.map((c) => c.line);
   const answered = candidates.filter((c) => duplicateAnswer(review, c.line) !== undefined).length;
   return (
-    <Card>
+    <Section
+      title={`${candidates.length} possible ${candidates.length === 1 ? 'duplicate' : 'duplicates'}`}
+      note={`${answered} of ${candidates.length} answered`}
+      caption="Same amount, within three days of something already in the account. That does not prove they are the same purchase, so each needs your answer."
+      padded
+    >
       <VStack gap="md" testID="import-duplicates">
-        <VStack gap="xxs">
-          <Text variant="bodyStrong">
-            {`${candidates.length} possible ${candidates.length === 1 ? 'duplicate' : 'duplicates'}`}
-          </Text>
-          <Text variant="caption" tone="muted">
-            {`Same amount, within three days of something already in the account. That does not prove they are the same purchase, so each needs your answer. ${answered} of ${candidates.length} answered.`}
-          </Text>
-        </VStack>
         {candidates.length > 1 ? (
           <HStack gap="sm" wrap>
             <Button
@@ -285,7 +281,7 @@ export function DuplicateReviewCard({
           );
         })}
       </VStack>
-    </Card>
+    </Section>
   );
 }
 

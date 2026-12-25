@@ -9,27 +9,30 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { useColorScheme, View } from 'react-native';
+import { Platform, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { UnistylesRuntime, useUnistyles } from 'react-native-unistyles';
+import { applyAppearance } from '../data/appearance';
 import { loadSettings, useSettings } from '../data/settingsStore';
-import { themeNameFor } from '../design/themes';
+import { PageTrail } from '../design/pageTrail';
 import { BackendStatusBanner } from '../features/backend/BackendStatusBanner';
+import { SidebarCashButton } from '../features/transactions/CashQuickAdd';
 import { ReceiptShareHandler } from '../features/transactions/ReceiptShareHandler';
 import { Breadcrumbs } from '../navigation/Breadcrumbs';
 import { PushedSidebar } from '../navigation/PushedSidebar';
 
+/** One element for good, so pages are not drawn again because of it. */
+const TRAIL = Platform.OS === 'web' ? <Breadcrumbs /> : null;
+
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-/** Applies the saved look and light/dark choice to Unistyles. */
+/** Follows the look and the light or dark choice, the system's too, once settings are loaded. */
 function useAppearance(ready: boolean) {
   const { look, colorScheme } = useSettings();
   const system = useColorScheme();
-  const scheme = colorScheme === 'system' ? (system === 'light' ? 'light' : 'dark') : colorScheme;
   useEffect(() => {
-    if (!ready) return;
-    UnistylesRuntime.setTheme(themeNameFor(look, scheme));
-  }, [ready, look, scheme]);
+    if (ready) applyAppearance({ look, colorScheme }, system);
+  }, [ready, look, colorScheme, system]);
 }
 
 export default function RootLayout() {
@@ -44,7 +47,10 @@ export default function RootLayout() {
   const { theme } = useUnistyles();
 
   useEffect(() => {
-    loadSettings().finally(() => setSettingsLoaded(true));
+    loadSettings()
+      // Before the first page is drawn, so it isn't drawn twice.
+      .then((saved) => applyAppearance(saved))
+      .finally(() => setSettingsLoaded(true));
   }, []);
   useAppearance(settingsLoaded);
   useEffect(() => {
@@ -75,18 +81,23 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
-      <ThemeProvider value={navTheme}>
+      {/* In a browser only the colours follow a new look by themselves. A new key draws the pages
+          again in its sizes; the router keeps you where you were. */}
+      <ThemeProvider key={Platform.OS === 'web' ? theme.look : undefined} value={navTheme}>
         <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          <PushedSidebar />
+          <PushedSidebar action={<SidebarCashButton />} />
           <View style={{ flex: 1 }}>
-            <Breadcrumbs />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: theme.colors.canvas },
-              }}
-            />
+            <PageTrail.Provider value={TRAIL}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: theme.colors.canvas },
+                  // The new screen slides over the old one, which moves aside with it.
+                  animation: Platform.OS === 'android' ? 'ios_from_right' : 'default',
+                }}
+              />
+            </PageTrail.Provider>
           </View>
         </View>
         <ReceiptShareHandler />

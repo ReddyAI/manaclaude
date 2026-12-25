@@ -121,7 +121,7 @@ describe('receipts to attach', () => {
     expect(screen.queryByTestId('open-receipts-to-attach')).toBeNull();
   });
 
-  it('shows the photo from the Worker, asked not to be cached, held only in memory', async () => {
+  it('shows the photo from the backend, asked not to be cached, held only in memory', async () => {
     await openReceipt();
     const calls = backend!.sent('GET /v1/receipts/rcp_left/image');
     expect(calls).toHaveLength(1);
@@ -147,7 +147,7 @@ describe('receipts to attach', () => {
     expect(screen.getByTestId('attach-receipt-image')).toBeTruthy();
   });
 
-  it('attaches to the picked transaction after asking, and puts the Worker’s answer in the data', async () => {
+  it('attaches to the picked transaction after asking, and puts the backend’s answer in the data', async () => {
     await openReceipt({
       'POST /v1/receipts/rcp_left/attach': () =>
         json(200, {
@@ -208,7 +208,7 @@ describe('a receipt photo that is not on this device', () => {
   });
 });
 
-describe("the Worker's picks for a receipt", () => {
+describe("the backend's picks for a receipt", () => {
   it('lists them first with the reason, and only reads', async () => {
     const pick = data.transactions.find(
       (t) =>
@@ -236,7 +236,7 @@ describe("the Worker's picks for a receipt", () => {
     expect(backend!.calls.filter((c) => c.method !== 'GET')).toEqual([]);
   });
 
-  it('keeps the list made on the phone when the Worker cannot say', async () => {
+  it('keeps the list made on the phone when the backend cannot say', async () => {
     await openReceipt({
       'GET /v1/receipts/rcp_left/candidates': () => json(500, { error: 'internal', message: 'x' }),
     });

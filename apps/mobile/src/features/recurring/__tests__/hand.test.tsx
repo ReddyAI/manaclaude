@@ -78,14 +78,14 @@ describe('the form', () => {
     ).toEqual({
       name: 'Give it a name, for example the company.',
       amount: 'Enter how much it usually is.',
-      nextDueDate: 'Enter the date as YYYY-MM-DD, or leave it empty.',
+      nextDueDate: 'Pick a date, or leave it empty.',
     });
     expect(
       checkRecurring('x', { ...newRecurringDraft('USD'), name: 'x', amount: '0' }).problems,
     ).toEqual({ amount: 'The amount has to be more than 0.' });
   });
 
-  it('builds the item the Worker would store', () => {
+  it('builds the item the backend would store', () => {
     const body = checkRecurring('rec_user_x', {
       ...newRecurringDraft('INR'),
       name: 'Rent',
@@ -101,7 +101,7 @@ describe('the form', () => {
   });
 });
 
-describe('on the Worker', () => {
+describe('on the backend', () => {
   async function openAdd() {
     await renderScreen(<RecurringScreen />);
     await press('recurring-add');
@@ -161,7 +161,7 @@ describe('on the Worker', () => {
     expect(getFinance().recurring.filter((r) => r.id === 'rec_user_test')).toHaveLength(1);
   });
 
-  it("shows the Worker's refusal and keeps the form", async () => {
+  it("shows the backend's refusal and keeps the form", async () => {
     backend = await goLive(sample, {
       [POST]: () =>
         json(400, { error: 'invalid_body', message: 'accountId: this account does not exist.' }),

@@ -48,10 +48,10 @@ export function reasonText(reason: string): string {
 /** Why there are no likely purchases, in plain words. */
 export function noMatchText(receipt: Receipt): string {
   if (receipt.status === 'failed')
-    return 'Your Worker could not read this receipt, so it has no likely purchases.';
+    return 'Your backend could not read this receipt, so it has no likely purchases.';
   if (receipt.status === 'uploaded')
-    return "AI is off on your Worker, so the receipt wasn't read and there are no likely purchases.";
+    return "AI is off on your backend, so the receipt wasn't read and there are no likely purchases.";
   if (receipt.total === null || receipt.date === null)
-    return 'Your Worker could not read the total or the date, so it has no likely purchases.';
-  return 'Your Worker found no purchase with this amount within 3 days of the receipt.';
+    return 'Your backend could not read the total or the date, so it has no likely purchases.';
+  return 'Your backend found no purchase with this amount within 3 days of the receipt.';
 }

@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 describe('backend settings', () => {
-  it('normalizes the Worker address', () => {
+  it('normalizes the backend address', () => {
     expect(normalizeUrl(' manaclaude-api.demo.workers.dev/ ')).toBe(
       'https://manaclaude-api.demo.workers.dev',
     );

@@ -69,7 +69,7 @@ describe('the edit form', () => {
   it('takes only real dates up to today', () => {
     expect(isRealDate('2026-02-29')).toBe(false);
     expect(isRealDate('2028-02-29')).toBe(true);
-    expect(check(txn(), { date: '2026-02-30' }).problems.date).toMatch(/real date/);
+    expect(check(txn(), { date: '2026-02-30' }).problems.date).toMatch(/^Pick a date/);
     expect(check(txn(), { date: '2026-11-15' }).problems.date).toBe('The date is after today.');
     expect(check(txn(), { date: '2026-11-14' }).patch).toEqual({ date: '2026-11-14' });
   });
@@ -88,7 +88,7 @@ describe('the edit form', () => {
   });
 });
 
-describe('what the Worker would refuse is not offered', () => {
+describe('what the backend would refuse is not offered', () => {
   it('no amount on a linked transfer or part of a split, and no kind on a linked transfer', () => {
     const linked = txn({ transferLinkId: 'tl_1' });
     expect(editLocks(linked).amount).toMatch(/Unlink/);

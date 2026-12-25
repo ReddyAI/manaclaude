@@ -187,7 +187,7 @@ describe('rules list', () => {
     expect(screen.getByTestId('rules-run').props.accessibilityState.disabled).toBe(true);
   });
 
-  it('keeps the switch as it was when the Worker cannot be reached', async () => {
+  it('keeps the switch as it was when the backend cannot be reached', async () => {
     worker({ 'PUT /v1/rules/rule_cafe': () => Promise.reject(new TypeError('offline')) });
     await render(<RulesScreen />);
     await waitFor(() => expect(screen.getByTestId('rule-rule_cafe')).toBeTruthy());
@@ -319,7 +319,7 @@ describe('rule form', () => {
     ]);
   });
 
-  it('shows the Worker refusing a save and stays on the form', async () => {
+  it('shows the backend refusing a save and stays on the form', async () => {
     worker({
       'POST /v1/rules/preview': () =>
         json(400, { error: 'invalid_body', message: 'conditions.0.value: Too long' }),
@@ -350,7 +350,7 @@ describe('rule form', () => {
     expect(getRulesNoticeForTests()).toMatch(/for new transactions only/);
   });
 
-  it('previews again when the Worker says the preview is out of date', async () => {
+  it('previews again when the backend says the preview is out of date', async () => {
     let tries = 0;
     worker({
       'PUT /v1/rules/rule_cafe': () => {
@@ -403,7 +403,7 @@ describe('rule form', () => {
     expect(getRulesNoticeForTests()).toBe('Deleted "Old one". What it changed stays as it is.');
   });
 
-  it('says so when the rule is not on the Worker', async () => {
+  it('says so when the rule is not on the backend', async () => {
     worker();
     mockParams = { id: 'rule_gone' };
     await render(<RuleEditScreen />);

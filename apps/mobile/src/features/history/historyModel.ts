@@ -169,14 +169,13 @@ export function draftProblems(
   governed: readonly Pick<Account, 'id' | 'name'>[],
 ): string[] {
   const problems: string[] = [];
-  if (!isRealDate(draft.defaultCutoff.trim()))
-    problems.push('Enter the cutoff as a date, for example 2025-06-01.');
+  if (!isRealDate(draft.defaultCutoff.trim())) problems.push('Pick the first day the bank owns.');
   for (const account of governed) {
     const a = draft.accounts[account.id];
     if (!a || a.mode === 'monefy_only') continue;
     const cutoff = a.mode === 'custom' ? a.cutoff.trim() : draft.defaultCutoff.trim();
     if (a.mode === 'custom' && !isRealDate(cutoff)) {
-      problems.push(`Enter "${account.name}"'s own cutoff as a date.`);
+      problems.push(`Pick "${account.name}"'s own first bank day.`);
       continue;
     }
     if (!isRealDate(cutoff)) continue;

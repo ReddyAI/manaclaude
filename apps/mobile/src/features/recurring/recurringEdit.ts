@@ -88,7 +88,7 @@ export function checkRecurring(
 
   const due = draft.nextDueDate.trim();
   if (due !== '' && !parseDateWithFormat(due, 'YYYY-MM-DD'))
-    problems.nextDueDate = 'Enter the date as YYYY-MM-DD, or leave it empty.';
+    problems.nextDueDate = 'Pick a date, or leave it empty.';
 
   if (Object.keys(problems).length > 0 || amount === null) return { body: null, problems };
   return {

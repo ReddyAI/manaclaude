@@ -134,7 +134,7 @@ describe('Ask AI', () => {
     await press('ask-send');
     await waitFor(() => expect(screen.getByTestId('ask-failure-disabled')).toBeTruthy());
     expect(screen.getByTestId('ask-failure-disabled').props.children).toBe(
-      'AI is switched off on your Worker, so nothing was sent to any AI. To ask questions, turn on AI features in Settings, AI.',
+      'AI is switched off on your backend, so nothing was sent to any AI. To ask questions, turn on AI features in Settings, AI.',
     );
     expect(screen.queryByText(ANSWER)).toBeNull();
     // The question stays in the field so it can be sent once AI is on.
@@ -154,7 +154,7 @@ describe('Ask AI', () => {
     await press('ask-send');
     await waitFor(() => expect(screen.getByTestId('ask-failure-unavailable')).toBeTruthy());
     expect(screen.getByTestId('ask-failure-unavailable').props.children).toBe(
-      'The AI could not be reached, so there is no answer. The Worker said: Workers AI could not answer (Binding AI needs to be run remotely).',
+      'The AI could not be reached, so there is no answer. The backend said: Workers AI could not answer (Binding AI needs to be run remotely).',
     );
   });
 

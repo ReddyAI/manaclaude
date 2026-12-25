@@ -74,7 +74,7 @@ describe('audit leftovers', () => {
     expect(screen.getByTestId('new-account-problem')).toBeTruthy();
   });
 
-  it('offers a new bank account whenever a Worker is set up, without asking it first', async () => {
+  it('offers a new bank account whenever a backend is set up, without asking it first', async () => {
     const backend = fakeBackend({});
     try {
       expect(await manualAccountsSupported()).toBe(false);

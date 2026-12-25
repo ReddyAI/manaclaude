@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSyncExternalStore } from 'react';
+import { createContext } from 'react';
 import { DEFAULT_SETTINGS, type Settings } from '@manaclaude/shared';
 import { setHapticsEnabled } from '../design/haptics';
+import { useStoreOrHeld } from './held';
 
 /**
  * App settings, saved on the device (AsyncStorage; localStorage on web).
@@ -46,11 +47,23 @@ function merge(saved: Partial<Settings> | null): Settings {
   };
 }
 
+function parse(raw: string | null): Settings {
+  return merge(raw ? (JSON.parse(raw) as Partial<Settings>) : null);
+}
+
+/** The saved settings without waiting for them. Only a browser can do that; null when it can't. */
+export function savedSettingsNow(): Settings | null {
+  try {
+    return parse(window.localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
 /** Load once at startup, before the splash screen hides. */
 export async function loadSettings(): Promise<Settings> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    settings = merge(raw ? (JSON.parse(raw) as Partial<Settings>) : null);
+    settings = parse(await AsyncStorage.getItem(STORAGE_KEY));
   } catch {
     settings = DEFAULT_SETTINGS;
   }
@@ -92,6 +105,9 @@ export function subscribeSettings(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
+/** The settings a screen out of sight still shows. Set by HoldWhileHidden only. */
+export const HeldSettings = createContext<Settings | null>(null);
+
 export function useSettings(): Settings {
-  return useSyncExternalStore(subscribeSettings, getSettings, getSettings);
+  return useStoreOrHeld(HeldSettings, subscribeSettings, getSettings);
 }

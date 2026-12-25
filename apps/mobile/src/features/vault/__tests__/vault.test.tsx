@@ -121,8 +121,8 @@ describe('stored statements list', () => {
     // Five stored copies are three files.
     expect(text('vault-count')).toBe('3 files');
     expect(screen.getByText('october.csv')).toBeTruthy();
-    expect(screen.getByText('CSV · 12 KB · stored 2026-11-04')).toBeTruthy();
-    expect(screen.getByText('PDF · 1.4 MB · stored 2026-11-02')).toBeTruthy();
+    expect(screen.getByText('CSV · 12 KB · Nov 4')).toBeTruthy();
+    expect(screen.getByText('PDF · 1.4 MB · Nov 2')).toBeTruthy();
     expect(screen.getByText('Imported')).toBeTruthy();
     expect(screen.getByText('Import undone')).toBeTruthy();
     expect(screen.getByText('Not imported')).toBeTruthy();
@@ -231,7 +231,7 @@ describe('one stored file', () => {
     await waitFor(() => expect(screen.getByText('File not found')).toBeTruthy());
   });
 
-  it('shows the text of a CSV, read from the Worker with the token', async () => {
+  it('shows the text of a CSV, read from the backend with the token', async () => {
     worker({ [FILE('imp_4')]: () => file(CSV) });
     await openFile('imp_4');
     await press('vault-file-show');
@@ -341,7 +341,7 @@ describe('one stored file', () => {
     expect(mockFs.files.size).toBe(0);
   });
 
-  it('reports a download the Worker refused or that never arrived', async () => {
+  it('reports a download the backend refused or that never arrived', async () => {
     worker();
     await openFile('imp_2');
     mockFs.failWith = new Error('UnableToDownload: response has status 404');
@@ -401,7 +401,7 @@ describe('deleting a stored file', () => {
     expect(backend.sent(LIST).length).toBeGreaterThan(1);
   });
 
-  it('says why the Worker refused, and keeps the file', async () => {
+  it('says why the backend refused, and keeps the file', async () => {
     worker({
       'DELETE /v1/vault/imp_6': () =>
         json(409, {

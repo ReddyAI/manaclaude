@@ -4,11 +4,13 @@ import { currencyInfo, todayLocal, type Category } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button, IconButton } from '../../design/components/Button';
+import { useWide } from '../../design/components/Columns';
 import { SegmentedControl } from '../../design/components/Controls';
 import { EmptyState, IconBadge } from '../../design/components/Decor';
 import { Icon } from '../../design/components/Icon';
 import { HStack, VStack } from '../../design/components/Layout';
 import { PressableScale } from '../../design/components/PressableScale';
+import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useSettings } from '../../data/settingsStore';
@@ -26,13 +28,20 @@ import {
   type PadKey,
 } from './cash';
 
+/** Category tiles beside each other. */
+const TILES_IN_ROW = 3;
+
 /**
- * Cash quick-add (session A): the + button opens a number pad first, then the
- * category. It goes to the default cash account in the display currency
- * (USD or INR; Both and Native use the main currency).
+ * Cash quick-add: the + button opens a number pad first, then the category.
+ * It goes to the default cash account in the display currency (USD or INR;
+ * Both and Native use the main currency). It floats on Home and Transactions,
+ * above the bottom bar, which leaves room for the phone's own strip. While you
+ * review it is gone, so it never covers a check button. On a wide screen the
+ * button is in the sidebar instead.
  */
 export function CashQuickAddButton() {
   const [open, setOpen] = useState(false);
+  if (useWide()) return null;
   return (
     <>
       <View style={styles.fabWrap} pointerEvents="box-none">
@@ -47,6 +56,26 @@ export function CashQuickAddButton() {
           </View>
         </PressableScale>
       </View>
+      <CashQuickAddSheet visible={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** The same button for the wide-screen sidebar, there on every page. */
+export function SidebarCashButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        label="Add cash"
+        icon="plus"
+        size="sm"
+        variant="secondary"
+        fullWidth
+        accessibilityLabel="Add cash transaction"
+        onPress={() => setOpen(true)}
+        testID="cash-quick-add"
+      />
       <CashQuickAddSheet visible={open} onClose={() => setOpen(false)} />
     </>
   );
@@ -96,7 +125,20 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
       visible={visible}
       onClose={close}
       title={step === 'amount' ? 'Add cash' : 'Pick a category'}
-      scrollable
+      footer={
+        account && step === 'amount' ? (
+          <SheetActions>
+            <Button
+              label="Choose category"
+              onPress={() => setStep('category')}
+              disabled={amount <= 0}
+              fullWidth
+              size="lg"
+              testID="cash-next"
+            />
+          </SheetActions>
+        ) : null
+      }
       testID="cash-sheet"
     >
       {!account ? (
@@ -145,14 +187,6 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
                 ]}
               />
               <NumberPad onKey={press} />
-              <Button
-                label="Choose category"
-                onPress={() => setStep('category')}
-                disabled={amount <= 0}
-                fullWidth
-                size="lg"
-                testID="cash-next"
-              />
             </>
           ) : (
             <View style={styles.grid}>
@@ -173,6 +207,13 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
                   </View>
                 </PressableScale>
               ))}
+              {/* Blanks, so that the tiles of a short last row are as wide as the ones above. */}
+              {Array.from(
+                { length: (TILES_IN_ROW - (categories.length % TILES_IN_ROW)) % TILES_IN_ROW },
+                (_, i) => (
+                  <View key={i} style={styles.tile} />
+                ),
+              )}
             </View>
           )}
         </VStack>
@@ -197,7 +238,7 @@ function NumberPad({ onKey }: { onKey: (key: PadKey) => void }) {
             >
               <View style={styles.padKey}>
                 {key === 'back' ? (
-                  <Icon name="x" size="md" tone="muted" />
+                  <Icon name="backspace" size="md" tone="muted" />
                 ) : (
                   <Text variant="amountLarge" numeric>
                     {key}
@@ -212,12 +253,11 @@ function NumberPad({ onKey }: { onKey: (key: PadKey) => void }) {
   );
 }
 
-const styles = StyleSheet.create((theme, rt) => ({
+const styles = StyleSheet.create((theme) => ({
   fabWrap: {
     position: 'absolute',
     right: theme.space.lg,
-    bottom: { xs: theme.space.lg, md: theme.space.xl },
-    paddingBottom: rt.insets.bottom,
+    bottom: theme.space.lg,
   },
   fab: {
     width: theme.size.buttonLg,
@@ -231,6 +271,7 @@ const styles = StyleSheet.create((theme, rt) => ({
   pad: { gap: theme.space.sm },
   padRow: { flexDirection: 'row', gap: theme.space.sm },
   cell: { flex: 1 },
+  // Three to a row: a little under a third each, then the room left over is shared.
   tile: { flexBasis: '30%', flexGrow: 1 },
   padKey: {
     height: theme.size.buttonLg,

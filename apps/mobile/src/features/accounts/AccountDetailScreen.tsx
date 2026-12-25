@@ -1,29 +1,30 @@
 import { FlashList } from '@shopify/flash-list';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { classifyAccountType, formatMoney, type Transaction } from '@manaclaude/shared';
+import { formatMoney, type Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { Badge } from '../../design/components/Controls';
-import { Card } from '../../design/components/Card';
 import { EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
-import { Button, IconButton } from '../../design/components/Button';
+import { HStack, ListInset, VStack } from '../../design/components/Layout';
+import { Button } from '../../design/components/Button';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
-import { isBalanceUnknown, manualBalanceOf } from '../../data/manualBalance';
+import { manualBalanceOf } from '../../data/manualBalance';
 import { useLookups, useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
-import { Amount } from '../currency/Amount';
+import { goBack } from '../../navigation/navigate';
 import { CurrencyChip } from '../currency/CurrencyChip';
+import { DayHeader } from '../transactions/DayHeader';
 import { groupByDay } from '../transactions/display';
 import { TransactionDetailSheet } from '../transactions/TransactionDetailSheet';
 import { TransactionRow } from '../transactions/TransactionRow';
 import { AccountEditSheet } from './AccountEditSheet';
 import { isProviderAccount, readOnlyReason } from './accountEdit';
+import { BalanceHero } from './BalanceHero';
 import { connectionHealth, lastSyncText } from './health';
 import { RemoveAccountSheet } from './RemoveAccountSheet';
 import { TradebookSheet } from './TradebookSheet';
@@ -60,25 +61,31 @@ export function AccountDetailScreen() {
         : [],
     [account, data.transactions, lookups, today],
   );
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/accounts'));
 
   if (!account) {
     return (
-      <Screen title="Account" actions={<CurrencyChip />} testID="screen-account">
+      <Screen
+        title="Account"
+        back="/accounts"
+        backLabel="Back to accounts"
+        actions={<CurrencyChip />}
+        testID="screen-account"
+      >
         <EmptyState
           icon="wallet"
           title={removedNote ? 'Account removed' : 'Account not found'}
           message={removedNote ?? undefined}
           actionLabel="Back to accounts"
-          onAction={back}
+          onAction={() => goBack('/accounts')}
         />
       </Screen>
     );
   }
 
-  const liability = classifyAccountType(account.type) === 'liability';
   const health = connection ? connectionHealth(connection) : null;
   const manual = manualBalanceOf(account);
+  const provider = isProviderAccount(account);
+  const tradebook = live && isTradebookAccount(account, data.connections);
 
   return (
     <Screen
@@ -86,46 +93,33 @@ export function AccountDetailScreen() {
       subtitle={[account.institutionName, account.mask ? `••${account.mask}` : null]
         .filter(Boolean)
         .join(' · ')}
-      actions={
-        <>
-          <IconButton icon="chevron-left" onPress={back} accessibilityLabel="Back to accounts" />
-          <CurrencyChip />
-        </>
-      }
+      back="/accounts"
+      backLabel="Back to accounts"
+      actions={<CurrencyChip />}
       scroll={false}
+      width="narrow"
       testID="screen-account"
     >
-      <FlashList
-        data={items}
-        keyExtractor={(i) => i.key}
-        getItemType={(i) => i.type}
-        contentContainerStyle={styles.listContent}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Card>
-              <VStack gap="xs" align="center">
-                <Text variant="label" tone="muted">
-                  {liability ? 'Owed' : 'Balance'}
-                </Text>
-                {isBalanceUnknown(account) ? (
-                  <VStack gap="xxs" align="center">
-                    <Text variant="headline" testID="account-balance-unknown">
-                      Unknown
-                    </Text>
-                    <Text variant="caption" tone="muted" align="center">
-                      No balance has been entered for this account, so it is kept out of net worth.
-                      Imported rows do not change that.
-                    </Text>
-                  </VStack>
-                ) : (
-                  <Amount
-                    amount={liability ? -account.balance : account.balance}
-                    currency={account.currency}
-                    size="hero"
-                    align="center"
-                    testID="account-balance"
-                  />
-                )}
+      <ListInset>
+        <FlashList
+          data={items}
+          keyExtractor={(i) => i.key}
+          getItemType={(i) => i.type}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <BalanceHero account={account} />
+              <VStack gap="xxs">
+                <HStack gap="sm">
+                  {health && connection?.status !== 'healthy' ? (
+                    <Badge label={health.label} tone={health.tone} />
+                  ) : null}
+                  <Text variant="caption" tone="muted">
+                    {connection
+                      ? lastSyncText(connection.lastSyncAt)
+                      : 'Manual account, no connector'}
+                  </Text>
+                </HStack>
                 {manual?.currentKnown ? (
                   <Text variant="caption" tone="muted" testID="account-balance-as-of">
                     {`Entered by hand, as of ${account.balanceAsOf.slice(0, 10)}`}
@@ -136,91 +130,71 @@ export function AccountDetailScreen() {
                     {`Opening balance ${formatMoney(manual.openingBalance.amount, account.currency)} on ${manual.openingBalance.date}`}
                   </Text>
                 ) : null}
-                {health ? (
-                  <HStack justify="center">
-                    <Badge label={health.label} tone={health.tone} />
-                  </HStack>
-                ) : null}
-                <Text variant="caption" tone="muted">
-                  {connection
-                    ? lastSyncText(connection.lastSyncAt)
-                    : 'Manual account, no connector'}
-                </Text>
-                {isProviderAccount(account) ? (
-                  <Text variant="caption" tone="muted" align="center" testID="account-read-only">
+                {provider ? (
+                  <Text variant="caption" tone="muted" testID="account-read-only">
                     {readOnlyReason(account, data.connections)}
                   </Text>
-                ) : null}
-                {live && isTradebookAccount(account, data.connections) ? (
-                  <Button
-                    label="Import past trades"
-                    icon="file-up"
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => setImporting(true)}
-                    testID="account-tradebook"
-                  />
-                ) : null}
-                {isProviderAccount(account) ? null : live ? (
-                  <HStack gap="sm" justify="center">
-                    <Button
-                      label="Edit"
-                      icon="sliders-horizontal"
-                      variant="secondary"
-                      size="sm"
-                      onPress={() => setEditing(true)}
-                      testID="account-edit"
-                    />
-                    <Button
-                      label="Remove"
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => setRemoving(true)}
-                      testID="account-remove"
-                    />
-                  </HStack>
-                ) : (
-                  <Text
-                    variant="caption"
-                    tone="faint"
-                    align="center"
-                    testID="account-edit-needs-backend"
-                  >
+                ) : live ? null : (
+                  <Text variant="caption" tone="muted" testID="account-edit-needs-backend">
                     {ready
-                      ? 'To edit or remove this account, pull down on Accounts to load your data from your Worker first.'
-                      : 'Accounts are edited and removed on your Worker. Set it up in Settings, Backend.'}
+                      ? 'To edit or remove this account, pull down on Accounts to load your data from your backend first.'
+                      : 'Accounts are edited and removed on your backend. Set it up in Settings, Backend.'}
                   </Text>
                 )}
               </VStack>
-            </Card>
-          </View>
-        }
-        ListEmptyComponent={
-          <EmptyState
-            icon="list"
-            title="No transactions"
-            message="Nothing has been recorded here yet."
-          />
-        }
-        renderItem={({ item }) =>
-          item.type === 'header' ? (
-            <View style={styles.dayHeader}>
-              <Text variant="label" tone="muted">
-                {item.title}
-              </Text>
+              {tradebook || (live && !provider) ? (
+                <HStack gap="sm" wrap>
+                  {tradebook ? (
+                    <Button
+                      label="Import past trades"
+                      icon="file-up"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => setImporting(true)}
+                      testID="account-tradebook"
+                    />
+                  ) : null}
+                  {live && !provider ? (
+                    <>
+                      <Button
+                        label="Edit"
+                        icon="pencil"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => setEditing(true)}
+                        testID="account-edit"
+                      />
+                      <Button
+                        label="Remove"
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => setRemoving(true)}
+                        testID="account-remove"
+                      />
+                    </>
+                  ) : null}
+                </HStack>
+              ) : null}
             </View>
-          ) : (
-            <TransactionRow
-              row={item}
-              lookups={lookups}
-              onPress={() => setOpen(item.txn)}
-              signedTransfers
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon="list"
+              title="No transactions"
+              message="Nothing has been recorded here yet."
             />
-          )
-        }
-      />
+          }
+          renderItem={({ item }) =>
+            item.type === 'header' ? (
+              <DayHeader title={item.title} date={item.date} lookups={lookups} showTotal={false} />
+            ) : (
+              <TransactionRow row={item} lookups={lookups} onOpen={setOpen} signedTransfers />
+            )
+          }
+        />
+      </ListInset>
       <TransactionDetailSheet txn={open} lookups={lookups} onClose={() => setOpen(null)} />
-      {!isProviderAccount(account) && live ? (
+      {!provider && live ? (
         <>
           <AccountEditSheet
             accountId={account.id}
@@ -238,7 +212,7 @@ export function AccountDetailScreen() {
           />
         </>
       ) : null}
-      {live && isTradebookAccount(account, data.connections) ? (
+      {tradebook ? (
         <TradebookSheet
           accountId={account.id}
           visible={importing}
@@ -250,12 +224,10 @@ export function AccountDetailScreen() {
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
-  header: { paddingHorizontal: { xs: theme.space.lg, md: theme.space.xl } },
-  listContent: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xl },
-  dayHeader: {
+  header: {
+    gap: theme.space.sm,
+    paddingTop: theme.space.md,
     paddingHorizontal: theme.space.lg,
-    paddingTop: theme.space.lg,
-    paddingBottom: theme.space.xs,
-    backgroundColor: theme.colors.canvas,
   },
+  listContent: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xl },
 }));

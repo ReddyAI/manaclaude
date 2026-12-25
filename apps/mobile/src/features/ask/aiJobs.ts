@@ -36,4 +36,4 @@ export function isJobRunning(e: unknown): boolean {
 }
 
 export const JOB_RUNNING_TEXT =
-  'This job is already running on your Worker. Its changes show in the app once it finishes.';
+  'This job is already running on your backend. Its changes show in the app once it finishes.';

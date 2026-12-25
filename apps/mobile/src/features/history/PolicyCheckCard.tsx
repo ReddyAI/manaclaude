@@ -5,7 +5,7 @@ import { Card } from '../../design/components/Card';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { listImports } from '../import/importApi';
-import { goTo } from '../planning/navigate';
+import { goTo } from '../../navigation/navigate';
 import { withYear } from './historyModel';
 
 interface ConflictGroup {

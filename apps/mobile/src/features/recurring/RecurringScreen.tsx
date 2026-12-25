@@ -4,24 +4,40 @@ import {
   PER_MONTH,
   convertAmount,
   daysBetween,
+  firstDayOfMonth,
+  formatMoney,
+  formatMonth,
+  formatComingDate,
   formatShortDate,
   monthlyEquivalent,
+  monthOf,
   priceIncrease,
+  summarizeSpending,
   upcomingCharges,
   type RecurringItem,
   type SubscriptionDecision,
 } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
-import { Button } from '../../design/components/Button';
+import { Button, IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
-import { Badge, Chip, SegmentedControl, type BadgeTone } from '../../design/components/Controls';
-import { Banner, EmptyState, IconBadge, SectionHeader } from '../../design/components/Decor';
+import { Columns, useWide } from '../../design/components/Columns';
+import {
+  Badge,
+  ProgressBar,
+  SegmentedControl,
+  type BadgeTone,
+} from '../../design/components/Controls';
+import { Banner, EmptyState, IconBadge } from '../../design/components/Decor';
+import { Hero } from '../../design/components/Hero';
+import { FormGroup } from '../../design/components/Form';
 import { HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
-import { MoneyText } from '../../design/components/MoneyText';
+import { PressableRow } from '../../design/components/PressableRow';
 import { PressableScale } from '../../design/components/PressableScale';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
+import { SheetActions, SheetConfirm } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -35,6 +51,7 @@ import { skippedItemsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { deleteRecurring, dropRecurringFromData, setDecision, setRecurringStatus } from './actions';
 import { AddRecurringSheet } from './AddRecurringSheet';
+import { DueCalendar } from './DueCalendar';
 import { FREQUENCY_LABEL } from './recurringEdit';
 import { chunk, daysLeftInMonth, groupByDue, gridColumns } from './recurringGroups';
 
@@ -54,12 +71,13 @@ function whenLabel(date: string | null, today: string): string {
   const due = daysBetween(today, date);
   if (due === 0) return 'Today';
   if (due === 1) return 'Tomorrow';
-  return formatShortDate(date, today);
+  return formatComingDate(date, today);
 }
 
 /**
- * Recurring bills, subscriptions and income (session C): upcoming charges,
- * keep / cancel / review decisions and price-increase alerts.
+ * Recurring bills, subscriptions and income: what is left to pay this month,
+ * the next weeks on a calendar, price rises and keep-or-cancel questions
+ * answered in place, then everything by when it is due.
  */
 export function RecurringScreen() {
   const data = useFinance();
@@ -67,7 +85,9 @@ export function RecurringScreen() {
   const today = useToday();
   const display = useMoneyDisplay();
   const view = useSettings().recurringView ?? 'list';
-  const columns = gridColumns(useWindowDimensions().width);
+  const { width } = useWindowDimensions();
+  const wide = useWide();
+  const columns = gridColumns(width);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = data.recurring.find((r) => r.id === selectedId) ?? null;
   const [adding, setAdding] = useState(false);
@@ -134,6 +154,15 @@ export function RecurringScreen() {
     const upcoming = upcomingCharges(active, today, daysLeftInMonth(today)).filter(
       (u) => u.item.kind !== 'income',
     );
+    // What this month's bills and subscriptions have taken so far, by the reports' rules.
+    const outgoing = new Set(data.recurring.filter((r) => r.kind !== 'income').map((r) => r.id));
+    const charged = data.transactions.filter((t) => t.recurringId && outgoing.has(t.recurringId));
+    const paid = summarizeSpending(charged, lookups.treatment, {
+      from: firstDayOfMonth(monthOf(today)),
+      to: today,
+      currency: display.reportCurrency,
+      rates: data.fxRates,
+    }).spending;
     const dueTotal = display.dual((cur) =>
       upcoming.reduce(
         (s, u) =>
@@ -159,70 +188,66 @@ export function RecurringScreen() {
       groups: groupByDue(active, today),
       monthlyOut,
       dueTotal,
+      paid,
       noRateText: skippedItemsText(noRate, display.reportCurrency),
       increases,
       toReview,
     };
-  }, [data.recurring, data.fxRates, display, today]);
+  }, [data.recurring, data.transactions, data.fxRates, lookups, display, today]);
 
-  const row = (r: RecurringItem) => {
+  const iconOf = (r: RecurringItem) => {
     const cat = r.categoryId ? lookups.categoriesById.get(r.categoryId) : undefined;
-    return (
-      <ListRow
-        key={r.id}
-        title={r.name}
-        subtitle={`${whenLabel(r.nextDueDate, today)} · ${r.frequency}${r.isVariable ? ' · varies' : ''}`}
-        leading={<IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} />}
-        onPress={() => select(r.id)}
-        showChevron
-        trailing={
-          <VStack align="flex-end" gap="xxs">
-            <Amount amount={r.expectedAmount} currency={r.currency} colorize="flow" />
-            {r.decision ? (
-              <Badge label={DECISION[r.decision].label} tone={DECISION[r.decision].tone} />
-            ) : null}
-          </VStack>
-        }
-        testID={`recurring-${r.id}`}
-      />
-    );
+    return { icon: cat?.icon ?? ('repeat' as const), color: cat?.color ?? ('c1' as const) };
   };
+  // "Keep" is the quiet answer; only the ones that need something get a badge.
+  const badge = (r: RecurringItem) =>
+    r.decision && r.decision !== 'keep' ? (
+      <Badge label={DECISION[r.decision].label} tone={DECISION[r.decision].tone} align="end" />
+    ) : null;
 
-  const cell = (r: RecurringItem) => {
-    const cat = r.categoryId ? lookups.categoriesById.get(r.categoryId) : undefined;
-    return (
-      <PressableScale
-        key={r.id}
-        onPress={() => select(r.id)}
-        accessibilityLabel={`${r.name}, ${whenLabel(r.nextDueDate, today)}`}
-        containerStyle={styles.cell}
-        style={styles.fill}
-        testID={`recurring-${r.id}`}
-      >
-        <Card style={styles.fill}>
-          <VStack gap="xs">
-            <HStack justify="space-between" align="center">
-              <IconBadge icon={cat?.icon ?? 'repeat'} color={cat?.color ?? 'c1'} size="sm" />
-              {r.decision ? (
-                <Badge label={DECISION[r.decision].label} tone={DECISION[r.decision].tone} />
-              ) : null}
-            </HStack>
-            <Text variant="bodyStrong" numberOfLines={1}>
-              {r.name}
-            </Text>
-            <Amount amount={r.expectedAmount} currency={r.currency} colorize="flow" align="left" />
-            <Text variant="caption" tone="muted" numberOfLines={1}>
-              {`${whenLabel(r.nextDueDate, today)}${r.isVariable ? ' · varies' : ''}`}
-            </Text>
-          </VStack>
-        </Card>
-      </PressableScale>
-    );
-  };
+  const row = (r: RecurringItem) => (
+    <ListRow
+      key={r.id}
+      title={r.name}
+      subtitle={`${whenLabel(r.nextDueDate, today)} · ${r.frequency}${r.isVariable ? ' · varies' : ''}`}
+      leading={<IconBadge {...iconOf(r)} />}
+      onPress={() => select(r.id)}
+      trailing={
+        <VStack align="flex-end" gap="xxs">
+          <Amount amount={r.expectedAmount} currency={r.currency} colorize="flow" />
+          {badge(r)}
+        </VStack>
+      }
+      testID={`recurring-${r.id}`}
+    />
+  );
+
+  const cell = (r: RecurringItem) => (
+    <PressableScale
+      key={r.id}
+      onPress={() => select(r.id)}
+      accessibilityLabel={`${r.name}, ${whenLabel(r.nextDueDate, today)}`}
+      containerStyle={styles.cell}
+      style={styles.tile}
+      testID={`recurring-${r.id}`}
+    >
+      <HStack justify="space-between" align="center">
+        <IconBadge {...iconOf(r)} size="sm" />
+        {badge(r)}
+      </HStack>
+      <Text variant="bodyStrong" numberOfLines={1}>
+        {r.name}
+      </Text>
+      <Amount amount={r.expectedAmount} currency={r.currency} colorize="flow" align="left" />
+      <Text variant="caption" tone="muted" numberOfLines={1}>
+        {`${whenLabel(r.nextDueDate, today)}${r.isVariable ? ' · varies' : ''}`}
+      </Text>
+    </PressableScale>
+  );
 
   const items = (list: RecurringItem[]) =>
     view === 'grid' ? (
-      <VStack gap="sm" testID="recurring-grid">
+      <View style={styles.grid} testID="recurring-grid">
         {chunk(list, columns).map((rowItems, i) => (
           <View key={i} style={styles.gridRow}>
             {rowItems.map(cell)}
@@ -231,198 +256,335 @@ export function RecurringScreen() {
             ))}
           </View>
         ))}
-      </VStack>
+      </View>
     ) : (
-      <Card padding="none">{list.map(row)}</Card>
+      list.map(row)
     );
 
   const selectedInc = selected ? priceIncrease(selected) : null;
+  const money = (v: number, c = display.reportCurrency) => formatMoney(v, c, { cents: 'never' });
+  const otherView = view === 'list' ? 'grid' : 'list';
+  const empty = m.groups.length === 0;
 
-  return (
-    <Screen title="Recurring" actions={<CurrencyChip />} testID="screen-recurring">
-      <Card>
-        <VStack gap="xs">
-          <Text variant="label" tone="muted">
-            Bills and subscriptions per month
-          </Text>
-          <DualAmount
-            {...pickDual(display, m.monthlyOut, (v) => v)}
-            size="large"
-            align="left"
-            format={{ cents: 'never' }}
-            testID="recurring-monthly"
-          />
-          <Text variant="caption" tone="muted">
-            {`${m.bills.length} bills · ${m.subscriptions.length} subscriptions${m.paused.length > 0 ? ` · ${m.paused.length} paused` : ''}`}
-          </Text>
-          {m.noRateText ? (
-            <Text variant="caption" tone="muted" testID="recurring-no-rate">
-              {m.noRateText}
-            </Text>
-          ) : null}
-        </VStack>
-      </Card>
-      <HStack justify="space-between" gap="sm" wrap>
-        <Button
-          label="Add a bill or subscription"
-          icon="plus"
-          size="sm"
-          variant="secondary"
-          onPress={() => setAdding(true)}
-          testID="recurring-add"
-        />
-        <HStack gap="xs">
-          <Chip
-            label="List"
-            icon="list"
-            selected={view === 'list'}
-            accessibilityLabel="Show as a list"
-            onPress={() => updateSettings({ recurringView: 'list' })}
-            testID="recurring-view-list"
-          />
-          <Chip
-            label="Grid"
-            icon="layout-dashboard"
-            selected={view === 'grid'}
-            accessibilityLabel="Show as a grid"
-            onPress={() => updateSettings({ recurringView: 'grid' })}
-            testID="recurring-view-grid"
-          />
-        </HStack>
-      </HStack>
-      <AddRecurringSheet visible={adding} onClose={() => setAdding(false)} />
+  const worthALook =
+    m.increases.length + m.toReview.length > 0 ? (
+      <Section title="Worth a look" testID="recurring-worth-a-look">
+        {m.increases.map(({ r, inc }) => (
+          <PressableRow
+            key={r.id}
+            onPress={() => select(r.id)}
+            pressHaptic="tap"
+            accessibilityLabel={`${r.name} went up`}
+            style={styles.look}
+          >
+            <IconBadge icon="trending-up" color="c2" />
+            <VStack flex={1} gap="xxs">
+              <Text
+                variant="bodyStrong"
+                testID={`increase-${r.id}`}
+              >{`${r.name} went up ${Math.round(inc.pct * 100)}%`}</Text>
+              <Text variant="caption" tone="muted" numeric>
+                {`${formatMoney(inc.from, r.currency)} to ${formatMoney(inc.to, r.currency)} since ${formatShortDate(inc.since, today)}, about ${money(inc.yearlyImpact, r.currency)} more a year`}
+              </Text>
+            </VStack>
+          </PressableRow>
+        ))}
+        {m.toReview.map((r) => (
+          <View key={r.id} style={styles.look} testID={`decide-${r.id}`}>
+            <IconBadge {...iconOf(r)} />
+            <VStack flex={1} gap="xxs">
+              <Text variant="bodyStrong" numberOfLines={1}>{`Keep ${r.name}?`}</Text>
+              <Text variant="caption" tone="muted" numeric>
+                {`${money(Math.abs(monthlyEquivalent(r)) * 12, r.currency)} a year`}
+              </Text>
+            </VStack>
+            <Button
+              label="Cancel it"
+              size="sm"
+              variant="ghost"
+              accessibilityLabel={`Cancel ${r.name}`}
+              onPress={() => {
+                haptic('confirm');
+                setDecision(r.id, 'cancel');
+              }}
+              testID={`decide-cancel-${r.id}`}
+            />
+            <Button
+              label="Keep"
+              size="sm"
+              variant="secondary"
+              accessibilityLabel={`Keep ${r.name}`}
+              onPress={() => {
+                haptic('confirm');
+                setDecision(r.id, 'keep');
+              }}
+              testID={`decide-keep-${r.id}`}
+            />
+          </View>
+        ))}
+      </Section>
+    ) : null;
 
-      {m.increases.map(({ r, inc }) => (
-        <Banner key={r.id} tone="pending" icon="trending-up">
-          <Text
-            variant="bodyStrong"
-            testID={`increase-${r.id}`}
-          >{`${r.name} went up ${Math.round(inc.pct * 100)}%`}</Text>
-          <HStack gap="xs" wrap>
-            <MoneyText amount={inc.from} currency={r.currency} size="small" tone="muted" />
-            <Text variant="caption" tone="muted">
-              to
-            </Text>
-            <MoneyText amount={inc.to} currency={r.currency} size="small" />
-            <Text variant="caption" tone="muted">
-              since {formatShortDate(inc.since, today)}, about
-            </Text>
-            <MoneyText amount={inc.yearlyImpact} currency={r.currency} size="small" />
-            <Text variant="caption" tone="muted">
-              more a year
-            </Text>
-          </HStack>
-        </Banner>
-      ))}
-
-      {m.toReview.length > 0 ? (
-        <Banner tone="accent" icon="info">
-          <Text variant="bodyStrong">{`${m.toReview.length} subscription${m.toReview.length === 1 ? '' : 's'} to review`}</Text>
-          <Text variant="caption" tone="muted">
-            {m.toReview.map((r) => r.name).join(', ')}
-          </Text>
-        </Banner>
-      ) : null}
-
-      {m.groups.length === 0 ? (
+  const lists = (
+    <>
+      {empty ? (
         <Card>
           <EmptyState
             icon="repeat"
             title="No bills or subscriptions yet"
-            message="Your Worker finds them in your transactions every night. Settings, AI, Run AI jobs now looks right away. You can also add one by hand above."
+            message="Your backend finds them in your transactions every night. Settings, AI, Run AI jobs now looks right away. You can also add one by hand with the plus above."
             testID="recurring-empty"
           />
         </Card>
       ) : null}
       {m.groups.map((g) => (
-        <VStack key={g.id} gap="sm" testID={`recurring-group-${g.id}`}>
-          <SectionHeader
-            title={g.title}
-            trailing={
-              g.id === 'this_month' ? (
-                <DualAmount
-                  {...pickDual(display, m.dueTotal, (v) => v)}
-                  size="small"
-                  format={{ cents: 'never' }}
-                  testID="recurring-due-total"
-                />
-              ) : undefined
-            }
-          />
+        <Section
+          key={g.id}
+          title={g.title}
+          trailing={
+            g.id === 'this_month' ? (
+              <DualAmount
+                {...pickDual(display, m.dueTotal, (v) => v)}
+                size="small"
+                tone="muted"
+                format={{ cents: 'never' }}
+                testID="recurring-due-total"
+              />
+            ) : undefined
+          }
+          testID={`recurring-group-${g.id}`}
+        >
           {g.kinds.map((k) => (
-            <VStack key={k.kind} gap="xs" testID={`recurring-group-${g.id}-${k.kind}`}>
-              <Text variant="caption" tone="muted">
+            <View key={k.kind} testID={`recurring-group-${g.id}-${k.kind}`}>
+              <Text variant="caption" tone="muted" style={styles.kind}>
                 {k.title}
               </Text>
               {items(k.items)}
-            </VStack>
+            </View>
           ))}
-        </VStack>
+        </Section>
       ))}
       {m.paused.length > 0 ? (
-        <View>
-          <SectionHeader title="Paused" />
-          <Card padding="none">
-            {m.paused.map((r) => (
-              <ListRow
-                key={r.id}
-                title={r.name}
-                subtitle={`Paused · ${r.frequency}`}
-                leading={<IconBadge icon="clock" color="c3" />}
-                dimmed
-                onPress={() => select(r.id)}
-                showChevron
-                trailing={<Amount amount={r.expectedAmount} currency={r.currency} />}
-                testID={`recurring-${r.id}`}
-              />
-            ))}
-          </Card>
-        </View>
+        <Section title="Paused">
+          {m.paused.map((r) => (
+            <ListRow
+              key={r.id}
+              title={r.name}
+              subtitle={`Paused · ${r.frequency}`}
+              leading={<IconBadge icon="clock" color="c3" />}
+              dimmed
+              onPress={() => select(r.id)}
+              trailing={<Amount amount={r.expectedAmount} currency={r.currency} />}
+              testID={`recurring-${r.id}`}
+            />
+          ))}
+        </Section>
       ) : null}
       {m.archived.length > 0 ? (
-        <View style={styles.last}>
-          <SectionHeader
-            title={`Archived (${m.archived.length})`}
-            trailing={
-              <Button
-                label={showArchived ? 'Hide' : 'Show'}
-                size="sm"
-                variant="ghost"
-                icon={showArchived ? 'chevron-up' : 'chevron-down'}
-                accessibilityLabel={showArchived ? 'Hide archived' : 'Show archived'}
-                onPress={() => setShowArchived((v) => !v)}
-                testID="recurring-archived-toggle"
-              />
-            }
-          />
-          {showArchived ? (
-            <Card padding="none">
-              {m.archived.map((r) => (
-                <ListRow
-                  key={r.id}
-                  title={r.name}
-                  subtitle={r.kind === 'subscription' ? 'Cancelled' : 'Archived'}
-                  dimmed
-                  onPress={() => select(r.id)}
-                  trailing={<Amount amount={r.expectedAmount} currency={r.currency} />}
-                  testID={`recurring-${r.id}`}
-                />
-              ))}
-            </Card>
-          ) : null}
-        </View>
+        <Section
+          title={`Archived (${m.archived.length})`}
+          expanded={showArchived}
+          onToggle={() => setShowArchived((v) => !v)}
+          titleLabel={showArchived ? 'Hide archived' : 'Show archived'}
+          titleTestID="recurring-archived-toggle"
+        >
+          {m.archived.map((r) => (
+            <ListRow
+              key={r.id}
+              title={r.name}
+              subtitle={r.kind === 'subscription' ? 'Cancelled' : 'Archived'}
+              leading={<IconBadge {...iconOf(r)} />}
+              dimmed
+              onPress={() => select(r.id)}
+              trailing={<Amount amount={r.expectedAmount} currency={r.currency} />}
+              testID={`recurring-${r.id}`}
+            />
+          ))}
+        </Section>
+      ) : null}
+    </>
+  );
+  const calendar = empty ? null : <DueCalendar weeks={wide ? 5 : 2} onOpen={select} />;
+
+  // The step of deleting the item on the sheet, if one was started for it.
+  const step = selected && del?.id === selected.id ? del : null;
+  const setStatus = (item: RecurringItem, status: RecurringItem['status']) => {
+    setRecurringStatus(item.id, status);
+    haptic('confirm');
+    if (status === 'cancelled') select(null);
+  };
+  const actions = !selected ? null : step?.step === 'confirm' || step?.step === 'sending' ? (
+    <SheetConfirm
+      question={`Delete "${selected.name}" for good? Its transactions stay; they stop pointing to it.`}
+      label="Delete"
+      loading={step.step === 'sending'}
+      onConfirm={() => void remove(selected)}
+      onKeep={() => setDel(null)}
+      testID="recurring-delete"
+    />
+  ) : step?.step === 'unsure' ? (
+    <SheetActions
+      note={
+        <Text variant="caption" tone="pending" testID="recurring-delete-unsure">
+          {`Your backend didn't answer, so the app doesn't know whether it was deleted. Deleting again changes nothing twice.`}
+        </Text>
+      }
+    >
+      <Button
+        label="Try deleting again"
+        variant="danger"
+        onPress={() => void remove(selected)}
+        fullWidth
+        testID="recurring-delete"
+      />
+    </SheetActions>
+  ) : selected.status === 'cancelled' ? (
+    <SheetActions>
+      <Button
+        label="Mark as active again"
+        variant="secondary"
+        onPress={() => setStatus(selected, 'active')}
+        fullWidth
+        testID="recurring-reactivate"
+      />
+    </SheetActions>
+  ) : (
+    <SheetActions
+      note={
+        step?.step === 'problem' ? (
+          <Text variant="caption" tone="danger" testID="recurring-delete-problem">
+            {`Not deleted. ${step.text}`}
+          </Text>
+        ) : null
+      }
+      aside={
+        <Button
+          label={selected.kind === 'subscription' ? 'I cancelled it' : 'Archive'}
+          variant="danger"
+          onPress={() => setStatus(selected, 'cancelled')}
+          testID={
+            selected.kind === 'subscription' ? 'recurring-mark-cancelled' : 'recurring-archive'
+          }
+        />
+      }
+    >
+      {selected.status === 'paused' ? (
+        <Button
+          label="Resume"
+          icon="refresh-cw"
+          onPress={() => setStatus(selected, 'active')}
+          fullWidth
+          testID="recurring-resume"
+        />
       ) : (
-        <View style={styles.last} />
+        <Button
+          label="Pause"
+          icon="clock"
+          variant="secondary"
+          onPress={() => setStatus(selected, 'paused')}
+          fullWidth
+          testID="recurring-pause"
+        />
+      )}
+    </SheetActions>
+  );
+
+  return (
+    <Screen
+      title="Recurring"
+      tab="recurring"
+      actions={
+        <>
+          <CurrencyChip />
+          <IconButton
+            icon={otherView === 'grid' ? 'layout-dashboard' : 'list'}
+            accessibilityLabel={otherView === 'grid' ? 'Show as a grid' : 'Show as a list'}
+            onPress={() => updateSettings({ recurringView: otherView })}
+            testID={`recurring-view-${otherView}`}
+          />
+          <IconButton
+            icon="plus"
+            accessibilityLabel="Add a bill or subscription"
+            onPress={() => setAdding(true)}
+            testID="recurring-add"
+          />
+        </>
+      }
+      testID="screen-recurring"
+    >
+      <Hero
+        label={`Left to pay in ${formatMonth(monthOf(today)).split(' ')[0]}`}
+        caption={
+          <VStack gap="xxs">
+            <Text variant="label" tone="muted" numeric>
+              {`${money(m.paid)} paid so far`}
+            </Text>
+            <HStack gap="xs" wrap>
+              <DualAmount
+                {...pickDual(display, m.monthlyOut, (v) => v)}
+                size="small"
+                tone="muted"
+                align="left"
+                format={{ cents: 'never' }}
+                testID="recurring-monthly"
+              />
+              <Text variant="caption" tone="muted">
+                {`in a usual month, ${m.bills.length} bills and ${m.subscriptions.length} subscriptions`}
+              </Text>
+            </HStack>
+            {m.noRateText ? (
+              <Text variant="caption" tone="muted" testID="recurring-no-rate">
+                {m.noRateText}
+              </Text>
+            ) : null}
+          </VStack>
+        }
+        footer={
+          m.paid + m.dueTotal.main > 0 ? (
+            <ProgressBar
+              value={m.paid / (m.paid + m.dueTotal.main)}
+              accessibilityLabel="Share of this month's bills paid"
+            />
+          ) : undefined
+        }
+      >
+        <DualAmount
+          {...pickDual(display, m.dueTotal, (v) => v)}
+          size="hero"
+          align="left"
+          format={{ cents: 'never' }}
+          testID="recurring-left"
+        />
+      </Hero>
+      <AddRecurringSheet visible={adding} onClose={() => setAdding(false)} />
+
+      {empty ? (
+        <>
+          {worthALook}
+          {lists}
+        </>
+      ) : (
+        <Columns
+          main={lists}
+          side={
+            <>
+              {calendar}
+              {worthALook}
+            </>
+          }
+          sideFirst
+        />
       )}
 
       <BottomSheet
         visible={selected !== null}
         onClose={() => select(null)}
         title={selected?.name ?? ''}
+        footer={actions}
         testID="recurring-sheet"
       >
         {selected ? (
-          <VStack gap="md">
+          <VStack gap="lg">
             <HStack justify="space-between">
               <VStack gap="xxs">
                 <Text variant="label" tone="muted">
@@ -452,10 +614,7 @@ export function RecurringScreen() {
               </Banner>
             ) : null}
             {selected.kind === 'subscription' ? (
-              <VStack gap="xs">
-                <Text variant="label" tone="muted">
-                  Your decision
-                </Text>
+              <FormGroup label="Your decision">
                 <SegmentedControl
                   accessibilityLabel="Decision"
                   value={selected.decision ?? 'review'}
@@ -469,103 +628,25 @@ export function RecurringScreen() {
                     { value: 'cancel', label: 'Cancel' },
                   ]}
                 />
-              </VStack>
+              </FormGroup>
             ) : null}
-            {selected.status === 'cancelled' ? (
-              <Button
-                label="Mark as active again"
-                variant="secondary"
-                onPress={() => setRecurringStatus(selected.id, 'active')}
-                testID="recurring-reactivate"
-              />
-            ) : (
-              <VStack gap="xs">
-                <Text variant="caption" tone="muted">
-                  {selected.status === 'paused'
-                    ? 'Paused: it stays here but is left out of totals and what is due. Resume it when it starts again.'
-                    : 'Pause it for a while, or archive it when it has stopped. Neither deletes it.'}
-                </Text>
-                <HStack gap="sm" wrap>
-                  {selected.status === 'paused' ? (
-                    <Button
-                      label="Resume"
-                      icon="refresh-cw"
-                      variant="secondary"
-                      onPress={() => {
-                        setRecurringStatus(selected.id, 'active');
-                        haptic('confirm');
-                      }}
-                      testID="recurring-resume"
-                    />
-                  ) : (
-                    <Button
-                      label="Pause"
-                      icon="clock"
-                      variant="secondary"
-                      onPress={() => {
-                        setRecurringStatus(selected.id, 'paused');
-                        haptic('confirm');
-                      }}
-                      testID="recurring-pause"
-                    />
-                  )}
-                  {selected.kind === 'subscription' ? (
-                    <Button
-                      label="I cancelled it"
-                      variant="danger"
-                      onPress={() => {
-                        setRecurringStatus(selected.id, 'cancelled');
-                        haptic('confirm');
-                        select(null);
-                      }}
-                      testID="recurring-mark-cancelled"
-                    />
-                  ) : (
-                    <Button
-                      label="Archive"
-                      variant="danger"
-                      onPress={() => {
-                        setRecurringStatus(selected.id, 'cancelled');
-                        haptic('confirm');
-                        select(null);
-                      }}
-                      testID="recurring-archive"
-                    />
-                  )}
-                </HStack>
-              </VStack>
-            )}
-            {selected.detectedBy === 'user' ? (
-              <VStack gap="xs">
+            <Text variant="caption" tone="muted">
+              {selected.status === 'cancelled'
+                ? 'Archived: it no longer counts anywhere. Its past charges stay.'
+                : selected.status === 'paused'
+                  ? 'Paused: it stays here but is left out of totals and what is due. Resume it when it starts again.'
+                  : 'Pause it for a while, or archive it when it has stopped. Neither deletes it.'}
+            </Text>
+            {selected.detectedBy === 'user' && (!step || step.step === 'problem') ? (
+              <HStack>
                 <Button
-                  label={
-                    del?.id === selected.id && del.step === 'confirm'
-                      ? `Delete "${selected.name}" for good`
-                      : del?.id === selected.id && del.step === 'unsure'
-                        ? 'Try deleting again'
-                        : 'Delete'
-                  }
+                  label="Delete"
                   variant="danger"
-                  loading={del?.id === selected.id && del.step === 'sending'}
+                  size="sm"
                   onPress={() => void remove(selected)}
                   testID="recurring-delete"
                 />
-                {del?.id === selected.id && del.step === 'confirm' ? (
-                  <Text variant="caption" tone="muted" testID="recurring-delete-confirm">
-                    Tap again to delete it. Its transactions stay; they stop pointing to it.
-                  </Text>
-                ) : null}
-                {del?.id === selected.id && del.step === 'unsure' ? (
-                  <Text variant="caption" tone="pending" testID="recurring-delete-unsure">
-                    {`Your Worker didn't answer, so the app doesn't know whether it was deleted. Deleting again changes nothing twice.`}
-                  </Text>
-                ) : null}
-                {del?.id === selected.id && del.step === 'problem' ? (
-                  <Text variant="caption" tone="danger" testID="recurring-delete-problem">
-                    {`Not deleted. ${del.text}`}
-                  </Text>
-                ) : null}
-              </VStack>
+              </HStack>
             ) : null}
           </VStack>
         ) : null}
@@ -575,8 +656,26 @@ export function RecurringScreen() {
 }
 
 const styles = StyleSheet.create((theme) => ({
-  last: { paddingBottom: theme.space.lg },
+  kind: {
+    paddingHorizontal: theme.space.lg,
+    paddingTop: theme.space.sm,
+    paddingBottom: theme.space.xs,
+  },
+  look: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space.md,
+    paddingHorizontal: theme.space.lg,
+    paddingVertical: theme.space.sm,
+  },
+  grid: { gap: theme.space.sm, paddingHorizontal: theme.space.lg, paddingBottom: theme.space.sm },
   gridRow: { flexDirection: 'row', gap: theme.space.sm },
   cell: { flex: 1, minWidth: 0 },
-  fill: { flex: 1 },
+  tile: {
+    flex: 1,
+    gap: theme.space.xs,
+    padding: theme.space.md,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.fill,
+  },
 }));

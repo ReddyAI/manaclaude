@@ -164,6 +164,22 @@ describe('Add account', () => {
     expect(screen.getByText('New Zealand banks, with your Akahu tokens')).toBeTruthy();
   });
 
+  it('puts the services that still need a key last, and says why on each', async () => {
+    const reason = 'Not set up yet: add SOPHTRON_USER_ID as GitHub secrets.';
+    mocked.options.mockResolvedValue({
+      ...OPTIONS,
+      connectors: OPTIONS.connectors.map((c) =>
+        c.id === 'sophtron' ? { ...c, configured: false, blockedReason: reason } : c,
+      ),
+    });
+    await render(<LinkHomeScreen />);
+    await waitFor(() => expect(screen.getByTestId('link-bank-sophtron')).toBeTruthy());
+    const banks = screen.getAllByTestId(/^link-bank-/).map((r) => r.props.testID as string);
+    // Plaid is switched off in the app, not missing a key, so it keeps its place.
+    expect(banks).toEqual(['link-bank-simplefin', 'link-bank-plaid', 'link-bank-sophtron']);
+    expect(screen.getAllByText(reason).length).toBeGreaterThan(0);
+  });
+
   it('asks to set up the backend first when it is not set', async () => {
     setBackendConfigForTests({ token: '' });
     await render(<LinkHomeScreen />);
@@ -363,7 +379,7 @@ describe('SimpleFIN and keys', () => {
     );
   });
 
-  it('waits for a numeric IBKR query ID and shows the Worker refusal', async () => {
+  it('waits for a numeric IBKR query ID and shows the backend refusal', async () => {
     mocked.keys.mockRejectedValue(
       new BackendError(
         400,
@@ -406,7 +422,7 @@ describe('SimpleFIN and keys', () => {
     });
   });
 
-  it("shows the Worker's refusal of an address", async () => {
+  it("shows the backend's refusal of an address", async () => {
     mocked.onchain.mockRejectedValue(
       new BackendError(400, 'link_input', 'This does not look like a Bitcoin address.'),
     );

@@ -80,9 +80,7 @@ export function CurrencyChip() {
                 {formatRate(rate.rate, display.primaryCurrency, display.secondaryCurrency)}
               </Text>
               <Text variant="caption" tone="muted" align="center" testID="rate-fetched">
-                {`Fetched ${timeAgo(rate.asOf)} (${new Date(rate.asOf).toLocaleString()}) from ${
-                  SOURCE_LABEL[rate.source] ?? rate.source
-                }`}
+                {`Fetched ${timeAgo(rate.asOf)} from ${SOURCE_LABEL[rate.source] ?? rate.source}`}
               </Text>
               {stale ? (
                 <Text variant="caption" tone="pending" align="center">

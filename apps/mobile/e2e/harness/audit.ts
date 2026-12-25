@@ -15,13 +15,33 @@ export interface Finding {
   detail: string;
 }
 
+/** Tall enough to show the longest page at once. */
+const TALL = 4000;
+
 /**
- * Runs every check on the page, or inside `scope` (a sheet) when given.
+ * Checks the page, or an open sheet, twice: at the size you see it, where its
+ * bars and pinned buttons meet the text, and in a very tall window, where
+ * nothing is scrolled out of sight.
+ */
+export async function auditPage(page: Page, scope?: Locator): Promise<Finding[]> {
+  const asSeen = await auditView(page, scope);
+  const size = page.viewportSize();
+  if (!size) return asSeen;
+  await page.setViewportSize({ width: size.width, height: TALL });
+  await page.waitForTimeout(400);
+  const whole = await auditView(page, scope);
+  await page.setViewportSize(size);
+  const known = new Set(asSeen.map((f) => `${f.kind} ${f.what}`));
+  return [...asSeen, ...whole.filter((f) => !known.has(`${f.kind} ${f.what}`))];
+}
+
+/**
+ * Runs every check on what the window shows, inside `scope` (a sheet) when given.
  * Thresholds: WCAG AA (4.5:1, or 3:1 for large text and disabled controls
  * are skipped); overlap counts only when two text boxes share more than 4 px
  * in both directions.
  */
-export async function auditPage(page: Page, scope?: Locator): Promise<Finding[]> {
+async function auditView(page: Page, scope?: Locator): Promise<Finding[]> {
   const handle = scope ? await scope.elementHandle() : null;
   return page.evaluate<Finding[], unknown>((arg) => {
     const root = arg as Element | null;
@@ -60,14 +80,40 @@ export async function auditPage(page: Page, scope?: Locator): Promise<Finding[]>
       return false;
     };
 
-    // Something else drawn on top at the element's centre (a fixed tab bar,
-    // a row covering its own swipe actions): not visible, so not checked.
-    const covered = (el: Element) => {
+    // The part you can see: inside the window and inside every box around it
+    // that scrolls or hides what doesn't fit.
+    const seen = (el: Element) => {
       const r = el.getBoundingClientRect();
-      const x = r.left + r.width / 2;
-      const y = r.top + r.height / 2;
-      if (x < 0 || y < 0 || x >= vw || y >= window.innerHeight) return false;
-      const top = document.elementFromPoint(x, y);
+      let [left, top, right, bottom] = [r.left, r.top, r.right, r.bottom];
+      for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        const box = e.getBoundingClientRect();
+        if (s.overflowX !== 'visible') {
+          left = Math.max(left, box.left);
+          right = Math.min(right, box.right);
+        }
+        if (s.overflowY !== 'visible') {
+          top = Math.max(top, box.top);
+          bottom = Math.min(bottom, box.bottom);
+        }
+      }
+      return {
+        left: Math.max(left, 0),
+        top: Math.max(top, 0),
+        right: Math.min(right, vw),
+        bottom: Math.min(bottom, window.innerHeight),
+      };
+    };
+
+    // Scrolled out of sight, or something else drawn on top at its centre (a
+    // fixed tab bar, a row over its own swipe actions): not visible, so not checked.
+    const covered = (el: Element) => {
+      // Beside the window there is no scrolling to it: check 2 has to report that.
+      const box = el.getBoundingClientRect();
+      if (box.left >= vw || box.right <= 0) return false;
+      const r = seen(el);
+      if (r.right <= r.left || r.bottom <= r.top) return true;
+      const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
       return top !== null && !el.contains(top) && !top.contains(el);
     };
 
@@ -110,9 +156,7 @@ export async function auditPage(page: Page, scope?: Locator): Promise<Finding[]>
     }
 
     // 3. Text boxes on top of each other.
-    const boxes = texts
-      .filter((el) => !inScroller(el))
-      .map((el) => ({ el, r: el.getBoundingClientRect() }));
+    const boxes = texts.filter((el) => !inScroller(el)).map((el) => ({ el, r: seen(el) }));
     for (let i = 0; i < boxes.length; i += 1) {
       for (let j = i + 1; j < boxes.length; j += 1) {
         const a = boxes[i]!;

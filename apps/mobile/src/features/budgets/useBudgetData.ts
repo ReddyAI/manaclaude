@@ -12,6 +12,7 @@ import {
   type TreatmentContext,
   type YearMonth,
 } from '@manaclaude/shared';
+import { memoOn } from '../../data/memo';
 import { useLookups, useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
@@ -40,13 +41,15 @@ export function budgetForMonth(
   currency: CurrencyCode,
   today: LocalDate,
 ): BudgetMonthResult {
-  return computeBudgetMonth({
-    month,
-    budgets: data.budgets,
-    currency,
-    spentByCategory: (m) => spentByCategory(data, ctx, m, currency, today),
-    budgetAmount: (b) => convertAmount(b.amount, b.currency, currency, data.fxRates) ?? 0,
-  });
+  return memoOn(data, `budget|${month}|${currency}|${today}`, ctx, () =>
+    computeBudgetMonth({
+      month,
+      budgets: data.budgets,
+      currency,
+      spentByCategory: (m) => spentByCategory(data, ctx, m, currency, today),
+      budgetAmount: (b) => convertAmount(b.amount, b.currency, currency, data.fxRates) ?? 0,
+    }),
+  );
 }
 
 /** Budget numbers for a month in the report currency, and in the second currency in Both mode. */

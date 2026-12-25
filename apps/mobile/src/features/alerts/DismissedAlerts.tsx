@@ -3,8 +3,8 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
-import { Card } from '../../design/components/Card';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Divided, HStack, VStack } from '../../design/components/Layout';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendConfig } from '../../data/backend/config';
@@ -87,28 +87,27 @@ export function DismissedAlerts() {
           No dismissed alerts.
         </Text>
       ) : (
-        <VStack gap="xs">
-          <Text variant="label" tone="muted">
-            Dismissed
-          </Text>
-          <Card padding="none">
-            {list.map((a) => (
-              <View key={a.id} style={styles.row} testID={`alert-dismissed-${a.id}`}>
-                <Text variant="body">{a.message}</Text>
-                <HStack>
-                  <Button
-                    label="Bring back"
-                    size="sm"
-                    variant="secondary"
-                    loading={busy === a.id}
-                    disabled={busy !== null && busy !== a.id}
-                    onPress={() => void bringBack(a)}
-                    testID={`alert-restore-${a.id}`}
-                  />
-                </HStack>
-              </View>
-            ))}
-          </Card>
+        <VStack gap="sm">
+          <Section title="Dismissed">
+            <Divided>
+              {list.map((a) => (
+                <View key={a.id} style={styles.row} testID={`alert-dismissed-${a.id}`}>
+                  <Text variant="body">{a.message}</Text>
+                  <HStack>
+                    <Button
+                      label="Bring back"
+                      size="sm"
+                      variant="secondary"
+                      loading={busy === a.id}
+                      disabled={busy !== null && busy !== a.id}
+                      onPress={() => void bringBack(a)}
+                      testID={`alert-restore-${a.id}`}
+                    />
+                  </HStack>
+                </View>
+              ))}
+            </Divided>
+          </Section>
           <ShowOlder
             more={!!shown?.nextCursor}
             loading={busy === 'older'}
@@ -131,7 +130,5 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.space.xs,
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
 }));

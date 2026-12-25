@@ -22,6 +22,7 @@ import {
   type AccountType,
 } from '@manaclaude/shared';
 import { isBalanceUnknown } from './manualBalance';
+import { memoOn } from './memo';
 
 /**
  * Derived numbers several screens share (dashboard, net worth, budgets).
@@ -113,6 +114,12 @@ export interface SeriesPoint {
 
 /** Net worth per snapshot date (weekly), converted with the latest rate. */
 export function netWorthHistory(data: FinanceDataset, currency: CurrencyCode): SeriesPoint[] {
+  return memoOn(data, `netWorthHistory|${currency}`, null, () =>
+    buildNetWorthHistory(data, currency),
+  );
+}
+
+function buildNetWorthHistory(data: FinanceDataset, currency: CurrencyCode): SeriesPoint[] {
   const liabilityIds = new Set(
     data.accounts.filter((a) => classifyAccountType(a.type) === 'liability').map((a) => a.id),
   );
@@ -126,6 +133,19 @@ export function netWorthHistory(data: FinanceDataset, currency: CurrencyCode): S
   return [...byDate.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, value]) => ({ date, value }));
+}
+
+/** One account's saved balances, oldest first, in its own currency (what is owed, for a debt). */
+export function accountHistory(
+  data: FinanceDataset,
+  account: Pick<Account, 'id' | 'currency'>,
+): SeriesPoint[] {
+  return memoOn(data, `accountHistory|${account.id}`, account.currency, () =>
+    data.balanceHistory
+      .filter((s) => s.accountId === account.id && s.currency === account.currency)
+      .map((s) => ({ date: s.date, value: s.balance }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+  );
 }
 
 /**
@@ -172,6 +192,17 @@ export function monthSpending(
   currency: CurrencyCode,
   today: LocalDate,
 ): MonthSpending {
+  return memoOn(data, `monthSpending|${currency}|${today}`, ctx, () =>
+    buildMonthSpending(data, ctx, currency, today),
+  );
+}
+
+function buildMonthSpending(
+  data: FinanceDataset,
+  ctx: TreatmentContext,
+  currency: CurrencyCode,
+  today: LocalDate,
+): MonthSpending {
   const month = monthOf(today);
   const prev = addMonthsToMonth(month, -1);
   const days = daysInMonth(month);
@@ -205,83 +236,6 @@ export function monthSpending(
     daysInMonth: days,
     dayOfMonth,
     noRate: transactionsWithoutRate(data, ctx, firstDayOfMonth(month), today, currency),
-  };
-}
-
-export interface BudgetLine {
-  categoryId: string;
-  budgeted: MinorUnits;
-  spent: MinorUnits;
-  /** Carried in from earlier months when rollover is on. */
-  rolledOver: MinorUnits;
-  available: MinorUnits;
-  rollover: boolean;
-}
-
-export interface BudgetMonth {
-  month: YearMonth;
-  currency: CurrencyCode;
-  lines: BudgetLine[];
-  totalBudgeted: MinorUnits;
-  totalSpent: MinorUnits;
-  /** Spending in categories without a budget line. */
-  unbudgetedSpent: MinorUnits;
-}
-
-/** Category budgets for a month, with simple rollover from the months before it. */
-export function budgetMonth(
-  data: FinanceDataset,
-  ctx: TreatmentContext,
-  month: YearMonth,
-  currency: CurrencyCode,
-  today: LocalDate,
-): BudgetMonth {
-  const end = lastDayOfMonth(month) < today ? lastDayOfMonth(month) : today;
-  const spentIn = (m: YearMonth, to: LocalDate) =>
-    summarizeSpending(data.transactions, ctx, {
-      from: firstDayOfMonth(m),
-      to,
-      currency,
-      rates: data.fxRates,
-    }).byCategory;
-  const spent = spentIn(month, end);
-  const lines: BudgetLine[] = [];
-  const earlierMonths = [...new Set(data.budgets.map((b) => b.month))]
-    .filter((m) => m < month)
-    .sort();
-  const earlierSpent = new Map(earlierMonths.map((m) => [m, spentIn(m, lastDayOfMonth(m))]));
-  for (const b of data.budgets.filter((x) => x.month === month)) {
-    const budgeted = convertAmount(b.amount, b.currency, currency, data.fxRates) ?? 0;
-    let rolledOver = 0;
-    if (b.rollover) {
-      for (const m of earlierMonths) {
-        const prev = data.budgets.find((x) => x.month === m && x.categoryId === b.categoryId);
-        if (!prev) continue;
-        const prevBudget = convertAmount(prev.amount, prev.currency, currency, data.fxRates) ?? 0;
-        rolledOver += prevBudget - (earlierSpent.get(m)?.[b.categoryId] ?? 0);
-      }
-    }
-    const s = spent[b.categoryId] ?? 0;
-    lines.push({
-      categoryId: b.categoryId,
-      budgeted,
-      spent: s,
-      rolledOver,
-      available: budgeted + rolledOver - s,
-      rollover: b.rollover,
-    });
-  }
-  const budgetedIds = new Set(lines.map((l) => l.categoryId));
-  const unbudgetedSpent = Object.entries(spent)
-    .filter(([id]) => !budgetedIds.has(id))
-    .reduce((s, [, v]) => s + v, 0);
-  return {
-    month,
-    currency,
-    lines,
-    totalBudgeted: lines.reduce((s, l) => s + l.budgeted, 0),
-    totalSpent: lines.reduce((s, l) => s + l.spent, 0),
-    unbudgetedSpent,
   };
 }
 

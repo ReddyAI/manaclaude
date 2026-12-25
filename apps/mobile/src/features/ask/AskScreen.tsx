@@ -4,14 +4,16 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button, IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
+import { ChipRow } from '../../design/components/ChipRow';
 import { Chip, TextField } from '../../design/components/Controls';
-import { Banner, EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Banner } from '../../design/components/Decor';
+import { VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
-import { BackAction } from '../planning/BackAction';
 import {
   askFailure,
   askHistory,
@@ -73,14 +75,8 @@ export function AskScreen() {
 
   if (!ready) {
     return (
-      <Screen title="Ask AI" actions={<BackAction fallback="/" />} testID="screen-ask">
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Questions are answered by your Worker's AI. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+      <Screen title="Ask AI" back="/" width="narrow" testID="screen-ask">
+        <NeedsBackend why="Questions are answered by the AI on your backend." />
       </Screen>
     );
   }
@@ -120,55 +116,31 @@ export function AskScreen() {
   return (
     <Screen
       title="Ask AI"
+      back="/"
       actions={
-        <HStack gap="xs">
-          <IconButton
-            icon="refresh-cw"
-            accessibilityLabel="Reload the AI status"
-            onPress={() => void aiStatusStore.load()}
-            testID="ask-reload"
-          />
-          <BackAction fallback="/" />
-        </HStack>
+        <IconButton
+          icon="refresh-cw"
+          accessibilityLabel="Reload the AI status"
+          onPress={() => void aiStatusStore.load()}
+          testID="ask-reload"
+        />
       }
+      width="narrow"
       testID="screen-ask"
     >
-      <Card>
-        <VStack gap="xs">
-          {summary ? (
-            <>
-              <Text variant="bodyStrong" testID="ask-status">
-                {summary.headline}
-              </Text>
-              {summary.lines.map((line) => (
-                <Text key={line} variant="caption" tone="muted">
-                  {line}
-                </Text>
-              ))}
-            </>
-          ) : statusError ? (
-            <Text variant="caption" tone="danger" testID="ask-status-error">
-              {`The AI status could not be loaded. ${statusError}`}
-            </Text>
-          ) : (
-            <Text variant="caption" tone="muted">
-              Loading the AI status...
-            </Text>
-          )}
-          {off ? (
-            <Button
-              label="Open Settings"
-              size="sm"
-              variant="secondary"
-              onPress={() => router.navigate('/settings')}
-              testID="ask-open-settings"
-            />
-          ) : null}
-        </VStack>
-      </Card>
-
-      <Card>
-        <VStack gap="sm">
+      {off ? (
+        <Banner
+          tone="pending"
+          icon="bot"
+          action="Open AI settings"
+          onAction={() => router.push('/settings/ai')}
+          actionTestID="ask-open-settings"
+        >
+          <Text variant="label">The AI is off, so nothing can be asked yet.</Text>
+        </Banner>
+      ) : null}
+      <Section padded>
+        <VStack gap="md">
           <TextField
             label="Your question"
             value={question}
@@ -182,7 +154,7 @@ export function AskScreen() {
             testID="ask-question"
           />
           {!question ? (
-            <HStack gap="xs" wrap>
+            <ChipRow inset="card" accessibilityLabel="Example questions">
               {EXAMPLES.map((e, i) => (
                 <Chip
                   key={e}
@@ -191,28 +163,24 @@ export function AskScreen() {
                   testID={`ask-example-${i}`}
                 />
               ))}
-            </HStack>
+            </ChipRow>
           ) : (
             <Text
               variant="caption"
-              tone="faint"
+              tone="muted"
+              numeric
             >{`${question.trim().length} of ${QUESTION_MAX}`}</Text>
           )}
           <Button
             label="Ask"
+            fullWidth
             loading={asking !== null}
             disabled={off}
             onPress={() => void ask()}
             testID="ask-send"
           />
-          <Text variant="caption" tone="muted">
-            To answer, the Worker sends the AI your account names and balances and six months of
-            totals by category. Single transactions are not sent. Your last few questions and
-            answers on this screen go with each new one, so you can ask a follow-up. They are not
-            kept: they are gone when you leave this screen or start a new conversation.
-          </Text>
         </VStack>
-      </Card>
+      </Section>
 
       {asking ? (
         <Text variant="caption" tone="muted" testID="ask-waiting">
@@ -254,6 +222,37 @@ export function AskScreen() {
           />
         </VStack>
       ) : null}
+
+      <Section title="What the AI is sent" padded>
+        <VStack gap="sm">
+          <Text variant="caption" tone="muted">
+            Your account names and balances and six months of totals by category. Single
+            transactions are not sent. Your last few questions and answers on this screen go with
+            each new one, so you can ask a follow-up. They are not kept: they are gone when you
+            leave this screen or start a new conversation.
+          </Text>
+          {summary ? (
+            <VStack gap="xxs">
+              <Text variant="label" testID="ask-status">
+                {summary.headline}
+              </Text>
+              {summary.lines.map((line) => (
+                <Text key={line} variant="caption" tone="muted">
+                  {line}
+                </Text>
+              ))}
+            </VStack>
+          ) : statusError ? (
+            <Text variant="caption" tone="danger" testID="ask-status-error">
+              {`The AI status could not be loaded. ${statusError}`}
+            </Text>
+          ) : (
+            <Text variant="caption" tone="muted">
+              Loading the AI status...
+            </Text>
+          )}
+        </VStack>
+      </Section>
     </Screen>
   );
 }

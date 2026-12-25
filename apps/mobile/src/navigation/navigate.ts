@@ -1,7 +1,7 @@
 /**
- * Navigation helpers for session C's screens. expo-router loads lazily so
- * components that only link somewhere (settings, budgets) can render in Jest
- * without pulling in the navigator.
+ * Navigation helpers every screen can use. expo-router loads lazily so
+ * components that only link somewhere (settings, budgets, the screen header)
+ * can render in Jest without pulling in the navigator.
  */
 type Router = typeof import('expo-router').router;
 
@@ -11,6 +11,11 @@ function withRouter(run: (router: Router) => void): void {
 
 export function goTo(path: string): void {
   withRouter((r) => r.push(path as never));
+}
+
+/** Switches to a tab, or opens the screen when it is not one. */
+export function goToScreen(path: string): void {
+  withRouter((r) => r.navigate(path as never));
 }
 
 export function goReplace(path: string): void {

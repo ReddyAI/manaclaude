@@ -58,25 +58,24 @@ export function ReceiptSection({
   if (!receipt) {
     return (
       <VStack gap="sm" testID="receipt-empty">
-        <Text variant="label" tone="muted" uppercase>
-          Receipt
-        </Text>
-        <HStack gap="sm">
-          {receiptSourcesAvailable().map((source) => (
-            <Button
-              key={source}
-              label={source === 'camera' ? 'Take photo' : 'Choose photo'}
-              icon={source === 'camera' ? 'camera' : 'paperclip'}
-              variant="secondary"
-              size="sm"
-              onPress={() => void attach(source)}
-              testID={`receipt-${source}`}
-            />
-          ))}
+        <HStack gap="sm" justify="space-between" wrap>
+          <Text variant="body" tone="muted">
+            Receipt
+          </Text>
+          <HStack gap="sm">
+            {receiptSourcesAvailable().map((source) => (
+              <Button
+                key={source}
+                label={source === 'camera' ? 'Take photo' : 'Choose photo'}
+                icon={source === 'camera' ? 'camera' : 'paperclip'}
+                variant="secondary"
+                size="sm"
+                onPress={() => void attach(source)}
+                testID={`receipt-${source}`}
+              />
+            ))}
+          </HStack>
         </HStack>
-        <Text variant="caption" tone="faint">
-          You can also share a photo to Billionaire from your gallery.
-        </Text>
         {message ? (
           <Text variant="caption" tone="danger">
             {message}
@@ -93,7 +92,7 @@ export function ReceiptSection({
   return (
     <VStack gap="sm" testID="receipt-section">
       <HStack justify="space-between">
-        <Text variant="label" tone="muted" uppercase>
+        <Text variant="label" tone="muted">
           Receipt
         </Text>
         <Badge label={status.label} tone={status.tone} />
@@ -131,7 +130,7 @@ export function ReceiptSection({
           {!receipt.localUri ? (
             <Text variant="caption" tone="faint">
               {isOnWorker(receipt)
-                ? 'The photo is not on this device. Tap it to load it from your Worker.'
+                ? 'The photo is not on this device. Tap it to load it from your backend.'
                 : 'The photo is not on this device.'}
             </Text>
           ) : null}
@@ -171,8 +170,7 @@ export function ReceiptSection({
         </VStack>
       ) : (
         <Text variant="caption" tone="muted">
-          No line items yet. They appear once the receipt is read, or add them by hand when you
-          split.
+          No items yet. They appear once the receipt is read, or you can add them when you split.
         </Text>
       )}
 

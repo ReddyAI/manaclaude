@@ -5,13 +5,14 @@ import type { McpClientResponse } from '@manaclaude/shared';
 import { Button, IconButton } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { TextField } from '../../design/components/Controls';
-import { Banner, EmptyState } from '../../design/components/Decor';
+import { Banner } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
-import { BackAction } from '../planning/BackAction';
 import { copyText } from './copy';
 import {
   checkDraft,
@@ -36,19 +37,24 @@ function CopyRow({
   label,
   value,
   sensitive = false,
+  titled = false,
   testID,
 }: {
   label: string;
   value: string;
   sensitive?: boolean;
+  /** The card's title already names it. */
+  titled?: boolean;
   testID: string;
 }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   return (
     <VStack gap="xxs">
-      <Text variant="label" tone="muted">
-        {label}
-      </Text>
+      {titled ? null : (
+        <Text variant="label" tone="muted">
+          {label}
+        </Text>
+      )}
       <HStack gap="sm">
         <View style={styles.value}>
           <Text variant="body" selectable testID={testID}>
@@ -110,17 +116,15 @@ export function ConnectAssistantScreen() {
     setFailure(null);
   }
 
-  const back = <BackAction fallback="/settings" />;
   if (!ready) {
     return (
-      <Screen title="Connect an assistant" actions={back} testID="screen-assistant">
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Assistants connect to your Worker. Enter its address and your API token in Settings, Backend."
-          />
-        </Card>
+      <Screen
+        title="Connect an assistant"
+        back="/settings"
+        width="narrow"
+        testID="screen-assistant"
+      >
+        <NeedsBackend why="Assistants connect to your backend." />
       </Screen>
     );
   }
@@ -158,18 +162,17 @@ export function ConnectAssistantScreen() {
     setDraft((d) => ({ ...d, redirects: d.redirects.map((r, j) => (j === i ? text : r)) }));
 
   return (
-    <Screen title="Connect an assistant" actions={back} testID="screen-assistant">
-      <Card>
+    <Screen title="Connect an assistant" back="/settings" width="narrow" testID="screen-assistant">
+      <Section title="Server address" padded>
         <VStack gap="sm">
-          <Text variant="bodyStrong">The MCP server address</Text>
           <Text variant="caption" tone="muted">
             {
               "Paste this into the assistant's custom connector (in Claude: Settings, Connectors, Add custom connector). Most assistants then sign in by themselves with your owner password, and you need nothing else on this screen."
             }
           </Text>
-          <CopyRow label="Server address" value={serverUrl} testID="mcp-server-url" />
+          <CopyRow label="Server address" value={serverUrl} titled testID="mcp-server-url" />
         </VStack>
-      </Card>
+      </Section>
 
       {made ? (
         <Card>
@@ -192,7 +195,7 @@ export function ConnectAssistantScreen() {
                   </Text>
                   <Text variant="caption" tone="muted">
                     {
-                      "Your Worker keeps only a scrambled copy of it, and this app doesn't save it. Paste it into the assistant before you leave this screen. If you lose it, make a new client."
+                      "Your backend keeps only a scrambled copy of it, and this app doesn't save it. Paste it into the assistant before you leave this screen. If you lose it, make a new client."
                     }
                   </Text>
                 </Banner>
@@ -203,7 +206,7 @@ export function ConnectAssistantScreen() {
               </Text>
             ) : (
               <Text variant="caption" tone="muted" testID="mcp-no-secret">
-                Your Worker made this client without a secret. Paste only the client ID.
+                Your backend made this client without a secret. Paste only the client ID.
               </Text>
             )}
             <Button
@@ -215,16 +218,12 @@ export function ConnectAssistantScreen() {
           </VStack>
         </Card>
       ) : (
-        <Card>
+        <Section
+          title="Make a client ID and secret"
+          caption="Only for an assistant that asks for a client ID and secret (Perplexity sometimes does). Copy the redirect (callback) address from the assistant's form."
+          padded
+        >
           <VStack gap="md">
-            <VStack gap="xs">
-              <Text variant="bodyStrong">Make a client ID and secret</Text>
-              <Text variant="caption" tone="muted">
-                {
-                  "Only for an assistant that asks for a client ID and secret (Perplexity sometimes does). Copy the redirect (callback) address from the assistant's form."
-                }
-              </Text>
-            </VStack>
             <TextField
               label="Assistant name"
               value={draft.name}
@@ -306,7 +305,7 @@ export function ConnectAssistantScreen() {
               testID="mcp-create"
             />
           </VStack>
-        </Card>
+        </Section>
       )}
       <ConnectedAssistants />
     </Screen>

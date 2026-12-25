@@ -3,11 +3,10 @@ import { IconBadge } from '../../../design/components/Decor';
 import { ListRow } from '../../../design/components/ListRow';
 import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { bankReviewsStore } from '../../history/historyApi';
-import { goTo } from '../../planning/navigate';
-import { SettingsGroup } from '../SettingsRow';
+import { goTo } from '../../../navigation/navigate';
 
-/** The way to History sources (Monefy before a cutoff, the bank after) and the bank reviews. */
-export function HistorySection() {
+/** The rows that open History sources (Monefy before a cutoff, the bank after) and the bank reviews. */
+export function HistoryRows() {
   const config = useBackendConfig();
   const ready = isBackendReady(config);
   const { value: reviews } = bankReviewsStore.use();
@@ -16,14 +15,10 @@ export function HistorySection() {
   }, [ready, config.scope]);
   const pending = reviews?.length ?? 0;
   return (
-    <SettingsGroup title="History">
+    <>
       <ListRow
         title="History sources"
-        subtitle={
-          ready
-            ? 'Monefy before a cutoff date, the bank after it'
-            : 'Needs the backend (Settings, Backend)'
-        }
+        subtitle={ready ? 'Monefy before a cutoff date, the bank after it' : 'Needs the backend'}
         leading={<IconBadge icon="clock" color="c9" />}
         onPress={() => goTo('/history')}
         showChevron
@@ -39,6 +34,6 @@ export function HistorySection() {
           testID="settings-history-reviews"
         />
       ) : null}
-    </SettingsGroup>
+    </>
   );
 }

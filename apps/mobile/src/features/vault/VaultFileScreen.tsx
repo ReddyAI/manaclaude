@@ -8,11 +8,12 @@ import { Badge } from '../../design/components/Controls';
 import { Banner, EmptyState } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { BackendError, errorText } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useLookups } from '../../data/selectors';
-import { BackAction } from '../planning/BackAction';
 import { importSentence, STATE_TONE } from './labels';
 import { OPEN_HINT, OPEN_LABEL, openStoredFile } from './openStoredFile';
 import { deleteStoredCopy, vaultFileText } from './vaultApi';
@@ -84,11 +85,10 @@ export function VaultFileScreen() {
   }, [ready, records, config.scope]);
 
   const file = records && id ? findStoredFile(storedFiles(records), id) : null;
-  const back = <BackAction fallback="/vault" />;
 
   if (!ready || !file) {
     return (
-      <Screen title="Stored file" actions={back} testID="screen-vault-file">
+      <Screen title="Stored file" back="/vault" width="narrow" testID="screen-vault-file">
         {listError ? (
           <Banner tone="danger" icon="triangle-alert">
             <Text variant="caption" testID="vault-file-error">
@@ -97,13 +97,7 @@ export function VaultFileScreen() {
           </Banner>
         ) : null}
         {!ready ? (
-          <Card>
-            <EmptyState
-              icon="cloud-off"
-              title="Set up the backend first"
-              message="Statements are kept by your Worker. Enter its address and your API token in Settings, Backend."
-            />
-          </Card>
+          <NeedsBackend why="Statements are kept on your backend." />
         ) : records === null ? (
           loading ? (
             <Text variant="caption" tone="muted">
@@ -115,7 +109,7 @@ export function VaultFileScreen() {
             <EmptyState
               icon="search"
               title="File not found"
-              message="It is not among the files your Worker lists."
+              message="It is not among the files your backend lists."
               actionLabel="Stored statements"
               onAction={() => router.replace('/vault')}
             />
@@ -198,7 +192,7 @@ export function VaultFileScreen() {
     });
 
   return (
-    <Screen title="Stored file" actions={back} testID="screen-vault-file">
+    <Screen title="Stored file" back="/vault" width="narrow" testID="screen-vault-file">
       {error ? (
         <Banner tone="danger" icon="triangle-alert">
           <Text variant="caption" testID="vault-file-error">
@@ -231,11 +225,8 @@ export function VaultFileScreen() {
         </VStack>
       </Card>
 
-      <Card>
+      <Section title="What was done with it" padded>
         <VStack gap="xs" testID="vault-file-history">
-          <Text variant="label" tone="muted">
-            What was done with it
-          </Text>
           {imports.map((r) => (
             <VStack key={r.id} gap="xxs">
               <Text variant="caption">{importSentence(r)}</Text>
@@ -258,7 +249,7 @@ export function VaultFileScreen() {
             To undo an import, use Import a statement, History.
           </Text>
         </VStack>
-      </Card>
+      </Section>
 
       <Card>
         <VStack gap="sm">
@@ -315,7 +306,7 @@ export function VaultFileScreen() {
               </HStack>
               {confirmDelete ? (
                 <Text variant="caption" tone="muted" testID="vault-file-delete-confirm">
-                  {`Tap again to delete ${file.copies.length === 1 ? 'it' : `all ${file.copies.length} stored copies`} from your Worker. No transaction is changed.`}
+                  {`Tap again to delete ${file.copies.length === 1 ? 'it' : `all ${file.copies.length} stored copies`} from your backend. No transaction is changed.`}
                 </Text>
               ) : null}
             </>

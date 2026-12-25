@@ -1,6 +1,28 @@
 # Design system
 
-Code: `apps/mobile/src/design/`. Every component reads its colours, type, spacing, corner radius, motion and haptic strength from the active Unistyles theme, so switching the look restyles the whole app at runtime (CSS variables on web).
+Code: `apps/mobile/src/design/`. Every component reads its colours, type, spacing, corner radius, motion and haptic strength from the active Unistyles theme, so switching the look restyles the whole app at runtime.
+
+## How a page is built
+
+Every page uses the same parts in the same order, so a new one needs no layout of its own:
+
+1. `Screen` with a title. A screen opened from another one passes `back`, which puts an arrow left of the title (on a wide web window the trail "Accounts / Add account" takes its place). The currency chip goes in `actions`.
+2. `Hero`, when the page is about one number: what it is, the number, one line that says how it is going, then its chart or bar.
+3. `Section`s: cards whose first line is their title, with a total or a link on the right. Rows are `ListRow`s. Small print, such as what a total leaves out, goes in `foot` under the content.
+4. On wide screens, `Columns` puts what goes with the main list in a second column. Pages of one column pass `width="narrow"`.
+
+Pop-ups are `BottomSheet`s with their buttons pinned in `footer`. One button does what the sheet is for, and something else to do, such as Remove or Skip, stands to its left. There is no Cancel: drag the sheet down, tap beside it or go back (a wide screen has an X too). A form closes when it has saved. Anything that can't be undone asks once more in the same place with `SheetConfirm`.
+
+| Area                     | Taken from                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| Home                     | Copilot's one large number and chart, with Monarch's cards under it            |
+| Transactions             | Copilot's review with AI confidence; Lunch Money's dense table on wide screens |
+| Budgets                  | Simplifi's Spending Plan as a second view; Monarch's Flex groups as a setting  |
+| Recurring                | Rocket Money's keep, cancel and review decisions, with the bills on a calendar |
+| Net worth and cash flow  | Monarch's reports                                                              |
+| Recaps                   | Monarch's Month in Review and Copilot's monthly recap                          |
+| Currencies, tags, splits | Lunch Money                                                                    |
+| Connectors               | Sure                                                                           |
 
 ## Looks
 
@@ -14,6 +36,8 @@ Three looks, each with light and dark, give six themes (`themes.ts`). The user p
 
 All looks use green for income, red for spending, blue for net worth and yellow for pending (`theme.colors.income`, `spending`, `netWorth`, `pending`).
 
+`data/appearance.ts` puts the saved look on before the first page is drawn. On the phone a change of look then reaches every style by itself. In a browser only the colours do (they are CSS variables), so two things take care of the sizes: `unistyles.ts` makes every StyleSheet follow the theme, and the root layout redraws the pages when the look changes, at the same address. `e2e/looks.spec.ts` fails when any text has a size its look doesn't have.
+
 ## Tokens (`tokens.ts`)
 
 - `colors`: canvas, surfaces, borders, text levels, accent, the four money colours with muted variants, chart colours, tab bar, 12 category slots plus `categoryMuted` tints.
@@ -24,23 +48,31 @@ Add a token instead of a number. ESLint fails on hex/rgb literals and numeric si
 
 ## Components (`components/`)
 
-| File                 | Exports                                                                                                           |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `Text.tsx`           | `Text` with `variant`, `tone`, `numeric` (tabular figures)                                                        |
-| `MoneyText.tsx`      | `MoneyText`: integer minor units, always tabular figures, `colorize` flow/signed                                  |
-| `Icon.tsx`           | `Icon` (Lucide icons by name, category icon keys included)                                                        |
-| `Card.tsx`           | `Card` (raised, flat or outlined per look; optional `onPress`)                                                    |
-| `ListRow.tsx`        | `ListRow` (leading, title, subtitle, trailing, chevron, dimmed)                                                   |
-| `Button.tsx`         | `Button` (primary, secondary, ghost, danger; sm/md/lg), `IconButton`                                              |
-| `Controls.tsx`       | `Switch` (toggle haptics), `SegmentedControl`, `Chip`, `Badge`, `Dot`, `ProgressBar` (with marker), `TextField`   |
-| `BottomSheet.tsx`    | `BottomSheet` (drag to close; centred dialog on wide screens)                                                     |
-| `Layout.tsx`         | `VStack`, `HStack`, `Spacer`, `Divider`                                                                           |
-| `Decor.tsx`          | `Avatar` (initials, never logos), `IconBadge`, `SectionHeader`, `EmptyState`, `Banner`                            |
-| `Screen.tsx`         | `Screen` (safe area, large title, header actions, max content width)                                              |
-| `PressableScale.tsx` | Press-to-shrink wrapper used by tappable components                                                               |
-| `charts/Charts.tsx`  | `LineChart` (area, comparison series, scrubbing with Segment_Tick haptics), `Sparkline`, `BarChart`, `DonutChart` |
+| File                                      | Exports                                                                                                                                                                                               |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Screen.tsx`                              | `Screen`: safe area, title, back, header actions, `width` full or narrow. `tab` makes a second tap on the tab scroll to the top                                                                       |
+| `Hero.tsx`                                | `Hero`: the page's number with its label, one line of context and its chart                                                                                                                           |
+| `Section.tsx`                             | `Section`: titled card with `note` (a count), `caption`, `trailing`, `action`, `foot` (small print). `onPressTitle` opens a screen, `expanded` and `onToggle` fold the content                        |
+| `Columns.tsx`                             | `Columns` (main and side, or two equal ones), `useWide`, `splitEvenly`                                                                                                                                |
+| `Card.tsx`                                | `Card` (raised, flat or outlined per look; optional `onPress`). Use `Section` when it has a title                                                                                                     |
+| `ListRow.tsx`                             | `ListRow`: leading, title, subtitle (two lines on a row that only opens a page, otherwise one; `subtitleLines` changes it), trailing, chevron, `dimmed`, `dense`                                      |
+| `ShareRow.tsx`                            | `ShareRow`: one part of a total, with a bar for its size                                                                                                                                              |
+| `ChipRow.tsx`                             | `ChipRow`: chips on one line that scrolls out to the edge of the screen                                                                                                                               |
+| `PeriodSwitcher.tsx`                      | `PeriodSwitcher`: a month or week with a step each way                                                                                                                                                |
+| `Text.tsx`, `MoneyText.tsx`               | `Text` with `variant`, `tone`, `numeric`; `MoneyText` for integer minor units, always tabular figures, `colorize` flow/signed                                                                         |
+| `Icon.tsx`                                | `Icon` (Lucide icons by name, category icon keys included)                                                                                                                                            |
+| `Button.tsx`                              | `Button` (primary, secondary, ghost, danger; sm/md/lg; one line, never wrapped), `IconButton`                                                                                                         |
+| `Controls.tsx`                            | `Switch`, `SegmentedControl`, `Chip`, `Badge`, `Dot`, `ProgressBar` (`marker`, and `pace` for green, yellow and red), `TextField` (`icon`, `trailing` for a small control in the field), `FieldFrame` |
+| `Form.tsx`                                | `Form`, `FormGroup` (a label over chips or a segmented control), `ChipSet`, `AmountField` (its currency switch is in the field), `SwitchRow`                                                          |
+| `DateField.tsx`                           | `DateField`: a date in words that opens a calendar. `optional` adds a button to clear it, `max` is the last day that can be picked. No form asks for a typed date                                     |
+| `BottomSheet.tsx`                         | `BottomSheet`: drag to close; on wide screens a dialog in the middle, or a drawer on the right with `placement="drawer"`. The content scrolls, `footer` stays                                         |
+| `SheetActions.tsx`                        | `SheetActions` (the footer's buttons, with `aside` and `note`), `SheetConfirm`, `FieldsToFix`, `SheetRows`                                                                                            |
+| `Layout.tsx`                              | `VStack`, `HStack`, `Spacer`, `Divider`, `Divided` (hairlines between blocks), `ListInset` (lines a long list up with the title)                                                                      |
+| `Decor.tsx`                               | `Avatar` (initials, never logos), `IconBadge`, `EmptyState`, `Banner`                                                                                                                                 |
+| `PressableScale.tsx`, `PressableRow.tsx`  | Press-to-shrink wrapper for cards and buttons; highlight on press for rows                                                                                                                            |
+| `charts/Charts.tsx`, `charts/LineKey.tsx` | `LineChart` (area, comparison line, scrubbing; `baseline="zero"` for spending), `Sparkline`, `BarChart`, `DonutChart`, `StackedBar`; `LineKey` names a line                                           |
 
-Feature-level building blocks used by several screens: `features/currency/Amount.tsx` (follows the display currency) and `features/currency/CurrencyChip.tsx`.
+Feature-level building blocks used by several screens: `features/currency/Amount.tsx` (follows the display currency), `features/currency/CurrencyChip.tsx`, `features/transactions/TransactionRow.tsx`, `features/transactions/CategoryPicker.tsx`, and `NeedsBackend`, the one notice for a page that works only with a backend.
 
 ## Haptics (`haptics.ts`)
 
@@ -58,8 +90,19 @@ Settings > Haptics turns them all off. Compact skips scrub ticks.
 
 ## Motion and lists
 
-Reanimated drives press feedback, switches, progress bars and sheets; Gesture Handler (v3 hook API, `usePanGesture`) drives chart scrubbing, sheet dragging and column resizing. Session A adds swipe right = reviewed, swipe left = skip with `react-native-gesture-handler/ReanimatedSwipeable`. Use FlashList for any list that can grow.
+Reanimated drives press feedback, switches, progress bars and sheets; Gesture Handler (v3 hook API, `usePanGesture`) drives chart scrubbing, sheet dragging and column resizing. In the review queue a swipe right marks a transaction reviewed and a swipe left skips it. Use FlashList for any list that can grow.
+
+What keeps it smooth:
+
+- A tab's route wraps its screen in `tabScreen` (`navigation/tabScreen.tsx`). The other tabs are built in the background after the first one shows, and a tab out of sight waits with its redraw until nothing has changed for a moment, or until it is opened (`data/HoldWhileHidden.tsx`).
+- In a browser a tab out of sight is also left out of layout and painting, and out of reach of the Tab key (`tabScreen`). On the phone the system does that.
+- `PressableRow` paints each row by itself in a browser (`contain: paint`), so scrolling a list doesn't paint the other rows again.
+- State that changes while a finger moves (the scrubbed day of a chart) lives in the smallest component that shows it.
+- Rows and Home's cards are wrapped in `memo`. `useSame` (`data/memo.ts`) keeps a derived object the same one while it says the same, and the id maps in `useLookups` last as long as the list they were made from.
+- A sheet keeps its content while it slides away.
 
 ## Navigation
 
-Phones show a bottom bar with Home, Transactions, Budgets, Net worth and More (Recurring, Accounts, Settings). At 900 px and wider the same seven screens sit in a left sidebar. Change the order in `navigation/tabs.ts`.
+Phones show a bottom bar with Home, Transactions, Budgets, Recurring and Accounts. There is no More menu: Settings opens from the gear on Home, and Net worth from the number at the top of Accounts. The plus for cash floats on Home and Transactions, and is gone while you review, so it never covers a check button there. At 900 px and wider a left sidebar lists all of these plus Net worth, Cash flow, Investments, Planning and Settings, on every screen. Change the order in `navigation/tabs.ts`.
+
+Settings is a short list that opens one page each (`navigation/settingsPages.ts`). Go to another screen with `goTo` and back with `goBack` from `navigation/navigate.ts`: `goBack` takes the address to use when there is nothing to go back to.

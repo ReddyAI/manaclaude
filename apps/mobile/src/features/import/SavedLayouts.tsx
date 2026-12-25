@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Banner, EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Divided, HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendConfig } from '../../data/backend/config';
@@ -107,7 +107,7 @@ export function SavedLayouts() {
   return (
     <VStack gap="md" testID="saved-layouts">
       <Text variant="caption" tone="muted">
-        When an import of a bank CSV is saved, your Worker keeps its column layout. The next file
+        When an import of a bank CSV is saved, your backend keeps its column layout. The next file
         with the same columns uses it with no questions.
       </Text>
       {error ? (
@@ -142,40 +142,46 @@ export function SavedLayouts() {
       ) : null}
       {layouts && layouts.length > 0 ? (
         <Card padding="none">
-          {layouts.map((l) => (
-            <View key={l.signature} style={styles.row} testID={`layout-${l.signature}`}>
-              <Text variant="bodyStrong" numberOfLines={1}>
-                {l.name}
-              </Text>
-              <Text variant="caption" tone="muted" testID={`layout-meta-${l.signature}`}>
-                {`${layoutAccountText(l.accountId, data.accounts)} · Last used ${formatShortDate(todayLocal(new Date(l.updatedAt)), today)}`}
-              </Text>
-              <Text variant="caption" tone="faint">
-                {layoutColumnsText(l)}
-              </Text>
-              <HStack gap="sm" align="center">
-                <Button
-                  label={confirm === l.signature ? 'Delete it for good' : 'Delete'}
-                  size="sm"
-                  variant={confirm === l.signature ? 'danger' : 'ghost'}
-                  loading={deleting === l.signature}
-                  disabled={deleting !== null && deleting !== l.signature}
-                  onPress={() => void remove(l.signature)}
-                  testID={`layout-delete-${l.signature}`}
-                />
-                {confirm === l.signature && deleting === null && rowError === null ? (
-                  <Text variant="caption" tone="muted" style={styles.flex}>
-                    The next file with these columns asks for them again.
+          <Divided>
+            {layouts.map((l) => (
+              <View key={l.signature} style={styles.row} testID={`layout-${l.signature}`}>
+                <Text variant="bodyStrong" numberOfLines={1}>
+                  {l.name}
+                </Text>
+                <Text variant="caption" tone="muted" testID={`layout-meta-${l.signature}`}>
+                  {`${layoutAccountText(l.accountId, data.accounts)} · Last used ${formatShortDate(todayLocal(new Date(l.updatedAt)), today)}`}
+                </Text>
+                <Text variant="caption" tone="faint">
+                  {layoutColumnsText(l)}
+                </Text>
+                <HStack gap="sm" align="center">
+                  <Button
+                    label={confirm === l.signature ? 'Delete it for good' : 'Delete'}
+                    size="sm"
+                    variant={confirm === l.signature ? 'danger' : 'ghost'}
+                    loading={deleting === l.signature}
+                    disabled={deleting !== null && deleting !== l.signature}
+                    onPress={() => void remove(l.signature)}
+                    testID={`layout-delete-${l.signature}`}
+                  />
+                  {confirm === l.signature && deleting === null && rowError === null ? (
+                    <Text variant="caption" tone="muted" style={styles.flex}>
+                      The next file with these columns asks for them again.
+                    </Text>
+                  ) : null}
+                </HStack>
+                {rowError?.signature === l.signature ? (
+                  <Text
+                    variant="caption"
+                    tone="danger"
+                    testID={`layout-delete-error-${l.signature}`}
+                  >
+                    {`Not deleted. ${rowError.text}`}
                   </Text>
                 ) : null}
-              </HStack>
-              {rowError?.signature === l.signature ? (
-                <Text variant="caption" tone="danger" testID={`layout-delete-error-${l.signature}`}>
-                  {`Not deleted. ${rowError.text}`}
-                </Text>
-              ) : null}
-            </View>
-          ))}
+              </View>
+            ))}
+          </Divided>
         </Card>
       ) : null}
     </VStack>
@@ -187,8 +193,6 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.space.xxs,
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.md,
-    borderBottomWidth: theme.size.hairline,
-    borderColor: theme.colors.border,
   },
   flex: { flex: 1 },
 }));

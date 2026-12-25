@@ -10,16 +10,17 @@ import { EmptyState } from '../../design/components/Decor';
 import { VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
+import { SheetActions, SheetRows } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
 import { useFinance } from '../../data/store';
-import { goTo } from '../planning/navigate';
+import { goTo } from '../../navigation/navigate';
 import { attachReceipt, saveUnmatchedReceipt } from './actions';
 import { saveReceiptImage } from './receiptFiles';
-import { ReceiptMatches, useReceiptUpload } from './ReceiptMatches';
+import { ReceiptMatches, receiptMatchesFooter, useReceiptUpload } from './ReceiptMatches';
 
 /** Purchases that could own a shared receipt: spending without a receipt yet, newest first. */
 export function receiptTargets(
@@ -84,69 +85,85 @@ export function SharedReceiptSheet({
 
   if (upload.state.phase !== 'idle')
     return (
-      <BottomSheet visible onClose={onDone} title="Receipt" scrollable testID="share-sheet">
-        <VStack gap="md" align="center">
+      <BottomSheet
+        visible
+        onClose={onDone}
+        title="Receipt"
+        footer={receiptMatchesFooter(upload.state, onDone)}
+        testID="share-sheet"
+      >
+        <VStack gap="lg">
           <Image source={{ uri: image.path }} style={styles.preview} resizeMode="cover" />
+          <ReceiptMatches
+            state={upload.state}
+            onOpenInbox={() => {
+              onDone();
+              goTo('/transactions/receipts');
+            }}
+          />
         </VStack>
-        <ReceiptMatches
-          state={upload.state}
-          onDone={onDone}
-          onOpenInbox={() => {
-            onDone();
-            goTo('/transactions/receipts');
-          }}
-        />
       </BottomSheet>
     );
 
   return (
-    <BottomSheet visible onClose={onDone} title="Attach receipt" scrollable testID="share-sheet">
-      <VStack gap="md" align="center">
+    <BottomSheet
+      visible
+      onClose={onDone}
+      title="Attach receipt"
+      footer={
+        <SheetActions>
+          <Button
+            label={live ? 'Let my backend find the purchase' : 'Keep without matching'}
+            variant="secondary"
+            onPress={() => {
+              if (live) {
+                void upload.start(saveReceiptImage(image.path));
+                return;
+              }
+              saveUnmatchedReceipt(saveReceiptImage(image.path));
+              haptic('confirm');
+              onDone();
+            }}
+            fullWidth
+            testID="share-keep"
+          />
+        </SheetActions>
+      }
+      testID="share-sheet"
+    >
+      <VStack gap="md">
         <Image source={{ uri: image.path }} style={styles.preview} resizeMode="cover" />
         <Text variant="caption" tone="muted" align="center">
           Which purchase is this receipt for?
         </Text>
-      </VStack>
-      <TextField
-        icon="search"
-        placeholder="Search purchases"
-        value={query}
-        onChangeText={setQuery}
-        accessibilityLabel="Search purchases"
-      />
-      {targets.length === 0 ? (
-        <EmptyState
-          icon="receipt"
-          title="No purchase found"
-          message="Keep the photo and match it later."
+        <TextField
+          icon="search"
+          placeholder="Search purchases"
+          value={query}
+          onChangeText={setQuery}
+          accessibilityLabel="Search purchases"
         />
-      ) : (
-        targets.map((t) => (
-          <ListRow
-            key={t.id}
-            title={t.name}
-            subtitle={`${data.accounts.find((a) => a.id === t.accountId)?.name ?? ''} · ${formatShortDate(t.date)}`}
-            trailing={<MoneyText amount={t.amount} currency={t.currency} />}
-            onPress={() => attachTo(t)}
-            testID={`share-target-${t.id}`}
+        {targets.length === 0 ? (
+          <EmptyState
+            icon="receipt"
+            title="No purchase found"
+            message="Keep the photo and match it later."
           />
-        ))
-      )}
-      <Button
-        label={live ? 'Let my Worker find the purchase' : 'Keep without matching'}
-        variant="secondary"
-        onPress={() => {
-          if (live) {
-            void upload.start(saveReceiptImage(image.path));
-            return;
-          }
-          saveUnmatchedReceipt(saveReceiptImage(image.path));
-          haptic('confirm');
-          onDone();
-        }}
-        fullWidth
-        testID="share-keep"
-      />
+        ) : (
+          <SheetRows>
+            {targets.map((t) => (
+              <ListRow
+                key={t.id}
+                title={t.name}
+                subtitle={`${data.accounts.find((a) => a.id === t.accountId)?.name ?? ''} · ${formatShortDate(t.date)}`}
+                trailing={<MoneyText amount={t.amount} currency={t.currency} />}
+                onPress={() => attachTo(t)}
+                testID={`share-target-${t.id}`}
+              />
+            ))}
+          </SheetRows>
+        )}
+      </VStack>
     </BottomSheet>
   );
 }
@@ -156,5 +173,6 @@ const styles = StyleSheet.create((theme) => ({
     width: theme.size.avatarLg * 3,
     height: theme.size.avatarLg * 3,
     borderRadius: theme.radius.md,
+    alignSelf: 'center',
   },
 }));

@@ -95,18 +95,12 @@ export function areaPath(points: readonly Point[], baseline: number): string {
   return `${linePath(points)} L${last.x},${baseline} L${first.x},${baseline} Z`;
 }
 
-/** Index of the point closest to x. */
-export function nearestIndex(points: readonly Point[], x: number): number {
-  let best = 0;
-  let bestDist = Infinity;
-  points.forEach((p, i) => {
-    const d = Math.abs(p.x - x);
-    if (d < bestDist) {
-      bestDist = d;
-      best = i;
-    }
-  });
-  return best;
+/** Index of the evenly spaced point closest to x. Runs on the UI thread while scrubbing. */
+export function slotAt(x: number, left: number, step: number, count: number): number {
+  'worklet';
+  if (count <= 0) return -1;
+  const at = step > 0 ? Math.round((x - left) / step) : 0;
+  return Math.max(0, Math.min(count - 1, at));
 }
 
 /** SVG arc path for a donut segment between two angles (radians, 0 = 12 o'clock). */

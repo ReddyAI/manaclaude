@@ -7,6 +7,7 @@ import { resetBackendForTests } from '../../../data/backend/sync';
 import { getFinance } from '../../../data/store';
 import { goLive } from '../../transactions/__tests__/live';
 import { AccountEditSheet } from '../AccountEditSheet';
+import { pickDate } from '../../../design/components/__tests__/pickDate';
 
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
@@ -49,9 +50,12 @@ afterEach(() => {
   setBackendConfigForTests({ url: '', token: '' });
 });
 
+const onClose = jest.fn();
+
 async function open(handlers: Parameters<typeof goLive>[1]) {
+  onClose.mockClear();
   backend = await goLive(data, handlers);
-  await render(<AccountEditSheet accountId="acc_nre" visible onClose={() => {}} />);
+  await render(<AccountEditSheet accountId="acc_nre" visible onClose={onClose} />);
   await waitFor(() => expect(screen.getByTestId('account-edit-name')).toBeTruthy());
 }
 
@@ -67,7 +71,7 @@ describe('editing an account', () => {
       fireEvent.press(screen.getByText('Record one'));
     });
     await type('account-edit-opening-amount', '2500');
-    await type('account-edit-opening-date', '2025-04-01');
+    await pickDate('account-edit-opening-date', '2025-04-01');
     await press('account-edit-save');
     await waitFor(() => expect(screen.getByTestId('account-edit-saved')).toBeTruthy());
     expect(backend!.sent('PATCH /v1/accounts/acc_nre').map((c) => c.body)).toEqual([
@@ -98,7 +102,7 @@ describe('editing an account', () => {
     );
   });
 
-  it('fills the form from the Worker and sends only the change with its version', async () => {
+  it('fills the form from the backend, sends only the change with its version, and closes', async () => {
     await open({
       'GET /v1/accounts/acc_nre': () => json(200, { account: onWorker, version: V1 }),
       'PATCH /v1/accounts/acc_nre': (call) =>
@@ -108,9 +112,13 @@ describe('editing an account', () => {
         }),
     });
     expect(screen.getByTestId('account-edit-name').props.value).toBe('NRE (Worker)');
+    // Nothing to save yet.
+    expect(screen.getByTestId('account-edit-save')).toBeDisabled();
     await type('account-edit-name', ' NRE Joint ');
+    expect(onClose).not.toHaveBeenCalled();
     await press('account-edit-save');
     await waitFor(() => expect(screen.getByTestId('account-edit-saved')).toBeTruthy());
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(backend!.sent('PATCH /v1/accounts/acc_nre').map((c) => c.body)).toEqual([
       { expectedVersion: V1, name: 'NRE Joint' },
     ]);
@@ -155,7 +163,7 @@ describe('editing an account', () => {
     });
   });
 
-  it('on 409 account_changed shows the Worker’s values and waits for a new save', async () => {
+  it('on 409 account_changed shows the backend’s values and waits for a new save', async () => {
     let reads = 0;
     const changed = { ...onWorker, name: 'Renamed elsewhere' };
     await open({
@@ -193,7 +201,7 @@ describe('editing an account', () => {
     });
   });
 
-  it('after a lost answer reads first, and shows it as saved when the Worker has the change', async () => {
+  it('after a lost answer reads first, and shows it as saved when the backend has the change', async () => {
     let reads = 0;
     await open({
       'GET /v1/accounts/acc_nre': () => {
@@ -209,11 +217,15 @@ describe('editing an account', () => {
     await press('account-edit-save');
     await waitFor(() => expect(screen.getByTestId('account-edit-saved')).toBeTruthy());
     expect(screen.getByTestId('account-edit-notice').props.children).toMatch(/has your change/);
+    // It stays open for that to be read.
+    expect(onClose).not.toHaveBeenCalled();
+    await press('account-edit-done');
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(reads).toBe(2);
     expect(backend!.sent('PATCH /v1/accounts/acc_nre')).toHaveLength(1);
   });
 
-  it('after a lost answer the Worker does not have, shows its values and asks again', async () => {
+  it('after a lost answer the backend does not have, shows its values and asks again', async () => {
     await open({
       'GET /v1/accounts/acc_nre': () => json(200, { account: onWorker, version: V1 }),
       'PATCH /v1/accounts/acc_nre': () => json(500, { error: 'internal', message: 'Oops.' }),

@@ -47,13 +47,13 @@ async function fill(name = 'Perplexity', redirect = REDIRECT) {
 const made = () => json(201, { clientId: CLIENT_ID, clientSecret: SECRET });
 
 describe('the MCP client form', () => {
-  it('gives the server address as the Worker URL plus /mcp', () => {
+  it('gives the server address as the backend URL plus /mcp', () => {
     expect(mcpServerUrl('https://api.demo.test/')).toBe('https://api.demo.test/mcp');
     expect(mcpServerUrl('api.demo.test')).toBe('https://api.demo.test/mcp');
     expect(mcpServerUrl('')).toBe('');
   });
 
-  it('builds the exact body, trimmed, and refuses what the Worker would', () => {
+  it('builds the exact body, trimmed, and refuses what the backend would', () => {
     expect(checkDraft({ name: '  Perplexity ', redirects: [` ${REDIRECT} `] }).body).toEqual({
       name: 'Perplexity',
       redirectUris: [REDIRECT],
@@ -152,7 +152,7 @@ describe('connecting an assistant', () => {
     await waitFor(() => expect(screen.getByText(/Copying didn't work here/)).toBeTruthy());
   });
 
-  it('shows only the ID when the Worker made a client without a secret', async () => {
+  it('shows only the ID when the backend made a client without a secret', async () => {
     backend = fakeBackend({
       [CREATE]: () => json(201, { clientId: CLIENT_ID, clientSecret: null }),
     });
@@ -212,7 +212,7 @@ describe('connecting an assistant', () => {
     expect(screen.getByTestId('mcp-name').props.value).toBe('Perplexity');
   });
 
-  it("passes on the Worker's reason for a refused body", async () => {
+  it("passes on the backend's reason for a refused body", async () => {
     backend = fakeBackend({
       [CREATE]: () => json(400, { error: 'invalid_body', message: 'redirectUris.0: Invalid URL' }),
     });

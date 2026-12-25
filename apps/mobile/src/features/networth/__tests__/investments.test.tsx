@@ -1,11 +1,22 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderScreen } from '../../planning/__tests__/helpers';
-import { DEFAULT_SETTINGS, resultsFromActivities, summarizeRealized } from '@manaclaude/shared';
+import {
+  DEFAULT_SETTINGS,
+  resultsFromActivities,
+  summarizePosition,
+  summarizeRealized,
+  todayLocal,
+} from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
 import { InvestmentsScreen } from '../InvestmentsScreen';
 import { NetWorthScreen } from '../NetWorthScreen';
+
+type Shown = ReturnType<typeof screen.getByTestId>;
+/** Everything written inside an element, in order. */
+const textOf = (el: Shown): string =>
+  el.children.map((c) => (typeof c === 'string' ? c : textOf(c))).join('');
 
 describe('Investments', () => {
   beforeEach(async () => {
@@ -40,6 +51,45 @@ describe('Investments', () => {
     await renderScreen(<InvestmentsScreen />);
     await fireEvent.press(screen.getByTestId('holding-hold_401k_lcidx'));
     expect(screen.getByText('Lots from the broker.')).toBeTruthy();
+  });
+
+  /** Holdings as a wallet or an exchange sends them: the balance, and nothing on what it cost. */
+  const withoutCost = (ids: readonly string[]) => {
+    const data = createSampleData();
+    return {
+      ...data,
+      holdings: data.holdings.map((h) => (ids.includes(h.id) ? { ...h, costBasis: null } : h)),
+      taxLots: data.taxLots.filter((l) => !ids.includes(l.holdingId)),
+    };
+  };
+
+  it('leaves a position whose cost is not known out of the gain, and says so', async () => {
+    const dollars = () =>
+      Number(textOf(screen.getByTestId('invest-unrealized')).replace(/[^\d]/g, ''));
+    const data = createSampleData();
+    const vti = data.holdings.find((h) => h.id === 'hold_brokerage_vti')!;
+    const itsGain = summarizePosition(vti, data.taxLots, todayLocal()).unrealized / 100;
+    expect(itsGain).toBeGreaterThan(100);
+
+    await renderScreen(<InvestmentsScreen />);
+    const before = dollars();
+    expect(screen.queryByTestId('invest-cost-unknown')).toBeNull();
+    await act(() => setFinance(withoutCost([vti.id])));
+    // Shown in whole dollars, so the two may round a dollar apart.
+    expect(Math.abs(before - dollars() - itsGain)).toBeLessThanOrEqual(1);
+    expect(screen.getByTestId('invest-cost-unknown').props.children).toBe(
+      "The gain leaves out VTI: its cost isn't known.",
+    );
+    await fireEvent.press(screen.getByTestId(`holding-${vti.id}`));
+    expect(screen.getByTestId('position-cost-unknown')).toBeTruthy();
+    expect(screen.queryByTestId('position-cost')).toBeNull();
+  });
+
+  it('shows no gain at all when no position says what it cost', async () => {
+    await act(() => setFinance(withoutCost(createSampleData().holdings.map((h) => h.id))));
+    await renderScreen(<InvestmentsScreen />);
+    expect(screen.getByTestId('invest-total')).toBeTruthy();
+    expect(screen.queryByTestId('invest-unrealized')).toBeNull();
   });
 
   it('sample realized gains match the FIFO sell of VTI', () => {

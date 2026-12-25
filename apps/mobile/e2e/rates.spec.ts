@@ -28,7 +28,7 @@ test('rate ranges, the older INR expense and the CHF line', async ({ page, api }
   expect(oldestInr < oldestRate).toBe(true);
   expect(data.fxRates.some((r) => r.base === 'CHF' || r.quote === 'CHF')).toBe(false);
 
-  await open(page, '/settings', 'screen-settings');
+  await open(page, '/settings/rates', 'screen-settings-rates');
   const inr = page.getByTestId('rate-range-INR');
   await expect(inr).toContainText(
     `INR: day rates from ${withYear(oldestRate)} to ${withYear(newestRate)}`,

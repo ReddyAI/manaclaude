@@ -1,7 +1,7 @@
 import { Button } from '../../../design/components/Button';
 import { Switch } from '../../../design/components/Controls';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
-import { goTo } from '../../planning/navigate';
+import { goTo } from '../../../navigation/navigate';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 /**

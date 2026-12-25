@@ -14,8 +14,8 @@ describe('Recurring', () => {
   beforeEach(async () => {
     const data = createSampleData();
     const today = todayLocal();
-    // Netflix just went up and is due today, so it is always in "This month".
-    // The internet bill is due early next month, so it is always "Later".
+    // Netflix just went up and is due today, so it is always in "Rest of" this month.
+    // The internet bill is due early next month, so it is always in "After" this month.
     data.recurring = data.recurring.map((r) =>
       r.id === 'rec_internet'
         ? { ...r, nextDueDate: addDays(lastDayOfMonth(monthOf(today)), 3) }
@@ -43,14 +43,14 @@ describe('Recurring', () => {
     expect(screen.getByTestId('increase-rec_netflix').props.children).toContain('went up 28%');
   });
 
-  it('groups active items into This month and Later, by kind inside each', async () => {
+  it('groups active items into this month and after it, by kind inside each', async () => {
     await renderScreen(<RecurringScreen />);
     const now = screen.getByTestId('recurring-group-this_month-subscription');
     expect(within(now).getByTestId('recurring-rec_netflix')).toBeTruthy();
     const later = screen.getByTestId('recurring-group-later-bill');
     expect(within(later).getByTestId('recurring-rec_internet')).toBeTruthy();
     expect(thisMonth().queryByTestId('recurring-rec_internet')).toBeNull();
-    // The total due this month sits on the This month header; each item shows once.
+    // The total due this month sits on this month's header; each item shows once.
     expect(thisMonth().getByTestId('recurring-due-total')).toBeTruthy();
     expect(screen.getAllByTestId('recurring-rec_netflix')).toHaveLength(1);
   });

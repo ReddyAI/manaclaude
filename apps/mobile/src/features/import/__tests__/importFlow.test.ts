@@ -70,8 +70,8 @@ describe('what a preview is asked for', () => {
   it('says what is wrong with the dates', () => {
     expect(dateProblem(opts())).toBeNull();
     expect(dateProblem(opts({ fromDate: '2026-10-01', toDate: '2026-10-01' }))).toBeNull();
-    expect(dateProblem(opts({ fromDate: '1/10/2026' }))).toMatch(/first date as YYYY-MM-DD/);
-    expect(dateProblem(opts({ toDate: '2026-02-30' }))).toMatch(/last date as YYYY-MM-DD/);
+    expect(dateProblem(opts({ fromDate: '1/10/2026' }))).toMatch(/^Pick the first date/);
+    expect(dateProblem(opts({ toDate: '2026-02-30' }))).toMatch(/^Pick the last date/);
     expect(dateProblem(opts({ fromDate: '2026-10-02', toDate: '2026-10-01' }))).toMatch(/after/);
   });
 });

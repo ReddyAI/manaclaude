@@ -71,8 +71,8 @@ test('Look for transfers now links the planted pair', async ({ page, api }) => {
   await expect(page.getByTestId('find-transfers-result')).toContainText('No new transfers found');
 });
 
-test('Run AI jobs now shows what the Worker did', async ({ page, api }) => {
-  await open(page, '/settings', 'screen-settings');
+test('Run AI jobs now shows what the backend did', async ({ page, api }) => {
+  await open(page, '/settings/ai', 'screen-settings-ai');
   await page.getByTestId('settings-ai-jobs').click();
   await expect(page.getByTestId('ai-jobs-sheet')).toBeVisible();
 
@@ -104,7 +104,7 @@ test('Run AI jobs now shows what the Worker did', async ({ page, api }) => {
   expect(recurring.length).toBeGreaterThan(0);
 });
 
-test('File layouts lists a layout the Worker saved', async ({ page, api, backend, request }) => {
+test('File layouts lists a layout the backend saved', async ({ page, api, backend, request }) => {
   await open(page, '/import', 'screen-import');
   await page.getByRole('radio', { name: 'File layouts' }).click();
   await expect(page.getByText('No saved layouts yet')).toBeVisible();

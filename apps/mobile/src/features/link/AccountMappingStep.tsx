@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
-import { Chip, TextField } from '../../design/components/Controls';
+import { Chip } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
 import { Divider, HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
@@ -122,7 +123,7 @@ export function AccountMappingStep({
         // No answer: the Worker may have saved it. The same body again is safe.
         setUnsure(body);
         setError(
-          "Your Worker's answer didn't arrive, so it may or may not have saved your choices. Try again sends exactly the same choices; nothing is attached twice.",
+          "Your backend's answer didn't arrive, so it may or may not have saved your choices. Try again sends exactly the same choices; nothing is attached twice.",
         );
       } else {
         // account_mapping_history_conflict, invalid_account_mapping and the rest: say why, change nothing.
@@ -237,18 +238,16 @@ export function AccountMappingStep({
                   </HStack>
                   {pick ? (
                     <VStack gap="xxs">
-                      <TextField
+                      <DateField
                         label="Starts filling it on"
                         value={pick.syncFrom}
-                        onChangeText={(syncFrom) =>
+                        onChange={(syncFrom) =>
                           setPicks((all) => ({
                             ...all,
                             [p.providerAccountId]: { ...pick, syncFrom },
                           }))
                         }
-                        placeholder="YYYY-MM-DD"
-                        autoCapitalize="none"
-                        autoCorrect={false}
+                        max={today}
                         testID={`mapping-${p.providerAccountId}-from`}
                       />
                       <Text variant="caption" tone="faint">

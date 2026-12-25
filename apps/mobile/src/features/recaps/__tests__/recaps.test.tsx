@@ -1,6 +1,13 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderScreen } from '../../planning/__tests__/helpers';
-import { DEFAULT_SETTINGS, todayLocal, type Recap } from '@manaclaude/shared';
+import {
+  addMonthsToMonth,
+  DEFAULT_SETTINGS,
+  formatMonth,
+  monthOf,
+  todayLocal,
+  type Recap,
+} from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
@@ -24,10 +31,23 @@ describe('Recaps', () => {
     await renderScreen(<RecapScreen kind="monthly" />);
     const current = screen.getByTestId('recap-headline').props.children;
     expect(current).toMatch(/You spent/);
-    await fireEvent.press(screen.getByLabelText('October 2026'));
-    const october = screen.getByTestId('recap-headline').props.children;
-    expect(october).toMatch(/in October 2026/);
-    expect(october).not.toBe(current);
+    await fireEvent.press(screen.getByLabelText('Previous month'));
+    const month = formatMonth(addMonthsToMonth(monthOf(todayLocal()), -1));
+    expect(screen.getByTestId('recap-period').props.children).toBe(month);
+    const before = screen.getByTestId('recap-headline').props.children;
+    expect(before).toContain(`in ${month}`);
+    expect(before).not.toBe(current);
+  });
+
+  it('opens a month from its bar, and stops at this month', async () => {
+    await renderScreen(<RecapScreen kind="monthly" />);
+    expect(screen.getByLabelText('Next month').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    // Six bars, oldest first: the fourth is two months back.
+    await fireEvent.press(screen.getByTestId('recap-bars-3'));
+    const month = formatMonth(addMonthsToMonth(monthOf(todayLocal()), -2));
+    expect(screen.getByTestId('recap-period').props.children).toBe(month);
   });
 
   it('shows INR spending when the display currency is INR', async () => {

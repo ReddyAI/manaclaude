@@ -64,7 +64,7 @@ describe('update check', () => {
     }
   });
 
-  it('says current when this app is the newest build or newer, and the Worker runs main', async () => {
+  it('says current when this app is the newest build or newer, and the backend runs main', async () => {
     const same = github({
       [RUNS]: run(APP),
       [`${API}/compare/${WORKER}...main`]: compare('identical', 0),
@@ -123,7 +123,7 @@ describe('update check', () => {
     });
     expect(down.worker).toEqual(down.app);
 
-    const unknown = github({ [RUNS]: { body: { workflow_runs: [] } } });
+    const unknown = github({ [API]: { body: {} }, [RUNS]: { body: { workflow_runs: [] } } });
     const none = await checkUpdates(
       { appCommit: APP, workerCommit: WORKER, web: false },
       unknown.fetchFn,
@@ -132,7 +132,29 @@ describe('update check', () => {
     expect(none.worker).toMatchObject({ kind: 'unknown', reason: /does not know the commit/ });
   });
 
-  it('on the web, only asks about the Worker, and says reload when the page is older', async () => {
+  it('says so when the repository is private, with pages that open once signed in', async () => {
+    // GitHub answers "not found" to everything about a private repository.
+    const { fetchFn, calls } = github({});
+    const { app, worker } = await checkUpdates(
+      { appCommit: APP, workerCommit: WORKER, web: false },
+      fetchFn,
+    );
+    expect(app).toMatchObject({
+      kind: 'unknown',
+      reason: /repository is private/,
+      url: 'https://github.com/ReddyAI/manaclaude/actions/workflows/android.yml?query=branch%3Amain',
+    });
+    expect(worker).toMatchObject({
+      kind: 'unknown',
+      reason: /repository is private/,
+      url: `https://github.com/ReddyAI/manaclaude/compare/${WORKER}...main`,
+    });
+    expect(calls.map((c) => c.url).sort()).toEqual(
+      [API, RUNS, `${API}/compare/${WORKER}...main`].sort(),
+    );
+  });
+
+  it('on the web, only asks about the backend, and says reload when the page is older', async () => {
     const gh = github({ [`${API}/compare/${WORKER}...main`]: compare('identical', 0) });
     expect(
       await checkUpdates({ appCommit: APP, workerCommit: WORKER, web: true }, gh.fetchFn),
@@ -169,7 +191,7 @@ describe('status lines', () => {
       status({ nightly: { day: '2026-12-03', phase: 'merchants', running: false } }),
     );
     expect(stuck).toEqual({
-      text: "The night jobs have not moved since the night of Dec 3. Check the Worker's logs in Cloudflare.",
+      text: "The night jobs have not moved since the night of Dec 3. Check the backend's logs in Cloudflare.",
       tone: 'pending',
     });
   });

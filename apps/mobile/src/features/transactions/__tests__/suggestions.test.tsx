@@ -6,7 +6,7 @@ import { json } from '../../../data/backend/__tests__/helpers';
 import { resetBackendForTests } from '../../../data/backend/sync';
 import { useLookups } from '../../../data/selectors';
 import { getFinance } from '../../../data/store';
-import { goTo } from '../../planning/navigate';
+import { goTo } from '../../../navigation/navigate';
 import { PossibleTransfersScreen } from '../PossibleTransfersScreen';
 import { TransactionDetailSheet } from '../TransactionDetailSheet';
 import { TransactionsScreen } from '../TransactionsScreen';
@@ -38,7 +38,7 @@ jest.mock('expo-file-system', () => ({
   },
   Paths: { document: '/doc' },
 }));
-jest.mock('../../planning/navigate', () => ({ goTo: jest.fn(), goBack: jest.fn() }));
+jest.mock('../../../navigation/navigate', () => ({ goTo: jest.fn(), goBack: jest.fn() }));
 jest.mock('../../../design/haptics', () => ({
   ...jest.requireActual('../../../design/haptics'),
   haptic: jest.fn(),
@@ -119,7 +119,7 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
-describe('suggested transfers in the Worker’s shape', () => {
+describe('suggested transfers in the backend’s shape', () => {
   it('are found by the pair’s ids, best match first, from either side', () => {
     const { data, out, a, b } = withSuggestions();
     expect(suggestionsFor(data.transferLinks, out.id).map((l) => l.id)).toEqual([a.id, b.id]);
@@ -143,7 +143,7 @@ describe('suggested transfers in the Worker’s shape', () => {
     );
   });
 
-  it('confirming one points both sides at it and drops the other suggestion, as the Worker does', () => {
+  it('confirming one points both sides at it and drops the other suggestion, as the backend does', () => {
     const { data, out, a, b } = withSuggestions();
     const after = applyConfirmTransfer(data, a.id, 'now');
     expect(after.transferLinks.find((l) => l.id === a.id)!.status).toBe('confirmed');

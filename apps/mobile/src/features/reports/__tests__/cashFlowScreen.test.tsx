@@ -4,7 +4,7 @@ import { createSampleData } from '@manaclaude/shared/sample';
 import { updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
 import { renderScreen } from '../../planning/__tests__/helpers';
-import { goTo } from '../../planning/navigate';
+import { goTo } from '../../../navigation/navigate';
 import { CashFlowScreen } from '../CashFlowScreen';
 import { CategoryTransactionsScreen } from '../CategoryTransactionsScreen';
 
@@ -13,7 +13,7 @@ jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn(), back: jest.fn() },
   useLocalSearchParams: () => mockParams,
 }));
-jest.mock('../../planning/navigate', () => ({ goTo: jest.fn(), goBack: jest.fn() }));
+jest.mock('../../../navigation/navigate', () => ({ goTo: jest.fn(), goBack: jest.fn() }));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
   setItemAsync: jest.fn(async () => {}),
@@ -45,7 +45,8 @@ describe('Cash flow report', () => {
     await fireEvent(screen.getByTestId('cash-flow-chart'), 'layout', layout);
     expect(screen.getByLabelText(/^Cash flow chart\. Income/)).toBeTruthy();
     expect(screen.getAllByText('Paycheck').length).toBeGreaterThan(0);
-    expect(screen.getByText('Saved')).toBeTruthy();
+    // The number on top and the box in the chart.
+    expect(screen.getAllByText('Saved')).toHaveLength(2);
     expect(screen.getByTestId('cash-flow-chart-band:in:cat_paycheck')).toBeTruthy();
     expect(screen.getByTestId('cash-flow-months')).toBeTruthy();
     expect(screen.getByTestId('group-grp_housing')).toBeTruthy();

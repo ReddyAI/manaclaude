@@ -1,13 +1,24 @@
-import type { Category, CategoryGroup, CategoryIcon, ColorSlot } from '@manaclaude/shared';
+import type {
+  Category,
+  CategoryGroup,
+  CategoryIcon,
+  CategoryPatchRequest,
+  ColorSlot,
+} from '@manaclaude/shared';
 import { useState } from 'react';
-import { View } from 'react-native';
-import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Chip, Switch, TextField } from '../../design/components/Controls';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Chip, TextField } from '../../design/components/Controls';
+import { ChipSet, Form, FormGroup, SwitchRow } from '../../design/components/Form';
+import { Icon } from '../../design/components/Icon';
+import { Divider } from '../../design/components/Layout';
+import { ListRow } from '../../design/components/ListRow';
+import { SheetActions, SheetConfirm, SheetRows } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
+import { haptic } from '../../design/haptics';
+import { useOpened } from '../../design/useOpened';
 import { errorText, isSuperseded } from '../../data/backend/client';
+import { CategoryPicker } from '../transactions/CategoryPicker';
 import { changeCategory, mergeInto, removeCategory } from './actions';
 import { CATEGORY_NAME_MAX, KIND_LABEL, nameProblem } from './categories';
 import { LookPicker } from './LookPicker';
@@ -26,13 +37,28 @@ export function mergedText(
   return `Merged "${from}" into "${into}": ${n(r.transactions, 'transaction', 'transactions')}, ${n(r.budgets, 'budget', 'budgets')} and ${n(r.rules, 'rule', 'rules')} moved.${dropped}`;
 }
 
-type Busy = 'name' | 'budget' | 'archive' | 'merge' | 'look' | 'group' | 'delete';
+interface Draft {
+  name: string;
+  color: ColorSlot;
+  icon: CategoryIcon;
+  groupId: string;
+  excludeFromBudget: boolean;
+}
+
+const draftFrom = (c: Category): Draft => ({
+  name: c.name,
+  color: c.color,
+  icon: c.icon,
+  groupId: c.groupId,
+  excludeFromBudget: c.excludeFromBudget,
+});
 
 /**
- * Rename, change the colour and icon, move to another group, leave out of
- * budgets, archive (PATCH /v1/categories/:id), merge into another category of
- * the same kind (POST /v1/categories/:id/merge), and delete one nothing uses
- * (DELETE /v1/categories/:id). Merge and delete take a second tap.
+ * Change a category's name, colour, icon and group, or leave it out of
+ * budgets: one Save sends what changed in one PATCH /v1/categories/:id. Below
+ * that, archive it (the same PATCH), merge it into another category of its
+ * kind (POST /v1/categories/:id/merge) or delete one nothing uses (DELETE
+ * /v1/categories/:id). Merging and deleting ask once more.
  */
 export function CategorySheet({
   category,
@@ -49,307 +75,219 @@ export function CategorySheet({
   /** After a merge, with what it did. */
   onMerged?: (text: string) => void;
 }) {
-  // The sheet keeps showing the last category while it slides away.
   const [shown, setShown] = useState<Category | null>(category);
-  const [name, setName] = useState(category?.name ?? '');
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [color, setColor] = useState<ColorSlot | null>(category?.color ?? null);
-  const [icon, setIcon] = useState<CategoryIcon | null>(category?.icon ?? null);
-  const [moveTo, setMoveTo] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [target, setTarget] = useState<string | null>(null);
-  const [confirmMerge, setConfirmMerge] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(category ? draftFrom(category) : null);
+  const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const pickOpened = useOpened(picking);
+  const [ask, setAsk] = useState<{ kind: 'delete' } | { kind: 'merge'; into: Category } | null>(
+    null,
+  );
   const [problem, setProblem] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  if (category && category !== shown) {
-    if (category.id !== shown?.id) {
-      setName(category.name);
+  // A fresh form for each category, and again each time it is opened.
+  if (category !== shown) {
+    if (category && category.id !== shown?.id) {
+      setDraft(draftFrom(category));
+      setAsk(null);
       setProblem(null);
-      setNotice(null);
-      setTarget(null);
-      setConfirmMerge(false);
-      setColor(category.color);
-      setIcon(category.icon);
-      setMoveTo(null);
-      setConfirmDelete(false);
+      setPicking(false);
     }
     setShown(category);
   }
 
-  const c = category ?? shown;
-  const run = async (kind: Busy, work: () => Promise<unknown>) => {
-    setBusy(kind);
+  const run = (work: () => Promise<unknown>, after?: () => void) => {
+    if (busy) return;
+    setBusy(true);
     setProblem(null);
-    setNotice(null);
-    try {
-      await work();
-      return true;
-    } catch (e) {
-      if (!isSuperseded(e)) setProblem(errorText(e));
-      return false;
-    } finally {
-      setBusy(null);
-    }
+    void work()
+      .then(() => {
+        haptic('confirm');
+        onClose();
+        after?.();
+      })
+      .catch((e: unknown) => {
+        if (!isSuperseded(e)) setProblem(errorText(e));
+      })
+      .finally(() => {
+        setBusy(false);
+        setAsk(null);
+      });
   };
 
-  const trimmed = name.trim();
+  const c = category;
+  const d = draft;
+  const set = (patch: Partial<Draft>) => setDraft((x) => (x ? { ...x, ...patch } : x));
+  const group = groups.find((g) => g.id === d?.groupId) ?? null;
+  const nameError = c && d ? nameProblem(d.name, categories, d.groupId, c.id) : null;
+  // Only what changed, so nothing else is sent.
+  const patch: CategoryPatchRequest = {};
+  if (c && d) {
+    if (d.name.trim() !== c.name) patch.name = d.name.trim();
+    if (d.color !== c.color) patch.color = d.color;
+    if (d.icon !== c.icon) patch.icon = d.icon;
+    if (d.groupId !== c.groupId) patch.groupId = d.groupId;
+    if (group && d.groupId !== c.groupId && group.kind !== c.kind) patch.kind = group.kind;
+    if (d.excludeFromBudget !== c.excludeFromBudget) patch.excludeFromBudget = d.excludeFromBudget;
+  }
+  const changed = Object.keys(patch).length > 0;
   const mergeTargets = c
-    ? categories
-        .filter((x) => x.id !== c.id && !x.archived && x.kind === c.kind)
-        .sort((a, b) => a.name.localeCompare(b.name))
+    ? categories.filter((x) => x.id !== c.id && !x.archived && x.kind === c.kind)
     : [];
-  const targetName = categories.find((x) => x.id === target)?.name ?? '';
-  const merge = () => {
-    if (!c || !target || busy) return;
-    if (!confirmMerge) {
-      setConfirmMerge(true);
-      return;
-    }
-    let text = '';
-    void run('merge', async () => {
-      const r = await mergeInto(c.id, target);
-      text = mergedText(c.name, targetName, r);
-    }).then((ok) => {
-      setConfirmMerge(false);
-      if (ok) {
-        onMerged?.(text);
-        onClose();
+  const orderedGroups = [...groups].sort(
+    (a, b) => a.order - b.order || a.name.localeCompare(b.name),
+  );
+
+  const footer = !c ? null : ask?.kind === 'delete' ? (
+    <SheetConfirm
+      question={`Delete "${c.name}" for good? It works only while nothing uses the category.`}
+      label="Delete"
+      loading={busy}
+      onConfirm={() => run(() => removeCategory(c.id))}
+      onKeep={() => setAsk(null)}
+      testID="category-delete-confirm"
+      questionTestID="category-delete-ask"
+    />
+  ) : ask?.kind === 'merge' ? (
+    <SheetConfirm
+      question={`Merge "${c.name}" into "${ask.into.name}"? Its transactions, budgets, rules and bills move there, then "${c.name}" is deleted. A month with a budget in both is added up. This can't be undone.`}
+      label="Merge"
+      keepLabel="Keep both"
+      loading={busy}
+      onConfirm={() => {
+        const into = ask.into;
+        let text = '';
+        run(
+          async () => {
+            text = mergedText(c.name, into.name, await mergeInto(c.id, into.id));
+          },
+          () => onMerged?.(text),
+        );
+      }}
+      onKeep={() => setAsk(null)}
+      testID="category-merge-confirm"
+      questionTestID="category-merge-ask"
+    />
+  ) : (
+    <SheetActions
+      note={
+        problem ? (
+          <Text variant="caption" tone="danger" testID="category-sheet-problem">
+            {problem}
+          </Text>
+        ) : null
       }
-    });
-  };
-  const nameError = c ? nameProblem(name, categories, c.groupId, c.id) : null;
-  const unchanged = c ? trimmed === c.name : true;
-  const lookColor = color ?? c?.color ?? 'c1';
-  const lookIcon = icon ?? c?.icon ?? 'tag';
-  const lookChanged = c ? lookColor !== c.color || lookIcon !== c.icon : false;
-  const otherGroups = c
-    ? [...groups]
-        .filter((g) => g.id !== c.groupId)
-        .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-    : [];
-  const moveGroup = groups.find((g) => g.id === moveTo) ?? null;
-  const move = () => {
-    if (!c || !moveGroup || busy) return;
-    const clash = nameProblem(c.name, categories, moveGroup.id, c.id);
-    if (clash) {
-      setProblem(clash);
-      return;
-    }
-    void run('group', () =>
-      changeCategory(c.id, {
-        groupId: moveGroup.id,
-        ...(moveGroup.kind !== c.kind ? { kind: moveGroup.kind } : {}),
-      }),
-    ).then((ok) => {
-      if (ok) {
-        setMoveTo(null);
-        setNotice(`Moved to "${moveGroup.name}".`);
-      }
-    });
-  };
-  const remove = () => {
-    if (!c || busy) return;
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
-    void run('delete', () => removeCategory(c.id)).then((ok) => {
-      setConfirmDelete(false);
-      if (ok) onClose();
-    });
-  };
+    >
+      <Button
+        label="Save"
+        disabled={!changed || nameError !== null}
+        loading={busy}
+        onPress={() => run(() => changeCategory(c.id, patch))}
+        fullWidth
+        testID="category-save"
+      />
+    </SheetActions>
+  );
 
   return (
-    <BottomSheet
-      visible={category !== null}
-      onClose={onClose}
-      title={c?.name ?? 'Category'}
-      testID="category-sheet"
-    >
-      {c ? (
-        <VStack gap="lg">
-          <VStack gap="sm">
+    <>
+      <BottomSheet
+        visible={c !== null}
+        onClose={onClose}
+        title={c?.name ?? ''}
+        footer={footer}
+        testID="category-sheet"
+      >
+        {c && d ? (
+          <Form>
             <TextField
               label="Name"
-              value={name}
-              onChangeText={setName}
+              value={d.name}
+              onChangeText={(name) => set({ name })}
               maxLength={CATEGORY_NAME_MAX + 20}
-              error={!unchanged && nameError ? nameError : undefined}
+              error={changed && nameError ? nameError : undefined}
               testID="category-name"
             />
-            <Button
-              label="Save the name"
-              variant="secondary"
-              disabled={unchanged || nameError !== null || busy !== null}
-              loading={busy === 'name'}
-              onPress={() =>
-                void run('name', () => changeCategory(c.id, { name: trimmed })).then(
-                  (ok) => ok && setNotice('Renamed.'),
-                )
-              }
-              testID="category-save-name"
-            />
-          </VStack>
-          <VStack gap="sm">
+            {orderedGroups.length > 1 ? (
+              <FormGroup
+                label="Group"
+                note={
+                  patch.kind
+                    ? `That group is for ${KIND_LABEL[patch.kind].toLowerCase()}, so the category changes kind too. Your backend allows that only for a category no transaction, budget or rule uses yet.`
+                    : null
+                }
+                noteTestID="category-edit-kind"
+              >
+                <ChipSet>
+                  {orderedGroups.map((g) => (
+                    <Chip
+                      key={g.id}
+                      label={g.name}
+                      selected={d.groupId === g.id}
+                      onPress={() => set({ groupId: g.id })}
+                      testID={`category-edit-group-${g.id}`}
+                    />
+                  ))}
+                </ChipSet>
+              </FormGroup>
+            ) : null}
             <LookPicker
-              color={lookColor}
-              icon={lookIcon}
-              onColor={setColor}
-              onIcon={setIcon}
+              color={d.color}
+              icon={d.icon}
+              onColor={(color) => set({ color })}
+              onIcon={(icon) => set({ icon })}
               testPrefix="category-edit"
             />
-            <Button
-              label="Save colour and icon"
-              variant="secondary"
-              disabled={!lookChanged || busy !== null}
-              loading={busy === 'look'}
-              onPress={() =>
-                void run('look', () =>
-                  changeCategory(c.id, { color: lookColor, icon: lookIcon }),
-                ).then((ok) => ok && setNotice('Colour and icon saved.'))
-              }
-              testID="category-save-look"
-            />
-          </VStack>
-          {otherGroups.length > 0 ? (
-            <VStack gap="sm">
-              <Text variant="bodyStrong">Move to another group</Text>
-              <View style={styles.chips}>
-                {otherGroups.map((g) => (
-                  <Chip
-                    key={g.id}
-                    label={g.name}
-                    selected={moveTo === g.id}
-                    onPress={() => setMoveTo(moveTo === g.id ? null : g.id)}
-                    testID={`category-move-group-${g.id}`}
-                  />
-                ))}
-              </View>
-              {moveGroup && moveGroup.kind !== c.kind ? (
-                <Text variant="caption" tone="muted" testID="category-move-kind">
-                  {`That group is for ${KIND_LABEL[moveGroup.kind].toLowerCase()}, so the category changes kind too. Your Worker allows that only for a category no transaction, budget or rule uses yet.`}
-                </Text>
-              ) : null}
-              <Button
-                label={moveGroup ? `Move to "${moveGroup.name}"` : 'Pick a group above'}
-                variant="secondary"
-                disabled={!moveGroup || busy !== null}
-                loading={busy === 'group'}
-                onPress={move}
-                testID="category-move"
-              />
-            </VStack>
-          ) : null}
-          <HStack gap="md" align="center" justify="space-between">
-            <VStack gap="xxs" flex={1}>
-              <Text variant="bodyStrong">Leave out of budgets</Text>
-              <Text variant="caption" tone="muted">
-                Still counted in spending and reports, with no budget line.
-              </Text>
-            </VStack>
-            <Switch
-              value={c.excludeFromBudget}
-              disabled={busy !== null}
-              onValueChange={(excludeFromBudget) =>
-                void run('budget', () => changeCategory(c.id, { excludeFromBudget }))
-              }
-              accessibilityLabel="Leave out of budgets"
+            <SwitchRow
+              title="Leave out of budgets"
+              note="Still counted in spending and reports, with no budget line."
+              value={d.excludeFromBudget}
+              onValueChange={(excludeFromBudget) => set({ excludeFromBudget })}
               testID="category-budget"
             />
-          </HStack>
-          <VStack gap="sm">
-            <Text variant="caption" tone="muted">
-              Archiving keeps the category on its transactions and in reports, and stops offering it
-              when you pick one. You can bring it back later.
-            </Text>
-            <Button
-              label="Archive"
-              variant="danger"
-              disabled={busy !== null}
-              loading={busy === 'archive'}
-              onPress={() =>
-                void run('archive', () => changeCategory(c.id, { archived: true })).then(
-                  (ok) => ok && onClose(),
-                )
-              }
-              testID="category-archive"
-            />
-          </VStack>
-          <VStack gap="sm">
-            <Text variant="bodyStrong">Merge into another category</Text>
-            <Text variant="caption" tone="muted">
-              {`Its transactions, budgets, rules and bills move to the one you pick, then "${c.name}" is deleted. A month with a budget in both is added up.`}
-            </Text>
-            {mergeTargets.length === 0 ? (
-              <Text variant="caption" tone="muted">
-                No other category of this kind to merge into.
-              </Text>
-            ) : (
-              <View style={styles.chips}>
-                {mergeTargets.map((x) => (
-                  <Chip
-                    key={x.id}
-                    label={x.name}
-                    selected={target === x.id}
-                    onPress={() => {
-                      setTarget(target === x.id ? null : x.id);
-                      setConfirmMerge(false);
-                    }}
-                    testID={`category-merge-target-${x.id}`}
-                  />
-                ))}
-              </View>
-            )}
-            <Button
-              label={
-                confirmMerge && target
-                  ? `Merge into "${targetName}" for good`
-                  : target
-                    ? `Merge into "${targetName}"`
-                    : 'Pick a category above'
-              }
-              variant={confirmMerge ? 'danger' : 'secondary'}
-              disabled={!target || (busy !== null && busy !== 'merge')}
-              loading={busy === 'merge'}
-              onPress={merge}
-              testID="category-merge"
-            />
-            {confirmMerge ? (
-              <Text variant="caption" tone="muted" testID="category-merge-confirm">
-                Tap again to merge. This cannot be undone.
-              </Text>
-            ) : null}
-          </VStack>
-          <VStack gap="sm">
-            <Text variant="caption" tone="muted">
-              Deleting works only for a category nothing uses yet. One with transactions, budgets or
-              rules can be archived or merged instead.
-            </Text>
-            <Button
-              label={confirmDelete ? `Delete "${c.name}" for good` : 'Delete'}
-              variant={confirmDelete ? 'danger' : 'ghost'}
-              disabled={busy !== null && busy !== 'delete'}
-              loading={busy === 'delete'}
-              onPress={remove}
-              testID="category-delete"
-            />
-          </VStack>
-          {notice ? (
-            <Text variant="caption" tone="income" testID="category-notice">
-              {notice}
-            </Text>
-          ) : null}
-          {problem ? (
-            <Text variant="caption" tone="danger" testID="category-sheet-problem">
-              {problem}
-            </Text>
-          ) : null}
-        </VStack>
+            <Divider />
+            <SheetRows>
+              <ListRow
+                title="Archive"
+                subtitle="Stays on its transactions and in reports, and stops being offered. You can bring it back."
+                subtitleLines={2}
+                leading={<Icon name="archive" size="md" tone="muted" />}
+                onPress={() => run(() => changeCategory(c.id, { archived: true }))}
+                testID="category-archive"
+              />
+              {mergeTargets.length > 0 ? (
+                <ListRow
+                  title="Merge into another category"
+                  subtitle="Everything in it moves to the one you pick."
+                  leading={<Icon name="merge" size="md" tone="muted" />}
+                  onPress={() => setPicking(true)}
+                  showChevron
+                  testID="category-merge"
+                />
+              ) : null}
+              <ListRow
+                title="Delete"
+                subtitle="Only a category nothing uses yet. Archive or merge the others."
+                subtitleLines={2}
+                leading={<Icon name="trash" size="md" tone="muted" />}
+                onPress={() => setAsk({ kind: 'delete' })}
+                testID="category-delete"
+              />
+            </SheetRows>
+          </Form>
+        ) : null}
+      </BottomSheet>
+      {pickOpened ? (
+        <CategoryPicker
+          visible={picking}
+          onClose={() => setPicking(false)}
+          title="Merge into"
+          categories={mergeTargets}
+          onPick={(into) => {
+            setPicking(false);
+            setAsk({ kind: 'merge', into });
+          }}
+        />
       ) : null}
-    </BottomSheet>
+    </>
   );
 }
-
-const styles = StyleSheet.create((theme) => ({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.xs },
-}));

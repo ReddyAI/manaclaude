@@ -1,14 +1,18 @@
+import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
+import { View } from 'react-native';
 import {
+  formatDayHeader,
   formatShortDate,
   UNCATEGORIZED,
   type LocalDate,
   type Transaction,
 } from '@manaclaude/shared';
-import { Card } from '../../design/components/Card';
+import { StyleSheet } from 'react-native-unistyles';
 import { EmptyState } from '../../design/components/Decor';
-import { HStack, VStack } from '../../design/components/Layout';
+import { Hero } from '../../design/components/Hero';
+import { ListInset } from '../../design/components/Layout';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
@@ -16,8 +20,8 @@ import { useLookups, useToday } from '../../data/selectors';
 import { useFinance } from '../../data/store';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
-import { BackAction } from '../planning/BackAction';
-import { describeTransaction } from '../transactions/display';
+import { DayHeader } from '../transactions/DayHeader';
+import { describeTransaction, type TransactionListItem } from '../transactions/display';
 import { TransactionDetailSheet } from '../transactions/TransactionDetailSheet';
 import { TransactionRow } from '../transactions/TransactionRow';
 import { transactionsForCategory } from './cashFlow';
@@ -60,51 +64,82 @@ export function CategoryTransactionsScreen() {
     [txns, display, currency],
   );
 
+  // Its own grouping: a part of a split counts here on its own, which the main list hides.
+  const items = useMemo<TransactionListItem[]>(() => {
+    const out: TransactionListItem[] = [];
+    let day = '';
+    for (const t of txns) {
+      if (t.date !== day) {
+        day = t.date;
+        out.push({
+          type: 'header',
+          key: `h_${day}`,
+          title: formatDayHeader(day, today),
+          date: day,
+        });
+      }
+      out.push({ type: 'row', ...describeTransaction(t, lookups) });
+    }
+    return out;
+  }, [txns, lookups, today]);
+
   return (
     <Screen
       title={name}
-      subtitle={`${formatShortDate(from, today)} to ${formatShortDate(to, today)}`}
-      actions={
-        <HStack gap="xs">
-          <BackAction fallback="/reports" />
-          <CurrencyChip />
-        </HStack>
-      }
+      back="/reports"
+      actions={<CurrencyChip />}
+      scroll={false}
+      width="narrow"
       testID="screen-cash-flow-category"
     >
-      <Card>
-        <VStack gap="xxs">
-          <Text variant="label" tone="muted">
-            {`${side === 'income' ? 'Income' : 'Spending'}, ${txns.length} transaction${txns.length === 1 ? '' : 's'}`}
-          </Text>
-          <MoneyText
-            amount={side === 'income' ? total : -total}
-            currency={currency}
-            size="large"
-            testID="category-total"
-          />
-        </VStack>
-      </Card>
-      {txns.length === 0 ? (
-        <EmptyState
-          icon="list"
-          title="No transactions"
-          message="Nothing in this category counts for this period."
-          testID="category-empty"
-        />
-      ) : (
-        <Card padding="none">
-          {txns.map((t) => (
-            <TransactionRow
-              key={t.id}
-              row={describeTransaction(t, lookups)}
-              lookups={lookups}
-              onPress={() => setOpen(t)}
+      <ListInset>
+        <FlashList
+          data={items}
+          keyExtractor={(i) => i.key}
+          getItemType={(i) => i.type}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <Hero
+                label={`${side === 'income' ? 'Income' : 'Spending'}, ${txns.length} transaction${txns.length === 1 ? '' : 's'}`}
+                trailing={
+                  <Text variant="label" tone="muted" numeric>
+                    {`${formatShortDate(from, today)} to ${formatShortDate(to, today)}`}
+                  </Text>
+                }
+              >
+                <MoneyText
+                  amount={side === 'income' ? total : -total}
+                  currency={currency}
+                  size="hero"
+                  testID="category-total"
+                />
+              </Hero>
+            </View>
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon="list"
+              title="No transactions"
+              message="Nothing in this category counts for this period."
+              testID="category-empty"
             />
-          ))}
-        </Card>
-      )}
+          }
+          renderItem={({ item }) =>
+            item.type === 'header' ? (
+              <DayHeader title={item.title} date={item.date} lookups={lookups} showTotal={false} />
+            ) : (
+              <TransactionRow row={item} lookups={lookups} onOpen={setOpen} />
+            )
+          }
+        />
+      </ListInset>
       <TransactionDetailSheet txn={open} lookups={lookups} onClose={() => setOpen(null)} />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create((theme, rt) => ({
+  header: { paddingTop: theme.space.md, paddingHorizontal: theme.space.lg },
+  listContent: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xl },
+}));

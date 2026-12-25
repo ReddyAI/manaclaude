@@ -6,7 +6,7 @@ import { SettingsGroup, SettingsRow } from '../SettingsRow';
 export function DisplaySection() {
   const settings = useSettings();
   return (
-    <SettingsGroup title="Display">
+    <SettingsGroup title="Currency and layout">
       <SettingsRow
         label="Display currency"
         description="Same as tapping the currency chip in any header"
@@ -26,7 +26,8 @@ export function DisplaySection() {
         }
       />
       <SettingsRow
-        label="Dashboard"
+        label="Home"
+        description="Widgets led by what is left to spend, or one safe-to-spend number"
         below
         control={
           <SegmentedControl

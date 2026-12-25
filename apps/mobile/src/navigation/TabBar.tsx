@@ -1,100 +1,125 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { StyleSheet } from 'react-native-unistyles';
-import { BottomSheet } from '../design/components/BottomSheet';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from '../design/components/Icon';
-import { ListRow } from '../design/components/ListRow';
 import { Text } from '../design/components/Text';
 import { haptic } from '../design/haptics';
+import { openSidebarLink } from './PushedSidebar';
 import { Sidebar } from './Sidebar';
-import { TABS, type TabDef } from './tabs';
+import { tabReselected } from './tabReselect';
+import { barTabFor, TABS, type TabDef } from './tabs';
 
 interface TabBarProps {
   state: { index: number; routes: { key: string; name: string }[] };
   navigateToTab: (routeKey: string) => void;
   wide: boolean;
+  /** Shown in the sidebar, under the app's name. */
+  sidebarAction?: ReactNode;
 }
 
+const BAR = TABS.filter((t) => t.bar);
+
+/** Five labels share a phone's width, so they grow only this far with the phone's text size. */
+const LABEL_GROWTH = 1.15;
+
 /** Bottom bar on phones, sidebar on wide screens. */
-export function TabBar({ state, navigateToTab, wide }: TabBarProps) {
-  const [moreOpen, setMoreOpen] = useState(false);
+export function TabBar({ state, navigateToTab, wide, sidebarAction }: TabBarProps) {
   const activeName = state.routes[state.index]?.name;
   const go = (tab: TabDef) => {
     const route = state.routes.find((r) => r.name === tab.name);
     if (!route) return;
-    if (route.name !== activeName) haptic('selection');
+    if (route.name === activeName) {
+      tabReselected(tab.name);
+      return;
+    }
+    haptic('selection');
     navigateToTab(route.key);
   };
 
-  if (wide) return <Sidebar activeName={activeName ?? null} onSelect={go} />;
+  if (wide)
+    return (
+      <Sidebar
+        activeName={activeName ?? null}
+        action={sidebarAction}
+        onSelect={go}
+        onOpenLink={openSidebarLink}
+      />
+    );
+  return <BottomBar active={barTabFor(activeName)} onSelect={go} />;
+}
 
-  const primary = TABS.filter((t) => t.primary);
-  const more = TABS.filter((t) => !t.primary);
-  const moreActive = more.some((t) => t.name === activeName);
+/** The phone's bar. The pill behind the icon slides to the tab you tap. */
+function BottomBar({
+  active,
+  onSelect,
+}: {
+  active: string | undefined;
+  onSelect: (tab: TabDef) => void;
+}) {
+  const { theme } = useUnistyles();
+  const [width, setWidth] = useState(0);
+  const slot = width / BAR.length;
+  const index = Math.max(
+    0,
+    BAR.findIndex((t) => t.name === active),
+  );
+  const x = useSharedValue(0);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (slot === 0) return;
+    const to = index * slot;
+    x.set(placed.current ? withTiming(to, { duration: theme.motion.normal }) : to);
+    placed.current = true;
+  }, [index, slot, theme.motion.normal, x]);
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
 
   return (
-    <View style={styles.bottom} accessibilityRole="tablist">
-      {primary.map((tab) => {
-        const active = tab.name === activeName;
+    <View
+      style={styles.bar}
+      accessibilityRole="tablist"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+    >
+      {slot > 0 ? (
+        <Animated.View style={[styles.pillSlot, slide]} pointerEvents="none">
+          <View style={styles.pillArea(slot)}>
+            <View style={styles.pill} />
+          </View>
+        </Animated.View>
+      ) : null}
+      {BAR.map((tab) => {
+        const selected = tab.name === active;
         return (
           <Pressable
             key={tab.name}
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            accessibilityState={{ selected }}
             accessibilityLabel={tab.title}
-            onPress={() => go(tab)}
-            style={styles.bottomItem}
+            onPress={() => onSelect(tab)}
+            style={styles.item}
             testID={`tab-${tab.name}`}
           >
-            <View style={styles.indicator(active)}>
-              <Icon name={tab.icon} size="md" tone={active ? 'default' : 'faint'} />
+            <View style={styles.icon}>
+              <Icon name={tab.icon} size="md" tone={selected ? 'default' : 'faint'} />
             </View>
-            <Text variant="micro" tone={active ? 'default' : 'faint'}>
+            <Text
+              variant="micro"
+              tone={selected ? 'default' : 'faint'}
+              numberOfLines={1}
+              maxFontSizeMultiplier={LABEL_GROWTH}
+              style={styles.label}
+            >
               {tab.title}
             </Text>
           </Pressable>
         );
       })}
-      <Pressable
-        accessibilityRole="tab"
-        accessibilityState={{ selected: moreActive }}
-        accessibilityLabel="More"
-        onPress={() => {
-          haptic('selection');
-          setMoreOpen(true);
-        }}
-        style={styles.bottomItem}
-        testID="tab-more"
-      >
-        <View style={styles.indicator(moreActive)}>
-          <Icon name="ellipsis" size="md" tone={moreActive ? 'default' : 'faint'} />
-        </View>
-        <Text variant="micro" tone={moreActive ? 'default' : 'faint'}>
-          More
-        </Text>
-      </Pressable>
-      <BottomSheet visible={moreOpen} onClose={() => setMoreOpen(false)} title="More">
-        <View>
-          {more.map((tab) => (
-            <ListRow
-              key={tab.name}
-              title={tab.title}
-              leading={<Icon name={tab.icon} size="md" tone="muted" />}
-              showChevron
-              onPress={() => {
-                setMoreOpen(false);
-                go(tab);
-              }}
-            />
-          ))}
-        </View>
-      </BottomSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
-  bottom: {
+  bar: {
     flexDirection: 'row',
     backgroundColor: theme.colors.tabBar,
     borderTopWidth: theme.size.hairline,
@@ -102,17 +127,21 @@ const styles = StyleSheet.create((theme, rt) => ({
     paddingBottom: rt.insets.bottom,
     minHeight: theme.size.tabBarHeight + rt.insets.bottom,
   },
-  bottomItem: {
+  item: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
     gap: theme.space.xxs,
-    paddingVertical: theme.space.sm,
+    paddingTop: theme.space.sm,
   },
-  indicator: (active: boolean) => ({
-    paddingHorizontal: theme.space.lg,
-    paddingVertical: theme.space.xxs,
+  icon: { height: theme.size.iconMd + theme.space.sm, justifyContent: 'center' },
+  // "Transactions" is a hair wider than its fifth of a 360-wide phone with the usual spacing.
+  label: { letterSpacing: 0 },
+  pillSlot: { position: 'absolute', left: 0, top: theme.space.sm },
+  pillArea: (width: number) => ({ width, alignItems: 'center' }),
+  pill: {
+    width: theme.size.iconMd + theme.space.xxl,
+    height: theme.size.iconMd + theme.space.sm,
     borderRadius: theme.radius.pill,
-    backgroundColor: active ? theme.colors.accentMuted : 'transparent',
-  }),
+    backgroundColor: theme.colors.accentMuted,
+  },
 }));

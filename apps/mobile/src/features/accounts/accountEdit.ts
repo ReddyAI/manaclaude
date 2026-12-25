@@ -217,7 +217,7 @@ export function checkAccountEdit(
       problems.amount = 'Cash on hand cannot be below zero.';
     const openingDate =
       draft.opening === 'set' && isRealDate(draft.openingDate) ? draft.openingDate : null;
-    if (!isRealDate(draft.asOfDate)) problems.date = 'Use a real date written as YYYY-MM-DD.';
+    if (!isRealDate(draft.asOfDate)) problems.date = 'Pick a date.';
     else if (draft.asOfDate > ctx.today) problems.date = 'The date cannot be after today.';
     else if (openingDate && openingDate > draft.asOfDate)
       problems.date = `The date cannot be before the opening balance date (${openingDate}).`;
@@ -242,8 +242,7 @@ export function checkAccountEdit(
     else if (!Number.isSafeInteger(amount)) problems.openingAmount = 'That number is too large.';
     else if (account.type === 'cash' && amount < 0)
       problems.openingAmount = 'Cash on hand cannot be below zero.';
-    if (!isRealDate(draft.openingDate))
-      problems.openingDate = 'Use a real date written as YYYY-MM-DD.';
+    if (!isRealDate(draft.openingDate)) problems.openingDate = 'Pick a date.';
     else if (draft.openingDate > ctx.today)
       problems.openingDate = 'The opening date cannot be after today.';
     if (

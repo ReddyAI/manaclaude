@@ -2,46 +2,44 @@ import type { DashboardGoal } from '@manaclaude/shared';
 import type { IconName } from '../../design/components/Icon';
 
 /**
- * The dashboard's cards and the order the first-run survey gives them.
+ * The cards on Home and the order the first-run survey gives them.
  *
- * Each layout has its usual order. The survey's answers pull the cards that
- * serve them to the top, in the order the answers were picked; every other
- * card keeps its usual order after them. No answers means the usual order.
+ * The number at the top (left to spend, with the spending chart) never moves.
+ * Under it each layout has its usual order. The survey's answers pull the
+ * cards that serve them to the top, in the order the answers were picked;
+ * every other card keeps its usual order after them.
  */
 
 export type DashboardCardId =
-  | 'netWorth'
-  | 'spending'
-  | 'budget'
-  | 'review'
   | 'alerts'
-  | 'ask'
-  | 'cashFlow'
+  | 'review'
   | 'upcoming'
+  | 'budget'
+  | 'netWorth'
+  | 'cashFlow'
   | 'recent'
+  /** Safe-to-spend layout: this month's spending against last month's. */
+  | 'spending'
   /** Safe-to-spend layout: the "Bills still due" and "To review" pair. */
   | 'billsAndReview';
 
-/** Widget grid, usual order. On wide screens the first two make the left column. */
+/** Widgets layout, usual order: what needs you first, then how things stand. */
 export const WIDGET_CARDS: readonly DashboardCardId[] = [
-  'netWorth',
-  'spending',
-  'budget',
-  'review',
   'alerts',
-  'ask',
-  'cashFlow',
+  'review',
   'upcoming',
+  'budget',
+  'netWorth',
+  'cashFlow',
   'recent',
 ];
 
-/** Safe-to-spend layout, usual order of the cards under the big number (which stays first). */
+/** Safe-to-spend layout, usual order of the cards under the big number. */
 export const SAFE_TO_SPEND_CARDS: readonly DashboardCardId[] = [
   'billsAndReview',
   'alerts',
-  'ask',
-  'cashFlow',
   'spending',
+  'cashFlow',
 ];
 
 /** The cards that serve each answer, most useful first. */
@@ -88,13 +86,18 @@ export function orderCards(
   return [...chosen, ...base.filter((c) => !chosen.includes(c))];
 }
 
+/** Cards made of transactions: they go in the wide column, under the chart. */
+const WIDE_COLUMN: readonly DashboardCardId[] = ['alerts', 'review', 'recent', 'spending'];
+
 /**
- * The widget grid's two columns on wide screens: the first two cards on the
- * left, the rest on the right (the usual order gives net worth and spending
- * on the left, as before). On phones the columns stack, so the order holds.
+ * Two columns on wide screens: transaction lists under the chart in the wide
+ * one, the rest beside it. Each column keeps the order it was given.
  */
 export function splitColumns(
   order: readonly DashboardCardId[],
 ): [DashboardCardId[], DashboardCardId[]] {
-  return [order.slice(0, 2), order.slice(2)];
+  return [
+    order.filter((c) => WIDE_COLUMN.includes(c)),
+    order.filter((c) => !WIDE_COLUMN.includes(c)),
+  ];
 }

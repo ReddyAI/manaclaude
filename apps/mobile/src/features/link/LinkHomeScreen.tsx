@@ -1,17 +1,18 @@
 import { getConnector, LINK_ORDER } from '@manaclaude/connectors/registry';
 import type { LinkConnectorOption, LinkKind, LinkOptionsResponse } from '@manaclaude/shared';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
-import { Card } from '../../design/components/Card';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator } from 'react-native';
+import { Columns, splitEvenly, useWide } from '../../design/components/Columns';
 import { Badge } from '../../design/components/Controls';
-import { Banner, EmptyState, IconBadge, SectionHeader } from '../../design/components/Decor';
+import { Banner, IconBadge } from '../../design/components/Decor';
 import { ListRow } from '../../design/components/ListRow';
 import { Screen } from '../../design/components/Screen';
+import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { NeedsBackend } from '../backend/NeedsBackend';
 import { errorText } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
-import { BackAction } from '../planning/BackAction';
 import { linkApi } from './linkApi';
 
 const SECTIONS: { kind: LinkKind; title: string; icon: 'landmark' | 'trending-up' | 'coins' }[] = [
@@ -69,13 +70,24 @@ function optionsFor(options: LinkOptionsResponse, kind: LinkKind): LinkConnector
     .filter((c): c is LinkConnectorOption => !!c);
 }
 
+// Plaid stays tappable while it is switched off, so its confirmation can be seen; the backend refuses the call.
+const isBlocked = (o: LinkConnectorOption): boolean =>
+  o.blockedReason !== null && !(o.id === 'plaid' && o.slots.left !== 0);
+
+/** What can be linked now comes first, each part still in the order to try them. */
+const usableFirst = (list: LinkConnectorOption[]): LinkConnectorOption[] => [
+  ...list.filter((o) => !isBlocked(o)),
+  ...list.filter(isBlocked),
+];
+
 export function slotText(o: LinkConnectorOption): string | null {
   if (o.slots.total === null || o.slots.total === 0) return null;
   return `${o.slots.left} of ${o.slots.total} ${o.slots.lifetime ? 'lifetime logins' : 'connections'} left`;
 }
 
 /**
- * Add account (session E2): every way to link, in the order to try them.
+ * Add account (session E2): every way to link, in the order to try them, the
+ * ones that still need a key last.
  * US banks and cards: Sophtron, SimpleFIN, then Plaid; Wise direct after them,
  * then Lunch Flow (paid). Brokerages: SnapTrade, Zerodha Kite, Sophtron; IBKR
  * Flex direct after them. Crypto: the exchange's own API, CoinStats, or a
@@ -86,6 +98,7 @@ export function slotText(o: LinkConnectorOption): string | null {
 export function LinkHomeScreen() {
   const config = useBackendConfig();
   const ready = isBackendReady(config);
+  const wide = useWide();
   const [options, setOptions] = useState<LinkOptionsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -107,13 +120,13 @@ export function LinkHomeScreen() {
     icon: string,
     kind: LinkKind | 'property',
   ) => {
-    // Plaid stays tappable while it is switched off, so its confirmation can be seen; the backend refuses the call.
-    const blocked = o.blockedReason !== null && !(o.id === 'plaid' && o.slots.left !== 0);
+    const blocked = isBlocked(o);
     return (
       <ListRow
         key={o.id}
         title={o.name}
         subtitle={o.blockedReason ?? [NOTES[o.id], slotText(o)].filter(Boolean).join(' · ')}
+        subtitleLines={blocked ? 6 : 2}
         leading={<IconBadge icon={icon as 'landmark'} color={blocked ? 'c12' : 'c1'} />}
         trailing={first && !blocked ? <Badge label="Try first" tone="accent" /> : undefined}
         dimmed={blocked}
@@ -128,19 +141,67 @@ export function LinkHomeScreen() {
     );
   };
 
+  const sections: { weight: number; node: ReactNode }[] = [];
+  const add = (title: string, rows: ReactNode[]) => {
+    if (rows.length === 0) return;
+    // Rows plus the title: how tall the section is, to even out two columns.
+    sections.push({
+      weight: rows.length + 1,
+      node: (
+        <Section key={title} title={title}>
+          {rows}
+        </Section>
+      ),
+    });
+  };
+  if (options) {
+    for (const s of SECTIONS) {
+      const list = optionsFor(options, s.kind).filter((c) => !isAbroad(c.id));
+      const firstUsable = list.find(
+        (c) => c.blockedReason === null && canTryFirst(s.kind, c.id),
+      )?.id;
+      add(
+        s.title,
+        usableFirst(list).map((c) => row(c, c.id === firstUsable, s.icon, s.kind)),
+      );
+    }
+  }
+  if (ready)
+    add('India NRE and NRO', [
+      <ListRow
+        key="import"
+        title="Import a statement"
+        subtitle="PDF or CSV from your bank, also OFX and QIF"
+        leading={<IconBadge icon="file-up" color="c5" />}
+        showChevron
+        onPress={() => router.push('/import')}
+        testID="link-import"
+      />,
+    ]);
+  if (options) {
+    add(
+      'Property values',
+      (options.order.property ?? [])
+        .map((id) => options.connectors.find((c) => c.id === id))
+        .filter((c): c is LinkConnectorOption => !!c)
+        .map((c) => row(c, false, 'home', 'property')),
+    );
+    add(
+      'Other countries',
+      [false, true].flatMap((blocked) =>
+        SECTIONS.flatMap((s) =>
+          optionsFor(options, s.kind)
+            .filter((c) => isAbroad(c.id) && isBlocked(c) === blocked)
+            .map((c) => row(c, false, s.icon, s.kind)),
+        ),
+      ),
+    );
+  }
+  const [left, right] = wide ? splitEvenly(sections) : [sections.map((s) => s.node), null];
+
   return (
-    <Screen title="Add account" actions={<BackAction fallback="/accounts" />} testID="screen-link">
-      {!ready ? (
-        <Card>
-          <EmptyState
-            icon="cloud-off"
-            title="Set up the backend first"
-            message="Enter the Worker address and your API token in Settings, Backend. Then come back here."
-            actionLabel="Open Settings"
-            onAction={() => router.push('/settings')}
-          />
-        </Card>
-      ) : null}
+    <Screen title="Add account" back="/accounts" testID="screen-link">
+      {!ready ? <NeedsBackend why="Logins are kept and synced by your backend." /> : null}
       {error ? (
         <Banner tone="danger" icon="triangle-alert">
           <Text variant="caption">{error}</Text>
@@ -156,62 +217,8 @@ export function LinkHomeScreen() {
           </Text>
         </Banner>
       ) : null}
-      {options
-        ? SECTIONS.map((s) => {
-            const list = optionsFor(options, s.kind).filter((c) => !isAbroad(c.id));
-            if (list.length === 0) return null;
-            const firstUsable = list.find(
-              (c) => c.blockedReason === null && canTryFirst(s.kind, c.id),
-            )?.id;
-            return (
-              <View key={s.kind}>
-                <SectionHeader title={s.title} />
-                <Card padding="none">
-                  {list.map((c) => row(c, c.id === firstUsable, s.icon, s.kind))}
-                </Card>
-              </View>
-            );
-          })
-        : null}
-      {options && SECTIONS.some((s) => optionsFor(options, s.kind).some((c) => isAbroad(c.id))) ? (
-        <View>
-          <SectionHeader title="Other countries" />
-          <Card padding="none">
-            {SECTIONS.flatMap((s) =>
-              optionsFor(options, s.kind)
-                .filter((c) => isAbroad(c.id))
-                .map((c) => row(c, false, s.icon, s.kind)),
-            )}
-          </Card>
-        </View>
-      ) : null}
-      {options && (options.order.property ?? []).length > 0 ? (
-        <View>
-          <SectionHeader title="Property values" />
-          <Card padding="none">
-            {(options.order.property ?? [])
-              .map((id) => options.connectors.find((c) => c.id === id))
-              .filter((c): c is LinkConnectorOption => !!c)
-              .map((c) => row(c, false, 'home', 'property'))}
-          </Card>
-        </View>
-      ) : null}
-      {ready ? (
-        <View>
-          <SectionHeader title="India NRE and NRO" />
-          <Card padding="none">
-            <ListRow
-              title="Import a statement"
-              subtitle="PDF or CSV from your bank, also OFX and QIF"
-              leading={<IconBadge icon="file-up" color="c5" />}
-              showChevron
-              onPress={() => router.push('/import')}
-              testID="link-import"
-            />
-          </Card>
-        </View>
-      ) : null}
-      <Text variant="caption" tone="faint">
+      <Columns even main={left} side={right} />
+      <Text variant="caption" tone="muted">
         {`Teller is not offered: ${getConnector('teller')?.reason ?? 'it shut down its API'}.`}
       </Text>
     </Screen>

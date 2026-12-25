@@ -35,7 +35,7 @@ export function kindLabel(kind: TransactionKind): string {
 
 export interface EditDraft {
   name: string;
-  /** "YYYY-MM-DD" as typed. */
+  /** "YYYY-MM-DD". */
   date: string;
   /** The size of the amount as typed, without a sign. */
   amount: string;
@@ -140,7 +140,7 @@ export function checkEdit(
 
   if (!locks.splitWhole) {
     const date = draft.date.trim();
-    if (!isRealDate(date)) problems.date = 'Use a real date written as YYYY-MM-DD.';
+    if (!isRealDate(date)) problems.date = 'Pick a date.';
     else if (date > today) problems.date = 'The date is after today.';
     else if (date !== txn.date) patch.date = date;
 

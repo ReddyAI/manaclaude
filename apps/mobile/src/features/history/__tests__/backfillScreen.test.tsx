@@ -424,7 +424,7 @@ describe('Fetch a month', () => {
       await settle();
     });
     expect(screen.getByTestId('backfill-unsure')).toHaveTextContent(
-      /^Your Worker didn't answer, so the app doesn't know whether the transactions were added\./,
+      /^Your backend didn't answer, so the app doesn't know whether the transactions were added\./,
     );
     expect(screen.queryByTestId('backfill-add')).toBeNull();
     expect(backend.sent(COMMIT)).toHaveLength(1);
@@ -441,7 +441,7 @@ describe('Fetch a month', () => {
     expect(backend.sent(COMMIT)).toHaveLength(1);
   });
 
-  it('a 5xx the Worker means on purpose is a refusal, not a lost answer', async () => {
+  it('a 5xx the backend means on purpose is a refusal, not a lost answer', async () => {
     backend = fakeBackend({
       'GET /v1/history-policy': () => json(200, read()),
       [PREVIEW]: () => json(200, answer()),

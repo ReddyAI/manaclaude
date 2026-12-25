@@ -1,6 +1,7 @@
 import {
   ACTIVE_TRANSFER_LINK_STATUSES,
   formatDayHeader,
+  type LocalDate,
   type Transaction,
   type TransferLink,
 } from '@manaclaude/shared';
@@ -20,7 +21,8 @@ export interface TransactionListRow {
 }
 
 export type TransactionListItem =
-  { type: 'header'; key: string; title: string } | ({ type: 'row' } & TransactionListRow);
+  | { type: 'header'; key: string; title: string; date: LocalDate }
+  | ({ type: 'row' } & TransactionListRow);
 
 const LINK_KIND_LABEL: Record<TransferLink['kind'], string> = {
   transfer: 'Transfer',
@@ -64,18 +66,31 @@ export function transferTitle(link: TransferLink, lookups: Lookups): string {
   return `${fromName ?? 'Account'} to ${toName ?? 'account'}`;
 }
 
-export function describeTransaction(txn: Transaction, lookups: Lookups): TransactionListRow {
+/** On one account's own page: "To High-Yield Savings", or "From" it on the other side. */
+function ownTransferTitle(txn: Transaction, link: TransferLink, lookups: Lookups): string {
+  const out = link.outTransactionId === txn.id;
+  const other = lookups.transactionsById.get(out ? link.inTransactionId : link.outTransactionId);
+  const name = other ? lookups.accountsById.get(other.accountId)?.name : undefined;
+  return `${out ? 'To' : 'From'} ${name ?? 'another account'}`;
+}
+
+export function describeTransaction(
+  txn: Transaction,
+  lookups: Lookups,
+  /** true in one account's own list, which need not repeat the account's name on every row. */
+  own = false,
+): TransactionListRow {
   const link = activeLink(txn, lookups);
   if (link) {
     return {
       key: txn.id,
       txn,
-      title: transferTitle(link, lookups),
+      title: own ? ownTransferTitle(txn, link, lookups) : transferTitle(link, lookups),
       subtitle: LINK_KIND_LABEL[link.kind],
       transfer: link,
     };
   }
-  const account = lookups.accountsById.get(txn.accountId);
+  const account = own ? undefined : lookups.accountsById.get(txn.accountId);
   const category = txn.categoryId ? lookups.categoriesById.get(txn.categoryId) : undefined;
   const parts = [category?.name ?? 'Uncategorized', account?.name].filter((p): p is string =>
     Boolean(p),
@@ -83,6 +98,13 @@ export function describeTransaction(txn: Transaction, lookups: Lookups): Transac
   if (txn.pending) parts.unshift('Pending');
   if (txn.isSplitParent) parts.unshift('Split');
   return { key: txn.id, txn, title: txn.name, subtitle: parts.join(' · '), transfer: null };
+}
+
+/** Lists describe every row again after a change; most of them say the same as before. */
+export function sameRow(a: TransactionListRow, b: TransactionListRow): boolean {
+  return (
+    a.txn === b.txn && a.title === b.title && a.subtitle === b.subtitle && a.transfer === b.transfer
+  );
 }
 
 /** Day-grouped items for FlashList. `transactions` must be sorted newest first. */
@@ -99,9 +121,14 @@ export function groupByDay(
     if (options.bothSides ? t.splitParentId : !isListed(t, lookups)) continue;
     if (t.date !== currentDay) {
       currentDay = t.date;
-      items.push({ type: 'header', key: `h_${t.date}`, title: formatDayHeader(t.date, today) });
+      items.push({
+        type: 'header',
+        key: `h_${t.date}`,
+        title: formatDayHeader(t.date, today),
+        date: t.date,
+      });
     }
-    items.push({ type: 'row', ...describeTransaction(t, lookups) });
+    items.push({ type: 'row', ...describeTransaction(t, lookups, options.bothSides) });
   }
   return items;
 }
