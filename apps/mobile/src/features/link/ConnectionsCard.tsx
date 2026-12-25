@@ -123,6 +123,7 @@ export function ConnectionsCard() {
                     onPress={() =>
                       void startRepair(c).then((m) => m && setNotes((n) => ({ ...n, [c.id]: m })))
                     }
+                    yours
                     testID={`repair-${c.id}`}
                   />
                 ) : (

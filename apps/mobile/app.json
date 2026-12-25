@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Billionaire",
+    "name": "Passbook",
     "slug": "manaclaude",
     "version": "0.1.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
-    "scheme": "billionaire",
+    "scheme": ["passbook", "billionaire"],
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#000814",
     "ios": {
@@ -28,8 +28,8 @@
       "favicon": "./assets/images/favicon.png",
       "themeColor": "#000814",
       "description": "Personal finance: accounts, spending, budgets and net worth.",
-      "name": "Billionaire",
-      "shortName": "Billionaire"
+      "name": "Passbook",
+      "shortName": "Passbook"
     },
     "plugins": [
       "expo-router",
@@ -45,14 +45,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Billionaire reads a receipt photo you pick so it can be attached to a transaction.",
-          "cameraPermission": "Billionaire uses the camera to photograph receipts and to scan gift card and membership barcodes."
+          "photosPermission": "Passbook reads a receipt photo you pick so it can be attached to a transaction.",
+          "cameraPermission": "Passbook uses the camera to photograph receipts and to scan gift card and membership barcodes."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Billionaire uses the camera to photograph receipts and to scan gift card and membership barcodes.",
+          "cameraPermission": "Passbook uses the camera to photograph receipts and to scan gift card and membership barcodes.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true

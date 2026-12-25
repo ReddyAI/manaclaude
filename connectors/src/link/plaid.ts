@@ -51,7 +51,7 @@ export async function createPlaidLinkToken(
   opts: PlaidLinkTokenOptions,
 ): Promise<{ linkToken: string; expiration: string | null }> {
   const body: Record<string, unknown> = {
-    client_name: 'Billionaire',
+    client_name: 'Passbook',
     language: 'en',
     country_codes: ['US'],
     user: { client_user_id: opts.clientUserId },

@@ -1,0 +1,87 @@
+import http from 'node:http';
+import type { AssistantStep, AssistantStepResponse } from '@manaclaude/shared';
+import { AI_PORT } from './worker';
+
+/**
+ * A stand-in for an AI service on 127.0.0.1, for the assistant's tests. The
+ * real Worker sends it the real prompt; a test answers what a model would.
+ */
+
+/** What the model is shown, taken apart again. */
+export class Look {
+  readonly title: string;
+  readonly page: string;
+  constructor(readonly prompt: string) {
+    this.title = /^(?:Page|Form) in front: (.*)$/m.exec(prompt)?.[1] ?? '';
+    this.page = /<page>\n([\s\S]*)\n<\/page>/.exec(prompt)?.[1] ?? '';
+  }
+  /** The line of a control, by words on it. */
+  line(words: string | RegExp): string | undefined {
+    const re = typeof words === 'string' ? null : words;
+    return this.page
+      .split('\n')
+      .find((l) => /^\[\d+\]/.test(l) && (re ? re.test(l) : l.includes(`"${words}"`)));
+  }
+  private number(words: string | RegExp): number {
+    const line = this.line(words);
+    if (!line) throw new Error(`No control ${words} in\n${this.page}`);
+    return Number(/^\[(\d+)\]/.exec(line)![1]);
+  }
+  tap = (words: string | RegExp): AssistantStep => ({
+    do: 'tap',
+    on: this.number(words),
+    text: null,
+  });
+  type = (words: string | RegExp, text: string): AssistantStep => ({
+    do: 'type',
+    on: this.number(words),
+    text,
+  });
+}
+
+export const openPage = (id: string): AssistantStep => ({ do: 'open', on: null, text: id });
+
+export interface FakeAi {
+  looks: Look[];
+  /** What went wrong while answering, for the test to fail on. */
+  problems: string[];
+  close(): Promise<void>;
+}
+
+export async function startFakeAi(
+  answer: (look: Look, turn: number) => Partial<AssistantStepResponse>,
+): Promise<FakeAi> {
+  const looks: Look[] = [];
+  const problems: string[] = [];
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (part: Buffer) => (raw += part.toString()));
+    req.on('end', () => {
+      const body = JSON.parse(raw) as { messages: { role: string; content: string }[] };
+      const look = new Look(body.messages.find((m) => m.role === 'user')?.content ?? '');
+      looks.push(look);
+      let reply: Partial<AssistantStepResponse>;
+      try {
+        reply = answer(look, looks.length);
+      } catch (e) {
+        problems.push(String(e));
+        reply = { status: 'stuck', say: 'The test did not expect this page.' };
+      }
+      const content = JSON.stringify({
+        status: 'working',
+        say: '',
+        choices: [],
+        steps: [],
+        ...reply,
+      });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(AI_PORT, '127.0.0.1', resolve));
+  return {
+    looks,
+    problems,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}

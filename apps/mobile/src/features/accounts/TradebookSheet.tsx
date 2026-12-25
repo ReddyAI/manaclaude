@@ -139,6 +139,7 @@ export function TradebookSheet({
           icon="file-up"
           loading={phase === 'previewing'}
           onPress={() => void choose()}
+          yours
           fullWidth
           testID="tradebook-choose"
         />

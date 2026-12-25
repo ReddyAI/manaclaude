@@ -18,7 +18,7 @@ export async function claimSimplefinSetupToken(
   try {
     res = await ctx.fetch(claimUrl, {
       method: 'POST',
-      headers: { 'User-Agent': 'Billionaire', 'Content-Length': '0' },
+      headers: { 'User-Agent': 'Passbook', 'Content-Length': '0' },
       body: '',
     });
   } catch {

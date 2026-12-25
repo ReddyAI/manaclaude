@@ -56,8 +56,8 @@ function settingsBackend(extra: Parameters<typeof fakeBackend>[0] = {}) {
 }
 
 async function open(): Promise<void> {
-  await AsyncStorage.setItem('billionaire.backendUrl', URL_A);
-  secrets.set('billionaire.apiToken', 'token-a');
+  await AsyncStorage.setItem('passbook.backendUrl', URL_A);
+  secrets.set('passbook.apiToken', 'token-a');
   await act(async () => {
     await startBackend();
     await settle();
@@ -222,8 +222,8 @@ describe('settings the backend keeps', () => {
   it("waits for the backend's settings before sending, then keeps the change", async () => {
     const slow = held();
     backend = settingsBackend({ 'GET /v1/dataset': () => slow.promise });
-    await AsyncStorage.setItem('billionaire.backendUrl', URL_A);
-    secrets.set('billionaire.apiToken', 'token-a');
+    await AsyncStorage.setItem('passbook.backendUrl', URL_A);
+    secrets.set('passbook.apiToken', 'token-a');
     let starting!: Promise<void>;
     await act(async () => {
       starting = startBackend();
@@ -292,7 +292,7 @@ describe('settings the backend keeps', () => {
     });
     expect(patches()).toEqual([{ mcpWriteToolsEnabled: false }]);
     expect(server.mcpWriteToolsEnabled).toBe(false);
-    expect(await AsyncStorage.getItem('billionaire.pendingSettings')).toBeNull();
+    expect(await AsyncStorage.getItem('passbook.pendingSettings')).toBeNull();
   });
 
   it('drops a waiting change when the token is forgotten or the backend changes', async () => {

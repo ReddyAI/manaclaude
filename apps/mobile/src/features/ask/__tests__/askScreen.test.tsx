@@ -4,8 +4,8 @@ import type { AiStatusResponse } from '@manaclaude/shared';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { fakeBackend, held, json, settle } from '../../../data/backend/__tests__/helpers';
 import { aiStatusStore } from '../aiStatus';
-import { AskEntry } from '../AskEntry';
 import { AskScreen } from '../AskScreen';
+import { setPendingQuestion } from '../pending';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), replace: jest.fn(), back: jest.fn() },
@@ -259,14 +259,21 @@ describe('Ask AI', () => {
   });
 });
 
-describe('Ask AI on Home', () => {
-  it('shows the row only with a backend set', async () => {
+describe('a question typed on another page', () => {
+  it('is sent once, as soon as the page is there', async () => {
     answering();
-    const view = await render(<AskEntry />);
-    expect(screen.getByTestId('ask-entry')).toBeTruthy();
-    await view.unmount();
-    setBackendConfigForTests({ url: '', token: '' });
-    await render(<AskEntry />);
-    expect(screen.queryByTestId('ask-entry')).toBeNull();
+    setPendingQuestion(QUESTION);
+    await render(<AskScreen />);
+    await waitFor(() => expect(screen.getByText(ANSWER)).toBeTruthy());
+    expect(backend.sent(ASK)).toHaveLength(1);
+    expect(backend.sent(ASK)[0]!.body).toEqual({ question: QUESTION });
+  });
+
+  it('is sent from a page that is already open', async () => {
+    answering();
+    await render(<AskScreen />);
+    await act(() => setPendingQuestion(QUESTION));
+    await waitFor(() => expect(screen.getByText(ANSWER)).toBeTruthy());
+    expect(backend.sent(ASK)).toHaveLength(1);
   });
 });

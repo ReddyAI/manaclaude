@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { LOOKS, type Look } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { SegmentedControl, Switch } from '../../../design/components/Controls';
@@ -7,6 +7,7 @@ import { haptic } from '../../../design/haptics';
 import { LOOK_LABELS, LOOK_TOKENS } from '../../../design/tokens';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
+import { Press } from '../../../design/components/Press';
 
 /** Look switch, light/dark and haptics (foundation). */
 export function AppearanceSection() {
@@ -19,7 +20,7 @@ export function AppearanceSection() {
           const selected = settings.look === look;
           const c = LOOK_TOKENS[look].colors[theme.scheme];
           return (
-            <Pressable
+            <Press
               key={look}
               onPress={() => {
                 haptic('selection');
@@ -42,7 +43,7 @@ export function AppearanceSection() {
               <Text variant="caption" tone="muted" testID={`look-${look}-description`}>
                 {LOOK_LABELS[look].description}
               </Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>

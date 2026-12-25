@@ -176,6 +176,7 @@ export function PersonScreen() {
                 size="sm"
                 accessibilityLabel={`Ask ${person.name} for it, with what it is for`}
                 onPress={() => void ask()}
+                yours
                 testID="person-ask"
               />
             ) : null}

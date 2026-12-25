@@ -34,7 +34,9 @@ jobs:
         if: inputs.backup_run_id != ''
         uses: actions/download-artifact@v4
         with:
-          name: billionaire-backup-encrypted
+          # Any app name, so a backup from before the rename restores too.
+          pattern: '*-backup-encrypted'
+          merge-multiple: true
           run-id: ${{ inputs.backup_run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/recovery-input

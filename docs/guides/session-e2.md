@@ -13,12 +13,12 @@ Written November 5, 2026, after E1 (pull request #7) was merged and deployed.
 
 ## How to run it
 
-1. Merge the pull request with the Billionaire name and icon first, so E2 starts from it.
+1. Merge the pull request with the new name and icon first, so E2 starts from it.
 2. Start a new session: repository ReddyAI/manaclaude, branch `main`, environment Default, Opus 5.5, effort High, permission mode Auto.
 3. Paste the prompt below and send it.
 
 ```text
-You are build session E2 for my personal finance app, now called Billionaire, in the repo ReddyAI/manaclaude. I don't code: you write and test everything. Don't stop to ask me questions until the pull request is open; pick sensible defaults and list them. Use only free tools and services. The repo is public: never commit secrets, keys, personal data or real account details, and never ask me to paste a secret into this chat.
+You are build session E2 for my personal finance app, now called Passbook, in the repo ReddyAI/manaclaude. I don't code: you write and test everything. Don't stop to ask me questions until the pull request is open; pick sensible defaults and list them. Use only free tools and services. The repo is public: never commit secrets, keys, personal data or real account details, and never ask me to paste a secret into this chat.
 
 In this cloud container run "export PATH=/opt/node24/bin:$PATH" first (the repo needs Node 24 and npm 11), and run Expo CLI with EXPO_OFFLINE=1.
 
@@ -52,7 +52,7 @@ Open a pull request to main. After I merge it, I'll install the new APK, link my
 
 ## After E2 is merged
 
-1. Open the newest "Android APK" run on main in the Actions tab, download `billionaire-android-apk`, unzip it and install the `.apk` over the old one.
+1. Open the newest "Android APK" run on main in the Actions tab, download `passbook-android-apk`, unzip it and install the `.apk` over the old one.
 2. In the app: Settings, Backend. Check the Worker URL and enter your APP_API_TOKEN.
 3. Accounts, Add account: Sophtron for banks and cards, SnapTrade for brokerages, Zerodha Kite, then Coinbase and WazirX with read-only keys. Use the import screen for NRE and NRO statements. Leave Plaid alone until you decide to spend a connection.
 4. Tell the E2 session what worked and what didn't.

@@ -83,8 +83,8 @@ export function ReceiptsToAttachScreen() {
           <VStack gap="sm">
             <Text variant="caption" tone="muted">
               Your backend reads it and looks for the purchase. When one is clear it is attached;
-              otherwise you see the likely purchases and why. You can also share a photo to
-              Billionaire from your gallery.
+              otherwise you see the likely purchases and why. You can also share a photo to Passbook
+              from your gallery.
             </Text>
             <HStack gap="sm" wrap>
               {receiptSourcesAvailable().map((source) => (
@@ -96,6 +96,7 @@ export function ReceiptsToAttachScreen() {
                   variant="secondary"
                   disabled={upload.state.phase === 'sending'}
                   onPress={() => void addPhoto(source)}
+                  yours
                   testID={`receipt-add-${source}`}
                 />
               ))}

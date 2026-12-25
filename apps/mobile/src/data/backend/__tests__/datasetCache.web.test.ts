@@ -32,7 +32,7 @@ describe('saved copy in the browser', () => {
 
   it('ignores a copy saved before scopes existed, and deletes on request', async () => {
     store.set(
-      'billionaire.dataset.v1',
+      'passbook.dataset.v1',
       JSON.stringify({ data: createSampleData(), savedAt: '2026-11-01T00:00:00.000Z' }),
     );
     expect(await readCachedDataset('scope-a')).toBeNull();

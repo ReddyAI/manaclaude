@@ -3,7 +3,7 @@
  * for this site (localStorage), as asked. Anyone with this browser profile can
  * read it, so use the web app only on your own computer.
  */
-const KEY = 'billionaire.apiToken';
+const KEY = 'passbook.apiToken';
 
 export async function readToken(): Promise<string | null> {
   try {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { formatComingDate, type LocalDate } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { IconBadge } from '../../design/components/Decor';
@@ -12,6 +12,7 @@ import { useFinance } from '../../data/store';
 import { BillAmount } from '../sharing/BillAmount';
 import { useBillParts } from '../sharing/useBillParts';
 import { calendarDays, type CalendarDay } from './calendarDays';
+import { Press } from '../../design/components/Press';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DOTS = 3;
@@ -43,7 +44,7 @@ export function DueCalendar({
   const cell = (d: CalendarDay) => {
     const isChosen = d.date === chosen?.date;
     return (
-      <Pressable
+      <Press
         key={d.date}
         onPress={() => {
           haptic('selection');
@@ -74,7 +75,7 @@ export function DueCalendar({
             />
           ))}
         </View>
-      </Pressable>
+      </Press>
     );
   };
 

@@ -1,6 +1,6 @@
 {
-  "name": "Billionaire",
-  "short_name": "Billionaire",
+  "name": "Passbook",
+  "short_name": "Passbook",
   "description": "Personal finance: accounts, spending, budgets and net worth.",
   "start_url": "/",
   "scope": "/",

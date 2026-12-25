@@ -198,6 +198,7 @@ export function PassSheet({
             placeholder="The number under the barcode"
             error={show('code')}
             editable={!busy}
+            secret
             testID="pass-code"
           />
           {scanning ? (
@@ -208,6 +209,7 @@ export function PassSheet({
               variant="secondary"
               icon="camera"
               onPress={() => setScanning(true)}
+              yours
               disabled={busy}
               testID="pass-scan"
             />

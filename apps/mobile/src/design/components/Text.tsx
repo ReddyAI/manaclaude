@@ -1,5 +1,12 @@
-import { Text as RNText, type TextProps as RNTextProps } from 'react-native';
+import { useRef } from 'react';
+import {
+  Text as RNText,
+  type GestureResponderEvent,
+  type TextInstance,
+  type TextProps as RNTextProps,
+} from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { useReach } from '../reach';
 import type { AppTheme } from '../themes';
 import type { TypeVariant } from '../tokens';
 
@@ -62,9 +69,21 @@ export function Text({
   style,
   ...rest
 }: TextProps) {
-  return (
-    <RNText {...rest} style={[styles.text(variant, tone, numeric, align, uppercase), style]} />
-  );
+  const Words = rest.onPress ? WordLink : RNText;
+  return <Words {...rest} style={[styles.text(variant, tone, numeric, align, uppercase), style]} />;
+}
+
+/** Words that can be pressed ("See all"), which the assistant can press too. */
+function WordLink(props: RNTextProps) {
+  const ref = useRef<TextInstance>(null);
+  useReach(ref, () => ({
+    kind: 'button',
+    id: props.testID,
+    label: props.accessibilityLabel,
+    disabled: Boolean(props.disabled),
+    press: () => props.onPress?.(undefined as unknown as GestureResponderEvent),
+  }));
+  return <RNText {...props} ref={ref} />;
 }
 
 const styles = StyleSheet.create((theme) => ({

@@ -17,7 +17,6 @@ import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { useLookups } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { AlertsButton, AlertsEntry } from '../alerts/AlertsEntry';
-import { AskEntry } from '../ask/AskEntry';
 import { Amount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { CashFlowEntry } from '../reports/CashFlowEntry';
@@ -148,7 +147,6 @@ export function DashboardScreen() {
       actions={
         <>
           <CurrencyChip />
-          <AskEntry />
           <AlertsButton />
           {wide ? null : (
             <IconButton

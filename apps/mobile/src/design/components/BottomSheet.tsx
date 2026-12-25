@@ -1,4 +1,13 @@
-import { createContext, memo, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -6,6 +15,7 @@ import {
   ScrollView,
   useWindowDimensions,
   View,
+  type ViewInstance,
 } from 'react-native';
 import {
   GestureDetector,
@@ -20,6 +30,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { LayerOverlay, useSheetLayer } from '../reach';
 import { breakpoints } from '../themes';
 import { IconButton } from './Button';
 import { Text } from './Text';
@@ -77,6 +88,9 @@ export function BottomSheet({
   const [mounted, setMounted] = useState(visible);
   // Mount as soon as it should show (derived state, set during render).
   if (visible && !mounted) setMounted(true);
+  const content = useRef<ViewInstance>(null);
+  const layer = useSheetLayer(visible, content, title ?? '', onClose);
+  const overlay = useContext(LayerOverlay);
   const offset = useSharedValue(away);
   const backdrop = useSharedValue(0);
 
@@ -131,6 +145,7 @@ export function BottomSheet({
           <View style={drawer ? styles.anchorRight : styles.anchor} pointerEvents="box-none">
             <Animated.View style={[drawer ? styles.drawerWrap : styles.sheetWrap, sheetStyle]}>
               <SheetContent
+                contentRef={content}
                 open={visible}
                 wide={wide}
                 drawer={drawer}
@@ -145,6 +160,7 @@ export function BottomSheet({
             </Animated.View>
           </View>
         </KeyboardAvoidingView>
+        {overlay?.(layer, drawer)}
       </GestureHandlerRootView>
     </Modal>
   );
@@ -157,6 +173,7 @@ export function BottomSheet({
  */
 const SheetContent = memo(
   function SheetContent({
+    contentRef,
     wide,
     drawer,
     pan,
@@ -166,6 +183,7 @@ const SheetContent = memo(
     testID,
     children,
   }: Pick<BottomSheetProps, 'title' | 'footer' | 'onClose' | 'testID' | 'children'> & {
+    contentRef: RefObject<ViewInstance | null>;
     open: boolean;
     wide: boolean;
     drawer: boolean;
@@ -174,7 +192,7 @@ const SheetContent = memo(
     const [room, setRoom] = useState(0);
     const [needed, setNeeded] = useState(0);
     return (
-      <View style={drawer ? styles.drawer : styles.sheet} testID={testID}>
+      <View style={drawer ? styles.drawer : styles.sheet} testID={testID} ref={contentRef}>
         {wide ? (
           <View style={styles.wideHead}>
             <Text variant="headline" numberOfLines={2} style={styles.wideTitle}>

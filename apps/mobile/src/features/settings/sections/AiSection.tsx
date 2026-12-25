@@ -89,9 +89,7 @@ export function AiSection() {
               subtitle={p.note}
               subtitleLines={2}
               onPress={() => updateSettings({ aiProvider: p.value })}
-              trailing={
-                settings.aiProvider === p.value ? <Icon name="check" tone="accent" /> : null
-              }
+              chosen={settings.aiProvider === p.value}
             />
           ))
         : null}

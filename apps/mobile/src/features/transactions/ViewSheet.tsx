@@ -230,6 +230,7 @@ export function ViewSheet({
               variant="secondary"
               size="sm"
               onPress={() => void saveCsv()}
+              yours
               testID="view-export"
             />
             {view ? (

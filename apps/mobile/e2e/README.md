@@ -24,11 +24,11 @@ Options, all environment variables:
 
 1. Makes a temporary folder outside the repo.
 2. Exports the web build into it (unless `E2E_WEB_DIR` is set) and serves it.
-3. Writes a throwaway `.dev.vars` there with invented values and `ALLOW_SAMPLE_SEED=true`. No provider key is set.
+3. Writes a throwaway `.dev.vars` there with invented values and `ALLOW_SAMPLE_SEED=true`. The only provider set up is a stand-in for an AI service on this computer (port base plus 3), which answers only while a test runs it (`harness/fakeAi.ts`).
 4. For each screen width: applies every migration to a fresh database, starts `wrangler dev --local`, calls `POST /v1/dev/seed`, then plants what the tests look for (`harness/plant.ts` through the Worker's routes, `fixtures/plant.sql` for rows no route can make).
 5. Stops the Workers and deletes the folder when the run ends. (`wrangler dev` itself leaves bundling temp files in `backend/.wrangler/tmp`, which git ignores.)
 
-Each test opens the app with the Worker's address and token in the browser's `localStorage` (`billionaire.backendUrl`, `billionaire.apiToken`), waits for `GET /v1/dataset`, and fails on any page error or console error. Results are read back from the Worker's own API.
+Each test opens the app with the Worker's address and token in the browser's `localStorage` (`passbook.backendUrl`, `passbook.apiToken`), waits for `GET /v1/dataset`, and fails on any page error or console error. Results are read back from the Worker's own API.
 
 ## What is planted
 
@@ -51,4 +51,5 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `layout.spec.ts`: in all three looks, light and dark, five screens have no text below WCAG AA contrast, nothing cut off or overlapping, no sideways scrolling and no control without a name (block U).
 - `looks.spec.ts`: a look's own text sizes are used when it was chosen on another device, and as soon as it is chosen in Settings, without leaving the page.
 - `tabs.spec.ts`: a tab you are not on is out of reach (no drawing, no Tab key, no screen reader), and is as you left it when you return.
+- `assistant.spec.ts`: the assistant adds cash and leaves the entry open, asks for a missing amount, sets a budget through the stand-in AI with a second look before it saves, and leaves a delete to the person. Everything it saved is read back from the Worker.
 - `audit.spec.ts`: the full screen-by-screen check of block U, every screen and sheet in every look and scheme. It only runs with `E2E_AUDIT=1` (`E2E_AUDIT=1 npm run e2e -w @manaclaude/mobile -- audit`), takes about 25 minutes, never fails on a finding, and writes screenshots and `audit.json` per look under `E2E_OUT_DIR/audit/`. `harness/audit.ts` holds the checks both use.

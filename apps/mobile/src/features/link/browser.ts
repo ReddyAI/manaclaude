@@ -1,14 +1,17 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
+import { OLD_NAME } from '../../data/backend/oldName';
 
 /**
  * Opens a provider's page (the Kite login, the SnapTrade portal) in an
  * in-app browser on the phone. When the Worker's callback sends the browser
- * to billionaire://link, the browser closes and the app gets the result.
+ * to this address, the browser closes and the app gets the result. The app
+ * answers to both of its names; a Worker from before the rename only sends the
+ * browser back to the old one, so that is the one asked for.
  * (The web build uses browser.web.ts.)
  */
 export function linkReturnUrl(): string {
-  return Linking.createURL('link');
+  return Linking.createURL('link', { scheme: OLD_NAME });
 }
 
 export async function openLinkPage(

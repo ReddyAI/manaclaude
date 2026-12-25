@@ -110,7 +110,7 @@ export interface SimplefinLinkRequest {
 /** POST /v1/link/snaptrade/start and /v1/link/zerodha_kite/start */
 export interface BrowserLinkRequest {
   connectionId?: Id;
-  /** Where the browser goes when it is done: billionaire://... on the phone, the web app's address on the web. */
+  /** Where the browser goes when it is done: passbook://... on the phone, the web app's address on the web. */
   returnUrl?: string;
 }
 export interface BrowserLinkResponse {

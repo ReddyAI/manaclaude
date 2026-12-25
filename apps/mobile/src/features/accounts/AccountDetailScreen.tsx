@@ -1,4 +1,3 @@
-import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -8,6 +7,7 @@ import { Badge } from '../../design/components/Controls';
 import { EmptyState } from '../../design/components/Decor';
 import { HStack, ListInset, VStack } from '../../design/components/Layout';
 import { Button } from '../../design/components/Button';
+import { List } from '../../design/components/List';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
@@ -101,7 +101,7 @@ export function AccountDetailScreen() {
       testID="screen-account"
     >
       <ListInset>
-        <FlashList
+        <List
           data={items}
           keyExtractor={(i) => i.key}
           getItemType={(i) => i.type}

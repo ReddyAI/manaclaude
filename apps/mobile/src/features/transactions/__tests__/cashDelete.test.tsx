@@ -293,7 +293,7 @@ describe('cash balances on the device', () => {
         amount: 500,
         direction: 'expense',
         categoryId: 'cat_dining',
-        note: '',
+        name: '',
       },
     );
     expect(out.accounts.find((a) => a.id === wallet.id)!.balance).toBe(0);

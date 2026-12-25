@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Platform, Pressable, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedStyle,
@@ -13,6 +13,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { haptic } from '../../haptics';
 import { Text } from '../Text';
 import { arcPath, areaPath, bandPath, extent, linePath, slotAt, toPoints } from './paths';
+import { Press } from '../Press';
 
 /**
  * Chart wrapper and charts. Colours, sizes and motion come from the theme;
@@ -428,7 +429,7 @@ export function BarChart({
       {onSelect ? (
         <View style={styles.barTargets}>
           {data.map((d, i) => (
-            <Pressable
+            <Press
               key={d.label}
               onPress={() => {
                 haptic('selection');

@@ -60,7 +60,7 @@ blocks the operation and needs investigation; there is no force-drain button.
      sampled or expired logs cannot rule out affected rows. This does not block a
      backup or claim that historical check 3c passed.
    - `Maintenance off`, after the encrypted upload and all checks succeed.
-3. On the run's **Summary**, find **Artifacts → billionaire-backup-encrypted** and
+3. On the run's **Summary**, find **Artifacts → passbook-backup-encrypted** and
    download it **within seven days**. GitHub gives you a ZIP: open it and keep the
    single **backup.enc** file on storage you control. Keep its password in your
    password manager. The runner prints `encryptedBytes` and `encryptedSha256` for
@@ -198,7 +198,7 @@ origin with your existing ones. Run each block in order.
 ```bash
 set -euo pipefail
 umask 077
-export RECOVERY_PRIVATE_ROOT="/Volumes/BillionaireRecovery/production-$(date -u +%Y%m%dT%H%M%SZ)"
+export RECOVERY_PRIVATE_ROOT="/Volumes/PassbookRecovery/production-$(date -u +%Y%m%dT%H%M%SZ)"
 export RECOVERY_DATABASE_ID="COPY-EXISTING-PRODUCTION-D1-UUID"
 export RECOVERY_API_ORIGIN="https://manaclaude-api.YOUR-SUBDOMAIN.workers.dev"
 mkdir -m 700 "$RECOVERY_PRIVATE_ROOT"

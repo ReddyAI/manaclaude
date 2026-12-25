@@ -1,4 +1,3 @@
-import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -13,6 +12,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { EmptyState } from '../../design/components/Decor';
 import { Hero } from '../../design/components/Hero';
 import { ListInset } from '../../design/components/Layout';
+import { List } from '../../design/components/List';
 import { MoneyText } from '../../design/components/MoneyText';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
@@ -93,7 +93,7 @@ export function CategoryTransactionsScreen() {
       testID="screen-cash-flow-category"
     >
       <ListInset>
-        <FlashList
+        <List
           data={items}
           keyExtractor={(i) => i.key}
           getItemType={(i) => i.type}

@@ -2,17 +2,23 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Invented values only. Nothing here is a real key, and no provider key is set. */
+/** Invented values only. Nothing here is a real key. */
 export const E2E_TOKEN = 'e2e-invented-app-token-0001';
 
 /** The local Worker's key for saved connection credentials (invented). */
 export const E2E_CREDENTIALS_SECRET = 'e2e-invented-credentials-secret-0001';
+
+/** Where a test can put a stand-in for an AI service (harness/fakeAi.ts). */
+export const AI_PORT = Number(process.env.E2E_PORT_BASE ?? 8790) + 3;
 
 const DEV_VARS = [
   `APP_API_TOKEN=${E2E_TOKEN}`,
   `CREDENTIALS_SECRET=${E2E_CREDENTIALS_SECRET}`,
   'MCP_OWNER_PASSWORD=e2e-invented-owner-password',
   'ALLOW_SAMPLE_SEED=true',
+  // Used only once a test picks this service in Settings. Nothing listens there otherwise.
+  `OPENAI_BASE_URL=http://127.0.0.1:${AI_PORT}`,
+  'OPENAI_API_KEY=e2e-invented-ai-key-0001',
   '',
 ].join('\n');
 

@@ -142,6 +142,7 @@ export function BulkBar({
         icon="download"
         accessibilityLabel={`${SAVE_LABEL} the selected transactions as a spreadsheet`}
         onPress={() => void saveCsv()}
+        yours
         testID="bulk-export"
       />
     </ChipRow>

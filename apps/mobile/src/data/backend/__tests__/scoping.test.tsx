@@ -40,8 +40,8 @@ const sampleNames = createSampleData().accounts.map((a) => a.name);
 let backend: ReturnType<typeof fakeBackend>;
 
 async function open(url: string, token: string): Promise<void> {
-  await AsyncStorage.setItem('billionaire.backendUrl', url);
-  secrets.set('billionaire.apiToken', token);
+  await AsyncStorage.setItem('passbook.backendUrl', url);
+  secrets.set('passbook.apiToken', token);
   await act(async () => {
     await startBackend();
   });
@@ -85,7 +85,7 @@ describe('data on screen belongs to the selected backend', () => {
     expect(names()).toEqual(sampleNames);
     expect(getBackendStatus()).toMatchObject({ mode: 'sample', loading: false, error: null });
     expect(files.has(CACHE_FILE)).toBe(false);
-    expect(secrets.has('billionaire.apiToken')).toBe(false);
+    expect(secrets.has('passbook.apiToken')).toBe(false);
   });
 
   it("does not let the old backend's late answer replace the new backend's data", async () => {
@@ -160,7 +160,7 @@ describe('data on screen belongs to the selected backend', () => {
     // The same file under another backend's scope is not shown.
     resetBackendForTests();
     setFinance(createSampleData());
-    await AsyncStorage.setItem('billionaire.backendScope', 'another-backend');
+    await AsyncStorage.setItem('passbook.backendScope', 'another-backend');
     await open(URL_B, 'token-b');
     expect(names()).toEqual(sampleNames);
     expect(getBackendStatus().mode).toBe('sample');

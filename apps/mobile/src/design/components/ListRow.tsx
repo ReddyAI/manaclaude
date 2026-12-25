@@ -23,6 +23,8 @@ export interface ListRowProps {
   dimmed?: boolean;
   /** Tints the row that is open beside the list. */
   selected?: boolean;
+  /** Checks the row that is picked, in a list to pick one from. */
+  chosen?: boolean;
   /** A lower row, for a long list of short names to pick from. */
   dense?: boolean;
   accessibilityLabel?: string;
@@ -34,7 +36,8 @@ export function ListRow({
   title,
   subtitle,
   leading,
-  trailing,
+  chosen = false,
+  trailing = chosen ? <Icon name="check" size="sm" tone="accent" /> : undefined,
   trailingCaption,
   onPress,
   onLongPress,
@@ -79,7 +82,8 @@ export function ListRow({
       onLongPress={onLongPress}
       pressHaptic="tap"
       accessibilityLabel={accessibilityLabel ?? title}
-      accessibilityState={selected ? { selected } : undefined}
+      accessibilityState={selected || chosen ? { selected: true } : undefined}
+      reach={{ id: testID }}
     >
       {content}
     </PressableRow>

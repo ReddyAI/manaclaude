@@ -99,7 +99,7 @@ export type SettingsPatch = { [K in PlainKey]?: Settings[K] } & {
   moneyPolicies?: Partial<MoneyPolicies>;
 };
 
-const PENDING_KEY = 'billionaire.pendingSettings';
+const PENDING_KEY = 'passbook.pendingSettings';
 const SEND_DELAY_MS = 600;
 
 /** Changes made here that the backend has not confirmed yet, and which backend they are for. */

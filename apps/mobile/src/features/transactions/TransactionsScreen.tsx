@@ -1,4 +1,4 @@
-import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import type { FlashListRef } from '@shopify/flash-list';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
@@ -15,6 +15,7 @@ import { Chip, TextField } from '../../design/components/Controls';
 import { EmptyState } from '../../design/components/Decor';
 import { Icon } from '../../design/components/Icon';
 import { HStack, ListInset } from '../../design/components/Layout';
+import { List } from '../../design/components/List';
 import { MoneyText } from '../../design/components/MoneyText';
 import { PressableScale } from '../../design/components/PressableScale';
 import { Screen } from '../../design/components/Screen';
@@ -393,7 +394,7 @@ export function TransactionsScreen({
       ) : (
         <>
           <ListInset>
-            <FlashList
+            <List
               ref={list}
               data={items}
               extraData={picked}

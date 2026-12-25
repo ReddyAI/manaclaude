@@ -46,6 +46,7 @@ import {
   providerStatus,
   type AiDeps,
 } from '../ai/provider';
+import { assistantStepSchema, nextAssistantStep } from '../ai/assistant';
 import { answerQuestion, askSchema } from '../ai/jobs/ask';
 import { JOBS, runJob, type JobName } from '../ai/jobs';
 import { listRecaps } from '../ai/jobs/recap';
@@ -934,6 +935,9 @@ export function createApp(deps: AppDeps = {}) {
       ),
     });
   });
+  app.post('/v1/assistant/step', async (c) =>
+    c.json(await nextAssistantStep(c.env, await body(c, assistantStepSchema), c.get('deps'))),
+  );
   app.get('/v1/alerts', async (c) => {
     // ?dismissed=1 lists the dismissed ones instead, newest dismissal first.
     const dismissed = c.req.query('dismissed') === '1';

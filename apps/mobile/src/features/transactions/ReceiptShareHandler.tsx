@@ -43,7 +43,7 @@ export function receiptTargets(
 }
 
 /**
- * Android share sheet: share a photo from the gallery or camera app to Billionaire
+ * Android share sheet: share a photo from the gallery or camera app to Passbook
  * and this sheet asks which purchase it belongs to. Mounted once in the root
  * layout. The share plugin is switched on for Android only (see app.json).
  */

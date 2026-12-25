@@ -210,6 +210,7 @@ export function ImportScreen() {
                 variant={file ? 'secondary' : 'primary'}
                 loading={busy === 'pick'}
                 onPress={() => void flow.pick()}
+                yours
                 testID="import-pick"
               />
             </HStack>

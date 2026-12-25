@@ -149,6 +149,7 @@ export function OrdersScreen() {
               loading={importing !== null}
               disabled={importing !== null}
               onPress={() => void choose()}
+              yours
               testID="orders-choose-file"
             />
           </HStack>

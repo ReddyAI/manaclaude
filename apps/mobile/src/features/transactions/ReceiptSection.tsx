@@ -71,6 +71,7 @@ export function ReceiptSection({
                 variant="secondary"
                 size="sm"
                 onPress={() => void attach(source)}
+                yours
                 testID={`receipt-${source}`}
               />
             ))}

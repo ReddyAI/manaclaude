@@ -170,7 +170,7 @@ describe('scanning a code into a new pass', () => {
     await press('pass-scan');
     expect(mockCamera.request).not.toHaveBeenCalled();
     expect(screen.getByTestId('pass-scan-denied').props.children).toBe(
-      'Billionaire is not allowed to use the camera. Allow it in Settings, then try again, or type the number instead.',
+      'Passbook is not allowed to use the camera. Allow it in Settings, then try again, or type the number instead.',
     );
     expect(screen.queryByTestId('pass-camera')).toBeNull();
     await press('pass-scan-settings');

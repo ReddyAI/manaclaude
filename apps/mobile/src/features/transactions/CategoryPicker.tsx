@@ -4,7 +4,6 @@ import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { TextField } from '../../design/components/Controls';
 import { Avatar, IconBadge } from '../../design/components/Decor';
-import { Icon } from '../../design/components/Icon';
 import { VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { SheetRows } from '../../design/components/SheetActions';
@@ -106,9 +105,7 @@ export function CategoryPicker({
                 key={p.id}
                 title={p.name}
                 leading={<Avatar label={p.name} color={p.color} size="sm" />}
-                trailing={
-                  p.id === selectedId ? <Icon name="check" size="sm" tone="accent" /> : undefined
-                }
+                chosen={p.id === selectedId}
                 dense
                 onPress={() => onPickPerson?.(p)}
                 testID={`category-person-${p.id}`}
@@ -124,9 +121,7 @@ export function CategoryPicker({
                 <ListRow
                   title={c.name}
                   leading={<IconBadge icon={c.icon} color={c.color} size="sm" />}
-                  trailing={
-                    c.id === selectedId ? <Icon name="check" size="sm" tone="accent" /> : undefined
-                  }
+                  chosen={c.id === selectedId}
                   dense
                   onPress={() => onPick(c)}
                   testID={`category-${c.id}`}

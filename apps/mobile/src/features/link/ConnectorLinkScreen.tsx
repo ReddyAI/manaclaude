@@ -6,6 +6,7 @@ import { Card } from '../../design/components/Card';
 import { Switch } from '../../design/components/Controls';
 import { EmptyState } from '../../design/components/Decor';
 import { HStack, VStack } from '../../design/components/Layout';
+import { Private } from '../../design/components/Private';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { NeedsBackend } from '../backend/NeedsBackend';
@@ -98,63 +99,65 @@ export function ConnectorLinkScreen({
 
   return (
     <Screen title={title} back="/link" width="narrow" testID={`screen-link-${connector}`}>
-      {!Flow || !def || def.availability === 'unavailable' ? (
-        <Card>
-          <EmptyState
-            icon="lock"
-            title="Not available"
-            message={def?.reason ?? 'This connector cannot be linked from the app.'}
+      <Private>
+        {!Flow || !def || def.availability === 'unavailable' ? (
+          <Card>
+            <EmptyState
+              icon="lock"
+              title="Not available"
+              message={def?.reason ?? 'This connector cannot be linked from the app.'}
+            />
+          </Card>
+        ) : !isBackendReady(config) ? (
+          <NeedsBackend why="Logins are kept and synced by your backend." />
+        ) : linked && reviewing.length > 0 ? (
+          <AccountMappingStep
+            key={reviewing[0]}
+            connectionId={reviewing[0]!}
+            connectorId={connector}
+            onDone={() => setReviewing((r) => r.slice(1))}
           />
-        </Card>
-      ) : !isBackendReady(config) ? (
-        <NeedsBackend why="Logins are kept and synced by your backend." />
-      ) : linked && reviewing.length > 0 ? (
-        <AccountMappingStep
-          key={reviewing[0]}
-          connectionId={reviewing[0]!}
-          connectorId={connector}
-          onDone={() => setReviewing((r) => r.slice(1))}
-        />
-      ) : linked ? (
-        <SyncStep connectionIds={linked.ids} repaired={linked.repaired} />
-      ) : (
-        <>
-          {plan ? (
-            <Card tone="sunken">
-              <Text variant="body">{`${connection?.institutionName}: ${plan.instructions}`}</Text>
-            </Card>
-          ) : null}
-          {canAttach ? (
-            <Card tone="sunken">
-              <HStack gap="sm" align="center" justify="space-between">
-                <VStack gap="xxs" flex={1}>
-                  <Text variant="body">Attach to accounts I already have</Text>
-                  <Text variant="caption" tone="faint">
-                    {attach
-                      ? 'After you sign in, choose which of your accounts each bank account fills, and from which day. Nothing syncs until you do.'
-                      : 'Off: every bank account of this login becomes a new account.'}
-                  </Text>
-                </VStack>
-                <Switch
-                  value={attach}
-                  onValueChange={setAttach}
-                  accessibilityLabel="Attach to accounts I already have"
-                  testID="link-attach"
-                />
-              </HStack>
-            </Card>
-          ) : null}
-          <Flow
-            connector={connector}
-            connectionId={connectionId}
-            reviewAccounts={canAttach && attach}
-            onLinked={(ids, repaired) => {
-              if (canAttach && attach) setReviewing(ids);
-              setLinked({ ids, repaired });
-            }}
-          />
-        </>
-      )}
+        ) : linked ? (
+          <SyncStep connectionIds={linked.ids} repaired={linked.repaired} />
+        ) : (
+          <>
+            {plan ? (
+              <Card tone="sunken">
+                <Text variant="body">{`${connection?.institutionName}: ${plan.instructions}`}</Text>
+              </Card>
+            ) : null}
+            {canAttach ? (
+              <Card tone="sunken">
+                <HStack gap="sm" align="center" justify="space-between">
+                  <VStack gap="xxs" flex={1}>
+                    <Text variant="body">Attach to accounts I already have</Text>
+                    <Text variant="caption" tone="faint">
+                      {attach
+                        ? 'After you sign in, choose which of your accounts each bank account fills, and from which day. Nothing syncs until you do.'
+                        : 'Off: every bank account of this login becomes a new account.'}
+                    </Text>
+                  </VStack>
+                  <Switch
+                    value={attach}
+                    onValueChange={setAttach}
+                    accessibilityLabel="Attach to accounts I already have"
+                    testID="link-attach"
+                  />
+                </HStack>
+              </Card>
+            ) : null}
+            <Flow
+              connector={connector}
+              connectionId={connectionId}
+              reviewAccounts={canAttach && attach}
+              onLinked={(ids, repaired) => {
+                if (canAttach && attach) setReviewing(ids);
+                setLinked({ ids, repaired });
+              }}
+            />
+          </>
+        )}
+      </Private>
     </Screen>
   );
 }

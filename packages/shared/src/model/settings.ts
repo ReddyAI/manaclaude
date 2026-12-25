@@ -88,7 +88,7 @@ export const DEFAULT_PLANNING: PlanningAssumptions = {
 };
 
 /**
- * An answer to the first-run survey, "What do you want Billionaire to help
+ * An answer to the first-run survey, "What do you want Passbook to help
  * with?". The answers order the dashboard's cards.
  */
 export type DashboardGoal =

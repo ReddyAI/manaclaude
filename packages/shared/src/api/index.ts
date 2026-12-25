@@ -946,6 +946,42 @@ export interface AskResponse {
   answer: string;
 }
 
+/** One thing the assistant does on the page in front of you. */
+export interface AssistantStep {
+  do: 'tap' | 'type' | 'enter' | 'open' | 'back' | 'scroll' | 'wait';
+  /** The number of the control on the page, for tap, type and enter. */
+  on: number | null;
+  /** What to type, the id of the page to open, or "up" or "down" for scroll. */
+  text: string | null;
+}
+
+/**
+ * POST /v1/assistant/step: the next steps towards what was asked, worked out
+ * from the page in front. The app carries them out and asks again with the
+ * page as it is then.
+ */
+export interface AssistantStepRequest {
+  /** What you asked for, in your words. */
+  goal: string;
+  /** What happened so far, oldest first. */
+  log: string[];
+  page: { title: string; sheet: boolean; text: string };
+  /** The pages it can open. */
+  places: { id: string; about: string }[];
+  /** Your own day and time, such as "Friday 2026-12-25, 14:05". */
+  now: string;
+}
+
+export interface AssistantStepResponse {
+  /** `ask` waits for an answer, `done` and `stuck` end it. */
+  status: 'working' | 'ask' | 'done' | 'stuck';
+  /** Shown to you: what it is doing, its question, or how it ended. */
+  say: string;
+  /** Answers to pick from when it asks. */
+  choices: string[];
+  steps: AssistantStep[];
+}
+
 export type AlertType = 'duplicate' | 'unusual' | 'price_increase';
 
 export interface Alert {

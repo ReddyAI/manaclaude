@@ -1,11 +1,12 @@
-import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import type { FlashListRef } from '@shopify/flash-list';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { formatShortDate, type Category, type Id, type Transaction } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Icon } from '../../design/components/Icon';
+import { List } from '../../design/components/List';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import type { Lookups } from '../../data/selectors';
@@ -24,6 +25,7 @@ import {
 } from './display';
 import { moveHighlight, TABLE_SHORTCUTS, type TableKeyAction } from './tableKeys';
 import { useTableKeys } from './useTableKeys';
+import { Press } from '../../design/components/Press';
 
 /**
  * Spreadsheet-style table for wide screens: resizable columns (drag a header
@@ -107,14 +109,14 @@ const TableRow = memo(function TableRow({
   const { theme } = useUnistyles();
   const { txn, transfer, part, person, about, neutral } = row;
   return (
-    <Pressable
+    <Press
       onPress={() => onOpen(txn)}
       style={styles.row(selected, highlighted, both)}
       accessibilityLabel={row.title}
       accessibilityState={{ selected: highlighted }}
       testID={`txn-${txn.id}`}
     >
-      <Pressable
+      <Press
         onPress={() => onToggle(row.key)}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: selected }}
@@ -124,7 +126,7 @@ const TableRow = memo(function TableRow({
         <View style={styles.checkbox(selected)}>
           {selected ? <Icon name="check" size="xs" tone="onAccent" /> : null}
         </View>
-      </Pressable>
+      </Press>
       <View style={styles.cell(widths.date)}>
         <Text variant="body" tone="muted" numeric numberOfLines={1}>
           {formatShortDate(txn.date)}
@@ -182,7 +184,7 @@ const TableRow = memo(function TableRow({
       {txn.reviewed ? (
         <View style={styles.checkCell} />
       ) : (
-        <Pressable
+        <Press
           onPress={() => {
             haptic('confirm');
             setReviewed(txn.id, true);
@@ -193,9 +195,9 @@ const TableRow = memo(function TableRow({
           testID={`table-review-${txn.id}`}
         >
           <Icon name="check" size="sm" tone="muted" />
-        </Pressable>
+        </Press>
       )}
-    </Pressable>
+    </Press>
   );
 }, sameProps);
 
@@ -336,7 +338,7 @@ export function TransactionsTable({
   return (
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
-        <Pressable
+        <Press
           onPress={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.key)))}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: allSelected }}
@@ -346,7 +348,7 @@ export function TransactionsTable({
           <View style={styles.checkbox(allSelected)}>
             {allSelected ? <Icon name="check" size="xs" tone="onAccent" /> : null}
           </View>
-        </Pressable>
+        </Press>
         {COLUMNS.map((c) => (
           <View key={c.key} style={styles.cell(widths[c.key], c.align, c.key === 'name')}>
             <Text variant="caption" tone="muted" numberOfLines={1}>
@@ -361,7 +363,7 @@ export function TransactionsTable({
         ))}
         {/* Over the column of review buttons; it keeps its width where there is no keyboard. */}
         {Platform.OS === 'web' ? (
-          <Pressable
+          <Press
             onPress={() => setHelp(true)}
             accessibilityRole="button"
             accessibilityLabel="Keyboard shortcuts"
@@ -369,12 +371,12 @@ export function TransactionsTable({
             testID="table-shortcuts"
           >
             <Icon name="keyboard" size="sm" tone="muted" />
-          </Pressable>
+          </Press>
         ) : (
           <View style={styles.checkCell} />
         )}
       </View>
-      <FlashList
+      <List
         ref={listRef}
         data={rows}
         extraData={highlight}

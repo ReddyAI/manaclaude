@@ -126,17 +126,19 @@ export function TransactionDetailSheet({
     current !== null &&
     (current.amount < 0 || reportTreatment(current, lookups.treatment).kind === 'spending');
   const account = current ? lookups.accountsById.get(current.accountId) : undefined;
-  const bank = current ? bankText(current) : null;
+  // Cash you typed in has no bank behind it, and all of it is yours.
+  const byHand = current !== null && isHandEnteredCash(current, data);
+  const bank = current && !byHand ? bankText(current) : null;
   const whole = current?.splitParentId
     ? lookups.transactionsById.get(current.splitParentId)
     : undefined;
-  const edited = current ? editedText(current) : null;
+  const edited = current && !byHand ? editedText(current) : null;
   const canRepeat =
     current !== null &&
     current.categoryId !== null &&
     !current.isSplitParent &&
     !current.splitParentId &&
-    isHandEnteredCash(current, data);
+    byHand;
   const repeat = () => {
     if (!current?.categoryId) return;
     haptic('confirm');
@@ -145,7 +147,7 @@ export function TransactionDetailSheet({
       amount: Math.abs(current.amount),
       direction: current.amount < 0 ? 'expense' : 'income',
       categoryId: current.categoryId,
-      note: current.name,
+      name: current.name,
     });
     setAgain(current.id);
   };

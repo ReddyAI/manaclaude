@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
-import { View } from 'react-native';
-import { currencyInfo, todayLocal, type Category } from '@manaclaude/shared';
+import { useMemo, useRef, useState } from 'react';
+import { View, type ViewInstance } from 'react-native';
+import { formatDayHeader, todayLocal, type Category, type CurrencyCode } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button, IconButton } from '../../design/components/Button';
 import { useWide } from '../../design/components/Columns';
-import { SegmentedControl } from '../../design/components/Controls';
+import { SegmentedControl, TextField } from '../../design/components/Controls';
+import { DateField } from '../../design/components/DateField';
 import { EmptyState, IconBadge } from '../../design/components/Decor';
 import { Icon } from '../../design/components/Icon';
 import { HStack, VStack } from '../../design/components/Layout';
@@ -13,13 +14,17 @@ import { PressableScale } from '../../design/components/PressableScale';
 import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
+import { useReach } from '../../design/reach';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { addCashTransaction } from './actions';
 import {
+  cashCurrencies,
   PAD_KEYS,
+  PAD_LABELS,
   padAmount,
   padDisplay,
+  padKeysFor,
   padReduce,
   pickCashAccount,
   quickAddCategories,
@@ -32,9 +37,10 @@ import {
 const TILES_IN_ROW = 3;
 
 /**
- * Cash quick-add: the + button opens a number pad first, then the category.
- * It goes to the default cash account in the display currency (USD or INR;
- * Both and Native use the main currency). It floats on Home and Transactions,
+ * Cash quick-add: the + button opens a number pad first, then the category,
+ * which saves it. The day, a name and a note can be left as they are. It goes
+ * to the default cash account in the display currency (USD or INR; Both and
+ * Native use the main currency), or the other one if you switch. It floats on Home and Transactions,
  * above the bottom bar, which leaves room for the phone's own strip. While you
  * review it is gone, so it never covers a check button. On a wide screen the
  * button is in the sidebar instead.
@@ -84,7 +90,10 @@ export function SidebarCashButton() {
 export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const data = useFinance();
   const { displayCurrencyMode, primaryCurrency } = useSettings();
-  const currency = quickAddCurrency(displayCurrencyMode, primaryCurrency);
+  const [picked, setPicked] = useState<CurrencyCode | null>(null);
+  const usual = quickAddCurrency(displayCurrencyMode, primaryCurrency);
+  const currency = picked ?? usual;
+  const currencies = useMemo(() => cashCurrencies(data.accounts, usual), [data.accounts, usual]);
   const account = useMemo(
     () => pickCashAccount(data.accounts, currency),
     [data.accounts, currency],
@@ -92,9 +101,13 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
   const [step, setStep] = useState<'amount' | 'category'>('amount');
   const [value, setValue] = useState('');
   const [direction, setDirection] = useState<CashDirection>('expense');
+  const today = todayLocal();
+  const [date, setDate] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [note, setNote] = useState<string | null>(null);
   const categories = useMemo(
-    () => quickAddCategories(data, direction, todayLocal()),
-    [data, direction],
+    () => quickAddCategories(data, direction, today),
+    [data, direction, today],
   );
   const amount = padAmount(value, currency);
 
@@ -102,6 +115,10 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
     setStep('amount');
     setValue('');
     setDirection('expense');
+    setPicked(null);
+    setDate(null);
+    setName('');
+    setNote(null);
   };
   const close = () => {
     onClose();
@@ -115,6 +132,9 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
       amount,
       direction,
       categoryId: category.id,
+      date: date ?? today,
+      name,
+      notes: note ?? undefined,
     });
     haptic('confirm');
     close();
@@ -127,7 +147,21 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
       title={step === 'amount' ? 'Add cash' : 'Pick a category'}
       footer={
         account && step === 'amount' ? (
-          <SheetActions>
+          <SheetActions
+            aside={
+              note === null ? (
+                <Button
+                  label="Note"
+                  icon="pencil"
+                  size="lg"
+                  variant="secondary"
+                  accessibilityLabel="Add a note"
+                  onPress={() => setNote('')}
+                  testID="cash-note-add"
+                />
+              ) : null
+            }
+          >
             <Button
               label="Choose category"
               onPress={() => setStep('category')}
@@ -151,7 +185,7 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
         <VStack gap="md">
           <VStack gap="xxs" align="center">
             <Text variant="caption" tone="muted">
-              {`${account.name} · ${currencyInfo(currency).code}`}
+              {`${account.name} · ${currency}`}
             </Text>
             <HStack gap="sm">
               {step === 'category' ? (
@@ -160,6 +194,7 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
                   onPress={() => setStep('amount')}
                   accessibilityLabel="Back to amount"
                   size="sm"
+                  testID="cash-back"
                 />
               ) : null}
               <Text
@@ -173,20 +208,82 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
                 {`${direction === 'income' ? '+' : ''}${padDisplay(value, currency)}`}
               </Text>
             </HStack>
+            {step === 'category' ? (
+              <Text variant="caption" tone="muted" align="center" testID="cash-details">
+                {[formatDayHeader(date ?? today, today), name.trim(), note?.trim()]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            ) : null}
           </VStack>
 
           {step === 'amount' ? (
             <>
-              <SegmentedControl
-                accessibilityLabel="Money out or in"
-                value={direction}
-                onChange={setDirection}
-                options={[
-                  { value: 'expense', label: 'Spent' },
-                  { value: 'income', label: 'Received' },
-                ]}
+              <HStack gap="sm">
+                <View style={styles.half}>
+                  <SegmentedControl
+                    accessibilityLabel="Money out or in"
+                    value={direction}
+                    onChange={setDirection}
+                    options={[
+                      { value: 'expense', label: 'Spent' },
+                      { value: 'income', label: 'Received' },
+                    ]}
+                  />
+                </View>
+                {currencies.length > 1 ? (
+                  <View style={styles.currency(currencies.length)}>
+                    <SegmentedControl
+                      accessibilityLabel="Wallet"
+                      value={currency}
+                      onChange={(c) => {
+                        setPicked(c);
+                        // Another currency may have no cents.
+                        setValue('');
+                      }}
+                      options={currencies.map((c) => ({ value: c, label: c }))}
+                    />
+                  </View>
+                ) : null}
+              </HStack>
+              <HStack gap="sm" align="flex-end">
+                <View style={styles.half}>
+                  <DateField
+                    label="Date"
+                    value={date ?? today}
+                    onChange={setDate}
+                    max={today}
+                    recent
+                    testID="cash-date"
+                  />
+                </View>
+                <View style={styles.half}>
+                  <TextField
+                    label="What for"
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="Optional"
+                    maxLength={200}
+                    autoCapitalize="sentences"
+                    testID="cash-name"
+                  />
+                </View>
+              </HStack>
+              {note === null ? null : (
+                <TextField
+                  label="Note"
+                  value={note}
+                  onChangeText={setNote}
+                  maxLength={2000}
+                  autoFocus={note === ''}
+                  testID="cash-note"
+                />
+              )}
+              <NumberPad
+                shown={padDisplay(value, currency)}
+                keysFor={(text) => padKeysFor(value, text, currency)}
+                onKey={press}
               />
-              <NumberPad onKey={press} />
             </>
           ) : (
             <View style={styles.grid}>
@@ -198,6 +295,7 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
                   accessibilityLabel={c.name}
                   testID={`cash-category-${c.id}`}
                   containerStyle={styles.tile}
+                  reach={{ saves: true }}
                 >
                   <View style={styles.categoryTile}>
                     <IconBadge icon={c.icon} color={c.color} />
@@ -222,9 +320,27 @@ export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onCl
   );
 }
 
-function NumberPad({ onKey }: { onKey: (key: PadKey) => void }) {
+function NumberPad({
+  shown,
+  keysFor,
+  onKey,
+}: {
+  /** The amount so far. */
+  shown: string;
+  /** The keys, by their labels, that turn it into another amount. */
+  keysFor: (text: string) => string[];
+  onKey: (key: PadKey) => void;
+}) {
+  const pad = useRef<ViewInstance>(null);
+  useReach(pad, () => ({
+    kind: 'field',
+    id: 'cash-pad',
+    label: 'Amount',
+    value: shown,
+    keys: keysFor,
+  }));
   return (
-    <View style={styles.pad} accessibilityLabel="Number pad">
+    <View style={styles.pad} accessibilityLabel="Number pad" ref={pad}>
       {PAD_KEYS.map((row, r) => (
         <View key={r} style={styles.padRow}>
           {row.map((key) => (
@@ -232,7 +348,7 @@ function NumberPad({ onKey }: { onKey: (key: PadKey) => void }) {
               key={key}
               onPress={() => onKey(key)}
               pressHaptic="selection"
-              accessibilityLabel={key === 'back' ? 'Delete' : key === '.' ? 'Decimal point' : key}
+              accessibilityLabel={PAD_LABELS[key] ?? key}
               testID={`pad-${key}`}
               containerStyle={styles.cell}
             >
@@ -259,6 +375,8 @@ const styles = StyleSheet.create((theme) => ({
     right: theme.space.lg,
     bottom: theme.space.lg,
   },
+  half: { flex: 1, minWidth: 0 },
+  currency: (choices: number) => ({ width: (theme.size.currencySwitchWidth / 2) * choices }),
   fab: {
     width: theme.size.buttonLg,
     height: theme.size.buttonLg,

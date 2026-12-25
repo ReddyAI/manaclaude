@@ -58,6 +58,6 @@ export const IOS_STEPS = [
   'Open this page in Safari.',
   'Tap the Share button (the square with an arrow pointing up).',
   'Scroll down and tap Add to Home Screen, then tap Add.',
-  'Open Billionaire from its new icon on your home screen.',
+  'Open Passbook from its new icon on your home screen.',
   "Enter your backend address and token again in Settings, Backend. The home-screen app keeps its own storage, separate from Safari's.",
 ] as const;

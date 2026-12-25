@@ -1,6 +1,6 @@
 /**
  * Web build: the provider's page opens in a new tab. The Worker's callback
- * shows "go back to Billionaire" there, and the screen offers a Done button.
+ * shows "go back to Passbook" there, and the screen offers a Done button.
  */
 export function linkReturnUrl(): string | undefined {
   return undefined;

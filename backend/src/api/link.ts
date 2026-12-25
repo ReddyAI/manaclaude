@@ -170,7 +170,7 @@ function publicUrl(env: Env): string {
 function page(c: C, status: 200 | 400, title: string, text: string): Response {
   const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
   return c.html(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Billionaire</title></head><body style="margin:0;padding:32px 20px;font-family:system-ui,sans-serif;background:#000814;color:#e6edf7"><h1 style="font-size:22px;margin:0 0 12px">${esc(title)}</h1><p style="font-size:16px;line-height:1.5;margin:0;color:#a9b4c7">${esc(text)}</p></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Passbook</title></head><body style="margin:0;padding:32px 20px;font-family:system-ui,sans-serif;background:#000814;color:#e6edf7"><h1 style="font-size:22px;margin:0 0 12px">${esc(title)}</h1><p style="font-size:16px;line-height:1.5;margin:0;color:#a9b4c7">${esc(text)}</p></body></html>`,
     status,
     { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
   );
@@ -222,7 +222,7 @@ async function snaptradeUser(c: C): Promise<SnaptradeUser> {
     return { userId: saved.SNAPTRADE_USER_ID, userSecret: saved.SNAPTRADE_USER_SECRET };
   }
   // A random id: SnapTrade only needs it to be unique for this app.
-  const user = await registerSnaptradeUser(contextOf(c, 'snaptrade'), newId('billionaire'));
+  const user = await registerSnaptradeUser(contextOf(c, 'snaptrade'), newId('passbook'));
   await saveCredentials(
     c.env,
     SNAPTRADE_USER_KEY,
@@ -431,7 +431,7 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const linkId = await verifyState(c.env, c.req.query('state'), nowOf(c));
     const session = linkId ? await getSession(c.env, linkId, 'snaptrade', nowOf(c)) : null;
     if (!session) {
-      return page(c, 400, 'This link has expired', 'Go back to Billionaire and start again.');
+      return page(c, 400, 'This link has expired', 'Go back to Passbook and start again.');
     }
     await moveSession(c.env, session.id, ['pending'], 'returned', nowOf(c));
     return backToApp(
@@ -440,7 +440,7 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
       'snaptrade',
       true,
       'Brokerage connected',
-      'Go back to Billionaire and tap Done to finish.',
+      'Go back to Passbook and tap Done to finish.',
     );
   });
 
@@ -520,7 +520,7 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
         c,
         400,
         'This login link has expired',
-        'Go back to Billionaire and tap Reconnect again.',
+        'Go back to Passbook and tap Reconnect again.',
       );
     }
     const requestToken = c.req.query('request_token');
@@ -532,12 +532,12 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
         'zerodha_kite',
         false,
         'Zerodha login was cancelled',
-        'Nothing changed. Try again from Billionaire.',
+        'Nothing changed. Try again from Passbook.',
       );
     }
     // Single use: a replayed callback finds the session already taken.
     if (!(await moveSession(c.env, session.id, ['pending'], 'returned', now))) {
-      return page(c, 400, 'This login link was already used', 'Go back to Billionaire.');
+      return page(c, 400, 'This login link was already used', 'Go back to Passbook.');
     }
     try {
       requireConfigured(c.env, 'zerodha_kite');
@@ -559,14 +559,14 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
         'zerodha_kite',
         true,
         'Zerodha is connected',
-        'Go back to Billionaire. It syncs in a moment.',
+        'Go back to Passbook. It syncs in a moment.',
       );
     } catch (e) {
       await endSession(c.env, session.id, 'failed', now);
       const message =
         e instanceof ApiError
           ? e.message
-          : 'Zerodha did not finish the login. Try again from Billionaire.';
+          : 'Zerodha did not finish the login. Try again from Passbook.';
       console.error('Zerodha login failed', e instanceof Error ? e.name : 'error');
       return backToApp(c, session, 'zerodha_kite', false, 'Zerodha login failed', message);
     }
@@ -891,7 +891,7 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const linkId = await verifyState(c.env, c.req.query('state'), now);
     const session = linkId ? await getSession(c.env, linkId, 'enable_banking', now) : null;
     if (!session) {
-      return page(c, 400, 'This bank link has expired', 'Go back to Billionaire and start again.');
+      return page(c, 400, 'This bank link has expired', 'Go back to Passbook and start again.');
     }
     const code = c.req.query('code');
     if (c.req.query('error') || !code || code.length > 500) {
@@ -902,12 +902,12 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
         'enable_banking',
         false,
         'The bank did not give access',
-        'Nothing changed. Try again from Billionaire.',
+        'Nothing changed. Try again from Passbook.',
       );
     }
     // Single use: a replayed callback finds the session already taken.
     if (!(await moveSession(c.env, session.id, ['pending'], 'returned', now))) {
-      return page(c, 400, 'This bank link was already used', 'Go back to Billionaire.');
+      return page(c, 400, 'This bank link was already used', 'Go back to Passbook.');
     }
     try {
       requireConfigured(c.env, 'enable_banking');
@@ -931,14 +931,14 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
         'enable_banking',
         true,
         'Your bank is connected',
-        'Go back to Billionaire. It syncs in a moment.',
+        'Go back to Passbook. It syncs in a moment.',
       );
     } catch (e) {
       await endSession(c.env, session.id, 'failed', now);
       const message =
         e instanceof ApiError || e instanceof LinkInputError
           ? e.message
-          : 'The bank link did not finish. Try again from Billionaire.';
+          : 'The bank link did not finish. Try again from Passbook.';
       console.error('Enable Banking link failed', e instanceof Error ? e.name : 'error');
       return backToApp(c, session, 'enable_banking', false, 'The bank link failed', message);
     }

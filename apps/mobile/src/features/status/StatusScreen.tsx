@@ -46,6 +46,7 @@ function NotKnown({ answer, link, testID }: { answer: Unknown; link: string; tes
             size="sm"
             variant="secondary"
             onPress={() => open(url)}
+            yours
             testID={`${testID}-open`}
           />
         </HStack>
@@ -141,7 +142,7 @@ export function StatusScreen() {
                   <VStack gap="xs" testID="status-app-newer">
                     <Text variant="bodyStrong">A newer app is ready</Text>
                     <Text variant="body">
-                      {`Built from ${shortSha(check.app.sha)} on ${formatShortDate(check.app.date, status.now.slice(0, 10))}. Open the build while signed in to GitHub, download billionaire-${shortSha(check.app.sha)}.apk under Artifacts, unzip it and install it over this app. Your data stays.`}
+                      {`Built from ${shortSha(check.app.sha)} on ${formatShortDate(check.app.date, status.now.slice(0, 10))}. Open the build while signed in to GitHub, download passbook-${shortSha(check.app.sha)}.apk under Artifacts, unzip it and install it over this app. Your data stays.`}
                     </Text>
                     <HStack>
                       <Button
@@ -149,6 +150,7 @@ export function StatusScreen() {
                         size="sm"
                         variant="secondary"
                         onPress={() => check.app.kind === 'newer' && open(check.app.url)}
+                        yours
                         testID="status-open-build"
                       />
                     </HStack>
@@ -181,6 +183,7 @@ export function StatusScreen() {
                         size="sm"
                         variant="secondary"
                         onPress={() => check.worker.kind === 'behind' && open(check.worker.url)}
+                        yours
                         testID="status-open-changes"
                       />
                     </HStack>

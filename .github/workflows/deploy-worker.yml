@@ -114,7 +114,7 @@ jobs:
         if: always() && steps.backup.outputs.encrypted == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: billionaire-backup-encrypted
+          name: passbook-backup-encrypted
           path: ${{ steps.backup.outputs.encrypted_file }}
           retention-days: 7
           if-no-files-found: error

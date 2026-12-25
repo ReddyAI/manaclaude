@@ -207,7 +207,7 @@ const SHEETS: Sheet[] = [
 ];
 
 const outDir = path.join(
-  process.env.E2E_OUT_DIR ?? path.join(os.tmpdir(), 'billionaire-e2e-results'),
+  process.env.E2E_OUT_DIR ?? path.join(os.tmpdir(), 'passbook-e2e-results'),
   'audit',
 );
 

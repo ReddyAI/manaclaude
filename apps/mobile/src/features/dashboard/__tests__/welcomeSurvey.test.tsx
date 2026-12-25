@@ -51,7 +51,7 @@ describe('first-run survey', () => {
   it('saves the picks in the order picked', async () => {
     const onClose = jest.fn();
     await render(inRoot(<WelcomeSurveySheet visible onClose={onClose} />));
-    expect(screen.getByText('What do you want Billionaire to help with?')).toBeTruthy();
+    expect(screen.getByText('What do you want Passbook to help with?')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('welcome-goal-pay_debt'));
     await fireEvent.press(screen.getByTestId('welcome-goal-track_spending'));
     await fireEvent.press(screen.getByTestId('welcome-goal-budget'));

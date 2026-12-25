@@ -114,7 +114,7 @@ describe('statement import', () => {
     await waitFor(() => expect(screen.getByTestId('import-result')).toBeTruthy());
     expect(commit).toHaveBeenCalledWith('imp_1', { skipLines: [], keepLines: [] });
     expect(screen.getByText('1 added, 0 already there, 0 left out.')).toBeTruthy();
-    expect(await AsyncStorage.getItem('billionaire.pendingImport')).toBeNull();
+    expect(await AsyncStorage.getItem('passbook.pendingImport')).toBeNull();
   });
 
   it('asks for the backend when it is not set', async () => {
@@ -670,7 +670,7 @@ describe('saves that do not go to plan', () => {
     // The answer for the unchanged pair stays; the new pair needs its own.
     expect(screen.getByText('1 possible duplicate needs a choice: keep or skip.')).toBeTruthy();
     expect(disabled('import-confirm')).toBe(true);
-    expect(await AsyncStorage.getItem('billionaire.pendingImport')).toBeNull();
+    expect(await AsyncStorage.getItem('passbook.pendingImport')).toBeNull();
   });
 
   it('reads the file again when History sources changed, and drops earlier keep answers', async () => {
@@ -705,7 +705,7 @@ describe('saves that do not go to plan', () => {
     expect(commit).toHaveBeenCalledTimes(1);
     expect(screen.getByText('1 possible duplicate needs a choice: keep or skip.')).toBeTruthy();
     expect(disabled('import-confirm')).toBe(true);
-    expect(await AsyncStorage.getItem('billionaire.pendingImport')).toBeNull();
+    expect(await AsyncStorage.getItem('passbook.pendingImport')).toBeNull();
   });
 
   it('shows the rows History sources leaves out, apart from errors and dates', async () => {
@@ -818,7 +818,7 @@ describe('saves that do not go to plan', () => {
     await waitFor(() => expect(screen.getByTestId('import-unsure')).toBeTruthy());
     expect(screen.getByText('Not sure this was saved')).toBeTruthy();
     expect(screen.queryByTestId('import-confirm')).toBeNull();
-    expect(JSON.parse((await AsyncStorage.getItem('billionaire.pendingImport'))!)).toMatchObject({
+    expect(JSON.parse((await AsyncStorage.getItem('passbook.pendingImport'))!)).toMatchObject({
       importId: 'imp_1',
       fileName: 'statement.csv',
       scope: getBackendConfig().scope,
@@ -829,7 +829,7 @@ describe('saves that do not go to plan', () => {
     await waitFor(() => expect(screen.getByTestId('import-notice')).toBeTruthy());
     expect(screen.getByTestId('import-notice').props.children).toMatch(/Nothing was saved/);
     expect(screen.getByTestId('import-confirm')).toBeTruthy();
-    expect(await AsyncStorage.getItem('billionaire.pendingImport')).toBeNull();
+    expect(await AsyncStorage.getItem('passbook.pendingImport')).toBeNull();
   });
 
   it('says so while the backend is still saving', async () => {
@@ -846,7 +846,7 @@ describe('saves that do not go to plan', () => {
 
   it('finds an import that was cut off the last time the app was open', async () => {
     await AsyncStorage.setItem(
-      'billionaire.pendingImport',
+      'passbook.pendingImport',
       JSON.stringify({
         scope: getBackendConfig().scope,
         importId: 'imp_7',
@@ -867,7 +867,7 @@ describe('saves that do not go to plan', () => {
 
   it('ignores a cut-off import that belongs to another backend', async () => {
     await AsyncStorage.setItem(
-      'billionaire.pendingImport',
+      'passbook.pendingImport',
       JSON.stringify({
         scope: 'another-backend',
         importId: 'imp_7',
@@ -992,7 +992,7 @@ describe('a new account made by hand', () => {
   });
   const offline = () => new BackendError(0, 'offline', "The backend can't be reached.");
   const stored = async () => {
-    const raw = await AsyncStorage.getItem('billionaire.pendingManualAccount');
+    const raw = await AsyncStorage.getItem('passbook.pendingManualAccount');
     return raw
       ? (JSON.parse(raw) as { scope: string; source: string | null; request: object })
       : null;
@@ -1128,7 +1128,7 @@ describe('a new account made by hand', () => {
 
   it('offers the same request again after the app was closed', async () => {
     await AsyncStorage.setItem(
-      'billionaire.pendingManualAccount',
+      'passbook.pendingManualAccount',
       JSON.stringify({ scope: getBackendConfig().scope, source: null, request: earlier }),
     );
     create.mockResolvedValue(made({ replayed: true }));
@@ -1142,7 +1142,7 @@ describe('a new account made by hand', () => {
 
   it('ignores a request that was stored for another backend', async () => {
     await AsyncStorage.setItem(
-      'billionaire.pendingManualAccount',
+      'passbook.pendingManualAccount',
       JSON.stringify({ scope: 'another-backend', source: null, request: earlier }),
     );
     (manualAccountsSupported as jest.Mock).mockResolvedValue(true);

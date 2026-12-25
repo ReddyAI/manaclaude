@@ -1,0 +1,172 @@
+import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigation/settingsPages';
+
+/** The pages the assistant can open by name, and what each one is for. */
+
+export interface Place {
+  id: string;
+  /** How you would call it, for "open ...". The first one is its title. */
+  names: readonly string[];
+  /** What is there, for the AI to choose by. */
+  about: string;
+  path: string;
+  /** The testID of a button that leads there when it is on the page in front. */
+  via?: string;
+  /** The testID of the button that opens it, for a form on top of the page at `path`. */
+  press?: string;
+}
+
+const page = (
+  id: string,
+  path: string,
+  names: readonly string[],
+  about: string,
+  more: Partial<Place> = {},
+): Place => ({ id, path, names, about, ...more });
+
+const setting = (id: SettingsPage, names: readonly string[], about: string): Place =>
+  page(`settings-${id}`, settingsPath(id), [SETTINGS_PAGES[id], ...names], about, {
+    via: `settings-${id}`,
+  });
+
+export const PLACES: readonly Place[] = [
+  page('home', '/', ['Home', 'dashboard'], 'what is left to spend, bills due, alerts', {
+    via: 'tab-index',
+  }),
+  page(
+    'cash',
+    '/transactions',
+    ['Add cash', 'cash form'],
+    'the form that adds cash spent or received by hand',
+    { press: 'cash-quick-add' },
+  ),
+  page(
+    'transactions',
+    '/transactions',
+    ['Transactions', 'purchases', 'spending list'],
+    'every transaction, with search, filters and changes to many at once',
+    { via: 'tab-transactions' },
+  ),
+  page(
+    'review',
+    '/transactions/review',
+    ['Review', 'transactions to review'],
+    'transactions whose category still needs a look',
+  ),
+  page(
+    'transfers',
+    '/transactions/transfers',
+    ['Possible transfers', 'transfers'],
+    'pairs that may be money moved between own accounts',
+  ),
+  page(
+    'receipts',
+    '/transactions/receipts',
+    ['Receipts to attach', 'receipts'],
+    'scanned receipts without a transaction',
+  ),
+  page(
+    'orders',
+    '/orders',
+    ['Amazon orders', 'orders'],
+    'Amazon orders and the charges they belong to',
+  ),
+  page(
+    'shared',
+    '/shared',
+    ['Shared costs', 'roommates', 'who owes what'],
+    'people who share costs, who owes what, what is always shared',
+    { via: 'link-shared' },
+  ),
+  page(
+    'budgets',
+    '/budgets',
+    ['Budgets', 'budget', 'spending plan'],
+    'a budget for each category and the spending plan',
+    { via: 'tab-budgets' },
+  ),
+  page(
+    'recurring',
+    '/recurring',
+    ['Recurring', 'bills', 'subscriptions'],
+    'bills, subscriptions and income that repeat; the plus adds one',
+    { via: 'tab-recurring' },
+  ),
+  page(
+    'accounts',
+    '/accounts',
+    ['Accounts', 'balances'],
+    'accounts and balances; the plus connects or adds one',
+    { via: 'tab-accounts' },
+  ),
+  page('networth', '/networth', ['Net worth'], 'what is owned and owed, over time', {
+    via: 'tab-networth',
+  }),
+  page(
+    'investments',
+    '/networth/investments',
+    ['Investments', 'holdings', 'stocks', 'portfolio'],
+    'holdings, gains and tax lots',
+    { via: 'link-networth/investments' },
+  ),
+  page(
+    'planning',
+    '/planning',
+    ['Planning', 'goals', 'retirement'],
+    'savings goals and the retirement plan',
+    { via: 'link-planning' },
+  ),
+  page(
+    'reports',
+    '/reports',
+    ['Cash flow', 'reports'],
+    'income and spending by month and by category',
+    { via: 'link-reports' },
+  ),
+  page('month', '/recaps/month', ['Month in review'], 'how a month went'),
+  page('week', '/recaps/weekly', ['Weekly recap'], 'how a week went'),
+  page('alerts', '/alerts', ['Alerts', 'notifications'], 'double charges, price rises and others'),
+  page(
+    'passes',
+    '/passes',
+    ['Gift cards and passes', 'gift cards', 'passes', 'coupons'],
+    'gift cards, coupons, memberships and their codes',
+  ),
+  page('categories', '/categories', ['Categories'], 'categories, their groups, and tags'),
+  page(
+    'rules',
+    '/rules',
+    ['Rules'],
+    'rules that sort transactions by themselves; the plus adds one',
+  ),
+  page('import', '/import', ['Import a statement', 'import'], 'reads a bank statement or CSV file'),
+  page('statements', '/vault', ['Stored statements', 'statements'], 'statement files kept'),
+  page('connect', '/link', ['Add account', 'connect a bank'], 'banks and brokers to connect'),
+  page(
+    'status',
+    '/status',
+    ['Status and updates', 'status', 'updates'],
+    'sync, backups, new builds',
+  ),
+  page('ask', '/ask', ['Ask AI', 'questions'], 'answers questions about spending in words'),
+  page('settings', '/settings', ['Settings'], 'every setting', { via: 'tab-settings' }),
+  setting('appearance', ['look', 'dark mode', 'theme'], 'look, light or dark, haptics'),
+  setting('display', ['currency'], 'currency shown, and what Home shows'),
+  setting('budgets', ['budget settings'], 'flex groups, rollover, retirement'),
+  setting('money', ['money rules'], 'what stays out of spending'),
+  setting('rates', ['rates'], 'the exchange rate used'),
+];
+
+const plain = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export const placeById = (id: string): Place | undefined => PLACES.find((p) => p.id === id);
+
+/** The page called this, whatever small words are around it: "my budgets page". */
+export function placeNamed(text: string): Place | undefined {
+  const wanted = plain(text).replace(/^(?:the |my |up |to )+| (?:page|screen|tab|section)$/g, '');
+  return PLACES.find((p) => p.names.some((n) => plain(n) === wanted));
+}

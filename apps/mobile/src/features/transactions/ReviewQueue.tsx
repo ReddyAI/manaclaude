@@ -1,4 +1,3 @@
-import { FlashList } from '@shopify/flash-list';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import type { Transaction } from '@manaclaude/shared';
@@ -8,6 +7,7 @@ import { ChipRow } from '../../design/components/ChipRow';
 import { Chip } from '../../design/components/Controls';
 import { EmptyState } from '../../design/components/Decor';
 import { ListInset } from '../../design/components/Layout';
+import { List } from '../../design/components/List';
 import { Screen } from '../../design/components/Screen';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
@@ -84,7 +84,7 @@ export function ReviewQueueList() {
         </ChipRow>
       ) : null}
       <ListInset>
-        <FlashList<ReviewItem>
+        <List<ReviewItem>
           data={shown}
           keyExtractor={(i) => i.txn.id}
           contentContainerStyle={styles.listContent}

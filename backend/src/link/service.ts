@@ -92,7 +92,7 @@ export function missingSecretsText(connectorId: string): string {
 /** The Android package name registered with Plaid (app.json). */
 export const ANDROID_PACKAGE = 'com.reddyai.manaclaude';
 /** A fixed, non-personal id for the one person who uses the app. */
-export const OWNER_CLIENT_ID = 'billionaire-owner';
+export const OWNER_CLIENT_ID = 'passbook-owner';
 
 export function plaidEnabled(env: Env): boolean {
   return connectorEnabled(env, 'plaid');

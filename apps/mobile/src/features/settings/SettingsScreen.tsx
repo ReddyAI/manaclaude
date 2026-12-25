@@ -7,6 +7,7 @@ import { useWide } from '../../design/components/Columns';
 import { IconBadge } from '../../design/components/Decor';
 import type { IconName } from '../../design/components/Icon';
 import { ListRow } from '../../design/components/ListRow';
+import { Private } from '../../design/components/Private';
 import { Screen } from '../../design/components/Screen';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
@@ -43,12 +44,16 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
   money: () => <MoneyPoliciesSection />,
   rates: () => <ExchangeRatesSection />,
   ai: () => (
-    <>
+    <Private>
       <AiSection />
       <AssistantsSection />
-    </>
+    </Private>
   ),
-  backend: () => <BackendSection />,
+  backend: () => (
+    <Private>
+      <BackendSection />
+    </Private>
+  ),
 };
 
 const AI_NAME: Record<AiProvider, string> = {
@@ -176,7 +181,7 @@ function SettingsList({
       </Section>
       <InstallSection />
       <Text variant="caption" tone="faint" align="center">
-        {`Billionaire ${Constants.expoConfig?.version ?? ''}`}
+        {`Passbook ${Constants.expoConfig?.version ?? ''}`}
       </Text>
     </>
   );

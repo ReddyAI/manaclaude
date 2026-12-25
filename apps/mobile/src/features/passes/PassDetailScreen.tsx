@@ -13,6 +13,7 @@ import { Hero } from '../../design/components/Hero';
 import { HStack, VStack } from '../../design/components/Layout';
 import { ListRow } from '../../design/components/ListRow';
 import { MoneyText } from '../../design/components/MoneyText';
+import { Private } from '../../design/components/Private';
 import { Screen } from '../../design/components/Screen';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
@@ -228,7 +229,9 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
           </Text>
         </Banner>
       ) : null}
-      <CodeCard pass={pass} />
+      <Private>
+        <CodeCard pass={pass} />
+      </Private>
 
       {balance !== null ? (
         <Section

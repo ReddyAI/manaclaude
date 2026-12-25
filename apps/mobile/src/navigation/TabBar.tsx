@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from '../design/components/Icon';
@@ -9,6 +9,7 @@ import { openSidebarLink } from './PushedSidebar';
 import { Sidebar } from './Sidebar';
 import { tabReselected } from './tabReselect';
 import { barTabFor, TABS, type TabDef } from './tabs';
+import { Press } from '../design/components/Press';
 
 interface TabBarProps {
   state: { index: number; routes: { key: string; name: string }[] };
@@ -90,7 +91,7 @@ function BottomBar({
       {BAR.map((tab) => {
         const selected = tab.name === active;
         return (
-          <Pressable
+          <Press
             key={tab.name}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
@@ -111,7 +112,7 @@ function BottomBar({
             >
               {tab.title}
             </Text>
-          </Pressable>
+          </Press>
         );
       })}
     </View>

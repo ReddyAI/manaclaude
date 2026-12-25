@@ -12,7 +12,7 @@ import { getBackendConfig } from '../../data/backend/config';
  * its own, separate request (a new account there also becomes the file's
  * destination).
  */
-const KEY = 'billionaire.pendingAccountByHand';
+const KEY = 'passbook.pendingAccountByHand';
 
 /** Offered here, first one chosen. Cash has its own form; everything else the Worker takes. */
 export const BY_HAND_TYPES: readonly ManualAccountType[] = [

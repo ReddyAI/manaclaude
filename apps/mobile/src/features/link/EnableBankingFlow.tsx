@@ -160,7 +160,7 @@ export function EnableBankingFlow({ connectionId, onLinked }: FlowProps) {
       <VStack gap="md">
         <Text variant="body" testID="eb-help">
           {
-            "Enable Banking connects banks in the UK and the EU with read-only access that you approve on your bank's own page. Your bank sign-in never passes through Billionaire. Access lasts up to 90 days at most banks; then Repair asks the bank again."
+            "Enable Banking connects banks in the UK and the EU with read-only access that you approve on your bank's own page. Your bank sign-in never passes through Passbook. Access lasts up to 90 days at most banks; then Repair asks the bank again."
           }
         </Text>
         <VStack gap="xs">

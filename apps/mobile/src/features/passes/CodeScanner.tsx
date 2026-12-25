@@ -85,8 +85,8 @@ export function CodeScanner({
       <VStack gap="sm" testID="pass-scanner">
         <Text variant="body" tone="danger" testID="pass-scan-denied">
           {web
-            ? 'Billionaire is not allowed to use the camera. Allow the camera for this site in your browser, then try again, or type the number instead.'
-            : 'Billionaire is not allowed to use the camera. Allow it in Settings, then try again, or type the number instead.'}
+            ? 'Passbook is not allowed to use the camera. Allow the camera for this site in your browser, then try again, or type the number instead.'
+            : 'Passbook is not allowed to use the camera. Allow it in Settings, then try again, or type the number instead.'}
         </Text>
         <HStack gap="sm" wrap>
           {permission.canAskAgain ? (

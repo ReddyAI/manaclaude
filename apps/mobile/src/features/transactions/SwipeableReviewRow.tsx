@@ -13,6 +13,7 @@ import ReanimatedSwipeable, {
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from '../../design/components/Icon';
+import { Unread } from '../../design/components/Private';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import type { Lookups } from '../../data/selectors';
@@ -147,21 +148,23 @@ function Panel({ kind, progress }: { kind: 'reviewed' | 'skip'; progress: Shared
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
     >
-      {kind === 'reviewed' ? (
-        <>
-          <Icon name="check" size="md" tone="income" />
-          <Text variant="label" tone="income">
-            Reviewed
-          </Text>
-        </>
-      ) : (
-        <>
-          <Icon name="chevron-right" size="md" tone="muted" />
-          <Text variant="label" tone="muted">
-            Skip
-          </Text>
-        </>
-      )}
+      <Unread style={styles.what}>
+        {kind === 'reviewed' ? (
+          <>
+            <Icon name="check" size="md" tone="income" />
+            <Text variant="label" tone="income">
+              Reviewed
+            </Text>
+          </>
+        ) : (
+          <>
+            <Icon name="chevron-right" size="md" tone="muted" />
+            <Text variant="label" tone="muted">
+              Skip
+            </Text>
+          </>
+        )}
+      </Unread>
     </Animated.View>
   );
 }
@@ -175,7 +178,7 @@ const styles = StyleSheet.create((theme) => ({
     width: theme.size.avatarLg * 2.5,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: theme.space.xs,
     backgroundColor: kind === 'reviewed' ? theme.colors.incomeMuted : theme.colors.surfaceSunken,
   }),
+  what: { alignItems: 'center', gap: theme.space.xs },
 }));

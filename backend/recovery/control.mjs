@@ -22,6 +22,7 @@ export async function control(mode, env = process.env, transport = fetch) {
   const data = await sub.json();
   if (!sub.ok || !data.success || !/^[a-z0-9-]+$/i.test(data.result?.subdomain ?? ''))
     throw new Error('Production origin not found');
+  // The same label as operatorToken in operations.ts, which says why it can't change.
   const token = createHmac('sha256', env.CLOUDFLARE_API_TOKEN)
     .update('billionaire-recovery-v1:' + account)
     .digest('hex');

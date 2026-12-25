@@ -1847,3 +1847,24 @@ Sankar asked for whatever the first plan promised and the app didn't have yet, a
 - `/shared` lists who owes what. A person's page has the history, a message that asks for the money, cash, and things they paid for.
 - Reports, budgets, bills left to pay and the spending plan count only his part.
 - The live backend (from before this) raises a false "charged twice" alert for two equal parts, which the app hides, and reads a shared bill's price from his part, which the app allows for. Both are fixed in the backend code and wait for its next release.
+
+### The assistant works the app itself
+
+Sankar asked for an assistant that presses the buttons in front of him, stops to ask when something is missing, checks before it saves, and leaves the result open.
+
+- The button at the top of the main pages opens "Ask or tell". A question goes to the Ask page. A command is carried out on the screen with a pointer that shows every press, and a bar with Stop. Touching the screen pauses it, and Continue has it look again.
+- Adding cash ("Add $45.50 at Shell for gas yesterday at 3pm") and opening a page are understood on the device. Everything else goes to the AI chosen in Settings, one look at the page at a time, through `POST /v1/assistant/step`. That route waits for the next release of the backend.
+- It never presses a delete, a disconnect, or anything that leaves the app: it opens the place and hands the last press over. Keys, sign-in pages and gift card codes are hidden from it.
+- A save is pressed only straight after it has read the filled form back.
+- How it reads a page, and what that asks of new components, is in `docs/design-system.md`. The browser tests answer in place of an AI (`e2e/harness/fakeAi.ts`), so no real model has been tried yet.
+- Fixed on the way: opening a page right after launch built all the tabs a second time, out of sight; and FlashList asked about rows that were no longer there while a search was narrowing a list, which made React redraw the page or threw "index out of bounds". `design/components/List.tsx` now answers for those rows, and every list goes through it.
+
+### The app is called Passbook
+
+Sankar asked for a new name in place of Billionaire, visible nowhere except in GitHub's history. A new logo waits for his pick, so the icon files are still the old ones.
+
+- Renamed: the app, the web version, the sign-in pages the backend shows, the name sent to banks' services, the guides, and the files GitHub builds (`passbook-<commit>.apk` in `passbook-android-apk`, `passbook-web`, `passbook-backup-encrypted`).
+- The first start after the update moves what the app kept on the device to the new name (`data/backend/oldName.ts`), so the connection, unsaved changes and the saved copy stay.
+- The package id, the Worker, the Pages project and the repository keep their names. The new app installs over the old one.
+- The old name stays in four places, none of them on a screen: the code that moves the stored things; the app's second link name, which a Worker from before the rename sends the browser back to; the Worker accepting that link from an older app; and the label behind the token that lets a release pause the running Worker.
+- The connector in his Claude and Perplexity apps has the name he typed there, so he renames that himself.

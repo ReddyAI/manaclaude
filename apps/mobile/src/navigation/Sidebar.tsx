@@ -41,7 +41,7 @@ export function Sidebar({
   return (
     <View style={styles.sidebar} accessibilityRole="tablist">
       <Text variant="pageTitle" style={styles.brand}>
-        Billionaire
+        Passbook
       </Text>
       {action ? <View style={styles.action}>{action}</View> : null}
       <ScrollView contentContainerStyle={styles.scroll}>

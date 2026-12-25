@@ -64,7 +64,7 @@ export function createWorker(deps: AppDeps = {}) {
       clientRegistrationEndpoint: '/register',
       scopesSupported: ['read', 'write'],
       accessTokenTTL: 3600,
-      resourceMetadata: { resource: `${base}/mcp`, resource_name: 'Billionaire personal finance' },
+      resourceMetadata: { resource: `${base}/mcp`, resource_name: 'Passbook personal finance' },
     });
     return provider;
   };

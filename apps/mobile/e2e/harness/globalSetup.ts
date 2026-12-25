@@ -35,7 +35,7 @@ function webBuild(runDir: string): string {
  * the teardown, which stops everything and deletes the folder.
  */
 export default async function globalSetup(config: FullConfig) {
-  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'billionaire-e2e-'));
+  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'passbook-e2e-'));
   const workers: LocalWorker[] = [];
   let server: Awaited<ReturnType<typeof serveStatic>> | null = null;
 

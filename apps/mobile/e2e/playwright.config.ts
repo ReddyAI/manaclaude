@@ -14,7 +14,7 @@ import type { E2eOptions } from './fixtures';
  */
 
 const portBase = Number(process.env.E2E_PORT_BASE ?? 8790);
-const outDir = process.env.E2E_OUT_DIR ?? path.join(os.tmpdir(), 'billionaire-e2e-results');
+const outDir = process.env.E2E_OUT_DIR ?? path.join(os.tmpdir(), 'passbook-e2e-results');
 
 export const WEB_PORT = portBase;
 

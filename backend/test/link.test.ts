@@ -534,7 +534,7 @@ describe('SnapTrade', () => {
       'POST',
       '/v1/link/snaptrade/start',
       {
-        returnUrl: 'billionaire://link',
+        returnUrl: 'passbook://link',
       },
     );
     expect(start.body.url).toBe('https://app.snaptrade.example/connect?session=demo-portal');
@@ -553,7 +553,7 @@ describe('SnapTrade', () => {
     // The browser comes back through the callback and on to the app.
     const back = await a.raw(`/v1/link/snaptrade/callback?${redirect.searchParams.toString()}`);
     expect(back.status).toBe(302);
-    expect(back.location).toMatch(/^billionaire:\/\/link\?link=snaptrade&status=ok/);
+    expect(back.location).toMatch(/^passbook:\/\/link\?link=snaptrade&status=ok/);
 
     expect((await a.call('GET', statusPath)).body).toMatchObject({
       status: 'returned',
@@ -566,7 +566,7 @@ describe('SnapTrade', () => {
     expect(done.status).toBe(201);
     const [id] = done.body.connectionIds;
     expect(await loadCredentials(env, id!)).toEqual({
-      SNAPTRADE_USER_ID: expect.stringMatching(/^billionaire_/),
+      SNAPTRADE_USER_ID: expect.stringMatching(/^passbook_/),
       SNAPTRADE_USER_SECRET: SECRETS.snapSecret,
       SNAPTRADE_AUTHORIZATION_ID: 'auth-rh',
     });
@@ -632,12 +632,12 @@ describe('SnapTrade', () => {
   it('repairs with reconnect set to the same authorization', async () => {
     await addConnection({ id: 'conn_st', connectorId: 'snaptrade', status: 'needs_repair' });
     await saveCredentials(env, 'conn_st', {
-      SNAPTRADE_USER_ID: 'billionaire_demo',
+      SNAPTRADE_USER_ID: 'passbook_demo',
       SNAPTRADE_USER_SECRET: SECRETS.snapSecret,
       SNAPTRADE_AUTHORIZATION_ID: 'auth-rh',
     });
     await saveCredentials(env, 'app_snaptrade_user', {
-      SNAPTRADE_USER_ID: 'billionaire_demo',
+      SNAPTRADE_USER_ID: 'passbook_demo',
       SNAPTRADE_USER_SECRET: SECRETS.snapSecret,
     });
     const fetch = fakeFetch(
@@ -663,7 +663,7 @@ describe('Zerodha Kite', () => {
     const fetch = fakeFetch(kiteRoutes());
     const a = api(fetch);
     const start = await a.call<{ url: string }>('POST', '/v1/link/zerodha_kite/start', {
-      returnUrl: 'billionaire://link',
+      returnUrl: 'passbook://link',
     });
     const login = new URL(start.body.url);
     expect(login.origin).toBe('https://kite.zerodha.com');
@@ -675,7 +675,7 @@ describe('Zerodha Kite', () => {
       `/v1/link/zerodha_kite/callback?request_token=demo-request-token&action=login&status=success&state=${state}`,
     );
     expect(back.status).toBe(302);
-    expect(back.location).toMatch(/^billionaire:\/\/link\?link=zerodha_kite&status=ok/);
+    expect(back.location).toMatch(/^passbook:\/\/link\?link=zerodha_kite&status=ok/);
     const conn = (await selectAll(db, connectionsTable))[0]!;
     expect(conn).toMatchObject({
       connectorId: 'zerodha_kite',

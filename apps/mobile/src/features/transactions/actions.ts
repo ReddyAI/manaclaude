@@ -570,6 +570,10 @@ export function undoSplit(transactionId: string, then: TransactionPatchRequest =
 // Cash ----------------------------------------------------------------------
 
 /** Add a cash transaction. Returns the new transaction's id. */
+/** The newest entry made by hand: its id, and the one it has once the backend saved it (null when it didn't). */
+let newestCash: { id: string; saved: Promise<string | null> } | null = null;
+export const newestCashEntry = () => newestCash;
+
 export function addCashTransaction(
   entry: Omit<CashEntry, 'id' | 'now' | 'date'> & { date?: string },
 ): string {
@@ -585,12 +589,14 @@ export function addCashTransaction(
       amount: entry.direction === 'expense' ? -entry.amount : entry.amount,
       currency: account.currency,
       categoryId: entry.categoryId,
-      name: entry.note?.trim() || undefined,
+      name: entry.name?.trim() || undefined,
+      notes: entry.notes?.trim() || undefined,
       date,
       accountId: account.id,
       idempotencyKey: newRetryKey(),
     };
-    void persist(
+    const live = canSaveToBackend();
+    const answer = persist(
       'cash',
       before,
       () => sendKeyed(() => api<CashResponse>('POST', '/v1/cash', body)),
@@ -600,6 +606,7 @@ export function addCashTransaction(
         refreshAfter: true,
       },
     );
+    newestCash = { id, saved: answer.then((a) => (live ? (a?.transaction.id ?? null) : id)) };
   }
   return id;
 }

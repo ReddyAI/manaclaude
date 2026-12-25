@@ -24,6 +24,7 @@ import {
 } from './ask';
 import { aiStatusStore } from './aiStatus';
 import { askQuestion } from './askApi';
+import { setPendingQuestion, usePendingQuestion } from './pending';
 
 const EXAMPLES = [
   'How much did I spend on restaurants last month?',
@@ -84,11 +85,11 @@ export function AskScreen() {
   const problem = questionProblem(question);
   const off = status?.enabled === false;
 
-  const ask = async () => {
+  const ask = async (text = question) => {
     setTried(true);
-    if (problem || sending.current || off) return;
+    if (questionProblem(text) || sending.current || off) return;
     sending.current = true;
-    const q = question.trim();
+    const q = text.trim();
     setAsking(q);
     setFailure(null);
     try {
@@ -128,6 +129,12 @@ export function AskScreen() {
       width="narrow"
       testID="screen-ask"
     >
+      <Waiting
+        send={(q) => {
+          setQuestion(q);
+          void ask(q);
+        }}
+      />
       {off ? (
         <Banner
           tone="pending"
@@ -231,6 +238,11 @@ export function AskScreen() {
             each new one, so you can ask a follow-up. They are not kept: they are gone when you
             leave this screen or start a new conversation.
           </Text>
+          <Text variant="caption" tone="muted">
+            When you tell the app to do something instead (the same button on every page), the AI
+            gets what you asked for and the text of each page it opens to do it, names and amounts
+            included. Adding cash and opening a page are done without it.
+          </Text>
           {summary ? (
             <VStack gap="xxs">
               <Text variant="label" testID="ask-status">
@@ -255,6 +267,17 @@ export function AskScreen() {
       </Section>
     </Screen>
   );
+}
+
+/** Sends a question that was typed in the sheet every page has. */
+function Waiting({ send }: { send: (question: string) => void }) {
+  const question = usePendingQuestion();
+  useEffect(() => {
+    if (!question) return;
+    setPendingQuestion(null);
+    send(question);
+  });
+  return null;
 }
 
 const styles = StyleSheet.create((theme) => ({

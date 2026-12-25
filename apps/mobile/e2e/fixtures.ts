@@ -79,13 +79,20 @@ export const test = base.extend<Fixtures & E2eOptions>({
         // Only the first load of a test sets these, so a test can change them.
         if (sessionStorage.getItem('e2e.ready')) return;
         sessionStorage.setItem('e2e.ready', '1');
-        localStorage.setItem('billionaire.backendUrl', url);
-        localStorage.setItem('billionaire.apiToken', token);
+        localStorage.setItem('passbook.backendUrl', url);
+        localStorage.setItem('passbook.apiToken', token);
         // The first-run survey would cover the screen; answer it as skipped.
         if (!localStorage.getItem('mana.settings.v1'))
           localStorage.setItem('mana.settings.v1', JSON.stringify({ welcomeSurveyDone: true }));
       },
       { url: backend.url, token: backend.token },
+    );
+    // React names only a number for an error it recovered from; what went wrong is its cause.
+    await page.addInitScript(() =>
+      window.addEventListener('error', (e) => {
+        const cause = (e.error as Error | null)?.cause;
+        if (cause) console.error(`cause: ${cause instanceof Error ? cause.stack : String(cause)}`);
+      }),
     );
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('response', (r) => {

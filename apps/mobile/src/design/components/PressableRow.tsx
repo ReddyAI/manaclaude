@@ -1,15 +1,10 @@
 import type { ReactNode } from 'react';
-import {
-  Platform,
-  Pressable,
-  type PressableProps,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { haptic, type HapticEvent } from '../haptics';
+import { Press, type PressProps } from './Press';
 
-export interface PressableRowProps extends Omit<PressableProps, 'style' | 'children'> {
+export interface PressableRowProps extends Omit<PressProps, 'style' | 'children'> {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   /** Haptic fired on press; none by default. */
@@ -30,18 +25,21 @@ export function PressableRow({
 }: PressableRowProps) {
   const { theme } = useUnistyles();
   return (
-    <Pressable
+    <Press
       {...rest}
       accessibilityRole={rest.accessibilityRole ?? 'button'}
       android_ripple={{ color: theme.colors.pressed, foreground: true }}
-      onPress={(e) => {
-        if (pressHaptic) haptic(pressHaptic);
-        onPress?.(e);
-      }}
+      onPress={
+        onPress &&
+        ((e) => {
+          if (pressHaptic) haptic(pressHaptic);
+          onPress(e);
+        })
+      }
       style={({ pressed }) => [styles.row(pressed && Platform.OS !== 'android'), style]}
     >
       {children}
-    </Pressable>
+    </Press>
   );
 }
 

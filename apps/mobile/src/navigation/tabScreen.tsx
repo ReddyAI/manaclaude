@@ -3,6 +3,7 @@ import { memo, useEffect, useState, type ComponentType, type ReactNode } from 'r
 import { Platform, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { HoldWhileHidden } from '../data/HoldWhileHidden';
+import { ScreenShown } from '../design/reach';
 
 /** Longer than the router's fade between tabs. */
 const FADED_MS = 400;
@@ -18,11 +19,13 @@ export function tabScreen(Screen: ComponentType): ComponentType {
   return function TabRoute() {
     const shown = useIsFocused();
     return (
-      <SkipWhileHidden shown={shown}>
-        <HoldWhileHidden shown={shown}>
-          <Kept />
-        </HoldWhileHidden>
-      </SkipWhileHidden>
+      <ScreenShown value={shown}>
+        <SkipWhileHidden shown={shown}>
+          <HoldWhileHidden shown={shown}>
+            <Kept />
+          </HoldWhileHidden>
+        </SkipWhileHidden>
+      </ScreenShown>
     );
   };
 }

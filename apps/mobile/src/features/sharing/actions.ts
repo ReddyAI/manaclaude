@@ -214,7 +214,7 @@ function addCash(
         amount: Math.abs(line.amount),
         direction: line.amount < 0 ? 'expense' : 'income',
         categoryId: line.categoryId,
-        note: line.name,
+        name: line.name,
         date,
         id,
         now,
