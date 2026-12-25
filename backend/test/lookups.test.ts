@@ -410,6 +410,55 @@ it('has net worth by kind and for each month, with the last balance known by the
   );
 });
 
+it('counts gift cards in net worth where the setting says so', async () => {
+  const bank = await addAccount({ type: 'checking', balance: 500_000 });
+  for (const [date, balance] of [
+    ['2026-09-28', 350_000],
+    ['2026-10-20', 480_000],
+  ] as const)
+    await insertStatement(db, balanceSnapshotsTable, {
+      accountId: bank.id,
+      date,
+      balance,
+      currency: 'USD',
+    }).run();
+  const card: Pass = {
+    id: 'pass_books',
+    kind: 'gift_card',
+    name: 'Invented bookshop card',
+    merchant: null,
+    currency: 'USD',
+    startingBalance: 10_000,
+    entries: [{ id: 'e1', date: '2026-11-02', amount: -2_500, note: null }],
+    code: null,
+    codeFormat: 'none',
+    codeKind: null,
+    expiresOn: null,
+    notes: null,
+    archived: false,
+    createdAt: '2026-10-05T09:00:00.000Z',
+    updatedAt: '2026-11-02T09:00:00.000Z',
+  };
+  for (const pass of [
+    card,
+    { ...card, id: 'pass_francs', currency: 'CHF' },
+    { ...card, id: 'pass_old', archived: true },
+  ])
+    await insertStatement(db, passesTable, pass).run();
+  expect((await look({ kind: 'net_worth' })).lines[0]).toBe(
+    'Net worth now: $5,000.00. checking $5,000.00.',
+  );
+  await updateSettings(db, { giftCardsInNetWorth: true });
+  expect((await look({ kind: 'net_worth' })).lines).toEqual([
+    'Net worth now: $5,075.00. gift cards $75.00, checking $5,000.00.',
+    'Some gift cards are left out, because an exchange rate is missing.',
+    'At the end of each month (this month so far):',
+    '2026-09: $3,500.00',
+    '2026-10: $4,900.00',
+    '2026-11: $5,075.00',
+  ]);
+});
+
 it('knows what cards and loans ask for, and whether it is paid', async () => {
   const card = await addAccount({
     type: 'credit_card',

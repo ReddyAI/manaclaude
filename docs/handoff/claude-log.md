@@ -1942,3 +1942,21 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - `/networth/debts` works out when it is all paid off with some money on top, and what that saves next to paying only the minimums. The extra goes to the highest interest or to the smallest debt first, and what a finished debt took goes to the next. It assumes that nothing new is charged. Cards paid in full are left out.
 - Ask and the connector can answer "when is my card due?" (`cards_and_loans`).
 - The backend has four new columns on accounts (`0024_debts.sql`), a nightly step for prices, and the setting `debtPlan`. Until its next release the app keeps what he types on the device.
+
+### Everything in a file
+
+- Settings has "Export your data": all transactions as a CSV file, or everything as one ZIP with a CSV for each kind of data, one `everything.json` for other programs and a page that says what is what.
+- It fetches the latest first, and says so when the backend couldn't be reached or gift cards and orders are missing.
+- A debt is negative in it, so the balances add up to net worth. A kind there is nothing of has no file.
+- Codes of gift cards are in it, which the page says. Bank logins, keys, photos of receipts and the files he imported are not.
+- Android has "Save to this phone" (the phone's own Save as) next to Share. It is tested against a stand-in, not on a phone.
+
+### Real barcodes, a bright screen, and gift cards in net worth
+
+- A scanned card keeps its own kind of barcode: EAN-13, EAN-8, UPC-A, UPC-E, Code 39, Code 93, Codabar, ITF, PDF417, Aztec and Data Matrix, besides Code 128 and QR. They used to be redrawn as one of those two, which some tills don't read. The form has them under "Other kinds", and says when a number can't be right for its kind.
+- The library that draws them (bwip-js) is loaded when the first one is opened. A test draws every kind and reads it back with another library.
+- While a code is on the screen the phone is at full brightness and doesn't switch itself off. Both are put back on leaving, also when the app goes to the background. No permission is needed.
+- Every bar gets the same whole number of pixels, and touching parts are one shape, so no thin lines show in a code.
+- The backend has a new column (`0025_pass_code_kind.sql`). Until its next release the kind stays on the phone, and is handed over after it.
+- Net worth can count gift cards, from the page with the cards. It is off at first. A card counts from the day it was added until it runs out or is put away, in the history too. The app, recaps, Ask and the connector use the same sum.
+- A card about to run out says how many days are left, and Insights brings it up 30 days before.

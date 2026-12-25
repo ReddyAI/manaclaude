@@ -56,6 +56,8 @@ export interface Insight {
 
 export interface InsightInput {
   data: FinanceDataset;
+  /** What net worth is worked out from: `data`, with your gift cards when they count. */
+  worth: FinanceDataset;
   lookups: Lookups;
   lowBalances: Settings['lowBalances'];
   billingNotes: Settings['billingNotes'];
@@ -430,12 +432,12 @@ const MILESTONES = (currency: CurrencyCode): number[] => {
 };
 
 /** A round number net worth passed for the first time in the last 30 days. */
-function milestone({ data, today, currency }: InsightInput): Insight[] {
-  const history = netWorthHistory(data, currency);
+function milestone({ worth, today, currency }: InsightInput): Insight[] {
+  const history = netWorthHistory(worth, currency);
   const since = addDays(today, -30);
   const before = history.filter((p) => p.date < since);
   if (before.length === 0) return [];
-  const now = currentNetWorth(data, currency).netWorth;
+  const now = currentNetWorth(worth, currency).netWorth;
   const best = Math.max(...before.map((p) => p.value));
   const passed = MILESTONES(currency)
     .map((v) => v * 100)

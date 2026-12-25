@@ -34,3 +34,4 @@ export * from './planning/recurring';
 export * from './planning/bills';
 export * from './planning/plan';
 export * from './planning/debts';
+export * from './planning/gift-cards';

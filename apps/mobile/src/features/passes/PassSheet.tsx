@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import type { Pass } from '@manaclaude/shared';
+import { PASS_CODE_KINDS, type Pass } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Chip, SegmentedControl, TextField } from '../../design/components/Controls';
+import { Chip, TextField } from '../../design/components/Controls';
 import { DateField } from '../../design/components/DateField';
 import { AmountField, ChipSet, Form, FormGroup } from '../../design/components/Form';
 import { VStack } from '../../design/components/Layout';
@@ -15,7 +15,6 @@ import { useFinance } from '../../data/store';
 import {
   checkPass,
   draftFromPass,
-  FORMAT_LABEL,
   KIND_LABEL,
   KINDS,
   LIMITS,
@@ -25,7 +24,11 @@ import {
 } from './passEdit';
 import { savePass } from './passesStore';
 import { CodeScanner, canScanCodes } from './CodeScanner';
+import { SHAPE_LABEL, type CodeShape } from './codeKinds';
 import { fromScan } from './scanCode';
+
+/** What most cards need. The others show once one of them is picked, scanned or asked for. */
+const COMMON: readonly CodeShape[] = ['code128', 'qr', 'none'];
 
 /**
  * Adding a gift card or pass, or changing one. Saving sends the whole pass
@@ -54,6 +57,7 @@ export function PassSheet({
   const [problem, setProblem] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
+  const [allShapes, setAllShapes] = useState(false);
   // Set at the moment of a tap, so a fast second tap cannot send twice.
   const sending = useRef(false);
 
@@ -69,13 +73,14 @@ export function PassSheet({
       setProblem(null);
       setScanning(false);
       setScanNote(null);
+      setAllShapes(false);
     }
   }
 
   const check = checkPass(draft, pass);
   const show = (field: keyof typeof check.problems) => (tried ? check.problems[field] : undefined);
   const set = (patch: Partial<PassDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  // Typing a code or picking a format by hand makes the note on a scan stale.
+  // Typing a code or picking a kind by hand makes the note on a scan stale.
   const setCode = (patch: Partial<PassDraft>) => {
     setScanNote(null);
     set(patch);
@@ -85,7 +90,7 @@ export function PassSheet({
     const result = fromScan(type, data);
     if (!result) return;
     haptic('confirm');
-    set({ code: result.code, codeFormat: result.codeFormat });
+    set({ code: result.code, shape: result.shape });
     setScanNote(result.note);
   };
 
@@ -110,6 +115,11 @@ export function PassSheet({
   };
 
   const gift = draft.kind === 'gift_card';
+  const shapes = allShapes
+    ? [...COMMON, ...PASS_CODE_KINDS]
+    : COMMON.includes(draft.shape)
+      ? COMMON
+      : [draft.shape, ...COMMON];
   const footer = (
     <SheetActions
       note={
@@ -176,20 +186,39 @@ export function PassSheet({
           editable={!busy}
           testID="pass-merchant"
         />
-        <FormGroup label="How the code is shown">
-          <SegmentedControl
-            accessibilityLabel="How the code is shown"
-            value={draft.codeFormat}
-            onChange={(codeFormat) => setCode({ codeFormat })}
-            options={(['code128', 'qr', 'none'] as const).map((f) => ({
-              value: f,
-              label: FORMAT_LABEL[f],
-            }))}
-          />
+        <FormGroup
+          label="How the code is shown"
+          note={
+            !allShapes
+              ? null
+              : canScanCodes()
+                ? 'Scanning the card picks its kind for you. Most scanners read Barcode too.'
+                : "Pick the kind that's on the card. Most scanners read Barcode too."
+          }
+        >
+          <ChipSet>
+            {shapes.map((shape) => (
+              <Chip
+                key={shape}
+                label={SHAPE_LABEL[shape]}
+                selected={draft.shape === shape}
+                onPress={() => setCode({ shape })}
+                testID={`pass-shape-${shape}`}
+              />
+            ))}
+            {allShapes ? null : (
+              <Chip
+                label="Other kinds"
+                onPress={() => setAllShapes(true)}
+                accessibilityLabel="Other kinds of barcode"
+                testID="pass-shapes-all"
+              />
+            )}
+          </ChipSet>
         </FormGroup>
         <VStack gap="sm">
           <TextField
-            label={draft.codeFormat === 'none' ? 'Number (optional)' : 'Code'}
+            label={draft.shape === 'none' ? 'Number (optional)' : 'Code'}
             value={draft.code}
             onChangeText={(code) => setCode({ code })}
             maxLength={LIMITS.code}

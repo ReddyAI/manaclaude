@@ -53,6 +53,8 @@ test('Budgets, its Spending plan and the monthly recap (blocks M and O)', async 
   );
 
   await page.getByRole('radio', { name: 'Spending plan' }).click();
+  // Next month's bill is still to come on any day; this month's may be paid already, in USD.
+  await page.getByRole('button', { name: 'Next month' }).first().click();
   await expect(line(page, 'plan-items-no-rate')).toContainText(`"${PLANTED.chfBill}"`);
 
   await open(page, '/recaps/month', 'screen-recap-monthly');

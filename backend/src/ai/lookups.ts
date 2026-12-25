@@ -14,6 +14,7 @@ import {
   formatMoney,
   formatMonth,
   formatShortDate,
+  giftCardsWorth,
   goalProgress,
   isDebtPayment,
   isPersonTag,
@@ -73,6 +74,7 @@ import {
   transferLinksTable,
 } from '../db/tables';
 import { loadRates } from '../fx/service';
+import { countedGiftCards, giftCardsTotal } from '../services/gift-cards';
 import { listAccounts } from '../services/accounts';
 import { recurringForecast } from '../services/recurring-forecast';
 import { currentPlan } from '../services/spending-plan';
@@ -653,12 +655,22 @@ async function netWorth(b: Books, q: Lookup): Promise<Found> {
     (a) => a.includeInNetWorth && a.manualBalance?.currentKnown !== false,
   );
   if (counted.length === 0) return { lines: ['No accounts with a balance yet.'] };
+  const giftCards = await countedGiftCards(b.db, b.settings);
   const owed = new Set(
     counted.filter((a) => classifyAccountType(a.type) === 'liability').map((a) => a.id),
   );
   const kinds = new Map<string, number>();
   let now = 0;
   let missing = 0;
+  let cardsMissing = 0;
+  for (const [currency, amount] of giftCardsWorth(giftCards, b.today)) {
+    const v = toMain(b, amount, currency);
+    if (v === null) cardsMissing += 1;
+    else {
+      kinds.set('gift cards', (kinds.get('gift cards') ?? 0) + v);
+      now += v;
+    }
+  }
   for (const a of counted) {
     const v = toMain(b, a.balance, a.currency);
     if (v === null) {
@@ -694,7 +706,10 @@ async function netWorth(b: Books, q: Lookup): Promise<Found> {
     }
     const values = [...byAccount].filter(([, v]) => v !== null);
     if (values.length === 0 || (months.length - 1 - i) % step !== 0) continue;
-    const sum = values.reduce((s, [id, v]) => s + (owed.has(id) ? -v! : v!), 0);
+    const sum = values.reduce(
+      (s, [id, v]) => s + (owed.has(id) ? -v! : v!),
+      giftCardsTotal(giftCards, lastDayOfMonth(m), (n, currency) => toMain(b, n, currency)),
+    );
     points.push(`${m}: ${totalOf(b, m === monthOf(b.today) ? now : sum)}`);
   }
   return {
@@ -702,6 +717,9 @@ async function netWorth(b: Books, q: Lookup): Promise<Found> {
       `Net worth now: ${totalOf(b, now)}. ${[...kinds].map(([k, v]) => `${k} ${totalOf(b, v)}`).join(', ')}.`,
       ...(missing > 0
         ? [`${missing} accounts are left out, because an exchange rate is missing.`]
+        : []),
+      ...(cardsMissing > 0
+        ? ['Some gift cards are left out, because an exchange rate is missing.']
         : []),
       ...(points.length > 0
         ? ['At the end of each month (this month so far):', ...points]

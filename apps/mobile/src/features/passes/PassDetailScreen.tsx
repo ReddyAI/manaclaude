@@ -1,6 +1,6 @@
 import { formatShortDate, passBalance, todayLocal, type Pass } from '@manaclaude/shared';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
@@ -21,7 +21,7 @@ import { haptic } from '../../design/haptics';
 import { NeedsBackend } from '../backend/NeedsBackend';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
-import { canEncodeCode128, code128Modules } from './code128';
+import { kindName } from './codeKinds';
 import {
   bodyOf,
   checkEntry,
@@ -35,40 +35,33 @@ import {
 } from './passEdit';
 import { PassSheet } from './PassSheet';
 import { loadPasses, removePass, savePass, usePasses } from './passesStore';
-import { encodeQr } from './qr';
+import { CAN_BRIGHTEN, useBrightScreen } from './useBrightScreen';
+import { useCodeDrawing } from './useCodeDrawing';
 
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 const TONE = { ok: 'muted', soon: 'pending', past: 'danger' } as const;
 
-/** The code drawn for a scanner, and its text underneath for the cashier to type. */
+/**
+ * The code drawn for a scanner, in the kind the card carries, and its text
+ * underneath for the cashier to type. While it shows, the screen is at full
+ * brightness and stays on.
+ */
 function CodeCard({ pass }: { pass: Pass }) {
+  const drawing = useCodeDrawing(pass);
+  useBrightScreen(useIsFocused() && drawing != null);
   if (!pass.code) return null;
-  let image: ReactNode = null;
-  if (pass.codeFormat === 'code128' && canEncodeCode128(pass.code)) {
-    image = (
-      <CodeImage
-        kind="bars"
-        modules={code128Modules(pass.code)}
-        accessibilityLabel={`Barcode for ${pass.code}`}
-        testID="pass-barcode"
-      />
-    );
-  } else if (pass.codeFormat === 'qr') {
-    const qr = encodeQr(pass.code);
-    if (qr)
-      image = (
-        <CodeImage
-          kind="matrix"
-          modules={qr.modules}
-          accessibilityLabel={`QR code for ${pass.code}`}
-          testID="pass-qr"
-        />
-      );
-  }
   return (
     <Card>
       <VStack gap="md" align="stretch">
-        {image}
+        {drawing ? (
+          <CodeImage
+            {...drawing.drawn}
+            accessibilityLabel={`${drawing.name} for ${pass.code}`}
+            testID={drawing.testID}
+          />
+        ) : drawing === undefined ? (
+          <View style={styles.drawing} testID="pass-drawing" />
+        ) : null}
         <Text
           variant="headline"
           align="center"
@@ -78,9 +71,15 @@ function CodeCard({ pass }: { pass: Pass }) {
         >
           {pass.code}
         </Text>
-        {image ? (
+        {drawing?.insteadOf ? (
+          <Text variant="caption" tone="muted" align="center" testID="pass-closest">
+            {`The ${kindName(drawing.insteadOf)} couldn't be drawn, so this is the closest kind. If the scanner doesn't read it, show the number.`}
+          </Text>
+        ) : drawing ? (
           <Text variant="caption" tone="muted" align="center">
-            Turn your screen brightness up if the scanner struggles.
+            {CAN_BRIGHTEN
+              ? 'Your screen is at full brightness while this is open.'
+              : 'Turn your screen brightness up if the scanner struggles.'}
           </Text>
         ) : null}
       </VStack>
@@ -371,5 +370,7 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
 
 const styles = StyleSheet.create((theme) => ({
   code: { fontFamily: MONO },
+  // The room a line of bars takes, so the page doesn't jump when it's drawn.
+  drawing: { height: theme.size.avatarLg * 2 },
   pad: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.sm },
 }));

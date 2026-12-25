@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { addAccount, addTxn, allTxns, db, freshDb } from './helpers';
 import { insertStatement } from '../src/db/table';
-import { passesTable, tagsTable } from '../src/db/tables';
+import { balanceSnapshotsTable, passesTable, tagsTable } from '../src/db/tables';
 import { updateSettings } from '../src/services/settings';
 import { BASE, client } from './worker';
 
@@ -142,7 +142,7 @@ describe('MCP server at /mcp', () => {
 
   it('keeps mixed currency budgets separate and reports missing rates in net worth', async () => {
     const cash = await addAccount({ type: 'cash', currency: 'INR', balance: 7000 });
-    await addAccount({ type: 'checking', currency: 'USD', balance: 1900 });
+    const bank = await addAccount({ type: 'checking', currency: 'USD', balance: 1900 });
     await addTxn(cash, { amount: -1500, categoryId: 'cat_gifts', date: '2026-10-11' });
     await db
       .prepare(
@@ -174,6 +174,47 @@ describe('MCP server at /mcp', () => {
       current: { minor: 1900 },
       accountsWithoutRate: [cash.id],
       history: [{ date: '2026-10-11', netWorth: null, accountsWithoutRate: [cash.id] }],
+    });
+
+    // Gift cards are part of it only where the setting counts them.
+    for (const [id, currency] of [
+      ['pass_books', 'USD'],
+      ['pass_francs', 'CHF'],
+    ] as const)
+      await insertStatement(db, passesTable, {
+        id,
+        kind: 'gift_card',
+        name: 'Invented card',
+        merchant: null,
+        currency,
+        startingBalance: 2_500,
+        entries: [],
+        code: null,
+        codeFormat: 'none',
+        expiresOn: null,
+        notes: null,
+        archived: false,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+      }).run();
+    await insertStatement(db, balanceSnapshotsTable, {
+      accountId: bank.id,
+      date: '2026-10-12',
+      balance: 1_000,
+      currency: 'USD',
+    }).run();
+    const ask = async () =>
+      json(await mcp.callTool({ name: 'net_worth_history', arguments: { currency: 'USD' } }));
+    expect(await ask()).toMatchObject({ current: { minor: 1900 }, giftCardsCounted: false });
+    await updateSettings(db, { giftCardsInNetWorth: true });
+    expect(await ask()).toMatchObject({
+      current: { minor: 1900 + 2_500 },
+      giftCardsCounted: true,
+      accountsWithoutRate: [cash.id, 'gift_cards_CHF'],
+      history: [
+        { netWorth: null, accountsWithoutRate: [cash.id, 'gift_cards_CHF'] },
+        { netWorth: { minor: 1_000 + 2_500 }, accountsWithoutRate: ['gift_cards_CHF'] },
+      ],
     });
     await mcp.close();
   });

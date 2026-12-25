@@ -48,6 +48,7 @@ function told(
   };
   return buildInsights({
     data: all,
+    worth: all,
     lookups: buildLookups(all, DEFAULT_MONEY_POLICIES),
     lowBalances: undefined,
     billingNotes: undefined,

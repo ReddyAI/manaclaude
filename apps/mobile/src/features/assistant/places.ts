@@ -150,7 +150,7 @@ export const PLACES: readonly Place[] = [
     'passes',
     '/passes',
     ['Gift cards and passes', 'gift cards', 'passes', 'coupons'],
-    'gift cards, coupons, memberships and their codes',
+    'gift cards, coupons, memberships and their codes, and whether gift cards count in net worth',
   ),
   page('categories', '/categories', ['Categories'], 'categories, their groups, and tags'),
   page(
@@ -175,6 +175,11 @@ export const PLACES: readonly Place[] = [
   setting('budgets', ['budget settings'], 'flex groups, rollover, retirement'),
   setting('money', ['money rules'], 'what stays out of spending'),
   setting('rates', ['rates'], 'the exchange rate used'),
+  setting(
+    'export',
+    ['export', 'download my data', 'backup'],
+    'saves all transactions as a spreadsheet, or everything in one file',
+  ),
 ];
 
 const plain = (text: string): string =>

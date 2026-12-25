@@ -30,6 +30,7 @@ const styles = StyleSheet.create((theme) => ({
     padding: theme.space.md,
     borderRadius: theme.radius.md,
     overflow: 'hidden',
-    backgroundColor: theme.colors.fill,
+    // Letters in a tinted circle stay readable on it in every look; on `fill` they don't.
+    backgroundColor: theme.colors.surfaceSunken,
   },
 }));

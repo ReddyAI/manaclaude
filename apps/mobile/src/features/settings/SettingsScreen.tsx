@@ -24,6 +24,7 @@ import { BackendSection } from './sections/BackendSection';
 import { BudgetsSection } from './sections/BudgetsSection';
 import { DisplaySection } from './sections/DisplaySection';
 import { ExchangeRatesSection } from './sections/ExchangeRatesSection';
+import { ExportSection } from './sections/ExportSection';
 import { HistoryRows } from './sections/HistorySection';
 import { HomeGoalsSection } from './sections/HomeGoalsSection';
 import { InstallSection } from './sections/InstallSection';
@@ -44,6 +45,7 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
   budgets: () => <BudgetsSection />,
   money: () => <MoneyPoliciesSection />,
   rates: () => <ExchangeRatesSection />,
+  export: () => <ExportSection />,
   ai: () => (
     <Private>
       <AiSection />
@@ -143,6 +145,7 @@ function SettingsList({
       <Section title="Your data">
         <OrganizeRows />
         <HistoryRows />
+        {row('export', 'A spreadsheet, or everything in one file', 'download', 'c8')}
       </Section>
       <Section
         title="Connections"

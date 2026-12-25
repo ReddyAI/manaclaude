@@ -1,6 +1,6 @@
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import { parseDateWithFormat, passBalance } from '@manaclaude/shared';
+import { PASS_CODE_KINDS, parseDateWithFormat, passBalance } from '@manaclaude/shared';
 import type { Pass } from '@manaclaude/shared';
 import type { Env } from '../env';
 import type { AppDeps } from './app';
@@ -99,6 +99,7 @@ export const passBodySchema = z
       .refine((s) => !CONTROL.test(s), 'Use no control characters.')
       .nullable(),
     codeFormat: z.enum(['qr', 'code128', 'none']),
+    codeKind: z.enum(PASS_CODE_KINDS).nullable().optional(),
     expiresOn: realDate.nullable(),
     notes: optionalText(PASS_LIMITS.notes),
     archived: z.boolean(),
@@ -115,6 +116,8 @@ export const passBodySchema = z
     if (ids.size !== b.entries.length) issue('entries', 'Each entry needs its own id.');
     if (b.codeFormat !== 'none' && b.code === null)
       issue('code', 'A barcode or QR code needs the code it holds.');
+    if (b.codeKind && b.codeFormat === 'none')
+      issue('codeKind', 'Say how an older app draws it: codeFormat qr or code128.');
     if (b.codeFormat === 'code128' && b.code !== null && !CODE128.test(b.code))
       issue('code', 'A Code 128 barcode holds only plain letters, digits and symbols.');
   });
@@ -140,7 +143,13 @@ export function registerPassRoutes<E extends AppEnv>(hono: Hono<E>): void {
       );
     const before = await selectOne(c.env.DB, passesTable, 'id = ?', [id]);
     const now = nowIso(c.get('deps').now?.());
-    const pass: Pass = { id, ...b, createdAt: before?.createdAt ?? now, updatedAt: now };
+    const pass: Pass = {
+      id,
+      ...b,
+      codeKind: b.codeKind ?? null,
+      createdAt: before?.createdAt ?? now,
+      updatedAt: now,
+    };
     await insertStatement(c.env.DB, passesTable, pass, 'upsert').run();
     return c.json({ pass, created: !before }, before ? 200 : 201);
   });

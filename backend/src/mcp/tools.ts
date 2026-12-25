@@ -6,6 +6,7 @@ import {
   convertAmount,
   firstDayOfMonth,
   formatMoney,
+  giftCardsWorth,
   lastDayOfMonth,
   monthOf,
   parseDateWithFormat,
@@ -34,6 +35,7 @@ import { listAccounts } from '../services/accounts';
 import { addCashTransaction } from '../services/cash';
 import { cashRequestKey } from '../services/cash-requests';
 import { editTransaction } from '../services/edits';
+import { countedGiftCards } from '../services/gift-cards';
 import { linkManually } from '../services/links';
 import { forecastItems, recurringForecast } from '../services/recurring-forecast';
 import { currentPlan } from '../services/spending-plan';
@@ -338,7 +340,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     {
       title: 'Net worth history',
       description:
-        'Net worth (assets minus liabilities) by date, converted to one currency with the rate of each date.',
+        'Net worth (assets minus liabilities) by date, converted to one currency with the rate of each date. giftCardsCounted says whether what is left on gift cards is part of it, which the user switches on in the app.',
       inputSchema: {
         from: ymd.optional(),
         to: ymd.optional(),
@@ -348,10 +350,11 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     },
     async (args) => {
       const cur = (args.currency ?? settings.primaryCurrency).toUpperCase();
-      const [allAccounts, snaps, rates] = await Promise.all([
+      const [allAccounts, snaps, rates, giftCards] = await Promise.all([
         listAccounts(db),
         selectAll(db, balanceSnapshotsTable, '', [], 'date'),
         loadRates(db),
+        countedGiftCards(db, settings),
       ]);
       const accounts = allAccounts.filter(
         (a) => a.includeInNetWorth && a.manualBalance?.currentKnown !== false,
@@ -370,6 +373,12 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
             (point.total ?? 0) + (classifyAccountType(acc.type) === 'liability' ? -v : v);
         totals.set(s.date, point);
       }
+      for (const [date, point] of totals)
+        for (const [currency, left] of giftCardsWorth(giftCards, date)) {
+          const v = convertAmount(left, currency, cur, rates, { mode: 'on', date });
+          if (v === null) point.accountsWithoutRate.push(`gift_cards_${currency}`);
+          else if (point.total !== null) point.total += v;
+        }
       let current = 0;
       const accountsWithoutRate: string[] = [];
       for (const a of accounts) {
@@ -377,12 +386,16 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
         if (v !== null) current += classifyAccountType(a.type) === 'liability' ? -v : v;
         else accountsWithoutRate.push(a.id);
       }
+      const known = !accountsWithoutRate.length || accountsWithoutRate.length < accounts.length;
+      for (const [currency, left] of giftCardsWorth(giftCards, todayLocal())) {
+        const v = convertAmount(left, currency, cur, rates, { mode: 'latest' });
+        if (v !== null) current += v;
+        else accountsWithoutRate.push(`gift_cards_${currency}`);
+      }
       return result({
         currency: cur,
-        current:
-          accountsWithoutRate.length && accountsWithoutRate.length === accounts.length
-            ? null
-            : amount(current, cur),
+        current: known ? amount(current, cur) : null,
+        giftCardsCounted: settings.giftCardsInNetWorth === true,
         accountsWithoutRate,
         history: [...totals.entries()]
           .sort((a, b) => a[0].localeCompare(b[0]))

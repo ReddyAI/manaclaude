@@ -146,7 +146,7 @@ describe('scanning a code into a new pass', () => {
     expect(value('pass-code')).toBe('GC-1001');
   });
 
-  it('shows another kind of barcode as a standard one and says so', async () => {
+  it('takes the kind of barcode along with the number', async () => {
     await openSheet();
     await press('pass-scan');
     await waitFor(() => expect(screen.getByTestId('pass-camera')).toBeTruthy());
@@ -155,12 +155,39 @@ describe('scanning a code into a new pass', () => {
       await settle();
     });
     expect(value('pass-code')).toBe('4006381333931');
-    expect(screen.getByTestId('pass-scan-note').props.children).toBe(
-      'Scanned an EAN-13 barcode. It will show as a standard barcode with the same number, which most shop scanners read.',
-    );
+    expect(screen.getByTestId('pass-scan-note').props.children).toBe('Scanned an EAN-13 barcode.');
+    expect(screen.getByTestId('pass-shape-ean13').props.accessibilityState).toEqual({
+      selected: true,
+    });
     // Typing over the code drops the note.
     await fireEvent.changeText(screen.getByTestId('pass-code'), '4006381333932');
     expect(screen.queryByTestId('pass-scan-note')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('pass-name'), 'Invented market card');
+    await press('pass-save');
+    expect(
+      screen.getByText("The last digit doesn't fit the others. Check the number."),
+    ).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('pass-code'), '4006381333931');
+    await press('pass-save');
+    expect(backend.sent('PUT /v1/passes/pass_test_new')[0]!.body).toMatchObject({
+      code: '4006381333931',
+      codeFormat: 'code128',
+      codeKind: 'ean13',
+    });
+  });
+
+  it('offers the other kinds when they are asked for', async () => {
+    await openSheet();
+    expect(screen.queryByTestId('pass-shape-pdf417')).toBeNull();
+    await press('pass-shapes-all');
+    await press('pass-shape-pdf417');
+    await fireEvent.changeText(screen.getByTestId('pass-name'), 'Invented ferry ticket');
+    await fireEvent.changeText(screen.getByTestId('pass-code'), 'DECK 4 SEAT 11');
+    await press('pass-save');
+    expect(backend.sent('PUT /v1/passes/pass_test_new')[0]!.body).toMatchObject({
+      codeFormat: 'qr',
+      codeKind: 'pdf417',
+    });
   });
 
   it('says plainly when the camera is refused, and offers Settings', async () => {
@@ -195,25 +222,45 @@ describe('fromScan', () => {
   it('keeps QR and Code 128 as they are', () => {
     expect(fromScan('qr', ' ABC ')).toEqual({
       code: 'ABC',
-      codeFormat: 'qr',
+      shape: 'qr',
       note: 'Scanned a QR code.',
     });
-    expect(fromScan('code128', 'GC-77')).toMatchObject({ code: 'GC-77', codeFormat: 'code128' });
+    expect(fromScan('code128', 'GC-77')).toMatchObject({ code: 'GC-77', shape: 'code128' });
   });
 
-  it('draws other square codes as a QR code', () => {
-    expect(fromScan('pdf417', 'TICKET-42')).toMatchObject({ codeFormat: 'qr' });
-    expect(fromScan('org.iso.Aztec', 'BOARD-9')?.note).toMatch(/^Scanned an Aztec code\./);
+  it('keeps every other kind as it is too', () => {
+    expect(fromScan('pdf417', 'TICKET-42')).toMatchObject({ shape: 'pdf417' });
+    expect(fromScan('org.iso.Aztec', 'BOARD-9')).toEqual({
+      code: 'BOARD-9',
+      shape: 'aztec',
+      note: 'Scanned an Aztec code.',
+    });
+    expect(fromScan('upc_a', '036000291452')).toMatchObject({
+      shape: 'upca',
+      note: 'Scanned a UPC-A barcode.',
+    });
+    expect(fromScan('itf14', '00012345678905')).toMatchObject({ shape: 'itf' });
+  });
+
+  it('falls back to the closest kind when a code reads as something its kind cannot hold', () => {
+    const odd = fromScan('ean8', '1234567890');
+    expect(odd).toMatchObject({ code: '1234567890', shape: 'code128' });
+    expect(odd?.note).toMatch(/^Scanned an EAN-8 barcode\. The app can't draw it as it was read/);
   });
 
   it('keeps what it cannot draw as text only', () => {
-    expect(fromScan('code128', 'café')).toMatchObject({ codeFormat: 'none' });
+    expect(fromScan('code128', 'café')).toMatchObject({ shape: 'none' });
     expect(fromScan('unknown', '1234')).toEqual({
       code: '1234',
-      codeFormat: 'none',
-      note: 'Scanned a code. The app cannot draw this one, so it is kept as text only.',
+      shape: 'none',
+      note: "Scanned a code. The app can't draw this one, so it's kept as text only.",
     });
     expect(fromScan('qr', '   ')).toBeNull();
+    // The backend takes no line breaks, so the pass could not be saved with them.
+    expect(fromScan('qr', 'Invented club\r\nNo 42')).toMatchObject({
+      code: 'Invented club No 42',
+      shape: 'none',
+    });
   });
 
   it('reads the spellings each platform uses for a kind', () => {

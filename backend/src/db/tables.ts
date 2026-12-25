@@ -217,6 +217,7 @@ export const passesTable = defineTable<Pass>({
     entries: 'json',
     code: 'text',
     codeFormat: 'text',
+    codeKind: 'text',
     expiresOn: 'text',
     notes: 'text',
     archived: 'bool',

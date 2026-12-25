@@ -31,6 +31,7 @@ import { headline, type Headline } from '../budgets/headline';
 import { budgetForMonth, flexForMonth } from '../budgets/useBudgetData';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { homeLeftOutText } from '../networth/leftOut';
+import { useWorth } from '../passes/worth';
 import { isListed } from '../transactions/display';
 import { buildReviewQueue, type ReviewItem } from '../transactions/reviewQueue';
 import { useSkippedReviews } from '../transactions/reviewSkips';
@@ -83,6 +84,7 @@ export interface HomeData {
 /** What Home shows. Checking off a transaction changes the lists and leaves the numbers alone. */
 export function useHome(): HomeData {
   const data = useFinance();
+  const worth = useWorth();
   const lookups = useLookups();
   const today = useToday();
   const display = useMoneyDisplay();
@@ -103,8 +105,8 @@ export function useHome(): HomeData {
   const computed = useMemo((): HomeNumbers => {
     const spending = monthSpending(data, lookups.treatment, currency, today);
     const budget = budgetForMonth(data, lookups.treatment, spending.month, currency, today);
-    const netWorth = currentNetWorth(data, currency);
-    const history = netWorthHistory(data, currency);
+    const netWorth = currentNetWorth(worth, currency);
+    const history = netWorthHistory(worth, currency);
     const monthAgo = history.find((p) => p.date >= addDays(today, -30));
     // Weekly charges count every time they fall due, like on Recurring. A shared bill costs you your part.
     const { items } = billsOf(data);
@@ -154,7 +156,7 @@ export function useHome(): HomeData {
         currency,
       ),
     };
-  }, [data, lookups, sharing.rules, flexBudgeting, debtTerms, currency, today, display]);
+  }, [data, worth, lookups, sharing.rules, flexBudgeting, debtTerms, currency, today, display]);
 
   return { numbers: useSame(computed), queue, recent };
 }

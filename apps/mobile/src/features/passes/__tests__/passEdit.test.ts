@@ -66,7 +66,7 @@ describe('the pass form', () => {
 
   it('saves a membership with no code as text only and no money', () => {
     const draft = { ...newPassDraft('INR'), kind: 'membership' as const, name: 'Invented gym' };
-    draft.codeFormat = 'none';
+    draft.shape = 'none';
     expect(checkPass(draft, null).body).toMatchObject({
       codeFormat: 'none',
       code: null,
@@ -93,8 +93,29 @@ describe('the pass form', () => {
       checkPass({ ...newPassDraft('USD'), name: 'x', code: 'Café 1' }, null).problems.code,
     ).toMatch(/Try QR code/);
     expect(
-      checkPass({ ...newPassDraft('USD'), name: 'x', codeFormat: 'qr', code: 'Café 1' }, null).body,
+      checkPass({ ...newPassDraft('USD'), name: 'x', shape: 'qr', code: 'Café 1' }, null).body,
     ).not.toBeNull();
+  });
+
+  it("keeps the kind of barcode that's on the card, with the closest one for an older app", () => {
+    const draft = { ...newPassDraft('USD'), name: 'Invented market card' };
+    const shop = { ...draft, shape: 'ean13' as const, code: '4 006381 333931' };
+    expect(checkPass(shop, null).body).toMatchObject({
+      code: '4006381333931',
+      codeKind: 'ean13',
+      codeFormat: 'code128',
+    });
+    expect(checkPass({ ...shop, code: '4006381333932' }, null).problems.code).toBe(
+      "The last digit doesn't fit the others. Check the number.",
+    );
+    const ticket = { ...draft, shape: 'aztec' as const, code: 'SEAT 12F' };
+    expect(checkPass(ticket, null).body).toMatchObject({ codeKind: 'aztec', codeFormat: 'qr' });
+
+    // Opened again it is still that kind, and picking the standard one drops it.
+    const saved: Pass = { ...card, code: '4006381333931', codeKind: 'ean13' };
+    expect(draftFromPass(saved, 'USD').shape).toBe('ean13');
+    const plain = { ...draftFromPass(saved, 'USD'), shape: 'code128' as const };
+    expect(checkPass(plain, saved).body).not.toHaveProperty('codeKind');
   });
 
   it('will not drop spends by lowering the balance below them or changing the kind', () => {
@@ -146,6 +167,11 @@ describe('showing a pass', () => {
     expect(expiryTone('2026-12-13', '2026-12-14')).toBe('past');
     expect(expiryText('2028-01-31', '2026-12-14')).toBe('Expires Jan 31, 2028');
     expect(expiryText('2026-12-13', '2026-12-14')).toBe('Expired Dec 13, 2026');
+    // The days left, once there are few.
+    expect(expiryText('2027-01-13', '2026-12-14')).toBe('Expires Jan 13, 2027, in 30 days');
+    expect(expiryText('2027-01-14', '2026-12-14')).toBe('Expires Jan 14, 2027');
+    expect(expiryText('2026-12-15', '2026-12-14')).toBe('Expires tomorrow');
+    expect(expiryText('2026-12-14', '2026-12-14')).toBe('Expires today');
   });
 
   it('groups passes by kind in a fixed order', () => {

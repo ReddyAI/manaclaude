@@ -28,6 +28,7 @@ import { DualAmount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { skippedTransactionsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
+import { useWorth } from '../passes/worth';
 import { goTo } from '../../navigation/navigate';
 import { categoryPath } from '../reports/category';
 import { TransactionDetailSheet } from '../transactions/TransactionDetailSheet';
@@ -48,6 +49,7 @@ export interface RecapScreenProps {
  */
 export function RecapScreen({ kind, month }: RecapScreenProps) {
   const data = useFinance();
+  const worth = useWorth();
   const lookups = useLookups();
   const { treatment } = lookups;
   const { theme } = useUnistyles();
@@ -64,9 +66,9 @@ export function RecapScreen({ kind, month }: RecapScreenProps) {
         const stored = (data.recaps ?? []).find(
           (r) => r.kind === kind && r.periodStart === period.start && r.currency === cur,
         );
-        return stored ?? buildRecap(data, { period, currency: cur, ctx: treatment });
+        return stored ?? buildRecap(worth, { period, currency: cur, ctx: treatment });
       }),
-    [data, display, kind, period, treatment],
+    [data, worth, display, kind, period, treatment],
   );
   const r = recap.main;
   const bars = useMemo(

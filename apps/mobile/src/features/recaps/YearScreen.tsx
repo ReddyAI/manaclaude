@@ -27,6 +27,7 @@ import { DualAmount } from '../currency/Amount';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { skippedTransactionsText } from '../currency/missingRates';
 import { pickDual, useMoneyDisplay } from '../currency/useMoneyDisplay';
+import { useWorth } from '../passes/worth';
 import { categoryPath } from '../reports/category';
 import { changeText, formatShare } from '../reports/format';
 import { filterPath } from '../transactions/filters';
@@ -42,6 +43,7 @@ const TOP = 6;
  */
 export function YearScreen() {
   const data = useFinance();
+  const worth = useWorth();
   const lookups = useLookups();
   const today = useToday();
   const display = useMoneyDisplay();
@@ -53,8 +55,8 @@ export function YearScreen() {
   const [open, setOpen] = useState<Transaction | null>(null);
 
   const reviews = useMemo(
-    () => display.dual((cur) => yearReview(data, lookups, { year, currency: cur, today })),
-    [display, data, lookups, year, today],
+    () => display.dual((cur) => yearReview(worth, lookups, { year, currency: cur, today })),
+    [display, worth, lookups, year, today],
   );
   const r = reviews.main;
   const lines = useMemo(() => yearLines(r, today), [r, today]);

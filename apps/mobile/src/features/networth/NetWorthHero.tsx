@@ -10,9 +10,9 @@ import { MoneyText } from '../../design/components/MoneyText';
 import { Text } from '../../design/components/Text';
 import { currentNetWorth, netWorthHistory } from '../../data/metrics';
 import { useToday } from '../../data/selectors';
-import { useFinance } from '../../data/store';
 import { Amount } from '../currency/Amount';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
+import { useWorth } from '../passes/worth';
 import { inRange, NET_WORTH_RANGES, RANGE_TEXT, type NetWorthRange } from './range';
 
 /**
@@ -31,7 +31,7 @@ export function NetWorthHero({
   /** Right of the label, such as the link to the Net worth page. */
   trailing?: ReactNode;
 }) {
-  const data = useFinance();
+  const worth = useWorth();
   const today = useToday();
   const currency = useMoneyDisplay().reportCurrency;
   const detail = onRange !== undefined;
@@ -39,10 +39,10 @@ export function NetWorthHero({
 
   const { now, history } = useMemo(
     () => ({
-      now: currentNetWorth(data, currency).netWorth,
-      history: inRange(netWorthHistory(data, currency), range, today),
+      now: currentNetWorth(worth, currency).netWorth,
+      history: inRange(netWorthHistory(worth, currency), range, today),
     }),
-    [data, currency, range, today],
+    [worth, currency, range, today],
   );
 
   const point = scrub === null ? undefined : history[scrub];

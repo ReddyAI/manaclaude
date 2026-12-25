@@ -174,7 +174,7 @@ describe('what a list adds up to', () => {
     });
     const file = jest.mocked(saveFile).mock.calls[0]![0];
     expect(file.name).toBe('groceries-2026-11-05.csv');
-    expect(file.text.split('\r\n').length).toBeGreaterThan(3);
+    expect((file.content as string).split('\r\n').length).toBeGreaterThan(3);
   });
 
   it('says so when the file could not be saved', async () => {

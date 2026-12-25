@@ -18,7 +18,7 @@ export async function exportTransactions(
     await saveFile({
       name: `${fileSlug(name)}-${todayLocal()}.csv`,
       type: 'text/csv',
-      text: transactionsCsv(
+      content: transactionsCsv(
         transactions,
         data,
         buildLookups(data, getSettings().moneyPolicies),

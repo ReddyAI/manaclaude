@@ -9,6 +9,7 @@ export const SETTINGS_PAGES = {
   budgets: 'Budgets and planning',
   money: 'How money counts',
   rates: 'Exchange rates',
+  export: 'Export your data',
   ai: 'AI',
   backend: 'Backend',
 } as const;

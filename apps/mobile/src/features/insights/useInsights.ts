@@ -6,6 +6,7 @@ import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { loadPasses, usePasses } from '../passes/passesStore';
+import { useWorth } from '../passes/worth';
 import { buildInsights, type Insight } from './insights';
 
 export interface Insights {
@@ -17,6 +18,7 @@ export interface Insights {
 /** What there is to say today, from the data in the app. */
 export function useInsights(): Insights {
   const data = useFinance();
+  const worth = useWorth();
   const lookups = useLookups();
   const today = useToday();
   const currency = useMoneyDisplay().reportCurrency;
@@ -35,6 +37,7 @@ export function useInsights(): Insights {
     () =>
       buildInsights({
         data,
+        worth,
         lookups,
         lowBalances,
         billingNotes,
@@ -44,7 +47,19 @@ export function useInsights(): Insights {
         passes: mode === 'live' ? passes : null,
         pricesInAlerts: ready,
       }),
-    [data, lookups, lowBalances, billingNotes, debtTerms, today, currency, mode, passes, ready],
+    [
+      data,
+      worth,
+      lookups,
+      lowBalances,
+      billingNotes,
+      debtTerms,
+      today,
+      currency,
+      mode,
+      passes,
+      ready,
+    ],
   );
   return useMemo(() => {
     const away = new Set(dismissedInsights);
