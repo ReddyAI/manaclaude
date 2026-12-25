@@ -190,7 +190,7 @@ describe('accounts made by hand', () => {
     expect(screen.getByTestId('account-balance-unknown')).toBeTruthy();
     expect(screen.queryByTestId('account-balance')).toBeNull();
     expect(screen.getByTestId('account-opening-balance').props.children).toBe(
-      'Opening balance ₹200.00 on 2025-01-01',
+      'Opening balance ₹200.00 on Jan 1, 2025',
     );
     await first.unmount();
 
@@ -198,7 +198,7 @@ describe('accounts made by hand', () => {
     await renderScreen(<AccountDetailScreen />);
     expect(screen.getByTestId('account-balance')).toBeTruthy();
     expect(screen.getByTestId('account-balance-as-of').props.children).toBe(
-      'Entered by hand, as of 2026-11-01',
+      'Entered by hand, as of Nov 1',
     );
     expect(screen.queryByTestId('account-balance-unknown')).toBeNull();
   });

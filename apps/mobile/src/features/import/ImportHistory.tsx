@@ -13,6 +13,7 @@ import { errorText } from '../../data/backend/client';
 import { refreshDataset } from '../../data/backend/sync';
 import { appendPage } from '../../data/backend/paging';
 import { ShowOlder } from '../../data/backend/ShowOlder';
+import { fileDate, fileSpan } from './fileDates';
 import { listImportsPage, undoImport } from './importApi';
 import { importStatusLabel } from './labels';
 
@@ -143,13 +144,13 @@ export function ImportHistory() {
                 </HStack>
                 <Text variant="caption" tone="muted">
                   {[
-                    (r.committedAt ?? r.createdAt).slice(0, 10),
+                    fileDate((r.committedAt ?? r.createdAt).slice(0, 10)),
                     r.status === 'committed'
                       ? `${r.rowsAdded} added, ${r.rowsMatched} already there, ${r.rowsSkipped} left out`
                       : r.status === 'undone'
                         ? `${r.rowsAdded} added, then removed by undo`
                         : null,
-                    r.periodStart && r.periodEnd ? `${r.periodStart} to ${r.periodEnd}` : null,
+                    r.periodStart && r.periodEnd ? fileSpan(r.periodStart, r.periodEnd) : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')}

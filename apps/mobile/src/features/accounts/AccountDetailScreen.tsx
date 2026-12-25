@@ -1,7 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { classifyAccountType, formatMoney, type Transaction } from '@manaclaude/shared';
+import {
+  classifyAccountType,
+  formatMoney,
+  formatShortDate,
+  todayLocal,
+  type Transaction,
+} from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { Badge } from '../../design/components/Controls';
 import { EmptyState } from '../../design/components/Decor';
@@ -130,12 +136,12 @@ export function AccountDetailScreen() {
                 </HStack>
                 {manual?.currentKnown ? (
                   <Text variant="caption" tone="muted" testID="account-balance-as-of">
-                    {`Entered by hand, as of ${account.balanceAsOf.slice(0, 10)}`}
+                    {`Entered by hand, as of ${formatShortDate(account.balanceAsOf.slice(0, 10), todayLocal())}`}
                   </Text>
                 ) : null}
                 {manual?.openingBalance ? (
                   <Text variant="caption" tone="muted" testID="account-opening-balance">
-                    {`Opening balance ${formatMoney(manual.openingBalance.amount, account.currency)} on ${manual.openingBalance.date}`}
+                    {`Opening balance ${formatMoney(manual.openingBalance.amount, account.currency)} on ${formatShortDate(manual.openingBalance.date, todayLocal())}`}
                   </Text>
                 ) : null}
                 {provider ? (

@@ -66,7 +66,9 @@ test('asks for what is missing before it saves', async ({ page, api }) => {
   await page.getByTestId('assistant-answer').fill('4 dollars');
   await page.getByTestId('assistant-send').click();
   await reaches(page, 'done');
-  expect((await savedAt(api, 'E2E Tea Stall')).map((t) => t.amount)).toEqual([-400]);
+  const made = await savedAt(api, 'E2E Tea Stall');
+  expect(made).toHaveLength(1);
+  expect(made[0]).toMatchObject({ amount: -400, currency: 'USD' });
 });
 
 test('sets a budget through the AI, reading the form back before it saves', async ({

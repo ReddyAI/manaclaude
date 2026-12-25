@@ -82,7 +82,7 @@ describe('account mapping rules', () => {
     expect(mappingsOf(p, {})).toEqual([]);
     const early = { p1: { accountId: 'acc_hand', syncFrom: '2026-10-15' } };
     expect(mappingProblems(p, early)).toEqual([
-      '"Checking by hand" already has entries up to the day before 2026-10-16, so "Bank p1" can start on 2026-10-16 at the earliest.',
+      '"Checking by hand" already has entries up to the day before Oct 16, so "Bank p1" can start on Oct 16 at the earliest.',
     ]);
     expect(mappingProblems(p, { p1: { accountId: 'acc_hand', syncFrom: '16/10/2026' } })).toEqual([
       'Pick the day "Bank p1" starts on.',

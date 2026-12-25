@@ -172,7 +172,7 @@ describe('statement import', () => {
     await waitFor(() => expect(screen.getByTestId('import-excluded')).toBeTruthy());
     expect(asked()).toEqual({ fromDate: '2026-10-01', toDate: '2026-10-31' });
     expect(screen.getByTestId('import-excluded').props.children).toMatch(
-      /Only 2026-10-01 to 2026-10-31, both days included\. 41 rows are outside/,
+      /Only Oct 1 to Oct 31, both days included\. 41 rows are outside/,
     );
   });
 
@@ -1379,7 +1379,7 @@ describe('a Venmo statement', () => {
     ]);
     const priya = within(screen.getByTestId('import-row-4'));
     expect(priya.getByText('Priya Nair')).toBeTruthy();
-    expect(priya.getByText('2026-10-03 · Pizza night')).toBeTruthy();
+    expect(priya.getByText('Oct 3 · Pizza night')).toBeTruthy();
     expect(priya.getByText(/Names "VENMO PAYMENT 1029384" of Oct 5 in /)).toBeTruthy();
     expect(priya.getByText("Bank's line")).toBeTruthy();
     expect(within(screen.getByTestId('import-row-6')).getByText('Paid with Sample Card'));

@@ -47,11 +47,18 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `actions.spec.ts`: adding an account by hand, Look for transfers now, Run AI jobs now, the File layouts tab.
 - `history.spec.ts`: History sources and bank reviews on the real Worker: keep both and skip, a cutoff that would split saved history refused and a fitting one saved with a month for the bank, then a Monefy file read under it, with the rows the bank owns left out. Everything read back from the Worker.
 - `rates.spec.ts`: Settings, Exchange rates gives each currency's range of day rates, says when the oldest INR transaction is older than the oldest INR rate, and names CHF as having no rate (block V).
+- `handmade.spec.ts`: a subscription added by hand and deleted, and a tag made from a transaction and saved on it.
+- `transactions.spec.ts`: the transactions of a search get a category together and go out as a spreadsheet, and a purchase is split by hand and put back.
+- `sharing.spec.ts`: a purchase shared with someone new, the next one at that shop divided by the app itself, what the person owes, then all of it taken back.
+- `bills.spec.ts`: a bill's name and amount changed by hand, and an older charge put on a bill and taken off again.
+- `spending-plan.spec.ts`: an income and a planned cost change what is left to spend, and a card with its day, smallest payment and rate gets a payoff plan.
+- `export.spec.ts`: everything in one ZIP and the transactions as a spreadsheet, opened and added up again, with no key in either.
 - `planning.spec.ts`: Planning's range of outcomes gives the same answer after a reload, says it is an estimate, and updates within 2 seconds with Chromium's CPU slowed four times (block W).
 - `layout.spec.ts`: in all three looks, light and dark, five screens have no text below WCAG AA contrast, nothing cut off or overlapping, no sideways scrolling and no control without a name (block U).
 - `looks.spec.ts`: a look's own text sizes are used when it was chosen on another device, and as soon as it is chosen in Settings, without leaving the page.
 - `tabs.spec.ts`: a tab you are not on is out of reach (no drawing, no Tab key, no screen reader), and is as you left it when you return.
-- `assistant.spec.ts`: the assistant adds cash and leaves the entry open, asks for a missing amount, sets a budget through the stand-in AI with a second look before it saves, and leaves a delete to the person. Everything it saved is read back from the Worker.
+- `assistant.spec.ts`: the assistant adds cash and leaves the entry open, asks for a missing amount, sets a budget through the stand-in AI with a second look before it saves, leaves a delete to the person, answers a question after looking things up, and uses the key, model and thinking picked in Settings. Everything it saved is read back from the Worker.
 - `passes.spec.ts`: a barcode reader reads ten kinds of code off pictures of the screen, a gift card is added through the form, and gift cards count in net worth once switched on.
 - `orders.spec.ts`: the Chrome extension for Amazon and Target orders in a real Chromium, with made-up shops behind the shops' own addresses (`harness/fakeShops.ts`): a code made in the app connects it, orders of both shops come in and find their charges, a charge is split by item, undone and split again, the rest in one go, and a disconnected extension is told so. At 1280 px only.
+- `venmo.spec.ts`: a Venmo statement names the bank's Venmo payment, keeps the rest in a Venmo account with the statement's balance, and an undo takes all of it back.
 - `audit.spec.ts`: the full screen-by-screen check of block U, every screen and sheet in every look and scheme. It only runs with `E2E_AUDIT=1` (`E2E_AUDIT=1 npm run e2e -w @manaclaude/mobile -- audit`), takes about 25 minutes, never fails on a finding, and writes screenshots and `audit.json` per look under `E2E_OUT_DIR/audit/`. `harness/audit.ts` holds the checks both use.

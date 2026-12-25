@@ -26,6 +26,7 @@ const PAGES: Readonly<Record<string, PageDef>> = {
   'transactions/review': { label: 'Review', parent: 'tab:transactions' },
   'transactions/receipts': { label: 'Receipts to attach', parent: 'tab:transactions' },
   'transactions/transfers': { label: 'Possible transfers', parent: 'tab:transactions' },
+  'transactions/list': { label: 'Filtered', parent: 'tab:transactions' },
   'transactions/[id]': { label: 'Transaction', parent: 'tab:transactions' },
   orders: { label: 'Orders', parent: 'tab:transactions' },
   'orders/extension': { label: 'Chrome extension', parent: 'orders' },

@@ -79,15 +79,79 @@ describe('a cash entry in words', () => {
     expect(isCashCommand(text)).toBe(true);
   });
 
+  it.each([
+    ['add 12 dollars for lunch today', '12', 'USD'],
+    ['spent 1 dollar on gum', '1', 'USD'],
+    ['spent 5 bucks on coffee', '5', 'USD'],
+    ['add USD 12 for lunch', '12', 'USD'],
+    ['spent 80 cents on gum', '0.80', 'USD'],
+    ['spent $.50 on gum', '0.50', 'USD'],
+    ['I got 2k dollars from dad', '2000', 'USD'],
+    ['spent 12 dollars and 50 cents on lunch', '12.50', 'USD'],
+    ['add $12 and 5 cents for lunch', '12.05', 'USD'],
+    ['a 30-dollar haircut', '30', 'USD'],
+    ['spent ten dollars on lunch', '10', 'USD'],
+    ['spent twenty-five bucks on gas', '25', 'USD'],
+    ['spent a dollar on gum', '1', 'USD'],
+    ['add 500 rupees for tea', '500', 'INR'],
+    ['spent 1 rupee on gum', '1', 'INR'],
+    ['paid rs. 250 for an auto', '250', 'INR'],
+    ['paid Rs.1,20,000/- for a bike', '120000', 'INR'],
+    ['spent 250 rs on an auto', '250', 'INR'],
+    ['add ₹90 for chai', '90', 'INR'],
+    ['spent 90 INR on chai', '90', 'INR'],
+    ['spent 1.5 lakh rupees on a bike', '150000', 'INR'],
+    ['spent ₹1.5 lakh on a bike', '150000', 'INR'],
+    ['spent 2 thousand 500 rupees on shoes', '2500', 'INR'],
+    ['spent two hundred and fifty rupees on dinner', '250', 'INR'],
+    ['spent 1 lakh 20 thousand rupees on a bike', '120000', 'INR'],
+    ['spent 20 euros on dinner', '20', 'EUR'],
+    ['add €20 for dinner', '20', 'EUR'],
+    ['add 20 € for dinner', '20', 'EUR'],
+    ['spent 20 on dinner in euros', '20', 'EUR'],
+    ['spent 30 pounds at Tesco', '30', 'GBP'],
+    ['spent 40 Canadian dollars on gas', '40', 'CAD'],
+    ['spent CA$40 on gas', '40', 'CAD'],
+    ['spent 20 CHF at Migros', '20', 'CHF'],
+    ['add 500 yen for tea', '500', 'JPY'],
+    // Nothing said: the currency you look at money in.
+    ['spent 9 on chai', '9', null],
+    ['add 8.75 coffee', '8.75', null],
+    ['add 1,250.75 shoes', '1250.75', null],
+    ['spent fifty on lunch', '50', null],
+    ['add thirty five for gas', '35', null],
+    ['spent about 30 at Kroger', '30', null],
+    ['add 45 for 2 movie tickets', '45', null],
+    ['spent 1.5 lakh on a bike', '150000', null],
+    // Other things that are counted.
+    ['spent 5 on 2 pounds of apples', '5', null],
+    ['got 2 coffees for 9', '9', null],
+    ['add 3 tacos 9', '9', null],
+    ['spent 3 at a dollar store', '3', null],
+    ['spent 12 at the 99 cents store', '12', null],
+    ['bought 2 $5 coffees', '5', 'USD'],
+    ['paid a driver', null, null],
+    // Either could be the price.
+    ['add 20 lunch for 2', null, null],
+  ])('%s: %s %s', (text, amount, currency) => {
+    expect(read(text)).toMatchObject({ amount, currency });
+  });
+
   it('knows money that came in', () => {
     expect(read('got $100 from dad')).toMatchObject({ income: true, amount: '100', name: 'Dad' });
     expect(read('received 50 cash from selling a chair')).toMatchObject({
       income: true,
       amount: '50',
     });
+    expect(read('got $20 back from Priya')).toMatchObject({ income: true, amount: '20' });
     expect(read('got lunch at Chipotle for $11')).toMatchObject({
       income: false,
       name: 'Chipotle',
+    });
+    expect(read('got 2 coffees from Corner Cafe for $9')).toMatchObject({
+      income: false,
+      amount: '9',
+      name: 'Corner Cafe',
     });
   });
 
@@ -151,7 +215,9 @@ describe('a cash entry in words', () => {
       guessed: false,
     });
     // Two numbers and no way to tell.
-    expect(read('add 3 tacos 9').amount).toBeNull();
+    expect(read('add lunch 2 9').amount).toBeNull();
+    // Four times three, perhaps.
+    expect(read('add 3 tacos at $4 each')).toMatchObject({ amount: null, currency: 'USD' });
   });
 
   it('puts an answer together with what was said before', () => {
@@ -190,6 +256,9 @@ describe('what is left to the AI', () => {
     'could you change my last expense to $12',
     'make sure the rent is marked as paid',
     'turn off cash in the reports',
+    'add $5 for tea and $6 for coffee',
+    'add 5 for tea and 6 for coffee',
+    'spent 12 dollars at Kroger and 8 dollars at Shell',
   ])('%s', (text) => {
     expect(isCashCommand(text)).toBe(false);
   });
@@ -203,6 +272,11 @@ describe('what is left to the AI', () => {
     'paid the maid 2000 rupees',
     'gave my brother $40',
     '$6 parking',
+    'add €20 for dinner',
+    'add thirty five for gas',
+    'cash 20 for lunch',
+    'spent 12 dollars and 50 cents on lunch',
+    'add 20 for tea and snacks',
   ])('but not %s', (text) => {
     expect(isCashCommand(text)).toBe(true);
   });

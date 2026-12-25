@@ -4,6 +4,7 @@ import type {
   AccountMappingProviderAccount,
   LocalDate,
 } from '@manaclaude/shared';
+import { fileDate } from '../import/fileDates';
 import { isLocalDate } from '../import/importFlow';
 
 /**
@@ -64,7 +65,7 @@ export function mappingProblems(preview: AccountMappingPreview, picks: MappingPi
     if (!isLocalDate(pick.syncFrom)) problems.push(`Pick the day "${p.name}" starts on.`);
     else if (c?.earliestSyncFrom && pick.syncFrom < c.earliestSyncFrom)
       problems.push(
-        `"${c.name}" already has entries up to the day before ${c.earliestSyncFrom}, so "${p.name}" can start on ${c.earliestSyncFrom} at the earliest.`,
+        `"${c.name}" already has entries up to the day before ${fileDate(c.earliestSyncFrom)}, so "${p.name}" can start on ${fileDate(c.earliestSyncFrom)} at the earliest.`,
       );
   }
   if ([...seen.values()].some((n) => n > 1))

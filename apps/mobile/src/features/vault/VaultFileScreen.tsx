@@ -11,6 +11,7 @@ import { Screen } from '../../design/components/Screen';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { NeedsBackend } from '../backend/NeedsBackend';
+import { fileDate, fileSpan } from '../import/fileDates';
 import { BackendError, errorText } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useLookups } from '../../data/selectors';
@@ -217,9 +218,9 @@ export function VaultFileScreen() {
           </HStack>
           <Fact label="Kind" value={formatLabel(record.format)} />
           <Fact label="Size" value={sizeLabel(record.size)} />
-          <Fact label="First stored" value={file.copies.at(-1)!.createdAt.slice(0, 10)} />
+          <Fact label="First stored" value={fileDate(file.copies.at(-1)!.createdAt.slice(0, 10))} />
           {record.periodStart && record.periodEnd ? (
-            <Fact label="Statement period" value={`${record.periodStart} to ${record.periodEnd}`} />
+            <Fact label="Statement period" value={fileSpan(record.periodStart, record.periodEnd)} />
           ) : null}
           {account ? <Fact label="Imported into" value={account.name} /> : null}
         </VStack>

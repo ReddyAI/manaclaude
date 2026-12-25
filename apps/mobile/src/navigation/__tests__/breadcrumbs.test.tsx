@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
@@ -92,6 +92,19 @@ describe('breadcrumb trails', () => {
       const index = join(app, route, 'index.tsx');
       expect([route, existsSync(file) || existsSync(index)]).toEqual([route, true]);
     }
+  });
+
+  // At desktop width the trail is the only way back on the page itself.
+  it('name every screen outside the tabs', () => {
+    const app = join(__dirname, '..', '..', 'app');
+    const routes = (readdirSync(app, { recursive: true }) as string[])
+      .map((file) => file.replaceAll(sep, '/'))
+      .filter((file) => /^(?!\(tabs\)).*\.tsx$/.test(file) && !/(^|\/)[_+]/.test(file))
+      .map((file) => file.replace(/(\/index)?\.tsx$/, ''))
+      // Its list stands beside it there.
+      .filter((route) => route !== 'settings/[page]');
+    expect(routes.length).toBeGreaterThan(30);
+    expect(routes.filter((r) => !CRUMB_ROUTES.includes(r))).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { BadgeTone } from '../../design/components/Controls';
 import type { ImportRecord } from '@manaclaude/shared';
+import { fileDate } from '../import/fileDates';
 import type { FileState } from './vaultFiles';
 
 export const STATE_TONE: Record<FileState, BadgeTone> = {
@@ -12,7 +13,7 @@ export const STATE_TONE: Record<FileState, BadgeTone> = {
 
 /** What one import of a file did, in a sentence. */
 export function importSentence(r: ImportRecord): string {
-  const day = (r.committedAt ?? r.createdAt).slice(0, 10);
+  const day = fileDate((r.committedAt ?? r.createdAt).slice(0, 10));
   switch (r.status) {
     case 'committed':
       return `${day}: ${r.rowsAdded} added, ${r.rowsMatched} already there, ${r.rowsSkipped} left out.`;

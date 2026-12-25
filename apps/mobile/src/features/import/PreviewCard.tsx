@@ -14,6 +14,7 @@ import { HStack, VStack } from '../../design/components/Layout';
 import { PressableScale } from '../../design/components/PressableScale';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { fileDate, fileSpan } from './fileDates';
 import {
   commitLines,
   duplicateAnswer,
@@ -140,7 +141,7 @@ export function PreviewCard({
         </Text>
         {preview.dateRange && (preview.dateRange.from || preview.dateRange.to) ? (
           <Text variant="caption" tone="muted" testID="import-excluded">
-            {`Only ${preview.dateRange.from ?? 'the start'} to ${preview.dateRange.to ?? 'the end'}, both days included. ${excluded} ${excluded === 1 ? 'row is' : 'rows are'} outside these dates and will not be imported.`}
+            {`Only ${preview.dateRange.from ? fileDate(preview.dateRange.from) : 'the start'} to ${preview.dateRange.to ? fileDate(preview.dateRange.to) : 'the end'}, both days included. ${excluded} ${excluded === 1 ? 'row is' : 'rows are'} outside these dates and will not be imported.`}
           </Text>
         ) : null}
         {partners.size > 0 ? (
@@ -153,7 +154,7 @@ export function PreviewCard({
         <PolicyExcludedSection preview={preview} accounts={accounts} />
         {preview.periodStart && preview.periodEnd ? (
           <Text variant="caption" tone="muted">
-            {`Statement period ${preview.periodStart} to ${preview.periodEnd}`}
+            {`Statement period ${fileSpan(preview.periodStart, preview.periodEnd)}`}
           </Text>
         ) : null}
         {preview.statementCheck ? (
@@ -239,7 +240,7 @@ export function PreviewCard({
                 {name}
               </Text>
               <Text variant="caption" tone="muted" numberOfLines={1}>
-                {[r.date, venmo ? r.notes?.split('\n')[0] : r.accountName, r.categoryName]
+                {[fileDate(r.date), venmo ? r.notes?.split('\n')[0] : r.accountName, r.categoryName]
                   .filter(Boolean)
                   .join(' · ')}
               </Text>

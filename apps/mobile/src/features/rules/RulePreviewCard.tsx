@@ -1,4 +1,9 @@
-import type { FinanceDataset, RulePreviewResponse } from '@manaclaude/shared';
+import {
+  formatShortDate,
+  todayLocal,
+  type FinanceDataset,
+  type RulePreviewResponse,
+} from '@manaclaude/shared';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { HStack, VStack } from '../../design/components/Layout';
@@ -30,7 +35,7 @@ export function sampleText(
     }
     return FIELD[field] ?? field;
   });
-  const who = txn ? `${txn.date} ${txn.name}` : 'A transaction';
+  const who = txn ? `${formatShortDate(txn.date, todayLocal())} ${txn.name}` : 'A transaction';
   return `${who}: ${parts.join(', ')}${sample.changedByRule ? '' : ' (another rule)'}`;
 }
 

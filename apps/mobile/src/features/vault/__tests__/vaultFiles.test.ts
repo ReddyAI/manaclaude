@@ -61,12 +61,12 @@ describe('stored files', () => {
   });
 
   it('says what each import did', () => {
-    expect(importSentence(stored('a'))).toBe('2026-11-03: 12 added, 2 already there, 0 left out.');
+    expect(importSentence(stored('a'))).toBe('Nov 3: 12 added, 2 already there, 0 left out.');
     expect(importSentence(stored('a', { status: 'undone' }))).toBe(
-      '2026-11-03: 12 added, then removed by undo.',
+      'Nov 3: 12 added, then removed by undo.',
     );
     expect(importSentence(stored('a', { status: 'failed', committedAt: null }))).toBe(
-      '2026-11-03: the file could not be read.',
+      'Nov 3: the file could not be read.',
     );
   });
 });

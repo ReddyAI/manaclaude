@@ -1983,11 +1983,16 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - The closing balance of a statement (Venmo, OFX, PDF) now becomes the balance of an account kept by hand, when the rows add up to it.
 - Tested with invented statements. Venmo's help page confirms where the file is, but no real one was tried.
 
-### Paused before the pull request
+### Testing all of it
 
-Sankar asked for a pause on December 25. All of the planned features are built on this branch. No pull request is open yet.
+- Five more browser tests press through what had only been tested in parts: sharing a purchase and always sharing a shop, changing a bill and putting a charge on it, the spending plan and a payoff plan, the export, and edits of many transactions at once with a split by hand (`apps/mobile/e2e/README.md`).
+- The new app was opened against the code of the backend that is live now (`940c195`): every page, phone and desktop, and the main actions. Nothing broke. What needs a newer backend says so and is undone, and settings an older backend refuses stay on the device.
+- That check found a real mistake: told "Add 12 dollars for lunch", the assistant took rupees, because "dollars" has "rs" in it. How it reads amounts is now a file of its own (`features/assistant/amount.ts`). It knows 14 currencies by sign, code and name, "12 dollars and 50 cents", "1.5 lakh", "2 thousand 500" and numbers in words. It asks when two numbers could be the price, or when a price is for one of several, and a sentence with two purchases goes to the AI.
+- Dates in the import, stored statements, account and rules pages were written like 2026-12-18. They now read "Dec 18", with the year when it isn't this one.
+- A filtered list opened from a report had no way back on the page in a wide window. It has a trail now, and a test checks that every page has one.
 
-- The new app was opened against the backend that is live now (built from `940c195`): every page, phone and desktop, one look. Nothing broke. Pages that need a newer backend say so.
-- The browser tests against that older backend were stopped part way. The one failure up to then is expected: the assistant's AI part needs the next backend release.
-- Still to do: browser tests for sharing, bills, the spending plan and the export; the whole browser suite on the present code; then the pull request, the merge and the Android build from main.
-- Still open for Sankar: how a release to Cloudflare asks for his approval while the repository is private. Everything that needs new backend code waits for that.
+### What waits
+
+- A release of the backend. Until then these don't work: the assistant's AI part, the choice of model, look-ups in Ask, edits of bills, daily prices, card due dates from the bank, new barcode kinds, the extension's code with Target orders, and Venmo statements. The release adds migrations 0023 to 0026.
+- That release can't run while the repository is private: `deploy-worker.yml` asks for Sankar's approval through a GitHub environment with a required reviewer, which GitHub offers private repositories only on paid plans. He decides: make the repository public again, or have the release ask for his approval another way.
+- Never tried for real: a real AI service, his real Amazon and Target accounts, a real Venmo file, prices from Yahoo, and "Save to this phone" on a phone.

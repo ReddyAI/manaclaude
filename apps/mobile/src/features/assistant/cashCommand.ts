@@ -8,6 +8,8 @@ import {
   type Id,
   type LocalDate,
 } from '@manaclaude/shared';
+import { AMOUNT_FIRST, GOT_MONEY, SEVERAL, takeAmount } from './amount';
+import { Said } from './said';
 
 /**
  * Reads "add an expense of $45 at Shell for gas yesterday at 6:30 pm" on the
@@ -70,10 +72,8 @@ const NEW =
 const FILED = /\b(?:to|under|in|into|as)\s+(?:the\s+)?[\p{L}& ]+[.!]?$/iu;
 const ENTRY =
   /\b(?:add|log|record|enter|note|put|save|create|make)\b.*\b(?:expenses?|spending|cash|purchase|payment|income|transaction|entry)\b|\b(?:spent|paid|bought|received|earned|gave)\b|\bgot\b.*\bfrom\b/i;
-const AMOUNT_FIRST =
-  /^(?:(?:add|log|record|enter)\s+)?(?:(?:\$|₹|rs\.?|inr|usd)\s*)?\d[\d,]*(?:\.\d+)?k?\b/i;
 const INCOME =
-  /\b(received|earned|income|refund(?:ed)?|gave me|paid me|pays me)\b|\bgot\b.*\bfrom\b|\bgot\s+(?:paid|\$|₹|rs\b|\d)/i;
+  /\b(received|earned|income|refund(?:ed)?|gave me|paid me|pays me|got (?:some )?(?:money|cash))\b/i;
 
 export const isQuestion = (text: string): boolean => QUESTION.test(text.trim());
 
@@ -95,18 +95,8 @@ export function isCashCommand(text: string): boolean {
     !(NEW.test(said) && !FILED.test(said) && takeAmount(new Said(said)).amount)
   )
     return false;
+  if (SEVERAL.test(said.replace(NOTE, ''))) return false;
   return ENTRY.test(said) || AMOUNT_FIRST.test(said);
-}
-
-/** Cuts the first match out of the text and hands it over. */
-class Said {
-  constructor(public text: string) {}
-  take(pattern: RegExp): RegExpExecArray | null {
-    const found = pattern.exec(this.text);
-    if (found)
-      this.text = `${this.text.slice(0, found.index)} ${this.text.slice(found.index + found[0].length)}`;
-    return found;
-  }
 }
 
 function takeTime(said: Said): string | null {
@@ -207,49 +197,6 @@ function takeDate(said: Said, today: LocalDate): LocalDate | null {
 function monthDay(month: string, day: string, year: string | undefined, today: LocalDate) {
   const m = MONTHS.indexOf(month.slice(0, 3).toLowerCase()) + 1;
   return year ? dayOf(Number(year), m, Number(day)) : lastTime(m, Number(day), today);
-}
-
-const NUMBER = '(\\d[\\d,]*(?:\\.\\d{1,2})?)';
-const digits = (n: string) => n.replace(/,/g, '');
-
-function takeAmount(said: Said): { amount: string | null; currency: CurrencyCode | null } {
-  const before = said.take(
-    new RegExp(`(?:(US)?\\$|(₹)|\\b(usd|inr|rs\\.?)\\s?)\\s*${NUMBER}(k)?\\b`, 'i'),
-  );
-  if (before) {
-    const rupees = Boolean(before[2]) || /inr|rs/i.test(before[3] ?? '');
-    const amount = digits(before[4]!);
-    return {
-      amount: before[5] ? String(Math.round(Number(amount) * 1000)) : amount,
-      currency: rupees ? 'INR' : 'USD',
-    };
-  }
-  const cents = said.take(/\b(\d{1,2})\s*cents?\b/i);
-  if (cents) return { amount: `0.${pad(Number(cents[1]))}`, currency: 'USD' };
-  const after = said.take(
-    new RegExp(`\\b${NUMBER}\\s*(k\\s*)?(dollars?|bucks?|usd|rupees?|rs|inr)\\b\\.?`, 'i'),
-  );
-  if (after) {
-    const amount = digits(after[1]!);
-    return {
-      amount: after[2] ? String(Math.round(Number(amount) * 1000)) : amount,
-      currency: /rup|rs|inr/i.test(after[3]!) ? 'INR' : 'USD',
-    };
-  }
-  // A bare number is the amount when nothing else could be: "2 coffees for 9" says 9.
-  const said2 = said.take(
-    new RegExp(
-      `\\b(?:spent|paid|pay|gave|cost|for|of|received|earned|got|expense|cash)\\s+${NUMBER}(k)?\\b(?!-)`,
-      'i',
-    ),
-  );
-  const only = [...said.text.matchAll(new RegExp(`(?<![\\w-])${NUMBER}(k)?\\b(?!-)`, 'gi'))];
-  const bare =
-    said2 ??
-    (only.length === 1 ? said.take(new RegExp(`(?<![\\w-])${NUMBER}(k)?\\b(?!-)`, 'i')) : null);
-  if (!bare) return { amount: null, currency: null };
-  const amount = digits(bare[1]!);
-  return { amount: bare[2] ? String(Math.round(Number(amount) * 1000)) : amount, currency: null };
 }
 
 // Categories ------------------------------------------------------------------
@@ -367,7 +314,7 @@ function takeCategory(said: Said, list: readonly Category[]): Id | null {
 // Names -----------------------------------------------------------------------
 
 const FILLER =
-  /\b(?:please|can you|could you|hey|add|log|record|enter|note(?: down)?|put(?: down)?|save|create|make|new|expenses?|spending|purchase|payment|transaction|entry|income|cash|i|i've|we|me|my|spent|paid|bought|got|received|earned|gave|worth|of|was|were|it|this|that|an?|the|some|and|with|by|in)\b/gi;
+  /\b(?:please|can you|could you|hey|add|log|record|enter|note(?: down)?|put(?: down)?|save|create|make|new|expenses?|spending|purchase|payment|transaction|entry|income|cash|i|i've|we|me|my|spent|paid|bought|got|received|earned|gave|worth|of|was|were|it|this|that|an?|the|some|and|with|by|in|like|about|around|only|just|almost|nearly)\b/gi;
 
 function tidy(text: string | undefined | null): string | null {
   const words = (text ?? '')
@@ -393,9 +340,11 @@ export function readCash(
 ): CashCommand {
   const said = new Said(text.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim());
   const note = tidy(said.take(NOTE)?.[1]);
-  const income = INCOME.test(said.text);
+  const income = INCOME.test(said.text) || GOT_MONEY.test(said.text);
   const time = takeTime(said);
   const day = takeDate(said, today);
+  // The price of one isn't what was paid, so the whole is asked for.
+  const each = said.take(/\b(?:each|apiece|per (?:person|head|piece))\b/i);
   const { amount, currency } = takeAmount(said);
   let categoryId = takeCategory(said, usable(data, income));
   // How it was paid is not where or what for.
@@ -419,7 +368,7 @@ export function readCash(
   const plain = data.categories.find((c) => c.id === categoryId)?.name.toLowerCase();
   const onlyCategory = !place && what?.toLowerCase() === plain;
   return {
-    amount: amount !== null && Number(amount) > 0 ? amount : null,
+    amount: !each && amount !== null && Number(amount) > 0 ? amount : null,
     currency,
     income,
     date: day !== null && day <= today ? day : null,

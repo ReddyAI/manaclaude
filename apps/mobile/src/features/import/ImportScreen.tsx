@@ -99,7 +99,7 @@ export function ImportScreen() {
             ) : (
               <>
                 <Text variant="body" tone="muted" testID="import-result">
-                  {`${result.added} added, ${result.matched - named} already there, ${result.skipped} left out${result.policyExcluded ? ` (${result.policyExcluded} of them by History sources)` : ''}.${named ? ` ${named} ${named === 1 ? 'payment' : 'payments'} on your bank's list got the name and the note.` : ''}${result.linked ? ` ${result.linked} linked as transfers.` : ''}${result.metadataMerged ? ` Notes or categories copied onto ${result.metadataMerged} saved ${result.metadataMerged === 1 ? 'transaction' : 'transactions'}.` : ''}`}
+                  {`${result.added} added, ${result.matched - named} already there, ${result.skipped} left out${result.policyExcluded ? ` (${result.policyExcluded} of them by History sources)` : ''}.${named ? ` ${named} ${named === 1 ? 'payment' : 'payments'} on your bank's list got the name and the note.` : ''}${result.linked ? ` ${result.linked} linked as ${result.linked === 1 ? 'a transfer' : 'transfers'}.` : ''}${result.metadataMerged ? ` Notes or categories copied onto ${result.metadataMerged} saved ${result.metadataMerged === 1 ? 'transaction' : 'transactions'}.` : ''}`}
                 </Text>
                 {(result.warnings ?? []).map((w) => (
                   <Banner key={w} tone="pending" icon="triangle-alert">

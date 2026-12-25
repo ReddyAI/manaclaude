@@ -36,7 +36,7 @@ Write tools are a separate group and are off by default:
 | `tag_transaction`        | Adds a tag                                                        |
 | `link_transfer`          | Links two transactions as a transfer between your accounts        |
 
-An assistant only sees the write tools when both of these are true: Settings > AI > "Let AI assistants make changes" is on, and the connection was approved with the `write` scope (the default when the assistant doesn't ask for a narrower scope). Write tools are marked as not read-only, so Claude asks you before each call. Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents. The last five read tools answer in short lines, the same ones the app's own Ask page gives its AI.
+An assistant only sees the write tools when both of these are true: Settings > AI > "Let AI assistants make changes" is on, and the connection was approved with the `write` scope (the default when the assistant doesn't ask for a narrower scope). Write tools are marked as not read-only, so Claude asks you before each call. Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents. The last six read tools answer in short lines, the same ones the app's own Ask page gives its AI.
 
 ## Before you connect
 

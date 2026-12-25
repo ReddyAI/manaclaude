@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import {
   formatMoney,
+  formatShortDate,
+  todayLocal,
   type ZerodhaTradebookPreview,
   type ZerodhaTradebookResult,
 } from '@manaclaude/shared';
@@ -222,7 +224,7 @@ export function TradebookSheet({
               <VStack gap="xxs" testID="tradebook-examples">
                 {preview.examples.map((x, i) => (
                   <Text key={i} variant="caption" tone="muted" numeric>
-                    {`${x.date} · ${x.type === 'sell' ? 'Sell' : x.type === 'buy' ? 'Buy' : x.type} ${x.quantity ?? ''} ${x.symbol} · ${formatMoney(Math.abs(x.amount), 'INR')}`}
+                    {`${formatShortDate(x.date, todayLocal())} · ${x.type === 'sell' ? 'Sell' : x.type === 'buy' ? 'Buy' : x.type} ${x.quantity ?? ''} ${x.symbol} · ${formatMoney(Math.abs(x.amount), 'INR')}`}
                   </Text>
                 ))}
               </VStack>
