@@ -33,6 +33,32 @@ async function stands(name, after) {
 }
 
 export async function trySwipes() {
+  const log = () => say(shell('logcat -d -v time ReactNativeJS:V ReactNative:W AndroidRuntime:E *:S | tail -60'));
+  const seen = () => say(`Pages: ${pages().map((n) => `${n.id} ${n.left}-${n.right}`).join(', ')}`);
+  say(`Size ${size()}`);
+  log();
+  const views = shell('dumpsys activity top').split('\n');
+  const d = views.findIndex((l) => l.includes('DetectorView'));
+  say(views.slice(Math.max(0, d - 14), d + 40).join('\n'));
+  const tries = [
+    ['beside the title, 180 ms', () => swipe('on')],
+    ['beside the title, 700 ms', () => slide(0.8, 0.25, 700, height)],
+    ['in the middle of the title, 700 ms', () => slide(0.5, 0.1, 700, height)],
+    ['on the page, 700 ms', () => slide(0.8, 0.25, 700, 0.6)],
+    ['low on the page, 700 ms', () => slide(0.8, 0.25, 700, 0.8)],
+  ];
+  for (const tab of ['index', 'transactions', 'accounts'])
+    for (const [name, go] of tries) {
+      await tap(`tab-${tab}`);
+      await wait(700);
+      shell('logcat -c');
+      say(`--- ${tab}: ${name}`);
+      await go();
+      await wait(1500);
+      log();
+      seen();
+    }
+  throw new Error('Only a look.');
   await tap('tab-index');
   await stands('dashboard', 'Home');
   for (const name of ROW.slice(1)) {
