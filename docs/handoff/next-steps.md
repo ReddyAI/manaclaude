@@ -4,7 +4,7 @@ Sankar asked on December 26 to finish what was started, stop, and go on in the m
 
 ## Built on the branch, not merged yet
 
-The lock, the vibrations, the colours (Sankar picked graphite and blue) and the scrolling work. The log has an entry for them.
+The lock, the vibrations, the colours (Sankar picked graphite and blue) and the scrolling. The log has an entry for them, with what the emulated phone showed.
 
 ## 1. The assistant says "Added" only when something was saved
 
@@ -97,4 +97,5 @@ Every new entry from a bank lands in "To review" today. It counts at once and th
 - The backend release, which also brings the ChatGPT fix that is merged already.
 - A yes to parts 11 and 12, or what to change about them.
 - Which vibrations they like best.
+- After installing: what Settings, Status, Scrolling says on their phone after "Count the frames" and a scroll through Settings, above all the slowest frame. On the emulated phone the first look at Settings stops for a moment, and only the phone can tell whether that is real. If it is, have `e2e/android/frames.mjs` print what the longest stops wait for, then look for what is costly to draw on that page.
 - Whether speech may go over the internet when the phone has no offline pack.

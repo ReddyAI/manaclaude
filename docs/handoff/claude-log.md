@@ -2087,6 +2087,24 @@ Sankar tried the app and found the vibrations weak and cheap, everything tinted 
 - The app asks Android for the screen's fastest rate, and builds nothing while something scrolls (`modules/smoothness`, `design/scrolling.ts`). Settings, Status counts the frames on the phone itself.
 - `e2e/android/` starts the app on an emulator, tries the lock and measures frames against another build. The "Android frames" workflow runs it.
 
+### What the emulated phone showed
+
+Android 16 with a 120 Hz screen, on GitHub's machines (run 51927065565). "Before" is main at `0f668e4`. Each number comes from three rounds in which the builds took turns.
+
+| While something scrolls                           | Before | Now    | Android's own Settings |
+| ------------------------------------------------- | ------ | ------ | ---------------------- |
+| Pictures a second Android gives the app           | 60     | 120    | 60                     |
+| Drawn on Home                                     | 60     | 118    |                        |
+| Drawn on Settings                                 | 58     | 115    | 60                     |
+| Drawn on Transactions                             | 59     | 117    |                        |
+| Drawn on Home in the first seconds after a start  | 56     | 106    |                        |
+| Main thread for a picture, 1 in 100, Settings     | 3.0 ms | 1.9 ms | 1.0 ms                 |
+| The same, Home in the first seconds after a start | 14 ms  | 7 ms   |                        |
+
+- The processor plays the graphics chip there, so the last word is the phone's: Settings, Status counts the frames on it.
+- The first time Settings opens, drawing it takes 0.7 to 1 second there, before as well as now (Transactions: 0.1). Opening it again takes 0.02 at most. While it scrolls, the longest stop was 0.34 seconds (before: 0.40), and the script doesn't say yet what that one waits for. Whether a real graphics chip shows any of this isn't known.
+- The lock: a wrong PIN and another finger stay out, the PIN and the right finger open it, after an absence as well as at the start. All three runs that got that far passed, the last one on the newest code.
+
 ### Defaults picked
 
 - The lock is off until it is switched on. Then it asks each time you come back, and a photo, a file or a sign-in that Passbook itself opens gives you 5 minutes.
