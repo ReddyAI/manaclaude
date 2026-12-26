@@ -1,62 +1,95 @@
 # What is left of the December 26 update
 
-Sankar asked on December 26 to finish what was started, stop, and go on in the morning. This is the list to go on from. Parts 1 to 10 are agreed. Parts 11 and 12 answer a question Sankar asked that night and wait for their yes. Nothing on the list has code yet. The order is the one planned. "The plan stays as usual": build, run every check, open the pull request, merge once every test passes, wait for the Android build, then ask before the backend release and send the install steps.
+Read this first when you go on with the work. Parts 1 to 10 are agreed and have no code yet. Parts 11 and 12 answer a question Sankar asked on December 26 and wait for their yes. The order is the one planned.
 
-## Built on the branch, not merged yet
+## How it goes
 
-The lock, the vibrations, the colours (Sankar picked graphite and blue) and the scrolling. The log has an entry for them, with what the emulated phone showed.
+1. Make an hourly check-in for the chat that does this, because Sankar wants the work to go on by itself after a usage limit. Delete it when everything is done.
+2. Build the parts on a branch, with tests, and look at each new screen at 412 and 1280 px. Keep the docs and [claude-log.md](claude-log.md) up to date.
+3. Run `npm run check` and the browser tests (`npm run e2e -w @manaclaude/mobile`), look once more for anything private, and open the pull request. Sankar wants it merged once every check has passed.
+4. When all of it is merged and the Android build on main is done, start the backend release: "Deploy to Cloudflare" on main, step 6 in [setup.md](../setup.md). It waits for Sankar's approval on GitHub about 3 minutes after the start. Merge nothing into main while it runs.
+5. Send the install steps, with the points under "After installing".
+
+Sankar installs nothing before that. Until then the phone has the version from before the lock, and the backend is the one released on December 26 at 04:31 UTC.
+
+## Built already
+
+The lock, the vibrations, the colours (Sankar picked graphite and blue) and the scrolling. The log has an entry for them, with what the emulated phone showed. The fix for ChatGPT's thrown-away answers is merged too and works from the next release on.
+
+## What Sankar has decided
+
+- Passbook is the only name to be seen anywhere.
+- USD is what everything starts with, and INR is the other choice.
+- Speech is recognized on the phone, offline. Nothing goes over the internet for it unless Sankar asks for that after trying. Reading answers aloud was offered and not asked for.
+- Nothing may cost extra. Cloudflare's free amount, the ChatGPT plan and Claude in its own app do the AI work, and keys stay a choice.
 
 ## 1. The assistant says "Added" only when something was saved
 
-The AI answered "added" and the app believed it.
+Sankar asked for $12 for lunch. The AI answered "added" with nothing saved, and the app believed it.
 
-- Count what was really kept where it happens, in a new `data/kept.ts`: a change the backend took (`api()` in `data/backend/client.ts`, everything but GET, the assistant's own steps, Ask, Try, previews, the rate refresh and the settings that follow by themselves), `updateSettings`, and the choices kept on the phone. It also knows which changes are still on their way.
-- `workWithAi` in `features/assistant/aiRun.ts` waits for those when the AI says it is done. When nothing was kept and the request or the answer speaks of a change, that goes into the log ("You said it was done, but nothing was saved...", one shared constant, since Try's practice page uses it too) and the AI looks once more. The second time it ends as stuck: `Nothing was saved. The AI said: "..."`.
-- An answer to a question, or "Nothing was added", gets a new way to end, `told`, without the tick. After a button that is Sankar's to press, or a "no" to a question, the AI's word counts.
-- No cash account in that currency (`cashRun.ts`): ask how much cash was in it before this, with "Start at $0" and "Don't add it" to tap, make it with `createCashAccount`, and go on with the same request.
-- The backend's prompt says once more that a form's values are kept only after its (saves) button.
+- A new `data/kept.ts` counts what was really kept: `noteKept()`, `countKept(promise)` for changes still on their way, `keptSoFar()` and `keptInTheEnd()`. `api()` in `data/backend/client.ts` counts every successful call but GET and the ones that keep nothing: `/^\/v1\/(assistant\/step|ai\/(ask|try|plan\/start)|fx\/refresh|settings$)|\/preview$/`. `updateSettings` and the choices kept on the phone (`pickVibration`, the lock) call `noteKept()` themselves.
+- `workWithAi` in `features/assistant/aiRun.ts` waits for the changes on their way when the AI says it is done. When something was kept, it ends as it does today. When nothing was:
+  - A question, or a request to show, find or compare something (also after "can you please"), ends with the answer and no tick.
+  - When the request or the answer speaks of a change, a line goes into the log ("You said it was done, but nothing was saved...", one shared constant, since Try's practice page uses it too), `seen` starts over and the AI looks once more. The second time it ends as stuck: `Nothing was saved. The AI said: "..."`.
+  - Anything else ends with the answer and "Nothing was saved."
+  - After a button that is Sankar's to press, or a "no" to a question, the AI's word counts.
+- Ending without a tick is a new phase, `told` (`state.ts`, `talk.ts`, `AssistantLayer.tsx`): the `bot` icon, the accent colour and the `selection` vibration. "Nothing was added." and "The form was closed..." in `cashRun.ts` use it. `aiRun.test.tsx`, `cashRun.test.tsx` and "leaves a delete to you" in `e2e/assistant.spec.ts` change with it.
+- No cash account in that currency (`addCash` in `cashRun.ts`): ask "You don't have a USD cash account yet. I can make one and put this in it. How much cash did you have before this?", with "Start at $0" and "Don't add it" to tap. Make it with `createCashAccount` (called Wallet, or Wallet USD when there is one already), go on with the same request, and say at the end that it was made.
+- The prompt in `backend/src/ai/assistant.ts` says once more that a form's values are kept only after its (saves) button.
 
 ## 2. "Add $12" heard as "at 12"
 
-- `asMeant()` in `cashCommand.ts`: at, ad, had, and, edit, a or an at the start, straight before an amount, means "add", unless another amount follows ("At 12 I had lunch for $15" is a time). "Had" only when for, on, at or from comes after the amount. "Add a $12 lunch" is cash too. The AI gets the corrected sentence as well.
-- `speech/recognizer.ts`: give the phone's recognizer the words of money to expect ("add $12", dollars, rupees, spent), before the names.
+- `asMeant()` in `cashCommand.ts`, used by `startAssistant` so that the AI gets the corrected sentence as well: at, ad, had, and, edit, a or an at the start, straight before an amount, means "add", unless another amount follows ("At 12 I had lunch for $15" is a time). "Had" only when for, on, at or from comes after the amount. "Add a $12 lunch" is cash too (`AMOUNT_FIRST` in `amount.ts`).
+- `speech/recognizer.ts` gives the phone's recognizer the words of money to expect ("add $12", dollars, rupees, spent) before the names, so the dollar sign has a better chance to stay.
 
 ## 3. The closing message goes by itself
 
-- After 5 seconds, and longer when there is more to read (300 ms a word), it fades out and slides away. Touching it keeps it. Close fades it too. It stays while it asks something, is paused, or waits for a press.
+- After 5 seconds, and longer when there is more to read (300 ms a word), it fades and slides away in about 400 ms. A timer started in `end()` of `assistant.ts` sets `leaving`, the `place` view in `AssistantLayer.tsx` fades, then `stopAssistant()` takes it away.
+- Touching it keeps it. Close fades it too. It stays while it asks something, is paused, or waits for a press. `setPaceForTests` doesn't change the time.
 
 ## 4. USD first
 
-- The starting currency of every form is the main currency, USD, whatever the app is shown in: `accounts/CashAccountSheet.tsx`, `planning/GoalSheet.tsx`, `recurring/AddRecurringSheet.tsx`, `passes/PassSheet.tsx`, `quickAddCurrency` in `transactions/cash.ts`, a new budget, `ManualAccountSheet`, `import/NewAccountForm`.
+- The starting currency of every form is the main currency in Settings, USD, whatever the app is shown in. `accounts/CashAccountSheet.tsx` has INR written into `EMPTY`. `planning/GoalSheet.tsx`, `recurring/AddRecurringSheet.tsx`, `passes/PassSheet.tsx` and `quickAddCurrency` in `transactions/cash.ts` follow what the app is shown in. `import/NewAccountForm.tsx`, which is also the form for an account added by hand, starts with none. Budgets and planned costs do it right already.
 
 ## 5. The AI page when the phone isn't connected
 
-- A message at the top with a button that opens Settings, Backend. The services can't be ticked until then (`settings/sections/AiSection.tsx`). The same check on the other pages that need the backend.
+- Sankar had cleared the app, so the backend's address was gone and ticking a service did nothing. `settings/sections/AiSection.tsx` gets a message at the top with a button that opens Settings, Backend. The services can't be ticked until then.
+- Most other pages that need the backend say so already (`features/backend/NeedsBackend.tsx`). Look for the ones that don't.
 
 ## 6. Clear reasons when an AI fails, and a Try that says more
 
-- `BackendError` gets the `trouble` the backend already sends. For a used-up ChatGPT limit there is a button to ChatGPT's usage page.
-- Try asks a plain question and gives the practice page at once, the way real requests go (a second look included), and says both: it answers questions, and it can or can't press buttons, with what it did instead.
+- For a used-up ChatGPT limit the backend sends `trouble: "plan_limit"` already. `BackendError` in the app gets it, and there is a button to ChatGPT's usage page (`USAGE` in `settings/ai/PlanSheet.tsx`). OpenAI's guidelines for Sign in with ChatGPT want "Manage usage" as the main action there: https://developers.openai.com/siwc/ui-ux-guidelines
+- Try told Sankar the same each time: Llama 3.3 "answered a practice page in under a second, but didn't press the right button". Why isn't known, because Try doesn't say what the model did.
+- Try (`practise` in `backend/src/ai/assistant.ts`, `tryText` in `settings/ai/choice.ts`) asks a plain question and gives the practice page at once, the way real requests go, a second look included. `AiTryResponse` gets `answers` and `did`. The text says both: it answers questions, and it can or can't press buttons, with what it did in place of pressing Save.
 
 ## 7. A model list for Cloudflare
 
-- The models that are still free, checked against the live list of the account (`env.AI.models()`), and the picked one is used. Sentences for "paid plan only" (5035), "ended" (5028) and "today's free amount is used up" (3036).
+- For `workers_ai` there is no list today (`listModels` in `backend/src/ai/provider.ts`), the usual model always answers, and `ServiceSettings.tsx` hides the choice. Offer the models that are still free, a hand-picked list checked against the live one of the account (`env.AI.models()`), and use the one picked.
+- Answers come as `{ response }`, `{ choices }` or `{ output }`, depending on the model.
+- Sentences for Cloudflare's own reasons: 5035 (paid plan only), 5028 (the model has ended), 3036 (today's free amount is used up). A free account gets 10,000 neurons a day, and the app stops at 300 calls a day (`AI_DAILY_CALL_LIMIT`).
+- On December 26 these were for the paid plan only: Kimi K2.6 and K2.7 Code, GLM 5.2, 5.3 and 4.7 Flash, Gemma 4 26B, Nemotron 3 120B, DeepSeek V4. Still to find out: `@cf/openai/gpt-oss-120b`, `@cf/qwen/qwen3.8-27b` and the Clef models.
 
 ## 8. Ask Claude checks the connection first
 
-- `GET /v1/mcp/clients` says whether a Claude connector is signed in. When none is, show the steps, with a way to open Claude anyway.
+- `GET /v1/mcp/clients` says which assistants were allowed in (`listAssistants` in `assistants/ConnectedAssistants.tsx`). When Claude isn't one of them, `AskClaude.tsx` shows the steps to connect it, with a way to open Claude anyway.
+- The backend can't see a connector that was removed inside Claude, so the text claims no more than that Claude was allowed in on that day.
+- Sankar's Claude has the connector under the app's old name and was told to remove it and add it again as Passbook.
 
 ## 9. Swiping between the five tabs
 
-- Almost anywhere, the transaction list included. The page follows the finger and can be slid back. Charts, filter chips and the row of coming bills keep their own swipe, scrolling never turns the page, and the edges of the screen stay Android's Back. Off in forms, on pages opened from a tab, and while the assistant works. Stops at both ends.
+- Almost anywhere, the transaction list included. The page follows the finger and can be slid back. Charts, filter chips and the row of coming bills keep their own swipe, scrolling never turns the page, and the edges of the screen stay Android's Back. Off in forms, on pages opened from a tab, while the assistant works and while several rows are picked. Stops at both ends. One light vibration when the page has turned, and the marker in the bar moves along. The phone app first, and nothing on wide screens, which have the sidebar.
+- The tabs are `Tabs` from `expo-router/js-tabs` (`src/app/(tabs)/_layout.tsx`) with our own `navigation/TabBar.tsx`. A hidden tab is taken off the window and holds its updates (`navigation/tabScreen.tsx`, `data/HoldWhileHidden.tsx`), so the neighbour has to be back and drawn before the finger moves it.
+- Two ways to build it: `expo-router/js-top-tabs`, which needs the native `react-native-pager-view`, or a pan of our own with Gesture Handler, which keeps the bar, the sidebar and the hidden tabs as they are.
+- Areas with a swipe of their own: `charts/Charts.tsx` (its pan starts after 4 sideways and gives up after 12 up or down), `TileStrip`, `ChipRow`, `SpendingPulse` and `NetWorthHero`.
+- The "Android frames" workflow can be started by hand for any branch. It opens the app on an emulated phone, tries the lock and measures scrolling (`apps/mobile/e2e/android/`). Have it measure the swipe too.
 
 ## 10. "Native" off the currency button
 
-- A tap goes USD, INR, USD + INR. The mode stays in Settings, Display as "Each account's own currency".
+- A tap on `currency/CurrencyChip.tsx` goes USD, INR, USD + INR. The mode stays in the model and in Settings, Display (`settings/sections/DisplaySection.tsx`) as "Each account's own currency".
 
 ## 11. What a purchase really cost
 
-Asked for the same night, to build after the ten above. A $60.00 purchase with a clipped card offer ($10 back from $50) and 3% cash back costs $48.20, and the app should know.
+Asked for the same night, to build after the ten above. A $60.00 purchase with a clipped card offer ($10 back from $50) and 3% cash back costs $48.20 or so, and the app should know.
 
 How the money moves:
 
@@ -84,18 +117,10 @@ Every new entry from a bank lands in "To review" today. It counts at once and th
 - Settings gets "What to ask me about": what's unclear (the start), everything new, or nothing.
 - A filter in Transactions shows what the app filed by itself, to look it through any time.
 
-## 13. Everything together
+## After installing
 
-- All nine parts of the check, the browser tests at both widths, pictures of the new screens, the docs, no build on a push in `android-emulator.yml` any more, a last look for anything private, the pull request, the merge and the Android build. Then ask Sankar for the backend release, and send the install steps with turning on the lock and trying the vibrations in them.
-
-## Before going on
-
-- The hourly check-in that picks the work up after a usage limit is switched off. Switch it on again first, and delete it once this update is merged, built and reported.
-
-## Waiting for Sankar
-
-- The backend release, which also brings the ChatGPT fix that is merged already.
-- A yes to parts 11 and 12, or what to change about them.
-- Which vibrations they like best.
-- After installing: what Settings, Status, Scrolling says on their phone after "Count the frames" and a scroll through Settings, above all the slowest frame. On the emulated phone the first look at Settings stops for a moment, and only the phone can tell whether that is real. If it is, have `e2e/android/frames.mjs` print what the longest stops wait for, then look for what is costly to draw on that page.
-- Whether speech may go over the internet when the phone has no offline pack.
+- Turn on the lock under Settings, Lock.
+- Try the three vibrations under Settings, Appearance, "How it vibrates", and say which one is best.
+- Settings, Status, "Count the frames", then scroll through Settings. The slowest frame counts most: on the emulated phone the first look at Settings stops for a moment, and only the real phone can tell whether that is real. If it is, have `frames.mjs` print what the longest stops wait for, then look for what is costly to draw on that page.
+- Settings, AI, ChatGPT, Try. A header that OpenAI leaves out is the likely cause of "could not answer", and only the real service can confirm it.
+- The microphone, offline. If the phone has no offline pack, Sankar decides whether speech may go over the internet.

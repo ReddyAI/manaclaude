@@ -82,6 +82,7 @@ Adding a dependency: add it to your own workspace only, `npm install <pkg> -w <w
 
 ## More docs
 
+- [docs/handoff/next-steps.md](docs/handoff/next-steps.md): what is still to build, in order, and what Sankar has decided
 - [docs/data-model.md](docs/data-model.md): entities, sign rules, transfers, splits, user edits
 - [docs/design-system.md](docs/design-system.md): looks, tokens, components, vibrations
 - [docs/backend-plan.md](docs/backend-plan.md): backend plan with the five build checks as test cases

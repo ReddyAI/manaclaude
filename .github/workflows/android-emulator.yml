@@ -1,6 +1,7 @@
 # Runs the Android app on an emulated phone with a 120 Hz screen: opens its main
-# pages, then scrolls through them and prints how long the frames took, next to
-# those of another commit. Takes about 45 minutes.
+# pages, tries the lock, then scrolls and prints how the frames came out, next to
+# those of another commit and of Android's own Settings app. Started by hand, for
+# any branch. Takes about half an hour.
 name: Android frames
 
 on:
@@ -10,11 +11,6 @@ on:
         description: 'Commit or branch to compare with'
         required: false
         default: main
-  push:
-    branches: [claude/dreamy-johnson-fagty0]
-    paths:
-      - 'apps/mobile/e2e/android/**'
-      - '.github/workflows/android-emulator.yml'
 
 concurrency:
   group: android-frames-${{ github.ref }}
