@@ -12,10 +12,11 @@ import {
   tap,
   wait,
 } from './phone.mjs';
+import { trySwipes } from './swipe.mjs';
 
 /**
- * Installs the app, opens its main pages and scrolls. Fails when the app stops
- * or a page doesn't come. Usage: node smoke.mjs <apk> [folder for the pictures]
+ * Installs the app, opens its main pages, swipes between the tabs and scrolls.
+ * Fails when the app stops or a page doesn't come. Usage: node smoke.mjs <apk> [folder for the pictures]
  */
 const [apk, pictures] = process.argv.slice(2);
 const shot = (name) => pictures && picture(`${pictures}/${name}.png`);
@@ -39,6 +40,7 @@ for (const [tab, screen] of [
   shot(screen);
   say(`${screen} opens`);
 }
+await trySwipes();
 await tap('open-settings');
 await find('screen-settings');
 drag(0.75, 0.17, 100);

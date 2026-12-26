@@ -9,6 +9,7 @@ import { openSidebarLink } from './PushedSidebar';
 import { Sidebar } from './Sidebar';
 import { tabReselected } from './tabReselect';
 import { barTabFor, TABS, type TabDef } from './tabs';
+import { useTabSwipe } from './TabSwipe';
 import { Press } from '../design/components/Press';
 
 interface TabBarProps {
@@ -27,6 +28,13 @@ const LABEL_GROWTH = 1.15;
 /** Bottom bar on phones, sidebar on wide screens. */
 export function TabBar({ state, navigateToTab, wide, sidebarAction }: TabBarProps) {
   const activeName = state.routes[state.index]?.name;
+  const swipe = useTabSwipe();
+  useEffect(() => {
+    swipe?.follow(activeName ?? null, (name) => {
+      const route = state.routes.find((r) => r.name === name);
+      if (route) navigateToTab(route.key);
+    });
+  }, [swipe, activeName, state.routes, navigateToTab]);
   const go = (tab: TabDef) => {
     const route = state.routes.find((r) => r.name === tab.name);
     if (!route) return;
@@ -50,7 +58,7 @@ export function TabBar({ state, navigateToTab, wide, sidebarAction }: TabBarProp
   return <BottomBar active={barTabFor(activeName)} onSelect={go} />;
 }
 
-/** The phone's bar. The pill behind the icon slides to the tab you tap. */
+/** The phone's bar. The pill behind the icon slides to the tab you tap, or along with a swipe. */
 function BottomBar({
   active,
   onSelect,
@@ -67,13 +75,20 @@ function BottomBar({
   );
   const x = useSharedValue(0);
   const placed = useRef(false);
+  const swipe = useTabSwipe();
+  const where = swipe?.where;
   useEffect(() => {
     if (slot === 0) return;
     const to = index * slot;
-    x.set(placed.current ? withTiming(to, { duration: theme.motion.normal }) : to);
+    // A swipe has moved it there already.
+    const slides = placed.current && !swipe?.near();
+    x.set(slides ? withTiming(to, { duration: theme.motion.normal }) : to);
     placed.current = true;
-  }, [index, slot, theme.motion.normal, x]);
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  }, [index, slot, theme.motion.normal, x, swipe]);
+  const slide = useAnimatedStyle(() => {
+    const at = where?.get() ?? -1;
+    return { transform: [{ translateX: at < 0 ? x.get() : at * slot }] };
+  });
 
   return (
     <View
