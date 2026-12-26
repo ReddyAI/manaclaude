@@ -66,6 +66,8 @@ Anthropic doesn't let other apps use a Claude plan ([its terms](https://code.cla
 
 It opens Claude with your words and the line "Use my Passbook connector for this." In a browser the chat has them filled in. Anthropic describes no link that fills in a chat in the phone's app, so on the phone the text is copied too: paste it when Claude opens empty.
 
+It looks first whether your backend ever let Claude in. If not, it shows the steps below with the server address to copy, and goes on once you pressed Allow. The backend can't see whether the connector is still there inside Claude, so all the app says is on which day you allowed it in.
+
 When you come back, the app loads your data again, so what Claude saved is there. It does that after ten seconds away, at most once a minute.
 
 ## Before you connect
@@ -82,7 +84,7 @@ cd backend && npm run smoke:mcp -- https://manaclaude-api.<your-subdomain>.worke
 
 These steps follow Anthropic's help article on [custom connectors with remote MCP](https://support.claude.com/en/articles/11503834-building-custom-connectors-via-remote-mcp-servers). The feature is marked beta, so labels may move.
 
-1. On claude.ai or Claude Desktop, open Settings > Connectors.
+1. On claude.ai or Claude Desktop, open Customize > Connectors.
 2. Click "Add custom connector".
 3. Name it "Passbook" and paste the server URL ending in `/mcp`. Leave "Advanced settings" empty; Claude registers itself.
 4. Click "Add", then "Connect". A Passbook page opens: type your owner password and press Allow.
@@ -91,7 +93,7 @@ These steps follow Anthropic's help article on [custom connectors with remote MC
 
 Say what you want the way you would to a person: "Split yesterday's Costco run with my roommates", "Put $400 a month on groceries from January", "Tom paid me back $30 in cash".
 
-Claude Desktop only adds remote servers through Settings > Connectors, not through `claude_desktop_config.json`.
+Claude Desktop only adds remote servers through Customize > Connectors, not through `claude_desktop_config.json`.
 
 ## Perplexity (Pro)
 

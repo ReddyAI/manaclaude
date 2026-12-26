@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, open, test } from './fixtures';
+import { expect, open, picture, test } from './fixtures';
 
 /**
  * Handing a question to Claude, which looks things up here through its Passbook
@@ -16,10 +16,53 @@ async function handedOver(page: Page, press: () => Promise<void>): Promise<URL> 
   return url;
 }
 
-test('opens Claude with the question filled in', async ({ page }) => {
+/** Claude's own page, and whether the backend has let Claude in. */
+async function withClaude(page: Page, connected: () => boolean): Promise<void> {
   await page
     .context()
     .route('https://claude.ai/**', (r) => r.fulfill({ contentType: 'text/html', body: 'Claude' }));
+  await page.route('**/v1/mcp/clients', (r) =>
+    r.fulfill({
+      json: {
+        clients: connected()
+          ? [
+              {
+                clientId: 'e2e-claude',
+                name: 'Claude',
+                redirectHosts: ['claude.ai'],
+                registeredAt: '2026-12-03T10:00:00.000Z',
+                connected: true,
+                connectedAt: '2026-12-03T10:00:00.000Z',
+                scopes: ['read'],
+              },
+            ]
+          : [],
+      },
+    }),
+  );
+}
+
+test('shows how to connect Claude before it is asked the first time', async ({ page }) => {
+  let connected = false;
+  await withClaude(page, () => connected);
+  const listed = page.waitForResponse('**/v1/mcp/clients');
+  await open(page, '/ask', 'screen-ask');
+  await listed;
+  await page.getByTestId('ask-question').fill('What did I spend on groceries?');
+  await page.getByTestId('ask-claude').click();
+  await expect(page.getByTestId('connect-claude-url')).toHaveText(/\/mcp$/);
+  await picture(page, 'ask-claude-connect', page.getByTestId('connect-claude').last());
+  await page.getByTestId('connect-claude-look').click();
+  await expect(page.getByTestId('connect-claude-not-yet')).toBeVisible();
+  connected = true;
+  await page.getByTestId('connect-claude-look').click();
+  const url = await handedOver(page, () => page.getByTestId('connect-claude-go').click());
+  expect(url.searchParams.get('q')).toMatch(/^What did I spend on groceries/);
+  await expect(page.getByTestId('ask-claude-note')).toContainText('Dec 3');
+});
+
+test('opens Claude with the question filled in', async ({ page }) => {
+  await withClaude(page, () => true);
 
   await open(page, '/ask', 'screen-ask');
   const words = 'What did I spend at "Trader Joe\'s" & Costco, in % of all groceries?';

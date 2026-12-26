@@ -317,7 +317,7 @@ A login that stops working shows on the Accounts screen with a Repair button. Re
 
 The server address is the MCP line from the run summary. The full click-by-click steps are in docs/mcp.md. In short:
 
-1. Claude (Pro): open Settings, then Connectors, press Add custom connector, name it Passbook, paste the MCP address, press Add, then Connect. A Passbook page opens. Type MCP_OWNER_PASSWORD and press Allow.
+1. Claude (Pro): open Customize, then Connectors, press Add custom connector, name it Passbook, paste the MCP address, press Add, then Connect. A Passbook page opens. Type MCP_OWNER_PASSWORD and press Allow.
 2. Perplexity (Pro): on the website open Settings, then Connectors, press Add custom connector, choose Remote, paste the MCP address, pick OAuth, save, and sign in with the same password. If Perplexity asks for a client ID and secret, docs/mcp.md shows how to create them.
 
 They can only read until you turn on "Let them make changes" in the app (Settings, AI). Then they can also share and split costs, set categories, add cash, and set budgets, bills, goals and rules. They can't delete a transaction, bill, goal, category or rule.
