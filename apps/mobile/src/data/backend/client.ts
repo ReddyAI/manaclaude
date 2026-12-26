@@ -102,7 +102,7 @@ function message(status: number, code: string, fallback: string): string {
 
 /** Calls that keep nothing, though they aren't a GET. A change of the settings counts where it is made. */
 const KEEPS_NOTHING =
-  /^\/v1\/(assistant\/step|ai\/(ask|try|plan\/start)|fx\/refresh|settings$)|\/preview$/;
+  /^\/v1\/(assistant\/step|ai\/(ask|try|plan\/start)|fx\/refresh|link\/(plaid\/link-token|sophtron\/institutions)|settings$)|\/preview$/;
 
 interface ApiOptions {
   timeoutMs?: number;
