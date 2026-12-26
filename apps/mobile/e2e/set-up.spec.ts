@@ -27,7 +27,7 @@ test('a form starts in dollars when the app is shown in rupees', async ({ page, 
     await expect(page.getByTestId('currency-chip').first()).toContainText('INR');
     await page.getByTestId('cash-quick-add').first().click();
     await expect(page.getByTestId('cash-amount').last()).toHaveText('$0');
-    await picture(page, 'cash-in-dollars');
+    await picture(page, 'cash-in-dollars', page.getByTestId('cash-sheet').last());
   } finally {
     await api.send('PATCH', '/v1/settings', { displayCurrencyMode });
   }

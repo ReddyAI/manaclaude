@@ -53,7 +53,7 @@ test('adds cash, and leaves the new entry open for review', async ({ page, api }
     categoryId: 'cat_coffee',
   });
 
-  await picture(page, 'assistant-added');
+  await picture(page, 'assistant-added', page.getByTestId('assistant-done').last());
   await page.getByTestId('assistant-close').last().click();
   await expect(page.getByTestId('assistant-layer')).toHaveCount(0);
   const sheet = page.getByTestId('transaction-detail');
@@ -160,7 +160,7 @@ test('does not take the word of an AI that saved nothing', async ({ page, api })
       'Nothing was saved. The AI said: "Added. Coffee has $70 now."',
     );
     await line(page).click();
-    await picture(page, 'assistant-nothing-saved');
+    await picture(page, 'assistant-nothing-saved', page.getByTestId('assistant-stuck').last());
     // It was told, and asked once more.
     expect(ai.looks).toHaveLength(3);
     expect(ai.looks.at(-1)!.prompt).toContain('nothing was saved');
@@ -179,12 +179,12 @@ test('makes the cash account that is missing, and goes on', async ({ page, api }
   await tell(page, 'At 12 euros at E2E Crepe Cart for lunch');
   await reaches(page, 'asking');
   await expect(line(page)).toContainText("You don't have a EUR cash account yet.");
-  await picture(page, 'assistant-no-cash-account');
+  await picture(page, 'assistant-no-cash-account', page.getByTestId('assistant-asking').last());
   await page.getByTestId('assistant-answer').fill('50 euros');
   await page.getByTestId('assistant-send').click();
   await reaches(page, 'done');
   await expect(line(page)).toContainText('I made the cash account "Wallet"');
-  await picture(page, 'assistant-made-cash-account');
+  await picture(page, 'assistant-made-cash-account', page.getByTestId('assistant-done').last());
   const [wallet, ...more] = await wallets();
   expect(more).toEqual([]);
   expect(wallet).toMatchObject({ balance: 3_800, isDefaultCash: true });
@@ -193,6 +193,8 @@ test('makes the cash account that is missing, and goes on', async ({ page, api }
   ]);
 
   // The tests after this one know nothing of it.
+  const [entry] = await savedAt(api, 'E2E Crepe Cart');
+  await api.send('DELETE', `/v1/transactions/${entry!.id}`);
   const route = `/v1/accounts/${wallet!.id}`;
   const { previewToken } = await api.get<{ previewToken: string }>(`${route}/deletion-preview`);
   await api.send('DELETE', route, { previewToken });
@@ -205,7 +207,7 @@ test('the closing message goes by itself', async ({ page }) => {
   await page.getByText("Don't add it").last().click();
   await expect(page.getByTestId('assistant-told').last()).toBeVisible();
   await expect(line(page)).toHaveText('Nothing was added.');
-  await picture(page, 'assistant-nothing-added');
+  await picture(page, 'assistant-nothing-added', page.getByTestId('assistant-told').last());
   // Five seconds, and the time to fade.
   await page.waitForTimeout(4_000);
   await expect(page.getByTestId('assistant-told').last()).toBeVisible();

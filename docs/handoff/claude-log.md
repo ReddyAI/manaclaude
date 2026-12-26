@@ -2147,6 +2147,6 @@ The first half of [next-steps.md](next-steps.md), on the branch `claude/assistan
 
 ### What waits
 
-- The backend release, for Try's new answers and for one more line in the assistant's instructions. The rest works with the backend that is out now, the "Manage usage" button included. Until the release Try words its result as before.
+- The backend release, for Try's new answers, for the "Manage usage" button (the backend that is out doesn't say yet that a plan is used up) and for one more line in the assistant's instructions. The rest works with the backend that is out now. Until the release Try words its result as before.
 - Why Llama 3.3 fails the practice page. Try says what it did once the backend is released, and that decides which models part 7 should offer.
 - A real voice saying "add $12". The tests play the part of the recognizer.
