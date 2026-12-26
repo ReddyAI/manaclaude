@@ -7,7 +7,7 @@ Read this first when you go on with the work. Sankar agreed to all twelve parts.
 Sankar changed this on 2026-12-26. It replaces what an earlier version of this page said about merging and releasing.
 
 1. Build in rounds of about three parts, on the branch above. After each round, say what changed and how to try it, with pictures, and wait. Sankar says whether to go on or to open a pull request.
-2. Write tests with each part, and look at each new screen at 412 and 1280 px (`picture()` in the browser tests keeps pictures with the run on GitHub). Keep the docs and [claude-log.md](claude-log.md) up to date.
+2. Write tests with each part, and look at each new screen at 412 and 1280 px (`picture()` in the browser tests keeps pictures, see apps/mobile/e2e/README.md). Keep the docs and [claude-log.md](claude-log.md) up to date.
 3. Before each report, run `npm run check` and the browser tests, and look once more for anything private. "Browser tests" and "Android APK" can be started by hand on GitHub for a branch without a pull request.
 4. Never push to main, merge, or release the backend. Sankar does those. The release is "Deploy to Cloudflare" on main, step 6 in [setup.md](../setup.md); nothing should be merged into main while it runs.
 5. After the release, send the install steps, with the points under "After installing".

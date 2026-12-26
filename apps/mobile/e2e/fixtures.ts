@@ -147,8 +147,8 @@ export async function open(page: Page, route: string, screenTestId: string): Pro
 }
 
 /**
- * Keeps a picture of the window as it is now, to look at a new screen. GitHub
- * keeps them with the run ("passbook-pictures").
+ * Keeps a picture of the window as it is now, to look at a new screen, when
+ * E2E_PICTURES_DIR names a folder for them.
  */
 export async function picture(page: Page, name: string): Promise<void> {
   const dir = process.env.E2E_PICTURES_DIR;

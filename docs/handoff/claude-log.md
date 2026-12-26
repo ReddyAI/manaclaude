@@ -2122,3 +2122,31 @@ Sankar asked for both corrections. Only `CLAUDE.md`, `AGENTS.md` and this log ch
 - `AGENTS.md` said in two places that Codex owns `backend/` and `connectors/`. It now says that Claude works on both, as well as on `apps/mobile/`. Sankar had lifted that split on 2026-12-25.
 - The sentence about adding types from Codex's contract stays, for routes that Codex writes.
 - Left as they were in `AGENTS.md`, because Sankar didn't name them: "Screens are built only on merged routes", the requests under "For Codex", and the explicit authorization for `packages/shared/`, root configuration and workflows. The first two were written for the old split.
+
+## 2026-12-26: The assistant tells the truth, and parts 1 to 6 of what was left
+
+The first half of [next-steps.md](next-steps.md), on the branch `claude/assistant-honest-and-usd-first`. Sankar wants the parts in rounds of about three, looks at each round, and then says whether to go on or to open a pull request. Merging and the backend release are Sankar's.
+
+### What there is
+
+- The assistant's word is checked. When the AI says it is done, the app looks whether anything was kept since the request began (`data/kept.ts`: every call that saves counts itself in `api()`, and what stays on the phone calls `noteKept()`). With nothing kept, the AI is told so and looks once more, and after that the bar says "Nothing was saved. The AI said: ...". A question, "show me", a button left to you and a "no" from you end without a tick (`features/assistant/ended.ts`).
+- A missing cash account is made on the way. Without one in that currency the assistant asks how much cash there was, makes "Wallet" (or "Wallet USD") and goes on with the same request.
+- "At $12 for lunch" is "add $12 for lunch", and so are ad, and, edit, had, a and an straight before an amount, unless another amount follows. The AI gets the corrected sentence too. The phone's recognizer is told to expect words of money.
+- The closing message goes by itself after 5 seconds, or 0.3 seconds a word when that is longer. A touch keeps it.
+- Every form starts in the main currency, USD, whatever the app is shown in: cash, cash account, account by hand, goal, bill and gift card.
+- Without a backend the AI page and the exchange rates page say so at the top, with a button to where it is set. The AI services can't be ticked until then.
+- A used-up ChatGPT limit has a "Manage usage" button to ChatGPT's usage page, in Try, Ask, the assistant and the AI jobs. OpenAI's guidelines want that name and that page.
+- Try asks a plain question and gives the practice page at the same time, with the second look the app gives a model as well. It says whether the model answers, whether it can press buttons, and what it did in place of pressing Save.
+
+### Defaults picked
+
+- A request in words the app doesn't know as a change ("Groceries for May") ends with the AI's answer and "Nothing was saved."
+- A closing message with a button on it stays until it is closed.
+- The practice question has one right figure. A model that gives another one is said to get it wrong.
+- An account from a file without a currency starts in USD now as well, where it had to be picked before.
+
+### What waits
+
+- The backend release, for Try's new answers and for one more line in the assistant's instructions. The rest works with the backend that is out now, the "Manage usage" button included. Until the release Try words its result as before.
+- Why Llama 3.3 fails the practice page. Try says what it did once the backend is released, and that decides which models part 7 should offer.
+- A real voice saying "add $12". The tests play the part of the recognizer.

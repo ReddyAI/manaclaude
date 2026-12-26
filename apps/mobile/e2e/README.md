@@ -16,7 +16,7 @@ Options, all environment variables:
 - `E2E_WEB_DIR=<folder>`: use a web export you already made (`npx expo export --platform web --output-dir <folder>`) instead of exporting again.
 - `E2E_PORT_BASE=8790`: the static server uses this port, the 412 px Worker the next one and the 1280 px Worker the one after. The two after those are the stand-in AI and the made-up shops.
 - `E2E_OUT_DIR=<folder>`: where failure screenshots (and on CI the HTML report) go. Defaults to a folder in the system's temporary directory, never the repo.
-- `E2E_PICTURES_DIR=<folder>`: some tests put a picture of the window there (`picture()` in `fixtures.ts`), to look at a new screen at both widths. GitHub keeps them with each run as "passbook-pictures".
+- `E2E_PICTURES_DIR=<folder>`: some tests put a picture of the window there (`picture()` in `fixtures.ts`), to look at a new screen at both widths.
 - `E2E_SLOW=3`: slows Chromium's processor this many times. GitHub's computers are slower than most, and what goes wrong only there shows up this way.
 - `E2E_KEEP_RUN_DIR=1`: keep the run folder (Worker logs, databases) instead of deleting it.
 
