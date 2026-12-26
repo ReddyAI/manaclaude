@@ -99,6 +99,30 @@ async function scrolled(times, { app = APP, pause = 900, hard = false } = {}) {
   return looks;
 }
 
+/**
+ * Up and down never cancel out exactly, and the button for Settings scrolls away with Home. Where a
+ * flick was taken for a tap, another page may be open: then the app starts again.
+ */
+async function settingsButton() {
+  for (let i = 0; i < 2; i += 1) {
+    swipe(false, true);
+    await wait(700);
+  }
+  try {
+    return await find('open-settings', 5);
+  } catch {
+    say(`Home isn't there: ${onScreen()}`);
+    start();
+    await wait(8000);
+    return find('open-settings');
+  }
+}
+const onScreen = () =>
+  page()
+    .map((n) => n.id || n.name || n.text)
+    .filter(Boolean)
+    .join(' | ');
+
 /** The frames from a tap until the page stands. */
 const openings = new Map();
 async function opened(build, what, where) {
@@ -112,7 +136,7 @@ async function opened(build, what, where) {
 
 const viewsMade = () => /Views:\s+(\d+)/.exec(shell(`dumpsys meminfo ${APP}`))?.[1];
 
-for (let round = 0; round < rounds; round += 1) {
+async function measure(round) {
   for (const [name, apk] of builds) {
     install(apk);
     shell(`cmd package compile -m speed-profile -f ${APP} > /dev/null`);
@@ -125,7 +149,7 @@ for (let round = 0; round < rounds; round += 1) {
     note(name, 'Home, in the first seconds', await scrolled(10, { pause: 350 }));
     await wait(6000);
     note(name, 'Home', await scrolled(10));
-    const settings = await find('open-settings');
+    const settings = await settingsButton();
     await wait(1000);
     if (round === 0) say(`${name}: ${viewsMade()} views built before Settings opens`);
     await opened(name, 'Settings, the first time', settings);
@@ -158,6 +182,15 @@ for (let round = 0; round < rounds; round += 1) {
   await wait(2500);
   note("Android's own", 'Settings', await scrolled(14, { app: PHONE }));
   shell('input keyevent HOME');
+}
+
+let trouble;
+try {
+  for (let round = 0; round < rounds; round += 1) await measure(round);
+} catch (e) {
+  // What was measured until then is printed all the same.
+  trouble = e;
+  say(`On the screen: ${onScreen()}`);
 }
 
 say(`
@@ -208,3 +241,4 @@ for (const [key, looks] of openings) {
     say(`${key}: ${each.join(' ')}`);
   }
 }
+if (trouble) throw trouble;
