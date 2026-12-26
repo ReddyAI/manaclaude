@@ -381,7 +381,7 @@ export function createApp(deps: AppDeps = {}) {
     if (err instanceof AiDisabledError)
       return c.json({ error: 'ai_disabled', message: err.message }, 409);
     if (err instanceof AiUnavailableError)
-      return c.json({ error: 'ai_unavailable', message: err.message }, 503);
+      return c.json({ error: 'ai_unavailable', message: err.message, trouble: err.trouble }, 503);
     // The name only: a message could quote input, and input may be a credential.
     console.error('Unhandled error', err instanceof Error ? err.name : 'unknown');
     return c.json({ error: 'internal', message: 'Something went wrong on the server.' }, 500);

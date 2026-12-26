@@ -8,8 +8,8 @@ import { AI_PORT } from './worker';
  * A stand-in for signing in with ChatGPT and for what a plan answers, on
  * 127.0.0.1 (`CHATGPT_STAND_IN_URL` in harness/worker.ts). It keeps to OpenAI's
  * rules: a code works once and only for the app that asked for it, a plan takes
- * no setting it doesn't know, and an answer comes in pieces. All of it is
- * invented.
+ * no setting it doesn't know, and an answer comes in pieces without saying so
+ * in its headers. All of it is invented.
  */
 export interface FakeChatGpt {
   account: string;
@@ -35,8 +35,8 @@ export async function startFakeChatGpt(
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url!, `http://127.0.0.1:${AI_PORT}`);
-    const say = (status: number, type: string, body: string) => {
-      res.writeHead(status, { 'content-type': type });
+    const say = (status: number, type: string | null, body: string) => {
+      res.writeHead(status, type === null ? {} : { 'content-type': type });
       res.end(body);
     };
     const send = (body: object, status = 200) =>
@@ -127,7 +127,7 @@ export async function startFakeChatGpt(
           ];
           return say(
             200,
-            'text/event-stream',
+            null,
             events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''),
           );
         }
