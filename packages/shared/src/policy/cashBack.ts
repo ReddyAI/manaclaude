@@ -78,6 +78,31 @@ export function estimateCashBack(
   return out;
 }
 
+/**
+ * The rates of every card once one category was merged into another: what the
+ * old one earned goes on under the new one. Where a card has a rate for both,
+ * the new one's stays. The same object when no card has a rate for the old one.
+ */
+export function mergeCashBackRates<T extends Rewards | undefined>(
+  rewards: T,
+  fromId: Id,
+  intoId: Id,
+): T {
+  const has = (card: CardRewards, id: Id) => card.rates.some((r) => r.categoryId === id);
+  if (!rewards || !Object.values(rewards).some((card) => has(card, fromId))) return rewards;
+  return Object.fromEntries(
+    Object.entries(rewards).map(([id, card]) => [
+      id,
+      {
+        ...card,
+        rates: has(card, intoId)
+          ? card.rates.filter((r) => r.categoryId !== fromId)
+          : card.rates.map((r) => (r.categoryId === fromId ? { ...r, categoryId: intoId } : r)),
+      },
+    ]),
+  ) as T;
+}
+
 export interface GatheredCashBack {
   /** From purchases since the day counting began. */
   earned: MinorUnits;

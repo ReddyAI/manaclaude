@@ -4,11 +4,13 @@ import type {
   AssistantStep,
   AssistantStepRequest,
   AssistantStepResponse,
+  Settings,
 } from '@manaclaude/shared';
 import { NOTHING_SAVED } from '@manaclaude/shared';
 import { fakeBackend, json } from '../../../data/backend/__tests__/helpers';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { countKept, noteKept } from '../../../data/kept';
+import { updateSettings } from '../../../data/settingsStore';
 import { BottomSheet } from '../../../design/components/BottomSheet';
 import { Button } from '../../../design/components/Button';
 import { SegmentedControl, Switch, TextField } from '../../../design/components/Controls';
@@ -215,8 +217,8 @@ it('leaves deleting to you, and goes on when you say so', async () => {
   await fireEvent.press(screen.getByTestId('delete'));
   expect(removed).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByTestId('assistant-continue'));
-  // Nothing was saved that the app knows of, and after your own press the AI's word counts.
-  expect(await until('told')).toBe('It is gone.');
+  // It isn't sent back to press it once more. But no change arrived anywhere, and it says so.
+  expect(await until('told')).toBe('It is gone. Nothing was saved.');
   expect(asked()).toHaveLength(2);
   expect(asked()[1]!.log).toEqual([
     '"Delete budget" is theirs to press.',
@@ -386,13 +388,44 @@ describe('an AI that says it is done with nothing saved', () => {
     );
   });
 
-  it('is believed after you said no', async () => {
+  it('is not sent back after you said no, and says that nothing was saved', async () => {
     answering(
       { status: 'ask', say: 'Change it for later months too?' },
       { status: 'done', say: 'I left the budget as it was.' },
     );
     await tell('Set the budget to $300', 'asking');
-    expect(await reply("No, don't", 'told')).toBe('I left the budget as it was.');
+    expect(await reply("No, don't", 'told')).toBe(
+      'I left the budget as it was. Nothing was saved.',
+    );
+    expect(asked()).toHaveLength(2);
+  });
+
+  it('is not believed after a "no" to a side question', async () => {
+    answering(
+      { status: 'ask', say: 'Add the tax too?' },
+      { status: 'done', say: 'Added $12 for coffee.' },
+    );
+    await tell('Set the coffee budget to $300 and log a $12 one', 'asking');
+    expect(await reply("don't add tax", 'told')).toBe('Added $12 for coffee. Nothing was saved.');
+  });
+
+  it('is not believed because a page was shown in another way', async () => {
+    const saying =
+      (setting: Partial<Settings>): Answer =>
+      () => {
+        updateSettings(setting);
+        return { status: 'done', say: 'Done.' };
+      };
+    answering(saying({ collapsedBudgetGroups: ['g1'] }));
+    expect(await tell('Add $50 to the groceries budget', 'stuck')).toContain('Nothing was saved.');
+    // Unless that is what you asked for.
+    answering(saying({ displayCurrencyMode: 'INR' }));
+    expect(await tell('Switch the display currency to rupees', 'done')).toBe('Done.');
+    answering(saying({ recurringView: 'grid' }));
+    expect(await tell('Turn the bills into a grid', 'done')).toBe('Done.');
+    // Anything else you can set still counts.
+    answering(saying({ weekStartsOn: 1 }));
+    expect(await tell('Start the week on Monday', 'done')).toBe('Done.');
   });
 
   it('waits for a change that is still on its way', async () => {

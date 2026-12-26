@@ -43,6 +43,11 @@ export interface MoneyBack extends Timestamps {
   /** 0 to 1, how good the match was. Null for what you said yourself. */
   matchScore: number | null;
   matchedBy: 'matcher' | 'user';
+  /**
+   * What you had said would come, on a row that this money arrived for. When the
+   * two are unlinked, that much is expected again.
+   */
+  expectedAmount?: MinorUnits | null;
 }
 
 /** Cash back on purchases of one category. */

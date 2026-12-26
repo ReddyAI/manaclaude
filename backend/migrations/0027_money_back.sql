@@ -13,6 +13,9 @@ CREATE TABLE money_back (
   currency TEXT NOT NULL,
   match_score REAL,
   matched_by TEXT NOT NULL,
+  -- What was expected before this money arrived for it. It is expected again once the two
+  -- are unlinked.
+  expected_amount INTEGER CHECK (expected_amount > 0),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   CHECK (purchase_id IS NOT NULL OR credit_id IS NOT NULL),

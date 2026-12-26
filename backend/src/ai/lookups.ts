@@ -452,7 +452,7 @@ const NOT_COUNTED: Partial<Record<TreatmentReason, string>> = {
 /** What came back for a purchase, or the purchase an entry came back for. */
 function moneyBackNote(b: Books, t: Transaction): string[] {
   const line = moneyBackLine(t, b.treatment);
-  if (line) {
+  if (line && reportTreatment(t, b.treatment).kind === 'spending') {
     const place = moneyBackPlace(t, b.treatment)!;
     const purchase = b.purchases.get(place.purchaseId!);
     return [`money back for ${purchase?.name ?? 'a purchase'} of ${place.date}, counted there`];

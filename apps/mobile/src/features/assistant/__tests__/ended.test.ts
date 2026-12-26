@@ -1,5 +1,5 @@
 import { NOTHING_SAVED } from '@manaclaude/shared';
-import { asksToSee, endOf, isNo } from '../ended';
+import { askedForView, asksToSee, endOf, isNo } from '../ended';
 
 const claim = (goal: string, say: string) =>
   endOf({ goal, say, kept: false, yours: false, again: false });
@@ -44,6 +44,34 @@ it('believes it when something was kept, whatever was asked', () => {
   const kept = { kept: true, yours: false, again: true };
   expect(endOf({ goal: 'Add $12', say: 'Added.', ...kept })).toMatchObject({ phase: 'done' });
   expect(endOf({ goal: 'Show me', say: 'Here.', ...kept })).toMatchObject({ phase: 'done' });
+});
+
+it('says that nothing was saved after a no, whatever the AI says', () => {
+  const after = (goal: string, say: string) =>
+    endOf({ goal, say, kept: false, yours: true, again: false });
+  for (const [goal, say, line] of [
+    ['Add $12 for coffee', 'Added $12 for coffee.', 'Added $12 for coffee. Nothing was saved.'],
+    ['Add $12 for coffee', 'Okay', 'Okay. Nothing was saved.'],
+    ['Coffee budget $70', 'Coffee is $70 now.', 'Coffee is $70 now. Nothing was saved.'],
+    // It says so itself.
+    ['Add $12 for coffee', 'Nothing was added.', 'Nothing was added.'],
+    // Nothing was to be saved.
+    ['Show my coffee', 'You added 3 this week.', 'You added 3 this week.'],
+    ['Coffee this month', 'You spent $45.', 'You spent $45.'],
+  ] as const)
+    expect(after(goal, say)).toMatchObject({ phase: 'told', line });
+});
+
+it('tells a page shown in another way from what was asked for', () => {
+  expect(askedForView('show everything in rupees', ['displayCurrencyMode'])).toBe(true);
+  expect(askedForView('change the currency to INR', ['displayCurrencyMode'])).toBe(true);
+  expect(askedForView('fold all the budget groups', ['collapsedBudgetGroups'])).toBe(true);
+  expect(askedForView('show bills as a list', ['recurringView'])).toBe(true);
+  expect(askedForView('Add 500 in rupees for lunch', ['displayCurrencyMode'])).toBe(false);
+  expect(askedForView('mark the rent paid', ['recurringView', 'collapsedBudgetGroups'])).toBe(
+    false,
+  );
+  expect(askedForView('show bills as a list', [])).toBe(false);
 });
 
 it('knows a plain no', () => {

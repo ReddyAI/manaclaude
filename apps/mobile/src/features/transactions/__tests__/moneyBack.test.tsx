@@ -14,8 +14,16 @@ import { getSettings, updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
 import { AccountDetailScreen } from '../../accounts/AccountDetailScreen';
 import { renderScreen } from '../../planning/__tests__/helpers';
-import { answerCredit, cancelExpected, expectMoneyBack, releaseCredit } from '../actions';
-import { describeTransaction } from '../display';
+import {
+  answerCredit,
+  cancelExpected,
+  editMany,
+  editTransaction,
+  expectMoneyBack,
+  linkTransfer,
+  releaseCredit,
+} from '../actions';
+import { costOf, describeTransaction } from '../display';
 import { buildReviewQueue } from '../reviewQueue';
 import { ReviewQueueScreen } from '../ReviewQueue';
 import { TransactionDetailSheet } from '../TransactionDetailSheet';
@@ -177,6 +185,67 @@ describe('money that came back, on this device', () => {
     });
     answerCredit('credit', { purchaseId: 'other' });
     expect(getFinance().moneyBack).toEqual([]);
+  });
+
+  it('expects what was to come again once the match is undone', () => {
+    const waiting = row({
+      id: 'mb_w',
+      creditId: null,
+      status: 'expected',
+      createdAt: '2026-10-29T12:00:00.000Z',
+    });
+    const still = () =>
+      getFinance()
+        .moneyBack!.filter((m) => m.status === 'expected')
+        .map((m) => [m.purchaseId, m.amount, m.createdAt]);
+    const before = [['buy', 10_00, waiting.createdAt]];
+    setFinance(books([waiting]));
+    answerCredit('credit', { purchaseId: 'buy' });
+    expect(still()).toEqual([]);
+    expect(rowOf('buy').about).toBe('$60.00, $10.00 back');
+    releaseCredit('credit');
+    expect(still()).toEqual(before);
+    expect(rowOf('buy').about).toBe('$10.00 back expected');
+    // Tied to it once more, then to another one.
+    answerCredit('credit', { purchaseId: 'buy' });
+    expect(still()).toEqual([]);
+    answerCredit('credit', { purchaseId: 'other' });
+    expect(still()).toEqual(before);
+    expect(rowOf('other').part).toEqual({ amount: -15_00, categoryId: 'cat_groceries' });
+  });
+
+  it('shows what the totals count when the money is left out or a transfer', async () => {
+    const cost = () => {
+      const lookups = buildLookups(getFinance());
+      return costOf(txnById(getFinance(), 'buy'), lookups).amount;
+    };
+    const linked = row({ expectedAmount: 10_00 });
+    const ended = () => getFinance().moneyBack!.map((m) => [m.status, m.creditId]);
+    setFinance(books([linked]));
+    expect(cost()).toBe(-50_00);
+    editTransaction('credit', { excluded: true });
+    expect(cost()).toBe(-60_00);
+    expect(rowOf('buy').part).toBeUndefined();
+    editTransaction('credit', { excluded: false });
+    expect(cost()).toBe(-50_00);
+    editTransaction('credit', { kind: 'transfer' });
+    expect(cost()).toBe(-60_00);
+    expect(ended()).toEqual([['expected', null]]);
+
+    setFinance(books([linked]));
+    await editMany(
+      { patches: new Map([['credit', { kind: 'card_payment' as const }]]), skipped: 0 },
+      { type: 'kind', kind: 'card_payment' },
+    );
+    expect(ended()).toEqual([['expected', null]]);
+
+    const data = books([linked]);
+    const out = { ...buy, id: 'out', amount: -10_00, accountId: 'acc_checking' };
+    setFinance({ ...data, transactions: [out, ...data.transactions] });
+    linkTransfer('out', 'credit');
+    expect(txnById(getFinance(), 'credit').transferLinkId).not.toBeNull();
+    expect(cost()).toBe(-60_00);
+    expect(ended()).toEqual([['expected', null]]);
   });
 
   it('says cash back or no purchase, and forgets it again', () => {

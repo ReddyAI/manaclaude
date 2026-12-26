@@ -3,6 +3,7 @@ import {
   planMoneyBack,
   settleCredit,
   todayLocal,
+  unlinkMoneyBack,
   whyNoAnswer,
   whyNotBack,
   type Account,
@@ -27,6 +28,7 @@ import { newId, nowIso } from '../util/ids';
 import { guardedWrite, transactionForWrite } from './account-writes';
 import { matchTransfers, type MatchRunResult } from './matcher';
 import { getSettings } from './settings';
+import { undoRefundShare } from './sharing';
 import { getTransaction } from './transactions';
 
 /**
@@ -85,16 +87,17 @@ export async function runMoneyBackMatcher(
       : []),
     // The unique indexes skip what another run stored first.
     ...bulkInsertSpecs(moneyBackTable, added, 'ignore'),
-    ...(arrived.size > 0 ? [noLongerLate(rows.filter((r) => arrived.has(r.id)))] : []),
     ...bulkUpdateSpecs(
       moneyBackTable,
       rows
         .filter((r) => arrived.has(r.id))
         .map(({ id, creditId, status, amount, matchScore, updatedAt }) => ({
           key: { id },
-          changes: { creditId, status, amount, matchScore, updatedAt },
+          // Kept, so that it is expected again when this turns out to be something else.
+          changes: { creditId, status, amount, matchScore, expectedAmount: amount, updatedAt },
         })),
     ),
+    ...(arrived.size > 0 ? [noLongerLate(rows.filter((r) => arrived.has(r.id)))] : []),
   ]);
   return {
     linked: linkedTo.length,
@@ -102,9 +105,15 @@ export async function runMoneyBackMatcher(
   };
 }
 
-/** The alert that this money was late says nothing any more. */
+/**
+ * The alert that this money was late says nothing any more. If more is late for
+ * the same purchase the next night says so again, unless you had put the alert
+ * away already: then it stays as it is.
+ */
 const noLongerLate = (rows: readonly MoneyBack[]): StatementSpec => ({
-  sql: "DELETE FROM alerts WHERE type = 'money_back' AND transaction_id IN (SELECT value FROM json_each(?))",
+  sql: `DELETE FROM alerts WHERE type = 'money_back' AND transaction_id IN (SELECT value FROM json_each(?))
+    AND (dismissed_at IS NULL OR NOT EXISTS (SELECT 1 FROM money_back
+      WHERE purchase_id = alerts.transaction_id AND status = 'expected'))`,
   params: [JSON.stringify(rows.map((r) => r.purchaseId))],
   rows: rows.length,
 });
@@ -140,7 +149,7 @@ export async function answerCredit(
   creditId: Id,
   answer: CreditAnswer,
 ): Promise<MoneyBack[]> {
-  const { txn: credit, check } = await transactionForWrite(db, creditId);
+  let { txn: credit, check } = await transactionForWrite(db, creditId);
   const why = whyNoAnswer(credit);
   if (why) throw badRequest(why);
   let rows = await rowsOf(db, creditId);
@@ -152,6 +161,10 @@ export async function answerCredit(
     answer = { ...answer, purchaseId: purchase.id };
     rows = [...rows, ...others];
   }
+  const was = linkedPurchase(rows, creditId);
+  if (was !== null && was !== ('purchaseId' in answer ? answer.purchaseId : null))
+    if (credit.isSplitParent && (await undoRefundShare(db, creditId, was)))
+      ({ txn: credit, check } = await transactionForWrite(db, creditId));
   const now = nowIso();
   const { row, gone, refused, arrived } = settleCredit(credit, answer, rows, {
     id: newId('mb'),
@@ -164,13 +177,10 @@ export async function answerCredit(
       db
         .prepare('DELETE FROM money_back WHERE id IN (SELECT value FROM json_each(?))')
         .bind(JSON.stringify(gone)),
-      db
-        .prepare(
-          `UPDATE money_back SET status = 'rejected', matched_by = 'user', updated_at = ?
-          WHERE id IN (SELECT value FROM json_each(?))`,
-        )
-        .bind(now, JSON.stringify(refused)),
-      ...bulkInsertSpecs(moneyBackTable, [row], 'upsert').map((s) => toStatement(db, s)),
+      // One after the other: an entry has one purchase at a time.
+      ...[refused, [row]].flatMap((some) =>
+        bulkInsertSpecs(moneyBackTable, some, 'upsert').map((s) => toStatement(db, s)),
+      ),
       ...(arrived ? [toStatement(db, noLongerLate([arrived]))] : []),
       db
         .prepare(
@@ -181,6 +191,11 @@ export async function answerCredit(
   ).catch(asConflict);
   return rowsOf(db, creditId);
 }
+
+/** The purchase an entry is tied to now, if any. */
+const linkedPurchase = (rows: readonly MoneyBack[], creditId: Id): Id | null =>
+  rows.find((m) => m.creditId === creditId && (m.status === 'auto' || m.status === 'confirmed'))
+    ?.purchaseId ?? null;
 
 /** What is stored for a purchase. */
 const rowsFor = (db: D1Database, purchaseId: Id): Promise<MoneyBack[]> =>
@@ -196,27 +211,35 @@ async function wholePurchase(db: D1Database, id: Id): Promise<Transaction> {
 
 /**
  * Takes back what was said or found about an entry, so it counts as it did
- * before. The purchase is kept as turned down and is not proposed again.
+ * before. The purchase is kept as turned down and is not proposed again. Money
+ * that you had said would come for it is expected again, and a refund that was
+ * divided like that purchase is whole again.
  */
 export async function releaseCredit(db: D1Database, creditId: Id): Promise<MoneyBack[]> {
   const credit = await getTransaction(db, creditId);
   if (!credit) throw notFound('Transaction not found.');
   const rows = await rowsOf(db, creditId);
   const isNone = rows.some((m) => m.purchaseId === null && m.status === 'rejected');
-  if (!isNone && !rows.some((m) => m.status === 'auto' || m.status === 'confirmed'))
-    throw badRequest('This entry is not linked to a purchase.');
-  await db.batch([
-    isNone
-      ? db
-          .prepare('DELETE FROM money_back WHERE credit_id = ? AND purchase_id IS NULL')
-          .bind(creditId)
-      : db
-          .prepare(
-            `UPDATE money_back SET status = 'rejected', matched_by = 'user', updated_at = ?
-            WHERE credit_id = ? AND status IN ('auto', 'confirmed')`,
-          )
-          .bind(nowIso(), creditId),
-  ]);
+  const linked = rows.filter((m) => m.status === 'auto' || m.status === 'confirmed');
+  if (!isNone && linked.length === 0) throw badRequest('This entry is not linked to a purchase.');
+  if (isNone) {
+    await db
+      .prepare('DELETE FROM money_back WHERE credit_id = ? AND purchase_id IS NULL')
+      .bind(creditId)
+      .run();
+    return rowsOf(db, creditId);
+  }
+  const was = linkedPurchase(rows, creditId);
+  if (was !== null && credit.isSplitParent) await undoRefundShare(db, creditId, was);
+  const now = nowIso();
+  await runSpecs(
+    db,
+    bulkInsertSpecs(
+      moneyBackTable,
+      linked.flatMap((m) => unlinkMoneyBack(m, now)),
+      'upsert',
+    ),
+  );
   return rowsOf(db, creditId);
 }
 

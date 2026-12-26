@@ -2237,3 +2237,31 @@ On the same branch, in commits of its own after part 11. All twelve parts of [ne
 ### What isn't known
 
 - How sure the AI really is of Sankar's entries. The sample's numbers are invented. If too much is still asked after a week, `FAIR` and `SURE` in that file are the two numbers to change.
+
+## 2026-12-26: Nine bugs from a review of the pull request
+
+Sankar asked for a check of [pull request 97](https://github.com/ReddyAI/manaclaude/pull/97) before merging it, and then to fix the nine bugs it found. All are on the same branch, `claude/assistant-honest-and-usd-first`, each with a test.
+
+### What was wrong and is fixed
+
+- A refund of another amount used up an offer you were waiting for. Expected money is now matched by its exact amount, by the app itself and by hand.
+- Undoing a wrong match lost the note that money would come. It is expected again, counted from its first day.
+- A purchase showed a lower cost than the totals counted when its credit was left out of reports or became a transfer. The shown cost now counts the way the totals do, and a transfer ends the link.
+- After a "no" the assistant could still say "Added $12" with nothing saved. "Nothing was saved." now follows the AI's sentence.
+- "Edit $12 coffee to travel" was heard as "Add". "Edit" stays when the sentence says where the entry should go.
+- Merging a category lost the cash back rate a card had for it.
+- A refund that was unlinked stayed divided with the other person.
+- Two late amounts on one purchase gave one alert for only one of them.
+- Folding a budget group, the bills' grid or another display currency counted as "saved" for the assistant.
+
+### Defaults picked
+
+- An amount that differs from the expected one never settles it. If the card pays $9.50 for an offer noted as $10.00, press "Not coming" on the old one.
+- After you press a button the assistant left to you, such as "Delete", it also says "Nothing was saved." when no change reached the app.
+- When both merged categories have a rate, the one you keep stays.
+- A refund is made whole again only when it was divided exactly like the purchase. A category or tag you gave your own part stays.
+- A late alert you put away comes back only when another amount on that purchase becomes late.
+
+### For the release
+
+- Migration 0027 has one more column, `expected_amount`. It was changed in place because no backend has run it yet.

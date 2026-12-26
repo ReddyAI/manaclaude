@@ -387,6 +387,10 @@ describe('"add" that was heard as something else', () => {
     'at Shell for $20',
     'edit my last purchase',
     'edit $12 lunch to $15',
+    'Edit $12 coffee to travel',
+    'Edit 45 at Costco to groceries',
+    'edit $20 taxi under work',
+    'edit $45 to groceries',
     'a coffee for $4',
     'add $12 for lunch',
   ])('but not in: %s', (said) => {

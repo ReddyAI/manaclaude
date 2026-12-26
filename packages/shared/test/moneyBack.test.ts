@@ -11,14 +11,20 @@ import {
   gatheredCashBack,
   indexMoneyBack,
   likelyPurchases,
+  mergeCashBackRates,
+  moneyBackByPurchase,
   NO_SHARING,
   planMoneyBack,
   reportTreatment,
+  settleCredit,
   sharedCosts,
   shareLines,
   sharesToMake,
+  dividedLike,
   spendingAmount,
+  stillExpected,
   summarizeSpending,
+  unlinkMoneyBack,
   type CardRewards,
   type FinanceDataset,
   type MoneyBack,
@@ -407,6 +413,110 @@ it('adds up what came back and what is expected', () => {
   expect(cameBack(p.id, indexMoneyBack(rows, entries))).toEqual({ back: 1200, expected: 500 });
 });
 
+describe('money you said would come', () => {
+  const NOW = '2026-12-12T00:00:00.000Z';
+  const waiting = (purchase: Transaction, over: Partial<MoneyBack> = {}) =>
+    back({
+      purchaseId: purchase.id,
+      status: 'expected',
+      matchedBy: 'user',
+      createdAt: '2026-11-28T00:00:00.000Z',
+      ...over,
+    });
+  const planned = (transactions: Transaction[], rows: MoneyBack[]) =>
+    planMoneyBack({
+      transactions,
+      accounts: [{ id: CARD, type: 'credit_card' }],
+      categories: CATEGORIES,
+      moneyBack: rows,
+      today: '2026-12-12',
+    });
+
+  it('is still to come when a refund of another amount arrives', () => {
+    const p = bought();
+    const refund = credit({ amount: 2500, name: 'Amazon', rawName: 'AMAZON.COM REFUND' });
+    const rows = [waiting(p)];
+    expect(planned([p, refund], rows)).toMatchObject([
+      { expectedId: null, purchaseId: p.id, kind: 'refund', status: 'auto', amount: 2500 },
+    ]);
+    const settled = settleCredit(refund, { purchaseId: p.id }, rows, { id: 'new', now: NOW });
+    expect(settled).toMatchObject({ row: { id: 'new', kind: 'refund' }, gone: [], arrived: null });
+
+    // The one it was about is known by its amount alone.
+    const offer = credit({ name: 'Statement credit', rawName: 'STATEMENT CREDIT' });
+    expect(planned([p, refund, offer], rows)).toMatchObject([
+      { creditId: refund.id, expectedId: null },
+      { creditId: offer.id, expectedId: rows[0]!.id, kind: 'offer', status: 'auto' },
+    ]);
+  });
+
+  it('is expected again from the same day once the two are unlinked', () => {
+    const p = bought();
+    const c = credit();
+    const [row] = [waiting(p)];
+    const linked = settleCredit(c, { purchaseId: p.id }, [row], { id: 'new', now: NOW }).row;
+    expect(linked).toMatchObject({ id: row.id, status: 'confirmed', expectedAmount: 1000 });
+    const [refused, again] = unlinkMoneyBack(linked, NOW);
+    expect(refused).toMatchObject({ id: row.id, status: 'rejected', expectedAmount: null });
+    expect(again).toMatchObject({
+      purchaseId: p.id,
+      creditId: null,
+      status: 'expected',
+      amount: 1000,
+      createdAt: row.createdAt,
+    });
+    expect(again!.id).not.toBe(row.id);
+    // It is never expected twice, and a match nobody waited for leaves nothing behind.
+    expect(stillExpected(refused!, NOW)).toEqual([]);
+    expect(unlinkMoneyBack(back({ purchaseId: p.id, creditId: c.id }), NOW)).toHaveLength(1);
+  });
+
+  it('goes back to its purchase when the entry is moved to another one', () => {
+    const p = bought();
+    const other = bought({ name: 'Target', rawName: 'TARGET 12' });
+    const c = credit();
+    const row = back({ purchaseId: p.id, creditId: c.id, expectedAmount: 1000 });
+    const moved = settleCredit(c, { purchaseId: other.id }, [row], { id: 'new', now: NOW });
+    expect(moved.row).toMatchObject({ purchaseId: other.id, expectedAmount: null });
+    expect(moved.refused).toMatchObject([
+      { id: row.id, status: 'rejected' },
+      { purchaseId: p.id, status: 'expected', amount: 1000 },
+    ]);
+    // The same answer again uses up no second amount of the same size.
+    const twin = waiting(p);
+    const same = settleCredit(c, { purchaseId: p.id }, [row, twin], { id: 'new', now: NOW });
+    expect(same).toMatchObject({ row: { id: row.id, expectedAmount: 1000 }, gone: [] });
+  });
+});
+
+it('says what came back for a purchase the way the totals count it', () => {
+  const p = bought();
+  const rows = (c: Transaction) => [back({ purchaseId: p.id, creditId: c.id })];
+  const came = (c: Transaction) =>
+    moneyBackByPurchase([c], context([p, c], rows(c))).get(p.id) ?? 0;
+  expect(came(credit())).toBe(1000);
+  expect(came(credit({ excluded: true }))).toBe(0);
+  expect(came(credit({ kind: 'transfer' }))).toBe(0);
+});
+
+it('keeps the rate of a category that is merged into another', () => {
+  const rewards = (...rates: [string, string][]): Record<string, CardRewards> => ({
+    [CARD]: {
+      rates: rates.map(([categoryId, percent]) => ({ categoryId, percent })),
+      since: '2026-01-01',
+    },
+  });
+  const merged = (r: Record<string, CardRewards>) =>
+    mergeCashBackRates(r, 'cat_coffee', 'cat_dining');
+  expect(merged(rewards(['cat_coffee', '4']))).toEqual(rewards(['cat_dining', '4']));
+  expect(merged(rewards(['cat_coffee', '4'], ['cat_dining', '2']))).toEqual(
+    rewards(['cat_dining', '2']),
+  );
+  const others = rewards(['cat_groceries', '3']);
+  expect(merged(others)).toBe(others);
+  expect(mergeCashBackRates(undefined, 'cat_coffee', 'cat_dining')).toBeUndefined();
+});
+
 describe('a purchase shared with friends', () => {
   const TOM = 'tag_person_tom';
   const TAGS: Tag[] = [{ id: TOM, name: 'Tom', color: 'c2' }];
@@ -435,6 +545,21 @@ describe('a purchase shared with friends', () => {
     expect(made('refund')).toEqual([[c.id, { mine: 1, others: [{ person: TOM, weight: 1 }] }]]);
     expect(made('offer')).toEqual([]);
     expect(made('refund', '2027-03-01')).toEqual([]);
+  });
+
+  it('knows a refund that was divided because its purchase was', () => {
+    const half: ShareSplit = { mine: 1, others: [{ person: TOM, weight: 1 }] };
+    const like = (refund: Transaction[], purchase: Transaction[]) => {
+      const { purchases } = sharedCosts([...refund, ...purchase], TAGS);
+      return dividedLike(purchases.get(refund[0]!.id), purchases.get(purchase[0]!.id));
+    };
+    const p = divided(bought(), half);
+    // An odd cent is yours in both.
+    expect(like(divided(credit({ amount: 2501 }), half), p)).toBe(true);
+    const mostly: ShareSplit = { mine: 3, others: [{ person: TOM, weight: 1 }] };
+    expect(like(divided(credit({ amount: 2500 }), mostly), p)).toBe(false);
+    expect(like([credit()], p)).toBe(false);
+    expect(like(divided(credit(), half), [bought()])).toBe(false);
   });
 
   it('counts your part of both under your part of the purchase', () => {

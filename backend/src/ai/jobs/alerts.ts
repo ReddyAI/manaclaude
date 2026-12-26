@@ -85,49 +85,88 @@ export function findAlerts(
 /** At most this many in one night. */
 const LATE_MOST = 8;
 
-/** Money you said would come back for a purchase, and that isn't there after 30 days. */
+interface LateRow {
+  id: string;
+  amount: number;
+  currency: string;
+  created_at: string;
+  purchase_id: string;
+  name: string;
+  raw_name: string;
+  date: string;
+  /** Of the alert this purchase has already. */
+  raised_at: string | null;
+  message: string | null;
+  dismissed_at: string | null;
+}
+
+/** "$10.00", "$10.00 and $25.00", "$10.00, $25.00 and $5.00". */
+const listed = (words: readonly string[]): string =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+
+/**
+ * Money you said would come back for a purchase, and that isn't there after 30
+ * days. A purchase has one alert, which names every amount that is late. One
+ * you put away comes back only when another amount has become late since.
+ */
 export async function lateMoneyBack(
   db: D1Database,
   today: string,
   now: string,
 ): Promise<D1PreparedStatement[]> {
-  const late = await db
+  // Written down on the 1st, it is late on the 31st.
+  const lateBefore = (day: string) => addDays(day, 1 - EXPECTED_DAYS);
+  const { results } = await db
     .prepare(
-      `SELECT m.id, m.amount, m.currency, t.id AS purchase_id, t.name, t.raw_name, t.date
+      `SELECT m.id, m.amount, m.currency, m.created_at, t.id AS purchase_id, t.name, t.raw_name,
+        t.date, a.created_at AS raised_at, a.message, a.dismissed_at
       FROM money_back m JOIN transactions t ON t.id = m.purchase_id
+      LEFT JOIN alerts a ON a.type = 'money_back' AND a.transaction_id = t.id
       WHERE m.status = 'expected' AND m.created_at < ?
-        AND NOT EXISTS (SELECT 1 FROM alerts WHERE type = 'money_back' AND transaction_id = t.id)
-      ORDER BY m.id LIMIT ${LATE_MOST}`,
+      ORDER BY m.created_at, m.id`,
     )
-    // Written down on the 1st, it is late on the 31st.
-    .bind(addDays(today, 1 - EXPECTED_DAYS))
-    .all<{
-      id: string;
-      amount: number;
-      currency: string;
-      purchase_id: string;
-      name: string;
-      raw_name: string;
-      date: string;
-    }>();
-  return late.results.map((m) =>
-    db
-      .prepare(
-        `INSERT OR IGNORE INTO alerts
-        (id, type, transaction_id, recurring_id, message, amount, currency, created_at)
-        SELECT ?, 'money_back', ?, NULL, ?, ?, ?, ?
-        WHERE EXISTS (SELECT 1 FROM money_back WHERE id = ? AND status = 'expected')`,
-      )
-      .bind(
-        newId('alr'),
-        m.purchase_id,
-        `${formatMoney(m.amount, m.currency)} should have come back for ${m.name || m.raw_name} (${formatShortDate(m.date)}), and hasn't yet. Ask the shop or the card company.`,
-        m.amount,
-        m.currency,
-        now,
-        m.id,
-      ),
-  );
+    .bind(lateBefore(today))
+    .all<LateRow>();
+  const byPurchase = new Map<string, LateRow[]>();
+  for (const row of results)
+    byPurchase.set(row.purchase_id, [...(byPurchase.get(row.purchase_id) ?? []), row]);
+
+  return [...byPurchase.values()]
+    .flatMap((rows) => {
+      const [first] = rows;
+      const { raised_at: raisedAt } = first!;
+      const amounts = listed(rows.map((m) => formatMoney(m.amount, m.currency)));
+      const message = `${amounts} should have come back for ${first!.name || first!.raw_name} (${formatShortDate(first!.date)}), and ${rows.length > 1 ? "haven't" : "hasn't"} yet. Ask the shop or the card company.`;
+      // What was late on the day of the alert is named in it.
+      const isNew = (m: LateRow) =>
+        raisedAt === null || m.created_at >= lateBefore(raisedAt.slice(0, 10));
+      if (first!.dismissed_at !== null ? !rows.some(isNew) : first!.message === message) return [];
+      return [{ rows, message }];
+    })
+    .slice(0, LATE_MOST)
+    .map(({ rows, message }) =>
+      db
+        .prepare(
+          `INSERT INTO alerts
+          (id, type, transaction_id, recurring_id, message, amount, currency, created_at)
+          SELECT ?1, 'money_back', ?2, NULL, ?3, ?4, ?5, ?6
+          WHERE (SELECT count(*) FROM money_back
+            WHERE status = 'expected' AND id IN (SELECT value FROM json_each(?7))) = ?8
+          ON CONFLICT (type, transaction_id) WHERE transaction_id IS NOT NULL
+          DO UPDATE SET message = excluded.message, amount = excluded.amount,
+            created_at = excluded.created_at, dismissed_at = NULL`,
+        )
+        .bind(
+          newId('alr'),
+          rows[0]!.purchase_id,
+          message,
+          rows.reduce((sum, m) => sum + m.amount, 0),
+          rows[0]!.currency,
+          now,
+          JSON.stringify(rows.map((m) => m.id)),
+          rows.length,
+        ),
+    );
 }
 
 export async function runAlerts(

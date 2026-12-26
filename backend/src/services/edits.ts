@@ -13,6 +13,7 @@ import { badRequest } from '../util/errors';
 import { newId, nowIso } from '../util/ids';
 import { guardedWrite, transactionForWrite } from './account-writes';
 import { cashAmountEdit } from './cash-effects';
+import { endMoneyBack } from './money-back-links';
 import { boughtFor } from './orders';
 import { tagChecks, validateTransactionDate } from './transaction-validation';
 
@@ -125,14 +126,17 @@ export async function editTransaction(
         )
         .bind(id),
     );
-  if (changes.amount !== undefined && txn.amount > 0)
+  const isMoneyIn = (changes.amount ?? txn.amount) > 0;
+  if (changes.amount !== undefined && txn.amount > 0 && isMoneyIn)
     statements.push(
-      changes.amount > 0
-        ? db
-            .prepare('UPDATE money_back SET amount = ?, updated_at = ? WHERE credit_id = ?')
-            .bind(changes.amount, now, id)
-        : db.prepare('DELETE FROM money_back WHERE credit_id = ?').bind(id),
+      db
+        .prepare('UPDATE money_back SET amount = ?, updated_at = ? WHERE credit_id = ?')
+        .bind(changes.amount, now, id),
     );
+  if (txn.amount > 0 && (!isMoneyIn || (changes.kind ?? 'regular') !== 'regular'))
+    statements.push(...(await endMoneyBack(db, [id], now)));
+  if (txn.amount > 0 && !isMoneyIn)
+    statements.push(db.prepare('DELETE FROM money_back WHERE credit_id = ?').bind(id));
   await guardedWrite(db, checks, statements);
   return { ...txn, ...changes };
 }

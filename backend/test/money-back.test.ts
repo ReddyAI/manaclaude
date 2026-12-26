@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type {
-  Account,
-  Alert,
-  FinanceDataset,
-  MoneyBack,
-  Recap,
-  Transaction,
+import {
+  sharedCosts,
+  shareLines,
+  type Account,
+  type Alert,
+  type FinanceDataset,
+  type MoneyBack,
+  type Recap,
+  type ShareSplit,
+  type Transaction,
 } from '@manaclaude/shared';
 import { lookUp, lookupSchema, openBooks } from '../src/ai/lookups';
 import { generateRecap } from '../src/ai/jobs/recap';
-import { runAlerts } from '../src/ai/jobs/alerts';
+import { lateMoneyBack, runAlerts } from '../src/ai/jobs/alerts';
 import { runNightlyStep, type NightlyState } from '../src/nightly';
 import { runMatchers } from '../src/services/money-back';
 import { getSettings, updateSettings } from '../src/services/settings';
@@ -315,6 +318,86 @@ describe('answering what money is for', () => {
     expect(await rows()).toEqual([]);
   });
 
+  it('shows the cost that the totals count, whatever the credit turns out to be', async () => {
+    const purchase = await buy({ name: 'Greenleaf', rawName: 'GREENLEAF' });
+    const back = await credit({ name: 'Statement credit', rawName: 'STATEMENT CREDIT' });
+    await answer(back.id, { purchaseId: purchase.id });
+    const { raw } = client();
+    const mcp = await connect(raw, await getAccessToken(raw));
+    const shown = async () =>
+      (
+        json(
+          await mcp.callTool({ name: 'search_transactions', arguments: { query: 'greenleaf' } }),
+        ) as { transactions: { cost?: { minor: number } }[] }
+      ).transactions[0]!.cost?.minor ?? -6_000;
+    const total = async () =>
+      (
+        json(
+          await mcp.callTool({
+            name: 'spending_summary',
+            arguments: { from: '2026-10-01', to: '2026-10-31' },
+          }),
+        ) as { spending: { minor: number } }
+      ).spending.minor;
+    expect([await shown(), await total()]).toEqual([-5_000, 5_000]);
+    await api('PATCH', `/v1/transactions/${back.id}`, { excluded: true });
+    expect([await shown(), await total()]).toEqual([-6_000, 6_000]);
+    await api('PATCH', `/v1/transactions/${back.id}`, { excluded: false });
+    expect([await shown(), await total()]).toEqual([-5_000, 5_000]);
+    // A transfer came back for no purchase, so nothing is tied to it any more.
+    await api('PATCH', `/v1/transactions/${back.id}`, { kind: 'transfer' });
+    expect([await shown(), await total()]).toEqual([-6_000, 6_000]);
+    expect(await rows()).toEqual([]);
+  });
+
+  it('leaves a refund whole again when it was for something else', async () => {
+    const SAM = 'tag_person_sam';
+    await api('PUT', `/v1/tags/${SAM}`, { name: 'Sam', color: 'c1' });
+    const half: ShareSplit = { mine: 1, others: [{ person: SAM, weight: 1 }] };
+    const share = async (txn: Transaction, split = half) =>
+      expect(
+        (
+          await api('POST', `/v1/transactions/${txn.id}/split`, {
+            idempotencyKey: `share_${txn.id}`,
+            lines: shareLines(txn, split, {
+              nameOf: () => 'Sam',
+              othersCategoryId: 'cat_transfer',
+            }),
+          })
+        ).status,
+      ).toBe(201);
+    const owes = async () => {
+      const data = (await api('GET', '/v1/dataset')).body as FinanceDataset;
+      return sharedCosts(data.transactions, data.tags).accounts.get(SAM)?.owes.get('USD') ?? 0;
+    };
+    const purchase = await buy({ amount: -10_000 });
+    const other = await buy({ amount: -10_000, name: 'Greenleaf', rawName: 'GREENLEAF' });
+    await share(purchase);
+    expect(await owes()).toBe(5_000);
+    const refund = await credit({ amount: 10_000, rawName: 'REFUND' });
+    const divided = async () => {
+      await answer(refund.id, { purchaseId: purchase.id });
+      await share(refund);
+      expect(await owes()).toBe(0);
+    };
+    await divided();
+    expect((await api('DELETE', `/v1/transactions/${refund.id}/money-back`)).status).toBe(200);
+    expect(await owes()).toBe(5_000);
+    // Moved to a purchase that was yours alone.
+    await divided();
+    expect((await answer(refund.id, { purchaseId: other.id })).status).toBe(200);
+    expect(await owes()).toBe(5_000);
+    expect((await rows()).find((m) => m.status === 'confirmed')).toMatchObject({
+      purchaseId: other.id,
+      creditId: refund.id,
+    });
+    // Divided in a way of your own it stays as it is.
+    await answer(refund.id, { purchaseId: purchase.id });
+    await share(refund, { mine: 3, others: [{ person: SAM, weight: 1 }] });
+    await api('DELETE', `/v1/transactions/${refund.id}/money-back`);
+    expect(await owes()).toBe(2_500);
+  });
+
   it('is no transfer any more once it is linked', async () => {
     const bank = await addAccount({ type: 'checking' });
     const purchase = await buy();
@@ -388,6 +471,108 @@ describe('money that will come', () => {
     expect(await alerts()).toEqual([]);
   });
 
+  it('waits on when a refund of another amount comes first', async () => {
+    const purchase = await buy();
+    const row = (await expected(purchase.id, 1_000)).body.moneyBack;
+    const refund = await credit({
+      amount: 2_500,
+      name: 'Corner Market',
+      rawName: 'CORNER MARKET REFUND',
+    });
+    await runMatchers(db, '2026-11-05');
+    const offer = await credit({ name: 'Statement credit', rawName: 'STATEMENT CREDIT' });
+    expect((await rows()).find((m) => m.creditId === refund.id)).toMatchObject({
+      kind: 'refund',
+      status: 'auto',
+    });
+    expect((await rows()).find((m) => m.id === row.id)).toMatchObject({ status: 'expected' });
+    await runMatchers(db, '2026-11-05');
+    expect((await rows()).find((m) => m.id === row.id)).toMatchObject({
+      status: 'auto',
+      kind: 'offer',
+      creditId: offer.id,
+    });
+  });
+
+  it('is expected again when what arrived is unlinked, moved or a transfer', async () => {
+    const purchase = await buy();
+    const other = await buy({ amount: -9_000, name: 'Greenleaf', rawName: 'GREENLEAF' });
+    const row = (await expected(purchase.id, 1_000)).body.moneyBack;
+    const still = async () =>
+      (await rows())
+        .filter((m) => m.status === 'expected')
+        .map((m) => [m.purchaseId, m.amount, m.createdAt]);
+    const waiting = [[purchase.id, 1_000, row.createdAt]];
+    const arrives = async () => {
+      const back = await credit({ name: 'Statement credit', rawName: 'STATEMENT CREDIT' });
+      await runMatchers(db, '2026-11-05');
+      expect(await still()).toEqual([]);
+      return back;
+    };
+    const wrong = await arrives();
+    await api('DELETE', `/v1/transactions/${wrong.id}/money-back`);
+    expect(await still()).toEqual(waiting);
+    // The one you turned down is not taken for it again, the next one is.
+    const second = await arrives();
+    expect((await answer(second.id, { purchaseId: other.id })).status).toBe(200);
+    expect(await still()).toEqual(waiting);
+    const third = await arrives();
+    const bank = await addAccount({ type: 'checking' });
+    const out = await addTxn(bank, { amount: -1_000, date: '2026-11-03', rawName: 'PAYMENT' });
+    const link = await api('POST', `/v1/transactions/${out.id}/link`, {
+      otherTransactionId: third.id,
+    });
+    expect(link.status).toBe(201);
+    expect(await still()).toEqual(waiting);
+    expect((await rows()).filter((m) => m.creditId === third.id)).toEqual([]);
+  });
+
+  it('gets one alert for everything that is late, and another once more is', async () => {
+    const purchase = await buy();
+    const ten = (await expected(purchase.id, 1_000)).body.moneyBack;
+    const twentyFive = (await expected(purchase.id, 2_500)).body.moneyBack;
+    const five = (await expected(purchase.id, 500)).body.moneyBack;
+    const at = (id: string, day: string) =>
+      db
+        .prepare('UPDATE money_back SET created_at = ? WHERE id = ?')
+        .bind(`${day}T12:00:00.000Z`, id)
+        .run();
+    await at(ten.id, '2026-10-29');
+    await at(twentyFive.id, '2026-10-30');
+    await at(five.id, '2026-11-02');
+    const alerts = async (day: string) => {
+      await runNightlyAlerts(day);
+      return ((await api('GET', '/v1/alerts')).body as { alerts: Alert[] }).alerts;
+    };
+    /** As the night of that day does it. */
+    const runNightlyAlerts = async (day: string) => {
+      const writes = await lateMoneyBack(db, day, `${day}T06:30:00.000Z`);
+      if (writes.length > 0) await db.batch(writes);
+    };
+    const [first] = await alerts('2026-11-29');
+    expect(first).toMatchObject({
+      amount: 3_500,
+      message:
+        "$10.00 and $25.00 should have come back for Corner Market (Oct 28), and haven't yet. Ask the shop or the card company.",
+    });
+    // Put away: the same news doesn't come again, only something new does.
+    await api('POST', `/v1/alerts/${first!.id}/dismiss`);
+    expect(await alerts('2026-11-30')).toEqual([]);
+    expect(await alerts('2026-12-01')).toEqual([]);
+    const [again] = await alerts('2026-12-02');
+    expect(again).toMatchObject({ amount: 4_000, transactionId: purchase.id });
+    expect(again!.message).toContain('$10.00, $25.00 and $5.00 should have come back');
+    // One of them comes: the next night says what is left.
+    await credit();
+    await runMatchers(db, '2026-12-02');
+    const [left] = await alerts('2026-12-03');
+    expect(left!.message).toContain('$25.00 and $5.00 should have come back');
+    await api('POST', `/v1/alerts/${left!.id}/dismiss`);
+    await credit({ amount: 500 });
+    await runMatchers(db, '2026-12-03');
+    expect(await alerts('2026-12-04')).toEqual([]);
+  });
+
   it('can be called off, as long as it has not arrived', async () => {
     const purchase = await buy();
     const row = (await expected(purchase.id, 1_000)).body.moneyBack;
@@ -419,7 +604,11 @@ it('an assistant can say what a credit is for, and what to expect', async () => 
   });
   expect(await rows()).toHaveLength(1);
   await call('link_money_back', { creditId: back.id, otherwise: 'undo' });
-  expect(await rows()).toMatchObject([{ status: 'rejected' }]);
+  // What was expected before is still to come.
+  expect((await rows()).map((m) => [m.status, m.amount]).sort()).toEqual([
+    ['expected', 1_000],
+    ['rejected', 1_000],
+  ]);
   await call('link_money_back', { creditId: back.id, otherwise: 'cash_back' });
   expect((await rows()).find((m) => m.status === 'confirmed')).toMatchObject({ purchaseId: null });
 });

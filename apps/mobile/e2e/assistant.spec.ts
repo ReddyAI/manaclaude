@@ -137,7 +137,7 @@ test('leaves a delete to you', async ({ page, api }) => {
     // Going on without pressing it leaves the entry alone.
     await page.getByTestId('assistant-continue').last().click();
     await reaches(page, 'told');
-    await expect(line(page)).toHaveText('You kept it.');
+    await expect(line(page)).toHaveText('You kept it. Nothing was saved.');
     expect(await saved()).toBe(1);
   } finally {
     await ai.close();

@@ -101,12 +101,16 @@ const ANOTHER = pattern(
   `${MONEY_SAID}|\\b(?:for|was|cost|spent|paid|gave)\\s+${ABOUT}${NUMBER}${STOP}`,
 );
 
+/** "Edit $12 coffee to travel" says where an entry that is there should go. */
+const GOES_TO = /\b(?:to|into|under|as)\s+\p{L}/iu;
+
 /** "At $12 for lunch" was "add $12 for lunch" before a phone wrote it down. */
 export function heardAdd(text: string): string {
   const heard = HEARD.exec(text);
   if (!heard) return text;
   const [word, after] = [heard[1]!, heard[3]!];
   if (ANOTHER.test(after)) return text;
+  if (/^edit$/i.test(word) && GOES_TO.test(after)) return text;
   if (/^had$/i.test(word) && !/^\s*(?:for|on|at|from)\b/i.test(after)) return text;
   return `${/^[A-Z]/.test(word) ? 'Add' : 'add'}${text.slice(word.length)}`;
 }

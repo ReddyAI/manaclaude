@@ -6,11 +6,11 @@ import {
   type AssistantStepResponse,
 } from '@manaclaude/shared';
 import { api, BackendError, errorText } from '../../data/backend/client';
-import { keptInTheEnd, keptSoFar } from '../../data/kept';
+import { keptInTheEnd, keptSoFar, viewsSince } from '../../data/kept';
 import { controlAt } from '../../design/reach';
 import { AI_TOO_SLOW, aiWaitMs } from '../ask/askApi';
 import { troubleOf } from '../ask/ManageUsage';
-import { endOf, isNo } from './ended';
+import { askedForView, endOf, isNo } from './ended';
 import { act, settle, type Step } from './hands';
 import { remembered } from './memory';
 import { samePage, type Page } from './page';
@@ -121,7 +121,7 @@ export async function workWithAi(goal: string, talk: Talk): Promise<Ending> {
   const log: string[] = [];
   const before = remembered();
   const start = keptSoFar();
-  /** You were handed a button, or called something off. What the AI says then counts. */
+  /** You were handed a button, or called something off. The AI isn't sent back to try again then. */
   let yours = false;
   /** It was told that nothing was saved. */
   let again = false;
@@ -160,7 +160,7 @@ export async function workWithAi(goal: string, talk: Talk): Promise<Ending> {
       }
       await talk.checkpoint();
       if (reply.status === 'done') {
-        const kept = await keptInTheEnd(start);
+        const kept = (await keptInTheEnd(start)) || askedForView(goal, viewsSince(start));
         await talk.checkpoint();
         const end = endOf({ goal, say: reply.say, kept, yours, again });
         if (typeof end === 'string') {

@@ -1,7 +1,7 @@
 import { fakeBackend, json } from '../backend/__tests__/helpers';
 import { api } from '../backend/client';
 import { setBackendConfigForTests } from '../backend/config';
-import { keptInTheEnd, keptSoFar, noteKept } from '../kept';
+import { keptInTheEnd, keptSoFar, noteKept, viewsSince } from '../kept';
 import { updateSettings } from '../settingsStore';
 
 jest.mock('expo-secure-store', () => ({
@@ -56,4 +56,16 @@ it('counts what is kept on this phone, and only what came after', async () => {
   updateSettings({ weekStartsOn: 1 });
   expect(await keptInTheEnd(since)).toBe(true);
   expect(await keptInTheEnd(keptSoFar())).toBe(false);
+});
+
+it('keeps apart what only changes how a page is shown', async () => {
+  const since = keptSoFar();
+  updateSettings({ recurringView: 'grid' });
+  updateSettings({ collapsedBudgetGroups: ['g1'] });
+  expect(await keptInTheEnd(since)).toBe(false);
+  expect(viewsSince(since)).toEqual(['recurringView', 'collapsedBudgetGroups']);
+  expect(viewsSince(keptSoFar())).toEqual([]);
+  // The first questions set something too.
+  updateSettings({ welcomeSurveyDone: true, dashboardGoals: ['bills'] });
+  expect(await keptInTheEnd(since)).toBe(true);
 });

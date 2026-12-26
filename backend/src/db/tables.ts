@@ -137,6 +137,7 @@ export const moneyBackTable = defineTable<MoneyBack>({
     currency: 'text',
     matchScore: 'real',
     matchedBy: 'text',
+    expectedAmount: 'int',
     createdAt: 'text',
     updatedAt: 'text',
   },

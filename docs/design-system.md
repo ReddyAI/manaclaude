@@ -139,7 +139,7 @@ You can tell the app to do something, and it presses its own buttons in front of
 - `DateField` takes a typed `YYYY-MM-DD` from the assistant, though a person only sees the calendar. `recent` makes it say Today and Yesterday.
 - A page has one `Screen`. On a phone a sheet is a window of its own, so what must stay in front of one, such as the assistant's bar, is drawn inside it through `LayerOverlay`.
 
-`page.ts` writes the page in front as text with numbered controls, and `hands.ts` presses and types. Adding cash (`cashCommand.ts`, `cashRun.ts`) and opening a page need no AI. For the rest, `aiRun.ts` sends that text to the AI chosen in Settings through the backend (`POST /v1/assistant/step`) and carries out what it answers, one look at a time. When the AI says it is done, `ended.ts` checks that something was kept (`data/kept.ts`) before the bar shows a tick; a choice that stays on the phone calls `noteKept()` for that.
+`page.ts` writes the page in front as text with numbered controls, and `hands.ts` presses and types. Adding cash (`cashCommand.ts`, `cashRun.ts`) and opening a page need no AI. For the rest, `aiRun.ts` sends that text to the AI chosen in Settings through the backend (`POST /v1/assistant/step`) and carries out what it answers, one look at a time. When the AI says it is done, `ended.ts` checks that something was kept (`data/kept.ts`) before the bar shows a tick; a choice that stays on the phone calls `noteKept()` for that. Settings that only say how a page is shown (`VIEW_ONLY` in `data/settingsStore.ts`) are noted apart and count only when the request was about them.
 
 ## Navigation
 

@@ -1,4 +1,5 @@
 import { NOTHING_SAVED } from '@manaclaude/shared';
+import type { ViewSetting } from '../../data/settingsStore';
 import { isQuestion, LEAD } from './cashCommand';
 import { done, stuck, told, type Ending } from './talk';
 
@@ -35,6 +36,25 @@ export const isNo = (answer: string): boolean =>
     answer.trim().replace(/’/g, "'"),
   );
 
+/** What a request says that is about the way a page is shown. */
+const ABOUT_VIEW: Record<ViewSetting, RegExp> = {
+  displayCurrencyMode:
+    /\bcurrenc(?:y|ies)\b|\b(?:in|to|use) (?:us |indian )?(?:dollars?|rupees?|usd|inr|both)\b/i,
+  collapsedBudgetGroups:
+    /\b(?:un)?fold|\bcollaps|\bexpand|\b(?:open|close|show|hide)\b.*\bgroups?\b/i,
+  recurringView: /\b(?:grid|list|view|layout)\b/i,
+  dismissedInsights: /\binsights?\b|\bdismiss|\bput away\b/i,
+  welcomeSurveyDone: /\b(?:survey|welcome)\b/i,
+};
+
+/**
+ * True when what changed about the way pages are shown is what was asked for.
+ * "Add $50 to the groceries budget" is not done by folding a group on the way.
+ */
+export const askedForView = (goal: string, changed: readonly string[]): boolean =>
+  !/\d/.test(goal) &&
+  changed.some((what) => (ABOUT_VIEW as Partial<Record<string, RegExp>>)[what]?.test(goal));
+
 const sentence = (line: string): string => (/[.!?…]["')]?$/.test(line.trim()) ? line : `${line}.`);
 
 export interface Claim {
@@ -49,11 +69,21 @@ export interface Claim {
   again: boolean;
 }
 
+/** The AI's sentence, and that nothing was saved, unless it says so itself. */
+function withNothingSaved(say: string): string {
+  const rest = say.replace(/\bnothing (?:was|has been) \w+/i, '');
+  return rest !== say && !CHANGED.test(rest) ? say : `${sentence(say)} Nothing was saved.`;
+}
+
 /** How the request ends, or the line for the AI's log when it should look once more. */
 export function endOf({ goal, say, kept, yours, again }: Claim): Ending | string {
   if (kept) return done(say);
-  if (yours || asksToSee(goal)) return told(say);
+  if (asksToSee(goal)) return told(say);
+  const change = CHANGE.test(goal) || CHANGED.test(say);
+  // It isn't sent back to try again after a "no". But "no" can be the answer to a side
+  // question, so what it says about the rest is not taken on its word.
+  if (yours) return told(change ? withNothingSaved(say) : say);
   if (again) return stuck(`Nothing was saved. The AI said: "${say}"`);
-  if (CHANGE.test(goal) || CHANGED.test(say)) return NOTHING_SAVED;
-  return told(`${sentence(say)} Nothing was saved.`);
+  if (change) return NOTHING_SAVED;
+  return told(withNothingSaved(say));
 }

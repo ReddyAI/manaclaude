@@ -310,9 +310,10 @@ export function planMoneyBack(input: {
     score: number,
     kind?: MoneyBackKind,
   ) => {
-    const waited = expected
-      .filter((m) => m.purchaseId === purchaseId && !arrived.has(m.id))
-      .sort((a, b) => Number(b.amount === credit.amount) - Number(a.amount === credit.amount))[0];
+    // Another amount is something else, and what you wait for is still to come.
+    const waited = expected.find(
+      (m) => m.purchaseId === purchaseId && !arrived.has(m.id) && m.amount === credit.amount,
+    );
     if (waited) arrived.add(waited.id);
     if (purchaseId) linked.set(purchaseId, (linked.get(purchaseId) ?? 0) + credit.amount);
     planned.push({
@@ -426,13 +427,47 @@ export function whyNotBack(
     : null;
 }
 
+/**
+ * What to store when an entry isn't for its purchase after all. The pair is
+ * kept as turned down, so it is not proposed again, and money you had said
+ * would come is expected as before, counted from the same day.
+ */
+export function unlinkMoneyBack(row: MoneyBack, now: string): MoneyBack[] {
+  return [
+    { ...row, status: 'rejected', matchedBy: 'user', expectedAmount: null, updatedAt: now },
+    ...stillExpected(row, now),
+  ];
+}
+
+/** The money that is still to come for a purchase when what arrived for it was something else. */
+export function stillExpected(row: MoneyBack, now: string): MoneyBack[] {
+  if (!row.expectedAmount || row.purchaseId === null || !isActive(row)) return [];
+  return [
+    {
+      ...row,
+      // Always the same one, so doing it twice stores it once.
+      id: `${row.id}_again`,
+      creditId: null,
+      status: 'expected',
+      amount: row.expectedAmount,
+      matchScore: null,
+      matchedBy: 'user',
+      expectedAmount: null,
+      updatedAt: now,
+    },
+  ];
+}
+
 export interface SettledCredit {
   /** To store in place of the one with its id, or as a new one. */
   row: MoneyBack;
   /** No longer needed: other suggestions, and an expected one that arrived. */
   gone: Id[];
-  /** A purchase you changed away from. It is not proposed again. */
-  refused: Id[];
+  /**
+   * What becomes of the purchase you changed away from, to store: see
+   * unlinkMoneyBack.
+   */
+  refused: MoneyBack[];
   /** The expected money this turned out to be. */
   arrived: MoneyBack | null;
 }
@@ -448,13 +483,15 @@ export function settleCredit(
   const purchaseId = 'purchaseId' in answer ? answer.purchaseId : null;
   const own = rows.filter((m) => m.creditId === credit.id);
   const pair = own.find((m) => m.purchaseId === purchaseId);
-  const expected =
-    purchaseId === null
-      ? []
-      : rows.filter((m) => m.status === 'expected' && m.purchaseId === purchaseId);
+  // The same answer again: what it arrived for is settled.
+  const before = pair && isActive(pair) ? (pair.expectedAmount ?? null) : null;
   const arrived =
-    expected.find((m) => m.amount === credit.amount) ??
-    (expected.length === 1 ? expected[0]! : null);
+    before !== null || purchaseId === null
+      ? null
+      : (rows.find(
+          (m) =>
+            m.status === 'expected' && m.purchaseId === purchaseId && m.amount === credit.amount,
+        ) ?? null);
   const row: MoneyBack = {
     id: pair?.id ?? arrived?.id ?? id,
     purchaseId,
@@ -468,7 +505,9 @@ export function settleCredit(
     currency: credit.currency,
     matchScore: null,
     matchedBy: 'user',
-    createdAt: pair?.createdAt ?? arrived?.createdAt ?? now,
+    expectedAmount: arrived?.amount ?? before,
+    // The 30 days of expected money go on from here when the two are unlinked.
+    createdAt: arrived?.createdAt ?? pair?.createdAt ?? now,
     updatedAt: now,
   };
   return {
@@ -481,7 +520,7 @@ export function settleCredit(
       .filter((x) => x !== row.id),
     refused: own
       .filter((m) => isActive(m) && m.purchaseId !== null && m.id !== row.id)
-      .map((m) => m.id),
+      .flatMap((m) => unlinkMoneyBack(m, now)),
     arrived,
   };
 }

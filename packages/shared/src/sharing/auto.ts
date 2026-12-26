@@ -129,6 +129,28 @@ const asDivided = (purchase: SharedPurchase): ShareSplit =>
   };
 
 /**
+ * Whether a refund is divided the way its purchase is, as sharesToMake does by
+ * itself. Once it turns out to be for something else, that goes too. One you
+ * divided in another way stays as it is.
+ */
+export function dividedLike(
+  refund: SharedPurchase | undefined,
+  purchase: SharedPurchase | undefined,
+): boolean {
+  if (!refund || !purchase || refund.whole.amount <= 0 || refund.mine.length > 1) return false;
+  const { mine, others } = divide(refund.whole.amount, asDivided(purchase));
+  const theirs = new Map<Id, MinorUnits>();
+  for (const { person, part } of refund.others)
+    theirs.set(person, (theirs.get(person) ?? 0) + part.amount);
+  const parts = others.filter((o) => o.amount !== 0);
+  return (
+    mine === refund.myAmount &&
+    parts.length === theirs.size &&
+    parts.every((o) => theirs.get(o.person) === o.amount)
+  );
+}
+
+/**
  * The purchases to divide now, and the waiting ones that need nothing more
  * (they are gone, or were split another way meanwhile). A refund goes back to
  * everyone who paid for the purchase. An offer and cash back stay with you,

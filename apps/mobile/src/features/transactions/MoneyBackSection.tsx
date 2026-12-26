@@ -72,7 +72,11 @@ function CameBack({ txn, lookups, onOpen }: Props) {
             <ListRow
               key={m.id}
               title={KIND[m.kind]}
-              subtitle={`${credit.name} · ${formatShortDate(credit.date)}`}
+              subtitle={[
+                credit.name,
+                formatShortDate(credit.date),
+                ...(credit.excluded ? ['Left out of reports'] : []),
+              ].join(' · ')}
               leading={<IconBadge icon="undo-2" color="c2" size="sm" />}
               trailing={
                 <MoneyText amount={credit.amount} currency={credit.currency} colorize="signed" />
@@ -169,7 +173,9 @@ function CameFor({ txn, lookups, onOpen }: Props) {
             />
           </SheetRows>
           <Text variant="caption" tone="faint">
-            {`It lowers what that purchase cost, in ${formatShortDate(purchase.date).split(' ')[0]}, and is no income.`}
+            {txn.excluded
+              ? "You left this out of reports, so it doesn't lower what that purchase cost."
+              : `It lowers what that purchase cost, in ${formatShortDate(purchase.date).split(' ')[0]}, and is no income.`}
           </Text>
           <HStack gap="sm" wrap>
             {another}

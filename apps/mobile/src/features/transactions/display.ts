@@ -152,9 +152,11 @@ export function costOf(
   lookups: Pick<Lookups, 'moneyBack' | 'shared' | 'treatment'>,
 ): Cost {
   const { moneyBack, treatment } = lookups;
-  const { back: whole, expected } = cameBack(txn.id, moneyBack);
+  const { expected } = cameBack(txn.id, moneyBack);
   const mine = lookups.shared.purchases.get(txn.id)?.mine;
-  const back = mine ? mine.reduce((sum, t) => sum + (moneyBack.back.get(t.id) ?? 0), 0) : whole;
+  const back = mine
+    ? mine.reduce((sum, t) => sum + (moneyBack.back.get(t.id) ?? 0), 0)
+    : (moneyBack.came.get(txn.id) ?? 0);
   const cashBack = moneyBack.cashBack.get(txn.id) ?? 0;
   const lessCashBack = cashBack > 0 && treatment.policies.cashBack === 'reduce_category';
   const paid = mine ? mine.reduce((sum, t) => sum + t.amount, 0) : txn.amount;

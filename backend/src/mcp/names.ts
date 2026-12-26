@@ -1,6 +1,8 @@
 import {
+  buildTreatmentContext,
   cameBack,
   indexMoneyBack,
+  moneyBackByPurchase,
   peopleIn,
   personOn,
   plainTags,
@@ -13,6 +15,7 @@ import { selectAll } from '../db/table';
 import { categoriesTable, tagsTable } from '../db/tables';
 import { listAccounts } from '../services/accounts';
 import { moneyBackAround } from '../services/counting';
+import { getSettings } from '../services/settings';
 import { badRequest } from '../util/errors';
 import { amount } from './answers';
 
@@ -167,6 +170,12 @@ export async function moneyBackFor(
   if (moneyBack.length === 0) return () => undefined;
   const byId = new Map(related.map((t) => [t.id, t]));
   const index = indexMoneyBack(moneyBack);
+  // As the totals count it: without a credit that was left out of reports, for one.
+  const { moneyPolicies } = await getSettings(db);
+  const came = moneyBackByPurchase(
+    related,
+    buildTreatmentContext(moneyPolicies, [], [], { moneyBack, transactions: related }),
+  );
   return (t) => {
     const whole = t.splitParentId ?? t.id;
     const settled = index.byCredit.get(whole);
@@ -177,7 +186,8 @@ export async function moneyBackFor(
     }
     // What a part of a purchase cost is in the whole.
     if (t.splitParentId !== null) return undefined;
-    const { back, expected } = cameBack(whole, index);
+    const { expected } = cameBack(whole, index);
+    const back = came.get(whole) ?? 0;
     return {
       ...(back > 0
         ? { cost: amount(t.amount + back, t.currency), cameBack: amount(back, t.currency) }

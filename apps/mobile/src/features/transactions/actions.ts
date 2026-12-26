@@ -5,6 +5,7 @@ import {
   type CashResponse,
   type CashTransactionDeleteResponse,
   type CreditAnswer,
+  type FinanceDataset,
   type MatchRunResponse,
   type Receipt,
   type ReceiptAttachRequest,
@@ -34,6 +35,7 @@ import { getFinance, updateFinance } from '../../data/store';
 import type { Lookups } from '../../data/selectors';
 import { dismissFor } from '../alerts/alertsStore';
 import { splitUndone } from '../orders/ordersStore';
+import { lookAnewAt } from '../sharing/tried';
 import type { BulkChange, BulkPlan } from './bulk';
 import { applyAddCash, type CashEntry } from './cash';
 import {
@@ -52,7 +54,13 @@ import {
 } from './receiptSplit';
 import { categoryTarget } from './display';
 import { applyEdit } from './edit';
-import { applyAnswer, applyCancelExpected, applyExpect, applyRelease } from './moneyBack';
+import {
+  applyAnswer,
+  applyCancelExpected,
+  applyEndLinks,
+  applyExpect,
+  applyRelease,
+} from './moneyBack';
 import {
   applyConfirmTransfer,
   applyLinkTransfer,
@@ -204,13 +212,28 @@ const BULK_LABEL: Record<BulkChange['type'], string> = {
 };
 
 /** Stores one change for many transactions, as worked out by `planBulk`. */
-export function editMany(plan: BulkPlan, change: BulkChange): Promise<SaveManyResult> {
+export async function editMany(plan: BulkPlan, change: BulkChange): Promise<SaveManyResult> {
   if (change.type === 'reviewed') return markAllReviewed([...plan.patches.keys()]);
-  return saveMany(
+  const result = await saveMany(
     BULK_LABEL[change.type],
     plan.patches.keys(),
     (t, now) => applyPatch(t, plan.patches.get(t.id) ?? {}, now),
     (id) => api<TxnResponse>('PATCH', `/v1/transactions/${id}`, plan.patches.get(id)),
+  );
+  if (change.type === 'kind') updateFinance(withoutEndedLinks);
+  return result;
+}
+
+/** Entries that are no longer ordinary money in came back for no purchase. The Worker ends that too. */
+function withoutEndedLinks(d: FinanceDataset): FinanceDataset {
+  const tied = new Set((d.moneyBack ?? []).map((m) => m.creditId));
+  const ended = d.transactions.filter(
+    (t) => tied.has(t.id) && (t.amount <= 0 || t.kind !== 'regular'),
+  );
+  return applyEndLinks(
+    d,
+    ended.map((t) => t.id),
+    nowIso(),
   );
 }
 
@@ -272,12 +295,15 @@ export function editTransaction(transactionId: string, patch: TransactionPatchRe
   if (Object.keys(patch).length === 0) return;
   const now = nowIso();
   const before = getFinance();
-  updateFinance((d) => ({
-    ...d,
-    transactions: d.transactions.map((t) =>
-      t.id === transactionId ? applyPatch(t, patch, now) : t,
-    ),
-  }));
+  updateFinance((d) => {
+    const next = {
+      ...d,
+      transactions: d.transactions.map((t) =>
+        t.id === transactionId ? applyPatch(t, patch, now) : t,
+      ),
+    };
+    return patch.kind === undefined && patch.amount === undefined ? next : withoutEndedLinks(next);
+  });
   const txn = before.transactions.find((t) => t.id === transactionId);
   // A hand-entered cash amount moves its wallet's balance, so the accounts are read again.
   const movesCash = patch.amount !== undefined && !!txn && isHandEnteredCash(txn, before);
@@ -370,24 +396,26 @@ export function answerCredit(creditId: string, answer: CreditAnswer): void {
   const before = getFinance();
   updateFinance((d) => applyAnswer(d, creditId, answer, { id: newId('mb'), now: nowIso() }));
   if (getFinance() === before) return;
-  void persist(
+  const saved = persist(
     'what this money is for',
     before,
     () => api('PUT', `/v1/transactions/${creditId}/money-back`, answer),
     { refreshAfter: true },
   );
+  lookAnewAt(creditId, saved);
 }
 
 /** Takes back what was said or found about it. */
 export function releaseCredit(creditId: string): void {
   const before = getFinance();
   updateFinance((d) => applyRelease(d, creditId, nowIso()));
-  void persist(
+  const saved = persist(
     'unlink the purchase',
     before,
     () => api('DELETE', `/v1/transactions/${creditId}/money-back`),
     { refreshAfter: true },
   );
+  lookAnewAt(creditId, saved);
 }
 
 /** Money you know will come for a purchase: a clipped offer, a promised refund. */

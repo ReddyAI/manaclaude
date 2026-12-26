@@ -342,6 +342,24 @@ export function withMoneyBack(
   ];
 }
 
+/**
+ * What came back for each purchase as reports count it, by the id of the whole:
+ * without an entry you left out of reports, or that turned out to be a transfer.
+ */
+export function moneyBackByPurchase(
+  /** Entries that are linked to a purchase, with the lines of a split one. */
+  credits: readonly Transaction[],
+  ctx: TreatmentContext,
+): ReadonlyMap<Id, MinorUnits> {
+  const back = new Map<Id, MinorUnits>();
+  for (const t of credits) {
+    const purchaseId = moneyBackPlace(t, ctx)?.purchaseId;
+    if (!purchaseId || reportTreatment(t, ctx).reason !== 'money_back') continue;
+    back.set(purchaseId, (back.get(purchaseId) ?? 0) + t.amount);
+  }
+  return back;
+}
+
 /** What came back for each purchase or line of one that counts, by its id. */
 export function moneyBackByLine(
   transactions: readonly Transaction[],

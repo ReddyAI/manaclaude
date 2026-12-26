@@ -17,6 +17,22 @@ export function noteKept(): void {
   kept = made;
 }
 
+/** How a page is shown, by what was changed about it, with the number of the newest change. */
+const views = new Map<string, number>();
+
+/**
+ * Only the way something is shown was changed, such as a list to a grid. That
+ * is kept too, but it is nothing anyone would call "added".
+ */
+export function noteView(what: readonly string[]): void {
+  made += 1;
+  for (const w of what) views.set(w, made);
+}
+
+/** What was changed after `since` about how pages are shown. */
+export const viewsSince = (since: number): string[] =>
+  [...views].filter(([, n]) => n > since).map(([what]) => what);
+
 /** A change on its way. It counts once it has arrived. */
 export function countKept<T>(change: Promise<T>): Promise<T> {
   made += 1;

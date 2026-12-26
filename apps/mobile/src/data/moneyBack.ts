@@ -2,6 +2,7 @@ import {
   estimateCashBack,
   indexMoneyBack,
   moneyBackByLine,
+  moneyBackByPurchase,
   type CardRewards,
   type FinanceDataset,
   type Id,
@@ -18,6 +19,8 @@ export interface MoneyBackLookups extends MoneyBackIndex {
   credits: readonly Transaction[];
   /** What came back for your own part of a purchase, by the id of the entry or the line of it. */
   back: ReadonlyMap<Id, MinorUnits>;
+  /** What came back for whole purchases, by their id. Both only as far as the totals count it. */
+  came: ReadonlyMap<Id, MinorUnits>;
   /** Cash back a card will pay, about, by the purchase. Empty until a card has rates. */
   cashBack: ReadonlyMap<Id, MinorUnits>;
 }
@@ -43,6 +46,7 @@ export function moneyBackLookups(
     ...index,
     credits,
     back: moneyBackByLine(credits, treatment),
+    came: moneyBackByPurchase(credits, treatment),
     cashBack:
       cardRewards && Object.keys(cardRewards).length > 0
         ? estimateCashBack(data.transactions, cardRewards, { moneyBack: rows })
