@@ -1,4 +1,4 @@
-import { expect, open, test } from './fixtures';
+import { expect, open, picture, test } from './fixtures';
 import { startFakeChatGpt } from './harness/fakeChatGpt';
 
 /**
@@ -6,7 +6,7 @@ import { startFakeChatGpt } from './harness/fakeChatGpt';
  * and a stand-in for ChatGPT (harness/fakeChatGpt.ts). In a browser the sign-in
  * ends on a page of this computer that can't load, and its address is pasted.
  */
-test('links a ChatGPT plan, asks with it and unlinks it', async ({ page, api }) => {
+test('links a ChatGPT plan, asks with it and unlinks it', async ({ page, api, errors }) => {
   const chatGpt = await startFakeChatGpt((look) => ({ say: 'Saving', steps: [look.tap('Save')] }));
   const row = (id: string) => page.getByTestId(id).last();
   try {
@@ -35,7 +35,7 @@ test('links a ChatGPT plan, asks with it and unlinks it', async ({ page, api }) 
 
     await expect(row('ai-model')).toContainText('GPT-6.2 Sol');
     await row('ai-try').click();
-    await expect(row('ai-try-result')).toContainText('and pressed the right button');
+    await expect(row('ai-try-result')).toContainText('answers questions and can press buttons');
     expect(chatGpt.problems).toEqual([]);
     expect(chatGpt.looks.at(-1)!.asked).toEqual({
       model: 'gpt-6.2-sol',
@@ -43,6 +43,23 @@ test('links a ChatGPT plan, asks with it and unlinks it', async ({ page, api }) 
       key: 'e2e-invented-plan-token',
     });
     await expect.poll(async () => (await api.dataset()).settings.aiProvider).toBe('chatgpt_plan');
+
+    // Used up: it says so, and leads to where ChatGPT shows it.
+    chatGpt.useUp(true);
+    await row('ai-try').click();
+    await expect(row('ai-try-result')).toContainText("Your ChatGPT plan's limit is used up");
+    await row('ai-manage-usage').scrollIntoViewIfNeeded();
+    await picture(page, 'ai-plan-used-up');
+    await page
+      .context()
+      .route('https://chatgpt.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '' }));
+    const usage = page.context().waitForEvent('page');
+    await row('ai-manage-usage').click();
+    const shown = await usage;
+    await shown.waitForURL('https://chatgpt.com/settings/usage');
+    await shown.close();
+    chatGpt.useUp(false);
+    expect(errors.splice(0)).toEqual(['POST /v1/ai/try answered 503']);
 
     await row('ai-plan').click();
     await row('ai-plan-unlink').click();

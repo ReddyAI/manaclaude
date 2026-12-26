@@ -331,7 +331,7 @@ Passbook's AI runs on Cloudflare's free allowance until you pick another service
 1. In ChatGPT open Settings, Data controls, and turn off "Improve the model for everyone". It is on by default for personal plans, and OpenAI doesn't say outright whether questions from other apps are left out.
 2. In Passbook open Settings, AI, pick ChatGPT and "Your plan", tap the row under it and press Sign in with ChatGPT. Sign in on OpenAI's page and allow it.
 3. On the phone you come back to the app and it is linked. In a browser the last page can't load, which is fine: copy its whole address, paste it in Passbook and press Link.
-4. Press Try. The model you picked answers a practice page, and Passbook shows how long it took.
+4. Press Try. The model you picked answers a question and works a practice page. Passbook shows whether it can do both, what it did instead if not, and how long it took.
 
 What Passbook asks counts toward your plan's limits. Nothing is billed on top, unless you turned on extra credits in ChatGPT. ChatGPT's settings show under Usage how much Passbook used, and you can set a weekly limit for it there.
 

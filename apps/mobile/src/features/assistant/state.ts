@@ -1,3 +1,4 @@
+import type { AiTrouble } from '@manaclaude/shared';
 import { useSyncExternalStore } from 'react';
 
 /** What the assistant is up to, for the bar and the pointer that stay in front of the app. */
@@ -38,6 +39,8 @@ export interface AssistantState {
   pointer: PointerState | null;
   /** The closing message is fading away. */
   leaving: boolean;
+  /** The AI could not answer, and there is a button for why. */
+  trouble?: AiTrouble;
 }
 
 /** How long the closing message takes to fade away, in milliseconds. */

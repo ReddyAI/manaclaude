@@ -211,6 +211,25 @@ async function answerOrLook(
   return reply.data.answer ? { answer: reply.data.answer } : null;
 }
 
+/** Books with one right answer, for trying a model out. Invented. */
+const PRACTICE = {
+  facts:
+    'Today: Fri, Jan 1, 2027 (2027-01-01)\n\nMonthly totals (USD):\n2026-12: spending $2,140.00, income $5,200.00. By category: Rent $1,443.45; Groceries $412.35; Restaurants $188.20; Gas $96.00',
+  question: 'How much did I spend on groceries in December?',
+  right: /412[.,]35/,
+};
+
+/** Whether a model answers a plain question with the right figure. */
+export async function practiseQuestion(ai: AiClient): Promise<boolean> {
+  const answer = await ai.complete({
+    system: `${SYSTEM}\n\n${PRACTICE.facts}`,
+    prompt: promptFor({ question: PRACTICE.question, history: [] }),
+    maxTokens: 800,
+    asked: true,
+  });
+  return PRACTICE.right.test(answer);
+}
+
 /**
  * Questions in plain English ("How much did I spend on restaurants in
  * October?"). Every figure comes from the shared policy code: the AI gets

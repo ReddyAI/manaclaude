@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type {
-  AiChoice,
-  AiModelsResponse,
-  AiProvider,
-  AiStatusResponse,
-  AiTryResponse,
+import {
+  NOTHING_SAVED,
+  type AiChoice,
+  type AiModelsResponse,
+  type AiProvider,
+  type AiStatusResponse,
+  type AiTryResponse,
+  type AssistantStepResponse,
 } from '@manaclaude/shared';
 import anthropicMessage from './fixtures/ai/anthropic-message.json';
 import openaiChat from './fixtures/ai/openai-chat.json';
@@ -532,36 +534,104 @@ describe('the models to pick from', () => {
 });
 
 describe('trying the picked model', () => {
-  const press = (on: number) => () =>
-    claudeSays(
-      JSON.stringify({
-        status: 'working',
-        say: 'Saving',
-        choices: [],
-        steps: [{ do: 'tap', on, text: null }],
-      }),
-    );
+  type Said = Partial<AssistantStepResponse> | string;
+  /** The page or the question that was sent. */
+  const textOf = (body: any): string => body.messages[0].content[0].text;
+  const press = (on: number): Said => ({ steps: [{ do: 'tap', on, text: null }] });
+  const type = (text: string): Said => ({ steps: [{ do: 'type', on: 2, text }] });
+  /** Gives these answers to the practice page, the last one from then on, and this one to the question. */
+  const saying = (looks: Said[], answer = 'You spent $412.35.') => {
+    const left = [...looks];
+    return ({ body }: Sent) => {
+      if (/^Question: /m.test(textOf(body))) return claudeSays(answer);
+      const next = left.length > 1 ? left.shift()! : left[0]!;
+      return claudeSays(
+        typeof next === 'string'
+          ? next
+          : JSON.stringify({ status: 'working', say: 'On it', choices: [], steps: [], ...next }),
+      );
+    };
+  };
 
   it('gives it a page with one right answer, whatever is saved in Settings', async () => {
     const tries = (body: object, on: number) => {
-      const fake = service(press(on));
+      const fake = service(saying([press(on)]));
       return { fake, res: client(fake, keys).api<AiTryResponse>('POST', '/v1/ai/try', body) };
     };
     const pick = { provider: 'anthropic', model: 'claude-opus-5-6', thinking: 'max' };
     const good = tries(pick, 5);
     const { body } = await good.res;
-    expect(body).toMatchObject({ model: 'claude-opus-5-6', thinking: 'max', passed: true });
+    expect(body).toMatchObject({
+      model: 'claude-opus-5-6',
+      thinking: 'max',
+      passed: true,
+      answers: true,
+      did: null,
+    });
     expect(body.seconds).toBeGreaterThanOrEqual(0);
-    expect(good.fake.sent[0]!.body.messages[0].content[0].text).toContain(
-      'Set the groceries budget',
-    );
-    expect((await tries(pick, 4).res).body.passed).toBe(false);
+    // A question and the page, at the same time.
+    expect(good.fake.sent.map(({ body }) => textOf(body).split('\n')[0]).sort()).toEqual([
+      'Question: How much did I spend on groceries in December?',
+      'Request: Set the groceries budget to 450',
+    ]);
+    expect((await tries(pick, 4).res).body).toMatchObject({
+      passed: false,
+      did: 'pressed "Remove budget"',
+    });
     expect((await tries({ provider: 'someone' }, 5).res).status).toBe(400);
     // Off is off, for a try-out as well.
     await updateSettings(db, { aiEnabled: false });
     const off = tries(pick, 5);
     expect((await off.res).status).toBe(409);
     expect(off.fake.sent).toEqual([]);
+  });
+
+  const tryWith = async (looks: Said[], answer?: string) => {
+    const fake = service(saying(looks, answer));
+    const { body } = await client(fake, keys).api<AiTryResponse>('POST', '/v1/ai/try', {
+      provider: 'anthropic',
+      model: 'claude-opus-5-6',
+    });
+    const pages = fake.sent.map((s) => textOf(s.body)).filter((t) => t.includes('<page>'));
+    return { body, pages };
+  };
+
+  it('gives it a second look, as the app does', async () => {
+    const said = await tryWith([{ status: 'done', say: 'The budget is 450 now.' }, press(5)]);
+    expect(said.body).toMatchObject({ passed: true, did: null });
+    expect(said.pages).toHaveLength(2);
+    expect(said.pages[1]).toContain(NOTHING_SAVED);
+    // Typing it again and saving in one go: the app has it read the form once more before it saves.
+    const again = await tryWith([
+      {
+        steps: [
+          { do: 'type', on: 2, text: '450' },
+          { do: 'tap', on: 5, text: null },
+        ],
+      },
+      press(5),
+    ]);
+    expect(again.body.passed).toBe(true);
+    expect(again.pages[1]).toContain('Not pressed yet: "Save" saves');
+  });
+
+  it.each<[string, Said, string]>([
+    ['said so', { status: 'done', say: 'Done.' }, 'said it was done, with nothing saved'],
+    ['asked', { status: 'ask', say: 'Which month?' }, 'asked "Which month?"'],
+    ['gave up', { status: 'stuck', say: 'No idea.' }, 'gave up: "No idea."'],
+    ['closed it', press(1), 'pressed "Close"'],
+    ['typed the same', type('450'), 'typed 450 again, which was there already'],
+    ['typed another', type('45'), 'typed "45" into "Monthly budget"'],
+    ['made one up', press(9), "chose [9], which isn't on the page"],
+    ['left', { steps: [{ do: 'back', on: null, text: null }] }, 'closed the form'],
+    ['rambled', 'I would press Save.', "gave answers that can't be used"],
+  ])('says what it did in place of pressing the button: %s', async (_, look, did) => {
+    expect((await tryWith([look])).body).toMatchObject({ passed: false, did, answers: true });
+  });
+
+  it('says when it gets a plain question wrong', async () => {
+    const { body } = await tryWith([press(5)], 'You spent $96.00.');
+    expect(body).toMatchObject({ passed: true, answers: false });
   });
 
   it('shows in the status which model answers now', async () => {

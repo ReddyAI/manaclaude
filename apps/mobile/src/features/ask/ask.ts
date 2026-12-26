@@ -3,6 +3,7 @@ import {
   THINKING_NAMES,
   aiModelName,
   type AiStatusResponse,
+  type AiTrouble,
   type AskHistoryTurn,
 } from '@manaclaude/shared';
 import { BackendError, errorText } from '../../data/backend/client';
@@ -117,7 +118,11 @@ export function statusLines(s: AiStatusResponse): { headline: string; lines: str
   return { headline: `Answered by ${answering(s)}`, lines };
 }
 
-export type AskFailure = { kind: 'disabled' | 'unavailable' | 'other'; text: string };
+export type AskFailure = {
+  kind: 'disabled' | 'unavailable' | 'other';
+  text: string;
+  trouble?: AiTrouble;
+};
 
 /** The answer that did not come, in plain words. */
 export function askFailure(e: unknown): AskFailure {
@@ -131,6 +136,7 @@ export function askFailure(e: unknown): AskFailure {
       return {
         kind: 'unavailable',
         text: `No answer. ${e.message}`,
+        trouble: e.trouble,
       };
     if (e.late) return { kind: 'unavailable', text: `No answer. ${AI_TOO_SLOW}` };
   }

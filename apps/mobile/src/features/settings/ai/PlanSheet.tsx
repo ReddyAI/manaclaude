@@ -13,12 +13,12 @@ import { haptic } from '../../../design/haptics';
 import { errorText, isSuperseded } from '../../../data/backend/client';
 import { openOutside } from '../../../navigation/outside';
 import { aiStatusStore } from '../../ask/aiStatus';
+import { CHATGPT_USAGE } from '../../ask/ManageUsage';
 import { DetailRow } from '../../transactions/DetailRow';
 import { linkPlan, unlinkPlan } from './aiApi';
 import { signInToPlan } from './planSignIn';
 
 const DATA_CONTROLS = 'https://chatgpt.com/#settings/DataControls';
-const USAGE = 'https://chatgpt.com/settings/usage';
 
 /**
  * Links a ChatGPT plan, so that it answers in place of a key. You sign in on
@@ -140,7 +140,7 @@ export function PlanSheet({
         label="See usage in ChatGPT"
         variant="secondary"
         fullWidth
-        onPress={() => void openOutside(USAGE)}
+        onPress={() => void openOutside(CHATGPT_USAGE)}
         yours
         testID="ai-plan-usage"
       />

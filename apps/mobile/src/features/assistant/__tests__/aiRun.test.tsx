@@ -17,6 +17,7 @@ import { Private } from '../../../design/components/Private';
 import { Screen } from '../../../design/components/Screen';
 import { Text } from '../../../design/components/Text';
 import { goToScreen } from '../../../navigation/navigate';
+import { openOutside } from '../../../navigation/outside';
 import { stopAssistant } from '../assistant';
 import { nowText } from '../aiRun';
 import { forgetForTests } from '../memory';
@@ -35,6 +36,7 @@ jest.mock('../../../navigation/navigate', () => ({
   goBack: jest.fn(),
   goReplace: jest.fn(),
 }));
+jest.mock('../../../navigation/outside', () => ({ openOutside: jest.fn(async () => true) }));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
   setItemAsync: jest.fn(async () => {}),
@@ -407,6 +409,20 @@ describe('an AI that says it is done with nothing saved', () => {
     answering(saying(false));
     expect(await tell('Set the budget to $300', 'stuck')).toContain('Nothing was saved.');
   });
+});
+
+it("offers ChatGPT's usage page when the limit of the plan is used up, and waits", async () => {
+  backend = fakeBackend({
+    [STEP]: () =>
+      json(503, { error: 'ai_unavailable', message: 'It is used up.', trouble: 'plan_limit' }),
+  });
+  expect(await tell('Set the budget to $300', 'stuck')).toContain('It is used up.');
+  await fireEvent.press(screen.getByTestId('assistant-manage-usage'));
+  expect(openOutside).toHaveBeenCalledWith('https://chatgpt.com/settings/usage');
+  // The next request has nothing left of it.
+  answering({ status: 'done', say: 'Here.' });
+  await tell('Compare my budgets', 'told');
+  expect(screen.queryByTestId('assistant-manage-usage')).toBeNull();
 });
 
 it('says what works without a backend', async () => {

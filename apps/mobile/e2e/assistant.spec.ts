@@ -242,7 +242,10 @@ test('looks up what a question needs, answers it, and opens what it found', asyn
 
 test('uses the key, the model and the thinking picked in Settings', async ({ page, api }) => {
   await useStandIn(api);
-  const ai = await startFakeAi((look) => ({ say: 'Saving', steps: [look.tap('Save')] }));
+  const ai = await startFakeAi(
+    (look) => ({ say: 'Saving', steps: [look.tap('Save')] }),
+    () => 'You spent $412.35.',
+  );
   const row = (id: string) => page.getByTestId(id).last();
   try {
     await open(page, '/settings/ai', 'screen-settings-ai');
@@ -261,8 +264,10 @@ test('uses the key, the model and the thinking picked in Settings', async ({ pag
     await row('ai-thinking-max').click();
     await expect(row('ai-thinking')).toContainText('Max');
     await row('ai-try').click();
-    await expect(row('ai-try-result')).toContainText('and pressed the right button');
-    await expect(row('ai-try-result')).toContainText('demo-large');
+    await expect(row('ai-try-result')).toContainText(
+      'demo-large answers questions and can press buttons.',
+    );
+    await picture(page, 'ai-try');
     expect(ai.problems).toEqual([]);
     expect(ai.looks.at(-1)!.asked).toEqual({
       model: 'demo-large',

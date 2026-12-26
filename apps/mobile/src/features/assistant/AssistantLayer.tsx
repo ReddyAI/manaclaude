@@ -1,3 +1,4 @@
+import type { AiTrouble } from '@manaclaude/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View, type ViewInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -9,6 +10,7 @@ import { Icon, type IconName } from '../../design/components/Icon';
 import { HStack } from '../../design/components/Layout';
 import { Text, type TextTone } from '../../design/components/Text';
 import { useFrontLayer, type PageNode } from '../../design/reach';
+import { ManageUsage } from '../ask/ManageUsage';
 import { SpokenField } from '../speech/SpokenField';
 import { stopSpeaking } from '../speech/speaking';
 import {
@@ -63,6 +65,7 @@ export function AssistantLayer({
           goal={state.goal}
           line={state.line}
           choices={state.choices}
+          trouble={state.trouble}
           key={state.phase === 'asking' ? state.line : 'bar'}
         />
       </Place>
@@ -115,11 +118,13 @@ function Bar({
   goal,
   line,
   choices,
+  trouble,
 }: {
   phase: AssistantPhase;
   goal: string;
   line: string;
   choices: readonly string[];
+  trouble?: AiTrouble;
 }) {
   const [answer, setAnswer] = useState('');
   const { icon, tone } = LOOK[phase];
@@ -167,6 +172,11 @@ function Bar({
           />
         )}
       </HStack>
+      {trouble === 'plan_limit' ? (
+        <HStack justify="flex-end">
+          <ManageUsage testID="assistant-manage-usage" />
+        </HStack>
+      ) : null}
       {waits ? (
         <HStack gap="sm" justify="flex-end">
           <Button

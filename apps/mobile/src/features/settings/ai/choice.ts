@@ -90,19 +90,37 @@ export function aiInUse(settings: Settings): string {
 
 const seconds = (n: number) => (n < 1 ? 'under a second' : n === 1 ? '1 second' : `${n} seconds`);
 
-/** How a try-out went, in a sentence or two. */
+const sentence = (words: string) => (/[.!?]"?$/.test(words) ? words : `${words}.`);
+
+/** How a try-out went: whether it answers, whether it can press buttons, and what it did if not. */
 export function tryText(asked: AiTryRequest, got: AiTryResponse): string {
   const how = got.thinking ? ` with ${THINKING_NAMES[got.thinking].toLowerCase()} thinking` : '';
-  const result = got.passed
-    ? 'and pressed the right button'
-    : "but didn't press the right button. A stronger model or more thinking helps";
   const less =
     asked.thinking && got.thinking !== asked.thinking
       ? ` It doesn't take ${THINKING_NAMES[asked.thinking].toLowerCase()} thinking, so it used ${
           got.thinking ? 'the most it takes' : 'none'
         }.`
       : '';
-  return `${aiModelName(got.model)} answered a practice page in ${seconds(got.seconds)}${how}, ${result}.${less}`;
+  const name = aiModelName(got.model);
+  // A backend from before it asked a question as well.
+  if (got.answers === undefined)
+    return `${name} answered a practice page in ${seconds(got.seconds)}${how}, ${
+      got.passed
+        ? 'and pressed the right button'
+        : "but didn't press the right button. A stronger model or more thinking helps"
+    }.${less}`;
+  const took = ` It took ${seconds(got.seconds)} for the practice page${how}.`;
+  if (got.passed)
+    return got.answers
+      ? `${name} answers questions and can press buttons.${took}${less}`
+      : `${name} can press buttons, but it got a plain question about money wrong. Pick a stronger model for Ask.${took}${less}`;
+  const did = got.did
+    ? ` In place of pressing Save on a practice page, it ${sentence(got.did)}`
+    : '';
+  const can = got.answers
+    ? `${name} answers questions, but it can't press buttons.`
+    : `${name} got a plain question about money wrong, and it can't press buttons either.`;
+  return `${can}${did} A stronger model or more thinking helps.${took}${less}`;
 }
 
 /** What a level is good for, under its name. */

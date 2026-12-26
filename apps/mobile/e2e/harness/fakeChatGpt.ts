@@ -17,6 +17,8 @@ export interface FakeChatGpt {
   /** Links it was told are over. */
   revoked: string[];
   problems: string[];
+  /** From now on, whether the plan's limit is used up. */
+  useUp(yes: boolean): void;
   close(): Promise<void>;
 }
 
@@ -32,6 +34,7 @@ export async function startFakeChatGpt(
   const problems: string[] = [];
   const codes = new Map<string, { challenge: string; nonce: string }>();
   const token = 'e2e-invented-plan-token';
+  let usedUp = false;
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url!, `http://127.0.0.1:${AI_PORT}`);
@@ -101,21 +104,26 @@ export async function startFakeChatGpt(
           const extra = Object.keys(body).filter((k) => !TAKEN.includes(k));
           if (extra.length) return no(`unsupported: ${extra.join(', ')}`);
           const prompt = body.input[0]!.content.find((c) => c.type === 'input_text')!.text!;
+          if (usedUp)
+            return send({ error: { type: 'usage_limit_reached', message: 'Used up.' } }, 429);
           const look = new Look(prompt, {
             model: body.model,
             thinking: body.reasoning?.effort,
             key: req.headers.authorization?.replace('Bearer ', ''),
           });
-          looks.push(look);
+          const question = /^Question: /m.test(prompt);
+          if (!question) looks.push(look);
           let text: string;
           try {
-            text = JSON.stringify({
-              status: 'working',
-              say: '',
-              choices: [],
-              steps: [],
-              ...answer(look),
-            });
+            text = question
+              ? 'You spent $412.35.'
+              : JSON.stringify({
+                  status: 'working',
+                  say: '',
+                  choices: [],
+                  steps: [],
+                  ...answer(look),
+                });
           } catch (e) {
             return no(String(e));
           }
@@ -142,6 +150,7 @@ export async function startFakeChatGpt(
     looks,
     revoked,
     problems,
+    useUp: (yes) => void (usedUp = yes),
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }

@@ -65,6 +65,8 @@ function end(ending: Ending): void {
   if (!ending) return setAssistant(null);
   haptic(ENDS_WITH[ending.phase]);
   patchAssistant({ ...ending, choices: [], pointer: null, low: false });
+  // With a button on it, it waits for you.
+  if (ending.trouble) return;
   const words = ending.line.split(/\s+/).length;
   leave = setTimeout(closeAssistant, Math.max(STAYS, words * PER_WORD));
 }

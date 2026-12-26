@@ -92,6 +92,30 @@ afterEach(() => {
   setBackendConfigForTests({ url: '', token: '' });
 });
 
+const SPENT =
+  "Your ChatGPT plan's limit is used up for now. ChatGPT's settings, Usage, show when there is more.";
+
+it('opens the usage page in ChatGPT when the limit of a plan is used up', async () => {
+  await act(() => updateSettings({ aiProvider: 'anthropic' }));
+  let spent = true;
+  worker(withKey('anthropic'), {
+    'POST /v1/ai/try': () =>
+      spent
+        ? json(503, { error: 'ai_unavailable', message: SPENT, trouble: 'plan_limit' })
+        : json(503, { error: 'ai_unavailable', message: 'Claude gave no answer.' }),
+  });
+  await render(<AiSection />);
+  await see('Claude Opus 5.6');
+  await press('ai-try');
+  await see(SPENT);
+  await press('ai-manage-usage');
+  expect(Linking.openURL).toHaveBeenCalledWith('https://chatgpt.com/settings/usage');
+  spent = false;
+  await press('ai-try');
+  await see('Claude gave no answer.');
+  expect(screen.queryByTestId('ai-manage-usage')).toBeNull();
+});
+
 it('says what is missing without a backend, and opens where to set it up', async () => {
   setBackendConfigForTests({ url: '', token: '' });
   await render(<AiSection />);
@@ -159,7 +183,14 @@ it('picks the model and how hard it thinks, and tries exactly that', async () =>
   await act(() => updateSettings({ aiProvider: 'anthropic' }));
   worker(withKey('anthropic'), {
     'POST /v1/ai/try': () =>
-      json(200, { model: 'claude-fable-5-2', thinking: 'max', seconds: 21.4, passed: true }),
+      json(200, {
+        model: 'claude-fable-5-2',
+        thinking: 'max',
+        seconds: 21.4,
+        passed: true,
+        answers: true,
+        did: null,
+      }),
   });
   await render(<AiSection />);
   await see('Claude Opus 5.6');
@@ -172,7 +203,7 @@ it('picks the model and how hard it thinks, and tries exactly that', async () =>
   });
   await press('ai-try');
   await see(
-    'Claude Fable 5.2 answered a practice page in 21.4 seconds with max thinking, and pressed the right button.',
+    'Claude Fable 5.2 answers questions and can press buttons. It took 21.4 seconds for the practice page with max thinking.',
   );
   expect(backend.sent('POST /v1/ai/try')[0]!.body).toEqual({
     provider: 'anthropic',

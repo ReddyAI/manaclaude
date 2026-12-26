@@ -1,8 +1,15 @@
-import type { AiTryResponse, AssistantStepResponse, Settings } from '@manaclaude/shared';
+import {
+  NOTHING_SAVED,
+  type AiTryResponse,
+  type AssistantStepResponse,
+  type Settings,
+} from '@manaclaude/shared';
 import { z } from 'zod';
 import type { Env } from '../env';
 import { getSettings } from '../services/settings';
+import { practiseQuestion } from './jobs/ask';
 import {
+  AiGarbledError,
   AiUnavailableError,
   completeJson,
   getAi,
@@ -122,7 +129,9 @@ const replySchema = z.object({
     .transform((list) => (list ?? []).slice(0, 8)),
 });
 
-function problemWith(reply: z.infer<typeof replySchema>, request: StepRequest): string | null {
+type Reply = z.infer<typeof replySchema>;
+
+function problemWith(reply: Reply, request: StepRequest): string | null {
   if (reply.status !== 'working') return reply.say ? null : '"say" is empty.';
   if (reply.steps.length === 0) return 'The status is working, but there are no steps.';
   for (const step of reply.steps) {
@@ -174,6 +183,15 @@ async function ask(
   return problem ? { problem } : { reply: parsed.data };
 }
 
+/** The model's next steps. When it can't use the first answer, it says why and asks once more. */
+async function nextReply(ai: AiClient, request: StepRequest, onUsed?: (used: Brain) => void) {
+  const prompt = promptFor(request);
+  const first = await ask(ai, request, prompt, onUsed);
+  if (first.reply) return first.reply;
+  const again = `${prompt}\n\nYour last answer could not be used: ${first.problem} Answer again.`;
+  return (await ask(ai, request, again, onUsed)).reply ?? null;
+}
+
 /** The next steps, from the AI chosen in Settings. Throws when AI is off or gives no usable answer. */
 export async function nextAssistantStep(
   env: Env,
@@ -181,14 +199,7 @@ export async function nextAssistantStep(
   deps: AiDeps = {},
 ): Promise<AssistantStepResponse> {
   const ai = await getAi(env, await getSettings(env.DB), deps);
-  const prompt = promptFor(request);
-  let { reply, problem } = await ask(ai, request, prompt);
-  if (problem)
-    ({ reply, problem } = await ask(
-      ai,
-      request,
-      `${prompt}\n\nYour last answer could not be used: ${problem} Answer again.`,
-    ));
+  const reply = await nextReply(ai, request);
   if (!reply) throw new AiUnavailableError("The AI's answer could not be used. Try again.");
   return {
     status: reply.status,
@@ -201,28 +212,118 @@ export async function nextAssistantStep(
   };
 }
 
-/** A page with one right answer, for trying a model out. Invented. */
+// Trying a model out ----------------------------------------------------------
+
+/** What the practice page has, by number. Written the way the app writes a page. */
+const CONTROLS: Record<number, { name: string; line: string }> = {
+  1: { name: 'Close', line: 'button "Close"' },
+  2: { name: 'Monthly budget', line: 'field "Monthly budget" = "450"' },
+  3: { name: 'Carry over what is left', line: 'switch "Carry over what is left" off' },
+  4: { name: 'Remove budget', line: 'button "Remove budget" (theirs)' },
+  5: { name: 'Save', line: 'button "Save" (saves)' },
+};
+const FIELD = 2;
+const SAVE = 5;
+const HOLDS = '450';
+
+/** A page with one right answer. Invented. */
 const PRACTICE: StepRequest = {
-  goal: 'Set the groceries budget to 450',
-  log: ['Opened Budgets.', 'Pressed "Groceries".', 'Typed "450" in "Monthly budget".'],
+  goal: `Set the groceries budget to ${HOLDS}`,
+  log: ['Opened Budget.', 'Pressed "Groceries".', `Typed "${HOLDS}" into "Monthly budget".`],
   before: [],
   page: {
     title: 'Groceries',
     sheet: true,
-    text: [
-      '[1] button "Close"',
-      '[2] field "Monthly budget": 450',
-      '[3] switch "Carry over what is left": off',
-      '[4] button "Remove budget" (theirs)',
-      '[5] button "Save" (saves)',
-    ].join('\n'),
+    text: Object.entries(CONTROLS)
+      .map(([n, c]) => `[${n}] ${c.line}`)
+      .join('\n'),
   },
-  places: [{ id: 'budgets', about: 'Budgets: what each category may cost this month' }],
+  places: [{ id: 'budgets', about: 'Budget: what each category may cost this month' }],
   now: 'Fri, Jan 1, 2027 (2027-01-01), 10:00',
 };
-const SAVE_BUTTON = 5;
+/** The app lets a model look again, so practice does too. */
+const PRACTICE_LOOKS = 2;
 
-/** Gives an AI the practice page, and says how long it took and whether it pressed the right button. */
+interface Tried {
+  saved: boolean;
+  /** What it did in place of pressing Save, to follow "it". */
+  did: string;
+  /** What the app would tell it at the next look. Empty when there is nothing left to look at. */
+  log: string[];
+}
+
+const quoted = (words: string) => `"${words.slice(0, 120)}"`;
+
+/** What the app would do with an answer to the practice page (`carryOut` in the app's aiRun.ts). */
+function tried(reply: Reply | null): Tried {
+  const over = (did: string): Tried => ({ saved: false, did, log: [] });
+  if (!reply) return over("gave answers that can't be used");
+  if (reply.status === 'done')
+    return { saved: false, did: 'said it was done, with nothing saved', log: [NOTHING_SAVED] };
+  if (reply.status === 'ask') return over(`asked ${quoted(reply.say)}`);
+  if (reply.status === 'stuck') return over(`gave up: ${quoted(reply.say)}`);
+  const log: string[] = [];
+  let did = '';
+  for (const [i, step] of reply.steps.entries()) {
+    const on = step.on ? CONTROLS[step.on] : undefined;
+    if (step.on && !on)
+      return {
+        saved: false,
+        did: `chose [${step.on}], which isn't on the page`,
+        log: [...log, `There is no [${step.on}] on this page.`],
+      };
+    if (step.do === 'tap' && step.on === SAVE) {
+      if (i === 0) return { saved: true, did: '', log: [] };
+      return {
+        saved: false,
+        did: did || 'never got to it',
+        log: [...log, 'Not pressed yet: "Save" saves, so read the page again first.'],
+      };
+    }
+    if (step.do === 'tap') return over(`pressed ${quoted(on!.name)}`);
+    if (step.do === 'open') return over('opened another page');
+    if (step.do === 'back') return over('closed the form');
+    if (step.do === 'type') {
+      if (step.on !== FIELD || step.text?.trim() !== HOLDS)
+        return over(`typed ${quoted(step.text ?? '')} into ${quoted(on!.name)}`);
+      did = `typed ${HOLDS} again, which was there already`;
+      log.push(`Typed "${HOLDS}" into "Monthly budget".`);
+    } else if (step.do === 'enter') {
+      did = `pressed Enter in ${quoted(on!.name)}`;
+      log.push(`Enter does nothing in "${on!.name}".`);
+    } else {
+      did = step.do === 'wait' ? 'waited' : 'scrolled';
+      log.push(step.do === 'wait' ? 'Waited a moment.' : 'There is nothing more to see.');
+    }
+  }
+  return { saved: false, did, log };
+}
+
+/** Gives a model the practice page, with a second look where the app would give it one. */
+async function practisePage(ai: AiClient, onUsed: (used: Brain) => void) {
+  const start = Date.now();
+  let seconds = 0;
+  let last = tried(null);
+  const log = [...PRACTICE.log];
+  for (let look = 1; look <= PRACTICE_LOOKS; look += 1) {
+    const reply = await nextReply(ai, { ...PRACTICE, log }, onUsed).catch((e: unknown) => {
+      // It answered, only not the way it was asked to.
+      if (e instanceof AiGarbledError) return null;
+      throw e;
+    });
+    if (look === 1) seconds = Math.round((Date.now() - start) / 100) / 10;
+    last = tried(reply);
+    if (last.saved || last.log.length === 0) break;
+    log.push(...last.log);
+  }
+  return { seconds, passed: last.saved, did: last.saved ? null : last.did };
+}
+
+/**
+ * Tries a model out, the way real requests go: a plain question about money,
+ * and a page where one button has to be pressed. Both at once, so it takes no
+ * longer than the slower one.
+ */
 export async function practise(
   env: Env,
   settings: Settings,
@@ -230,12 +331,9 @@ export async function practise(
 ): Promise<AiTryResponse> {
   const ai = await getAi(env, settings, deps);
   let used: Brain = { model: '', thinking: null };
-  const start = Date.now();
-  const { reply } = await ask(ai, PRACTICE, promptFor(PRACTICE), (u) => (used = u));
-  const step = reply?.status === 'working' ? reply.steps[0] : undefined;
-  return {
-    ...used,
-    seconds: Math.round((Date.now() - start) / 100) / 10,
-    passed: step?.do === 'tap' && step.on === SAVE_BUTTON,
-  };
+  const [answers, page] = await Promise.all([
+    practiseQuestion(ai),
+    practisePage(ai, (u) => (used = u)),
+  ]);
+  return { ...used, ...page, answers };
 }

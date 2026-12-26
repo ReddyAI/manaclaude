@@ -1022,13 +1022,19 @@ export interface AiTryRequest extends AiChoice {
  */
 export type AiTrouble = 'plan_limit';
 
-/** POST /v1/ai/try: one practice page, to see that the model answers, how fast, and whether it presses the right button. */
+/** POST /v1/ai/try: a plain question and a practice page, to see whether the model answers, how fast, and whether it can press buttons. */
 export interface AiTryResponse {
   model: string;
   /** The level it really used: a model that doesn't take the one you picked gets the next lower one. */
   thinking: ThinkingLevel | null;
+  /** How long one look at the practice page took. */
   seconds: number;
+  /** It pressed the right button. */
   passed: boolean;
+  /** It answered a plain question right. Not there from a backend released before it was asked one. */
+  answers?: boolean;
+  /** What it did in place of pressing the button, to follow "it": 'closed the form'. */
+  did?: string | null;
 }
 
 /** POST /v1/ai/jobs/:job (categorize, merchants, recurring, alerts, recap) */

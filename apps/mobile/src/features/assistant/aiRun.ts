@@ -9,6 +9,7 @@ import { api, BackendError, errorText } from '../../data/backend/client';
 import { keptInTheEnd, keptSoFar } from '../../data/kept';
 import { controlAt } from '../../design/reach';
 import { AI_TOO_SLOW, aiWaitMs } from '../ask/askApi';
+import { troubleOf } from '../ask/ManageUsage';
 import { endOf, isNo } from './ended';
 import { act, settle, type Step } from './hands';
 import { remembered } from './memory';
@@ -154,7 +155,7 @@ export async function workWithAi(goal: string, talk: Talk): Promise<Ending> {
           now: nowText(),
         });
       } catch (e) {
-        ended = stuck(stepFailure(e));
+        ended = stuck(stepFailure(e), troubleOf(e));
         return;
       }
       await talk.checkpoint();

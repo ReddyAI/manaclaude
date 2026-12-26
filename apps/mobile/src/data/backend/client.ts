@@ -1,3 +1,4 @@
+import type { AiTrouble } from '@manaclaude/shared';
 import { countKept } from '../kept';
 import { getBackendConfig, subscribeBackendConfig } from './config';
 
@@ -18,6 +19,8 @@ export class BackendError extends Error {
      * header is missing or not a whole number (an older Worker).
      */
     public retryAfterMs?: number,
+    /** For a 503 `ai_unavailable`: what there is a button for. */
+    public trouble?: AiTrouble,
   ) {
     super(message);
     this.name = 'BackendError';
@@ -180,12 +183,13 @@ async function call<T>(method: string, path: string, body: unknown, opts: ApiOpt
     parsed = null;
   }
   if (!res.ok && !opts.acceptStatus?.includes(res.status)) {
-    const err = (parsed ?? {}) as { error?: string; message?: string };
+    const err = (parsed ?? {}) as { error?: string; message?: string; trouble?: AiTrouble };
     throw new BackendError(
       res.status,
       err.error ?? 'error',
       message(res.status, err.error ?? '', err.message ?? ''),
       res.status === 429 ? retryAfterMs(res.headers?.get?.('retry-after')) : undefined,
+      err.trouble,
     );
   }
   return parsed as T;
