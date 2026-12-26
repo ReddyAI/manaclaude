@@ -297,7 +297,10 @@ export function reviewer(books: ReviewBooks): Reviewer {
     if (least >= SURE) return null;
     return {
       reason: 'doubtful',
-      text: `The AI is only ${Math.round(least * 100)}% sure of the category.`,
+      text:
+        least > 0
+          ? `The AI is only ${Math.round(least * 100)}% sure of the category.`
+          : 'The AI is not sure of the category.',
     };
   };
 

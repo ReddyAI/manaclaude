@@ -75,6 +75,7 @@ describe('what is filed by itself', () => {
     expect(ai(0.95)).toBe('filed');
     expect(ai(0.9)).toBe('filed');
     expect(ai(0.89)).toBe('The AI is only 89% sure of the category.');
+    expect(ai(0)).toBe('The AI is not sure of the category.');
   });
 
   it('takes a fair guess where you kept the same category the last time', () => {
