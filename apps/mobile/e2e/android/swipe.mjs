@@ -10,11 +10,11 @@ let height = 0;
 
 /** Swipes to the page on the right, or back to the one on the left, at a height or beside the title. */
 async function swipe(way, at) {
-  // On Home a chart fills most of the page, and that one keeps the finger.
-  const title = at ?? page().find((n) => /^screen-.*-title$/.test(n.id)).y / size()[1];
-  height = title;
-  if (way === 'on') slide(0.8, 0.25, 180, title);
-  else slide(0.25, 0.8, 180, title);
+  // On Home a chart fills most of the page, and that one keeps the finger. The button is beside the title.
+  height = at ?? (await find('currency-chip')).y / size()[1];
+  // Well past the middle: the speed that Android tells of here is not to be relied on.
+  if (way === 'on') slide(0.88, 0.12, 180, height);
+  else slide(0.12, 0.88, 180, height);
 }
 
 /** Waits for the page the swipe should have ended on, and that no other one is left beside it. */
