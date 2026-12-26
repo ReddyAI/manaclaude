@@ -3,28 +3,30 @@ import { find, page, say, shell, size, slide, tap, wait } from './phone.mjs';
 /** Turns from tab to tab with the finger, and tries the places where that must not happen. */
 
 const ROW = ['dashboard', 'transactions', 'budgets', 'recurring', 'accounts'];
-const inFront = () =>
-  page()
-    .filter((n) => /^screen-/.test(n.id))
-    .map((n) => n.id.replace('screen-', ''));
+const PAGES = [...ROW, 'settings'].map((name) => `screen-${name}`);
+const pages = () => page().filter((n) => PAGES.includes(n.id));
+/** Low on the page, under the chips and charts at the top of it. */
+const low = 0.8;
 
 /** Waits for the page the swipe should have ended on, and that no other one is left beside it. */
 async function stands(name, after) {
-  for (let i = 0; ; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     await wait(400);
-    const there = inFront();
-    if (there.length === 1 && there[0] === name) return;
-    if (i === 8)
-      throw new Error(`${after}: ${there.join(' and ') || 'nothing'} in place of ${name}.`);
+    const there = pages().map((n) => n.id);
+    if (there.length === 1 && there[0] === `screen-${name}`) return;
   }
+  // What the finger was on may have taken the swipe for itself.
+  const y = size()[1] * low;
+  const touched = page().filter((n) => Math.abs(n.y - y) < 60);
+  say(`Where the finger was: ${touched.map((n) => n.id || n.name || n.text).join(' | ')}`);
+  const there = pages().map((n) => n.id);
+  throw new Error(`${after}: ${there.join(' and ') || 'nothing'} in place of screen-${name}.`);
 }
 
 export async function trySwipes() {
   await tap('tab-index');
   await stands('dashboard', 'Home');
   const [width, height] = size();
-  /** Low on the page, where neither chips nor charts are at the top of it. */
-  const low = 0.8;
 
   for (const name of ROW.slice(1)) {
     slide(0.8, 0.25, 180, low);
@@ -47,12 +49,12 @@ export async function trySwipes() {
   touch('DOWN', at(0.8));
   for (let part = 0.75; part >= 0.45; part -= 0.05) touch('MOVE', at(part));
   await wait(400);
-  const pages = page().filter((n) => /^screen-/.test(n.id));
-  say(`Held: ${pages.map((n) => `${n.id} from ${n.left} to ${n.right}`).join(', ')}`);
+  const held = pages();
+  say(`Held: ${held.map((n) => `${n.id} from ${n.left} to ${n.right}`).join(', ')}`);
   for (let part = 0.5; part <= 0.8; part += 0.05) touch('MOVE', at(part));
   touch('UP', at(0.8));
   const [left, right] = ['screen-dashboard', 'screen-transactions'].map((id) =>
-    pages.find((n) => n.id === id),
+    held.find((n) => n.id === id),
   );
   if (!left || !right || left.right > width * 0.8 || Math.abs(left.right - right.left) > 2)
     throw new Error('The two pages are not side by side under the finger.');
