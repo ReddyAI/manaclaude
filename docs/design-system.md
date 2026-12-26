@@ -122,6 +122,9 @@ What keeps it smooth:
 - State that changes while a finger moves (the scrubbed day of a chart) lives in the smallest component that shows it.
 - Rows and Home's cards are wrapped in `memo`. `useSame` (`data/memo.ts`) keeps a derived object the same one while it says the same, and the id maps in `useLookups` last as long as the list they were made from.
 - A sheet keeps its content while it slides away.
+- The Android app asks for the screen's fastest rate (`modules/smoothness`). Without that, Android draws a list 120 times a second only while it glides fast, then 80 and in the last stretch 60 times, which is where the eye follows the text. Battery saver and the phone's own setting for the screen still win.
+- Nothing big is built or redrawn while something scrolls: `whenStill` (`design/scrolling.ts`) holds the building of the other tabs and their redraws back until the page has stood still for a moment.
+- To see it on a phone, Settings, Status has "Count the frames". `e2e/android/frames.mjs` compares two builds of the app on an emulator (the "Android frames" workflow).
 
 ## What the assistant can read and press
 

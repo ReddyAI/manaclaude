@@ -183,7 +183,11 @@ export const PLACES: readonly Place[] = [
   ),
   page('ask', '/ask', ['Ask AI', 'questions'], 'answers questions about spending in words'),
   page('settings', '/settings', ['Settings'], 'every setting', { via: 'tab-settings' }),
-  setting('appearance', ['look', 'dark mode', 'theme'], 'look, light or dark, vibrations'),
+  setting(
+    'appearance',
+    ['look', 'dark mode', 'theme', 'colours', 'colors'],
+    'look, colours, light or dark, vibrations',
+  ),
   setting('display', ['currency'], 'currency shown, and what Home shows'),
   setting('budgets', ['budget settings'], 'flex groups, rollover, retirement'),
   setting('money', ['money rules'], 'what stays out of spending'),

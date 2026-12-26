@@ -339,6 +339,18 @@ The backend keeps the sign-in, encrypted like your bank logins, and renews it by
 
 Anthropic doesn't let other apps use a Claude plan, so for Claude there is the key, or "Ask Claude".
 
+## 10. Lock Passbook on the phone
+
+The Android app can ask for your fingerprint or a PIN when it opens.
+
+1. On Home press the gear, then Lock, and switch on "Lock Passbook".
+2. Choose a PIN of 4 to 6 digits and type it twice. If the phone has a fingerprint set up, Passbook uses it from then on, and the PIN is there for when the finger doesn't read.
+3. Under "Ask again" pick how long you can be out of Passbook before it asks: at once, 1 minute or 5 minutes.
+
+After four wrong PINs it makes you wait: 30 seconds, then longer each time, up to an hour. The finger still opens it meanwhile. If you forget the PIN, open Passbook with your finger and choose a new one under Settings, Lock. Without a finger, clear Passbook's data in the phone's settings and connect your backend again; what is on the backend stays.
+
+The lock belongs to that phone. The PIN isn't sent anywhere.
+
 ## What can go wrong
 
 - "R2 is not turned on": do step 1.

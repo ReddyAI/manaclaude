@@ -83,7 +83,7 @@ export function AppearanceSection() {
                       <View style={styles.swatchCard(c.surface)} />
                       <View style={styles.swatchAccent(c.accent)} />
                     </View>
-                    <Text variant="caption" tone={selected ? 'default' : 'muted'} numberOfLines={1}>
+                    <Text variant="micro" tone={selected ? 'default' : 'muted'} numberOfLines={1}>
                       {PALETTE_LABELS[p]}
                     </Text>
                   </Press>

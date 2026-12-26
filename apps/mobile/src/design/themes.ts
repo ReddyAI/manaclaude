@@ -7,7 +7,7 @@ export type ThemeName = `${Palette | Exclude<Look, 'midnight'>}-${Scheme}`;
 
 function buildTheme(look: Look, scheme: Scheme, name: ThemeName, palette: ColorTokens) {
   const tokens = LOOK_TOKENS[look];
-  const tint = scheme === 'dark' ? 0.18 : 0.12;
+  const tint = scheme === 'dark' ? 0.22 : 0.12;
   const categoryMuted = Object.fromEntries(
     Object.entries(palette.category).map(([slot, hex]) => [slot, withAlpha(hex, tint)]),
   ) as Record<ColorSlot, string>;

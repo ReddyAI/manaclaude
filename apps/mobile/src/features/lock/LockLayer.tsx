@@ -162,7 +162,7 @@ function LockScreen() {
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="always">
       <VStack gap="md" align="center">
-        <Logo />
+        <Logo size="avatarLg" />
         <Text variant="title" align="center" testID="lock-title">
           Enter your PIN
         </Text>

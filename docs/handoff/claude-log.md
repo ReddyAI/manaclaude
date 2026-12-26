@@ -2074,3 +2074,24 @@ Sankar's ChatGPT limit had reset, and Try still said "ChatGPT could not answer. 
 ### What waits
 
 - The backend release, and Sankar's own ChatGPT link to try it with. The header left out is the likely cause; only the real service can confirm it.
+
+## 2026-12-26: A lock, new colours, stronger vibrations and smoother scrolling
+
+Sankar tried the app and found the vibrations weak and cheap, everything tinted blue, and scrolling not as smooth as the phone's own Settings. They also want a fingerprint and a PIN on it before they use it for real. The rest of the same feedback is in [next-steps.md](next-steps.md).
+
+### What there is
+
+- The Android app can lock itself (Settings, Lock): Android's own fingerprint window when it opens and when you come back, with a PIN of 4 to 6 digits as the backup. `features/lock/`, with `modules/lock` for what only Android can tell. The PIN is kept as a PBKDF2 hash in the phone's secure storage. While it is on, the list of recent apps shows an empty page.
+- Midnight comes in six palettes, and starts with the one Sankar picked: plain greys, with blue on what can be tapped. The navy it had before is one of the six (`design/palettes.ts`).
+- Vibrations are our own patterns, played by `modules/vibration`, one for each tap. Settings, Appearance has three versions in three strengths to try. "Vibrations" in docs/design-system.md has the rules.
+- The app asks Android for the screen's fastest rate, and builds nothing while something scrolls (`modules/smoothness`, `design/scrolling.ts`). Settings, Status counts the frames on the phone itself.
+- `e2e/android/` starts the app on an emulator, tries the lock and measures frames against another build. The "Android frames" workflow runs it.
+
+### Defaults picked
+
+- The lock is off until it is switched on. Then it asks each time you come back, and a photo, a file or a sign-in that Passbook itself opens gives you 5 minutes.
+- Four wrong PINs are free. After that each one costs a wait: 30 seconds, 1, 5 and 15 minutes, then an hour. A restart of the phone doesn't shorten it.
+- The assistant neither reads nor presses anything on the lock screen, and it stops when the lock comes up.
+- The lock is for the Android app only for now. In a browser, whoever can open the computer can open Passbook.
+- Warm and Compact keep their own colours.
+- On a phone where the motor can't play the strongest version, the app starts with the best one it can.
