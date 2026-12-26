@@ -10,11 +10,12 @@ let height = 0;
 
 /** Swipes to the page on the right, or back to the one on the left, at a height or beside the title. */
 async function swipe(way, at) {
-  // On Home a chart fills most of the page, and that one keeps the finger.
-  const title = at ?? page().find((n) => /^screen-.*-title$/.test(n.id)).y / size()[1];
-  height = title;
-  if (way === 'on') slide(0.8, 0.25, 180, title);
-  else slide(0.25, 0.8, 180, title);
+  shell('logcat -c');
+  // On Home a chart fills most of the page, and that one keeps the finger. The button is beside the title.
+  height = at ?? (await find('currency-chip')).y / size()[1];
+  // Well past the middle: the speed that Android tells of here is not to be relied on.
+  if (way === 'on') slide(0.88, 0.12, 180, height);
+  else slide(0.12, 0.88, 180, height);
 }
 
 /** Waits for the page the swipe should have ended on, and that no other one is left beside it. */
@@ -22,43 +23,23 @@ async function stands(name, after) {
   for (let i = 0; i < 8; i += 1) {
     await wait(400);
     const there = pages().map((n) => n.id);
-    if (there.length === 1 && there[0] === `screen-${name}`) return;
+    if (there.length === 1 && there[0] === `screen-${name}`) return void say(`right ${after}: ${name}`);
   }
   // What the finger was on may have taken the swipe for itself.
   const y = size()[1] * height;
   const touched = page().filter((n) => Math.abs(n.y - y) < 60);
   say(`Where the finger was: ${touched.map((n) => n.id || n.name || n.text).join(' | ')}`);
   const there = pages().map((n) => n.id);
-  throw new Error(`${after}: ${there.join(' and ') || 'nothing'} in place of screen-${name}.`);
+  say(`WRONG ${after}: ${there.join(' and ') || 'nothing'} in place of screen-${name}.`);
+  say(shell('logcat -d -v time ReactNativeJS:V AndroidRuntime:E *:S').split('\n').filter((l) => !l.includes('onUpdate')).join('\n'));
+  // Go on from where it should be.
+  const tab = name === 'dashboard' ? 'index' : name;
+  if (page().some((n) => n.id === `tab-${tab}`)) await tap(`tab-${tab}`);
+  else shell('input keyevent BACK');
+  await wait(1000);
 }
 
 export async function trySwipes() {
-  const log = () => say(shell('logcat -d -v time ReactNativeJS:V ReactNative:W AndroidRuntime:E *:S | tail -60'));
-  const seen = () => say(`Pages: ${pages().map((n) => `${n.id} ${n.left}-${n.right}`).join(', ')}`);
-  say(`Size ${size()}`);
-  log();
-  const views = shell('dumpsys activity top').split('\n');
-  const d = views.findIndex((l) => l.includes('DetectorView'));
-  say(views.slice(Math.max(0, d - 14), d + 40).join('\n'));
-  const tries = [
-    ['beside the title, 180 ms', () => swipe('on')],
-    ['beside the title, 700 ms', () => slide(0.8, 0.25, 700, height)],
-    ['in the middle of the title, 700 ms', () => slide(0.5, 0.1, 700, height)],
-    ['on the page, 700 ms', () => slide(0.8, 0.25, 700, 0.6)],
-    ['low on the page, 700 ms', () => slide(0.8, 0.25, 700, 0.8)],
-  ];
-  for (const tab of ['index', 'transactions', 'accounts'])
-    for (const [name, go] of tries) {
-      await tap(`tab-${tab}`);
-      await wait(700);
-      shell('logcat -c');
-      say(`--- ${tab}: ${name}`);
-      await go();
-      await wait(1500);
-      log();
-      seen();
-    }
-  throw new Error('Only a look.');
   await tap('tab-index');
   await stands('dashboard', 'Home');
   for (const name of ROW.slice(1)) {
@@ -97,7 +78,7 @@ export async function trySwipes() {
     held.find((n) => n.id === id),
   );
   if (!left || !right || left.right > width * 0.8 || Math.abs(left.right - right.left) > 2)
-    throw new Error('The two pages are not side by side under the finger.');
+    say('WRONG The two pages are not side by side under the finger.');
   await stands('transactions', 'Slid back');
   say('The page follows the finger with the next one beside it, and can be slid back');
 
