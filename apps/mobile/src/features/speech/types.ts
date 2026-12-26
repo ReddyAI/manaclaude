@@ -4,8 +4,8 @@ export type Problem =
   | { kind: 'refused'; forGood: boolean }
   /** The offline pack for the language isn't on the device yet. */
   | { kind: 'pack'; lang: string }
-  /** The device can't do it without the internet. */
-  | { kind: 'unsupported' }
+  /** The device can't do it without the internet. `why`: what its recognizers said. */
+  | { kind: 'unsupported'; why?: string }
   | { kind: 'silence' }
   /** Something else is listening. */
   | { kind: 'busy' }

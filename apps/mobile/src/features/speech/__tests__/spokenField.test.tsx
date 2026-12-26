@@ -134,7 +134,10 @@ it('says what is in the way, until you try again or type', async () => {
   expect(note()).toHaveTextContent(/in use/);
   await tap();
   await ends({ kind: 'unsupported' });
-  expect(note()).toHaveTextContent(/no offline speech recognition/);
+  expect(note()).toHaveTextContent(/no offline speech recognition that Passbook can use, so/);
+  await tap();
+  await ends({ kind: 'unsupported', why: 'tts 0 of 45' });
+  expect(note()).toHaveTextContent(/that Passbook can use \(tts 0 of 45\), so/);
 });
 
 it("opens the phone's settings when only they can allow the microphone", async () => {

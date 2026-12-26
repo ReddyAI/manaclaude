@@ -37,7 +37,7 @@ function textOf(note: Note): string {
     case 'noPack':
       return `The offline pack could not be downloaded (${note.why}). Check the connection and try again.`;
     case 'unsupported':
-      return `Your ${DEVICE} has no offline speech recognition that Passbook can use, so nothing was recorded.${Platform.OS === 'web' ? '' : ' The microphone on your keyboard can write here too.'}`;
+      return `Your ${DEVICE} has no offline speech recognition that Passbook can use${note.why ? ` (${note.why})` : ''}, so nothing was recorded.${Platform.OS === 'web' ? '' : ' The microphone on your keyboard can write here too.'}`;
     case 'silence':
       return 'Nothing was heard. Tap the microphone and try again.';
     case 'busy':

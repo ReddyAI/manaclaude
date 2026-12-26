@@ -74,27 +74,36 @@ async function languages(p: Phone, service?: string) {
   return said && said.locales.length + said.installedLocales.length > 0 ? said : null;
 }
 
+type Has = Awaited<ReturnType<typeof languages>>;
+/** "tts 0 of 45": how many languages it has here, out of all it knows. */
+const count = (who: string, has: Has) =>
+  `${who} ${has ? `${has.installedLocales.length} of ${has.locales.length}` : 'silent'}`;
+
 let found: Target | null = null;
 
 async function find(p: Phone): Promise<Target | Problem> {
   const wanted = plainTag(Intl.DateTimeFormat().resolvedOptions().locale);
   // True from Android 13 on. Older ones can't promise to stay offline.
-  if (!p.supportsRecording()) return { kind: 'unsupported' };
+  if (!p.supportsRecording()) return { kind: 'unsupported', why: 'it needs Android 13' };
   if (p.supportsOnDeviceRecognition()) {
     const has = await languages(p);
     if (!has) return { lang: wanted };
     const here = pickLanguage(wanted, has.installedLocales);
     if (here) return (found = { lang: here });
     const offered = pickLanguage(wanted, has.locales);
-    return offered ? { kind: 'pack', lang: offered } : { kind: 'unsupported' };
+    if (offered) return { kind: 'pack', lang: offered };
+    return { kind: 'unsupported', why: count('own', has) };
   }
   const services = p.getSpeechRecognitionServices();
+  const counts: string[] = [];
   for (const service of SERVICES.filter((s) => services.includes(s))) {
+    const has = await languages(p, service);
     // Only one that says it has the pack: another could turn to the internet.
-    const here = pickLanguage(wanted, (await languages(p, service))?.installedLocales ?? []);
+    const here = pickLanguage(wanted, has?.installedLocales ?? []);
     if (here) return (found = { lang: here, service });
+    counts.push(count(service.split('.').at(-1)!, has));
   }
-  return { kind: 'unsupported' };
+  return { kind: 'unsupported', why: counts.join(', ') || `none in ${services.length}` };
 }
 
 /** Asks for the microphone when that is new, and finds the language to listen in. */
@@ -143,7 +152,7 @@ function problemOf(
       return { kind: 'refused', forGood: false };
     case 'language-not-supported':
       // Only the phone's own recognizer can be told to download one.
-      return service ? { kind: 'unsupported' } : { kind: 'pack', lang };
+      return service ? { kind: 'unsupported', why: `${service} ${code}` } : { kind: 'pack', lang };
     case 'no-speech':
     case 'speech-timeout':
       return { kind: 'silence' };

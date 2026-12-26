@@ -114,7 +114,25 @@ describe('finding out whether it can listen', () => {
 
   it('is not for a phone that is too old to promise it stays offline', async () => {
     phone.recent = false;
-    expect(await recognizer.prepare()).toEqual({ kind: 'unsupported' });
+    expect(await recognizer.prepare()).toEqual({ kind: 'unsupported', why: 'it needs Android 13' });
+  });
+
+  it('says what the recognizers have when none can be used', async () => {
+    phone.installed = ['de-DE'];
+    phone.offered = ['fr-FR'];
+    expect(await recognizer.prepare()).toEqual({ kind: 'unsupported', why: 'own 1 of 2' });
+    phone.offline = false;
+    phone.services = ['com.oem.voice'];
+    expect(await recognizer.prepare()).toEqual({ kind: 'unsupported', why: 'none in 1' });
+    phone.services = ['com.google.android.tts', 'com.google.android.as'];
+    phone.getSupportedLocales.mockImplementation(async ({ androidRecognitionServicePackage }) => {
+      if (androidRecognitionServicePackage === 'com.google.android.as') throw new Error('14');
+      return { locales: ['en-US', 'en-IN'], installedLocales: [] };
+    });
+    expect(await recognizer.prepare()).toEqual({
+      kind: 'unsupported',
+      why: 'as silent, tts 0 of 2',
+    });
   });
 
   it("uses one of Google's recognizers only when it has the pack", async () => {
@@ -138,11 +156,11 @@ describe('finding out whether it can listen', () => {
     // Nor can it be told to download a pack.
     const { heard } = await listen(target);
     phone.fail('language-not-supported', 13);
-    expect(heard.end).toEqual({ kind: 'unsupported' });
+    expect(heard.end).toEqual({ kind: 'unsupported', why: 'com.google.android.tts 13' });
 
     newApp();
     phone.getSupportedLocales.mockResolvedValue({ locales: ['en-US'], installedLocales: [] });
-    expect(await recognizer.prepare()).toEqual({ kind: 'unsupported' });
+    expect(await recognizer.prepare()).toMatchObject({ kind: 'unsupported' });
   });
 });
 
