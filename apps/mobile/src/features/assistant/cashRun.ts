@@ -24,7 +24,6 @@ import {
   padReduce,
   pickCashAccount,
   quickAddCategories,
-  quickAddCurrency,
   type PadKey,
 } from '../transactions/cash';
 import { takeAmount, takeEither } from './amount';
@@ -224,8 +223,7 @@ export async function addCash(goal: string, talk: Talk): Promise<Ending> {
   const command = await complete(goal, talk, today);
   if (!command) return NOTHING_ADDED;
 
-  const { displayCurrencyMode, primaryCurrency } = getSettings();
-  const currency = command.currency ?? quickAddCurrency(displayCurrencyMode, primaryCurrency);
+  const currency = command.currency ?? getSettings().primaryCurrency;
   if (pickCashAccount(getFinance().accounts, currency))
     return fillForm(command, currency, talk, today);
   if (!canSaveToBackend())

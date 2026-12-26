@@ -6,7 +6,6 @@ import {
   type Account,
   type Category,
   type CurrencyCode,
-  type DisplayCurrencyMode,
   type FinanceDataset,
   type Transaction,
 } from '@manaclaude/shared';
@@ -15,16 +14,9 @@ import { compareNewestFirst } from './display';
 
 /**
  * Cash quick-add (session A): a number pad first, then the category. The
- * entry goes to the default cash account in the display currency.
+ * entry goes to the default cash account in the main currency, or in the
+ * other one if you switch.
  */
-
-/** The currency a quick-add starts in: the header chip's currency. Both and Native use the main one. */
-export function quickAddCurrency(
-  mode: DisplayCurrencyMode,
-  primaryCurrency: CurrencyCode,
-): CurrencyCode {
-  return mode === 'USD' || mode === 'INR' ? mode : primaryCurrency;
-}
 
 /**
  * The cash account for a currency, picked as the Worker picks it for quick

@@ -28,7 +28,6 @@ import {
   padReduce,
   pickCashAccount,
   quickAddCategories,
-  quickAddCurrency,
   type CashDirection,
   type PadKey,
 } from './cash';
@@ -39,8 +38,8 @@ const TILES_IN_ROW = 3;
 /**
  * Cash quick-add: the + button opens a number pad first, then the category,
  * which saves it. The day, a name and a note can be left as they are. It goes
- * to the default cash account in the display currency (USD or INR; Both and
- * Native use the main currency), or the other one if you switch. It floats on Home and Transactions,
+ * to the default cash account in the main currency, or the other one
+ * if you switch. It floats on Home and Transactions,
  * above the bottom bar, which leaves room for the phone's own strip. While you
  * review it is gone, so it never covers a check button. On a wide screen the
  * button is in the sidebar instead.
@@ -89,11 +88,13 @@ export function SidebarCashButton() {
 
 export function CashQuickAddSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const data = useFinance();
-  const { displayCurrencyMode, primaryCurrency } = useSettings();
+  const { primaryCurrency } = useSettings();
   const [picked, setPicked] = useState<CurrencyCode | null>(null);
-  const usual = quickAddCurrency(displayCurrencyMode, primaryCurrency);
-  const currency = picked ?? usual;
-  const currencies = useMemo(() => cashCurrencies(data.accounts, usual), [data.accounts, usual]);
+  const currency = picked ?? primaryCurrency;
+  const currencies = useMemo(
+    () => cashCurrencies(data.accounts, primaryCurrency),
+    [data.accounts, primaryCurrency],
+  );
   const account = useMemo(
     () => pickCashAccount(data.accounts, currency),
     [data.accounts, currency],
