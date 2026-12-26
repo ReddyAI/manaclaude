@@ -4,13 +4,13 @@ import type { Settings } from '@manaclaude/shared';
 import { themeNameFor } from '../design/themes';
 import { savedSettingsNow } from './settingsStore';
 
-/** Puts the saved look, light or dark, on the whole app. */
+/** Puts the saved look and colours, light or dark, on the whole app. */
 export function applyAppearance(
-  { look, colorScheme }: Pick<Settings, 'look' | 'colorScheme'>,
+  { look, colorScheme, palette }: Pick<Settings, 'look' | 'colorScheme' | 'palette'>,
   system: ColorSchemeName | null = Appearance.getColorScheme() ?? null,
 ): void {
   const scheme = colorScheme === 'system' ? (system === 'light' ? 'light' : 'dark') : colorScheme;
-  const name = themeNameFor(look, scheme);
+  const name = themeNameFor(look, scheme, palette);
   if (UnistylesRuntime.themeName !== name) UnistylesRuntime.setTheme(name);
 }
 

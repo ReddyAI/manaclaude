@@ -1,27 +1,27 @@
-/* Passbook's midnight look, light and dark. */
+/* Passbook's own colours, light and dark. */
 :root {
   color-scheme: light dark;
-  --canvas: #f4f6fb;
+  --canvas: #f5f5f7;
   --surface: #ffffff;
-  --fill: #e8edf7;
-  --border: #dbe2ef;
-  --text: #0b1530;
-  --muted: #55607a;
-  --accent: #1f5fd6;
+  --fill: #e9e9ec;
+  --border: #dfdfe3;
+  --text: #17171a;
+  --muted: #62626a;
+  --accent: #1659d6;
   --on-accent: #ffffff;
   --problem: #b3261e;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --canvas: #000814;
-    --surface: #08142a;
-    --fill: #16233f;
-    --border: #1c2a48;
-    --text: #e8ecf5;
-    --muted: #a3adc4;
-    --accent: #699fff;
-    --on-accent: #000814;
+    --canvas: #0b0b0d;
+    --surface: #18181b;
+    --fill: #2a2a2e;
+    --border: #2f2f34;
+    --text: #f2f2f3;
+    --muted: #a8a8ad;
+    --accent: #5e9eff;
+    --on-accent: #05101f;
     --problem: #ff8a84;
   }
 }

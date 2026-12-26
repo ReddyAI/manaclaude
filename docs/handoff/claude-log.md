@@ -2074,3 +2074,42 @@ Sankar's ChatGPT limit had reset, and Try still said "ChatGPT could not answer. 
 ### What waits
 
 - The backend release, and Sankar's own ChatGPT link to try it with. The header left out is the likely cause; only the real service can confirm it.
+
+## 2026-12-26: A lock, new colours, stronger vibrations and smoother scrolling
+
+Sankar tried the app and found the vibrations weak and cheap, everything tinted blue, and scrolling not as smooth as the phone's own Settings. They also want a fingerprint and a PIN on it before they use it for real. The rest of the same feedback is in [next-steps.md](next-steps.md).
+
+### What there is
+
+- The Android app can lock itself (Settings, Lock): Android's own fingerprint window when it opens and when you come back, with a PIN of 4 to 6 digits as the backup. `features/lock/`, with `modules/lock` for what only Android can tell. The PIN is kept as a PBKDF2 hash in the phone's secure storage. While it is on, the list of recent apps shows an empty page.
+- Midnight comes in six palettes, and starts with the one Sankar picked: plain greys, with blue on what can be tapped. The navy it had before is one of the six (`design/palettes.ts`).
+- Vibrations are our own patterns, played by `modules/vibration`, one for each tap. Settings, Appearance has three versions in three strengths to try. "Vibrations" in docs/design-system.md has the rules.
+- The app asks Android for the screen's fastest rate, and builds nothing while something scrolls (`modules/smoothness`, `design/scrolling.ts`). Settings, Status counts the frames on the phone itself.
+- `e2e/android/` starts the app on an emulator, tries the lock and measures frames against another build. The "Android frames" workflow runs it.
+
+### What the emulated phone showed
+
+Android 16 with a 120 Hz screen, on GitHub's machines (run 51927065565). "Before" is main at `0f668e4`. Each number comes from three rounds in which the builds took turns.
+
+| While something scrolls                           | Before | Now    | Android's own Settings |
+| ------------------------------------------------- | ------ | ------ | ---------------------- |
+| Pictures a second Android gives the app           | 60     | 120    | 60                     |
+| Drawn on Home                                     | 60     | 118    |                        |
+| Drawn on Settings                                 | 58     | 115    | 60                     |
+| Drawn on Transactions                             | 59     | 117    |                        |
+| Drawn on Home in the first seconds after a start  | 56     | 106    |                        |
+| Main thread for a picture, 1 in 100, Settings     | 3.0 ms | 1.9 ms | 1.0 ms                 |
+| The same, Home in the first seconds after a start | 14 ms  | 7 ms   |                        |
+
+- The processor plays the graphics chip there, so the last word is the phone's: Settings, Status counts the frames on it.
+- The first time Settings opens, drawing it takes 0.7 to 1 second there, before as well as now (Transactions: 0.1). Opening it again takes 0.02 at most. While it scrolls, the longest stop was 0.34 seconds (before: 0.40), and the script doesn't say yet what that one waits for. Whether a real graphics chip shows any of this isn't known.
+- The lock: a wrong PIN and another finger stay out, the PIN and the right finger open it, after an absence as well as at the start. All three runs that got that far passed, the last one on the newest code.
+
+### Defaults picked
+
+- The lock is off until it is switched on. Then it asks each time you come back, and a photo, a file or a sign-in that Passbook itself opens gives you 5 minutes.
+- Four wrong PINs are free. After that each one costs a wait: 30 seconds, 1, 5 and 15 minutes, then an hour. A restart of the phone doesn't shorten it.
+- The assistant neither reads nor presses anything on the lock screen, and it stops when the lock comes up.
+- The lock is for the Android app only for now. In a browser, whoever can open the computer can open Passbook.
+- Warm and Compact keep their own colours.
+- On a phone where the motor can't play the strongest version, the app starts with the best one it can.

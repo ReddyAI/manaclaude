@@ -1,14 +1,11 @@
 import type { ReactNode } from 'react';
 import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { haptic, type HapticEvent } from '../haptics';
 import { Press, type PressProps } from './Press';
 
 export interface PressableRowProps extends Omit<PressProps, 'style' | 'children'> {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
-  /** Haptic fired on press; none by default. */
-  pressHaptic?: HapticEvent;
 }
 
 /**
@@ -16,26 +13,13 @@ export interface PressableRowProps extends Omit<PressProps, 'style' | 'children'
  * native ripple on Android, a tint elsewhere, and on hover on the web). No
  * shared values, so long lists stay cheap. Cards and buttons use PressableScale.
  */
-export function PressableRow({
-  children,
-  style,
-  pressHaptic,
-  onPress,
-  ...rest
-}: PressableRowProps) {
+export function PressableRow({ children, style, ...rest }: PressableRowProps) {
   const { theme } = useUnistyles();
   return (
     <Press
       {...rest}
       accessibilityRole={rest.accessibilityRole ?? 'button'}
       android_ripple={{ color: theme.colors.pressed, foreground: true }}
-      onPress={
-        onPress &&
-        ((e) => {
-          if (pressHaptic) haptic(pressHaptic);
-          onPress(e);
-        })
-      }
       style={({ pressed }) => [styles.row(pressed && Platform.OS !== 'android'), style]}
     >
       {children}

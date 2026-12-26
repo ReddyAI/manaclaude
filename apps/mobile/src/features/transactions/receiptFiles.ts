@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
+import { expectBack } from '../lock/trip';
 
 /**
  * Getting a receipt photo onto the device (session A): camera, gallery, or a
@@ -53,6 +54,7 @@ export async function pickReceiptImage(source: ReceiptSource): Promise<PickResul
     quality: 0.8,
     allowsEditing: false,
   };
+  expectBack();
   const result =
     source === 'camera'
       ? await ImagePicker.launchCameraAsync(options)

@@ -1,6 +1,6 @@
 # Design system
 
-Code: `apps/mobile/src/design/`. Every component reads its colours, type, spacing, corner radius, motion and haptic strength from the active Unistyles theme, so switching the look restyles the whole app at runtime.
+Code: `apps/mobile/src/design/`. Every component reads its colours, type, spacing, corner radius and motion from the active Unistyles theme, so switching the look restyles the whole app at runtime.
 
 ## How a page is built
 
@@ -26,15 +26,28 @@ Pop-ups are `BottomSheet`s with their buttons pinned in `footer`. One button doe
 
 ## Looks
 
-Three looks, each with light and dark, give six themes (`themes.ts`). The user picks the look and light/dark/system in Settings > Appearance.
+Three looks, each with light and dark. The user picks the look, its colours and light, dark or the phone's own setting in Settings, Appearance.
 
 | Look     | Inspired by | What changes                                                                                                                                                            |
 | -------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Midnight | Copilot     | Near-black navy canvas `#000814`, text at 90% white, large display numbers (46 px hero), charts first, flat cards in dark mode                                          |
+| Midnight | Copilot     | Large display numbers (46 px hero), charts first, flat cards in dark mode, in the colours you pick (below)                                                              |
 | Warm     | Monarch     | Cream and brown palette, orange accent, card widgets with soft shadows                                                                                                  |
 | Compact  | Lunch Money | 13 px body text, 44 px rows, tighter spacing, small radii, outlined cards, spreadsheet transactions table on wide screens with resizable columns and bulk-select totals |
 
-All looks use green for income, red for spending, blue for net worth and yellow for pending (`theme.colors.income`, `spending`, `netWorth`, `pending`).
+Midnight comes in six palettes (`palettes.ts`), and the first is the one the app starts with:
+
+| Palette  | Page and cards       | What you can tap |
+| -------- | -------------------- | ---------------- |
+| Graphite | plain greys          | blue             |
+| Black    | true black           | white            |
+| Gold     | warm charcoal        | gold             |
+| Teal     | black, a bit green   | teal             |
+| Lime     | graphite             | lime             |
+| Navy     | the navy it began as | blue             |
+
+Colour goes where it says something: the accent on what can be tapped, green, red and yellow in the money, and one colour per category. Pages, cards, the bars and notices stay grey. A palette is a few lines in `palettes.ts`; `contrast.test.ts` checks that every text can be read on every surface in all sixteen themes.
+
+All looks use green for income, red for spending and yellow for pending (`theme.colors.income`, `spending`, `pending`). Net worth has a colour of its own, `netWorth`: blue, or the accent.
 
 `data/appearance.ts` puts the saved look on before the first page is drawn. On the phone a change of look then reaches every style by itself. In a browser only the colours do (they are CSS variables), so two things take care of the sizes: `unistyles.ts` makes every StyleSheet follow the theme, and the root layout redraws the pages when the look changes, at the same address. `e2e/looks.spec.ts` fails when any text has a size its look doesn't have.
 
@@ -77,19 +90,23 @@ Add a token instead of a number. ESLint fails on hex/rgb literals and numeric si
 
 Feature-level building blocks used by several screens: `features/currency/Amount.tsx` (follows the display currency), `features/currency/CurrencyChip.tsx`, `features/transactions/TransactionRow.tsx`, `features/transactions/CategoryPicker.tsx`, and `NeedsBackend`, the one notice for a page that works only with a backend.
 
-## Haptics (`haptics.ts`)
+## Vibrations (`haptics.ts`, `vibrations.ts`)
 
-Call `haptic(event)`; never call expo-haptics directly.
+Call `haptic(event)`; never call expo-haptics directly. The events are `tap`, `selection` (a pick, a tab), `toggleOn` and `toggleOff`, `longPress`, `tick` (sliding over a chart), `confirm` (saved, reviewed) and `reject` (it didn't work).
 
-| Event                            | Android (`performAndroidHapticsAsync`) | iOS                  |
-| -------------------------------- | -------------------------------------- | -------------------- |
-| `confirm` (transaction reviewed) | Confirm                                | notification success |
-| `reject` (error)                 | Reject                                 | notification error   |
-| `tick` (chart scrub)             | Segment_Tick                           | selection            |
-| `toggleOn` / `toggleOff`         | Toggle_On / Toggle_Off                 | impact               |
-| `tap`, `longPress`, `selection`  | Virtual_Key, Long_Press, Segment_Tick  | impact / selection   |
+Android plays our own patterns through `modules/vibration`, because the ones Android picks by itself were too weak to feel. `vibrations.ts` holds them as plain data, in three versions and three strengths:
 
-Settings > Haptics turns them all off. Compact skips scrub ticks.
+| Version     | What it plays                                | Needs                                             |
+| ----------- | -------------------------------------------- | ------------------------------------------------- |
+| Crisp       | single strokes of the motor: a click, a thud | Android 12 and a motor that knows them            |
+| Full        | plain pulses of 6 to 40 ms                   | Android 8 and a motor with more than one strength |
+| Phone's own | the clicks the phone's maker tuned           | Android 10                                        |
+
+The app starts with the first one of these that the phone has, on strong. Settings, Appearance, "How it vibrates" changes it, with a button to feel each event. The choice stays on that phone (`data/vibration.ts`). The phone's own strength for touch vibrations counts on top. iOS uses expo-haptics, and a browser has none.
+
+A tap is felt once. Give a control its vibration with `pressHaptic` (`Press` and everything built on it). `tapWith` runs what the tap is for first: when that calls `haptic` itself, such as `confirm` after saving, the control's own is left out. It comes as the finger lands, except inside something that scrolls and on primary buttons, where it comes as the finger lifts (`feel` overrides this). After one on touch, only `reject` still adds another.
+
+The switch in Settings turns them all off. Compact skips the ticks on charts.
 
 ## Motion and lists
 
@@ -105,6 +122,9 @@ What keeps it smooth:
 - State that changes while a finger moves (the scrubbed day of a chart) lives in the smallest component that shows it.
 - Rows and Home's cards are wrapped in `memo`. `useSame` (`data/memo.ts`) keeps a derived object the same one while it says the same, and the id maps in `useLookups` last as long as the list they were made from.
 - A sheet keeps its content while it slides away.
+- The Android app asks for the screen's fastest rate (`modules/smoothness`). Without that, Android draws a list 120 times a second only while it glides fast, then 80 and in the last stretch 60 times, which is where the eye follows the text. The emulated phone drew all of it 60 times. Battery saver and the phone's own setting for the screen still win.
+- Nothing big is built or redrawn while something scrolls: `whenStill` (`design/scrolling.ts`) holds the building of the other tabs and their redraws back until the page has stood still for a moment.
+- To see it on a phone, Settings, Status has "Count the frames". `e2e/android/frames.mjs` compares two builds of the app on an emulator (the "Android frames" workflow).
 
 ## What the assistant can read and press
 

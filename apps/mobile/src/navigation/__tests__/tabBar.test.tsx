@@ -7,7 +7,10 @@ jest.mock('expo-router', () => ({
   router: { canDismiss: jest.fn(() => false), navigate: jest.fn(), dismissAll: jest.fn() },
   useSegments: () => [],
 }));
-jest.mock('../../design/haptics', () => ({ haptic: jest.fn() }));
+jest.mock('../../design/haptics', () => ({
+  ...jest.requireActual('../../design/haptics'),
+  haptic: jest.fn(),
+}));
 
 const routes = TABS.map((t) => ({ key: `key-${t.name}`, name: t.name }));
 const at = (name: string) => ({ index: routes.findIndex((r) => r.name === name), routes });

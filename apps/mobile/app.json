@@ -7,7 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": ["passbook", "billionaire"],
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#000814",
+    "backgroundColor": "#0B0B0D",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.reddyai.manaclaude"
@@ -26,7 +26,7 @@
       "output": "single",
       "bundler": "metro",
       "favicon": "./assets/images/favicon.png",
-      "themeColor": "#000814",
+      "themeColor": "#0B0B0D",
       "description": "Personal finance: accounts, spending, budgets and net worth.",
       "name": "Passbook",
       "shortName": "Passbook"
@@ -37,7 +37,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#000814",
+          "backgroundColor": "#0B0B0D",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }

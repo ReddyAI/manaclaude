@@ -31,6 +31,7 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedStyle: (fn: () => object) => fn(),
     useDerivedValue: (fn: () => unknown) => sharedValue(fn()),
     withTiming: <T>(v: T) => v,
+    withSequence: <T>(...steps: T[]) => steps.at(-1),
     withSpring: <T>(v: T) => v,
     withDelay: <T>(_d: number, v: T) => v,
     // Tests never wait for a drawing or a leaving animation.

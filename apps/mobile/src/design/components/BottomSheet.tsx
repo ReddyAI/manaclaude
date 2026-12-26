@@ -30,7 +30,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { LayerOverlay, useSheetLayer } from '../reach';
+import { backOnCover, LayerOverlay, useSheetLayer } from '../reach';
 import { breakpoints } from '../themes';
 import { IconButton } from './Button';
 import { Text } from './Text';
@@ -133,7 +133,7 @@ export function BottomSheet({
       transparent
       visible
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={() => (backOnCover() ?? onClose)()}
       statusBarTranslucent
       navigationBarTranslucent
     >

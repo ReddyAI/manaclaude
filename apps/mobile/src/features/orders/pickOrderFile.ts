@@ -1,5 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
+import { expectBack } from '../lock/trip';
 
 /** Largest order file read on the phone. Years of Amazon orders fit well under this. */
 export const ORDER_FILE_MAX_BYTES = 30 * 1024 * 1024;
@@ -9,6 +10,7 @@ export const ORDER_FILE_MAX_BYTES = 30 * 1024 * 1024;
  * on the device. null when cancelled; `{ error }` when the file can't be used.
  */
 export async function pickOrderFile(): Promise<{ text: string } | { error: string } | null> {
+  expectBack();
   const res = await DocumentPicker.getDocumentAsync({
     type: ['text/csv', 'text/comma-separated-values', 'text/plain', '*/*'],
     copyToCacheDirectory: true,

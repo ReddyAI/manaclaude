@@ -13,6 +13,7 @@ import { api, errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useFinance } from '../../data/store';
 import { openOutside } from '../../navigation/outside';
+import { ScrollingSection } from './ScrollingSection';
 import { connectionsLine, nightlyLine, ratesLine, type StatusLine } from './statusText';
 import { BUILD_COMMIT, checkUpdates, shortSha, type Unknown, type UpdateCheck } from './updates';
 
@@ -228,6 +229,8 @@ export function StatusScreen() {
           />
         </HStack>
       ) : null}
+
+      <ScrollingSection />
     </Screen>
   );
 }

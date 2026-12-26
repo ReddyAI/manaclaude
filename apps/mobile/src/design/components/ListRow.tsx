@@ -98,7 +98,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.space.md,
     paddingHorizontal: theme.space.lg,
     paddingVertical: dense ? theme.space.xs : theme.space.sm,
-    backgroundColor: selected ? theme.colors.accentMuted : 'transparent',
+    backgroundColor: selected ? theme.colors.tabPill : 'transparent',
   }),
   leading: (dimmed: boolean) => ({
     alignItems: 'center',

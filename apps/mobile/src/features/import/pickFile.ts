@@ -1,8 +1,10 @@
 import * as DocumentPicker from 'expo-document-picker';
+import { expectBack } from '../lock/trip';
 import { mimeFor, type PickedFile } from './importApi';
 
 /** Opens the system file picker for one statement file. null when cancelled. */
 export async function pickStatementFile(): Promise<PickedFile | null> {
+  expectBack();
   const res = await DocumentPicker.getDocumentAsync({
     type: [
       'text/csv',

@@ -2,6 +2,7 @@ import type { ImportRecord } from '@manaclaude/shared';
 import { Directory, File, Paths } from 'expo-file-system';
 import { BackendError, supersededError } from '../../data/backend/client';
 import { getBackendConfig } from '../../data/backend/config';
+import { expectBack } from '../lock/trip';
 import { fileErrorText, vaultFileRequest } from './vaultApi';
 import { mimeOf, safeFileName } from './vaultFiles';
 
@@ -80,6 +81,7 @@ export async function openStoredFile(
     clearOpenedFiles();
     return 'no_app';
   }
+  expectBack();
   await File.preview(file, { mimeType, title: record.fileName });
   return 'opened';
 }

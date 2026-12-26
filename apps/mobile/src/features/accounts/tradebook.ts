@@ -8,6 +8,7 @@ import type {
 import { api, BackendError } from '../../data/backend/client';
 import { fileForm } from '../../data/backend/upload';
 import type { PickedFile } from '../import/importApi';
+import { expectBack } from '../lock/trip';
 
 /**
  * Past Zerodha equity trades from a Zerodha Console tradebook CSV
@@ -76,6 +77,7 @@ export function tradebookCounts(r: ZerodhaTradebookResult): string {
 
 /** Opens the file picker for a tradebook CSV. null when cancelled; a string when the file is too large. */
 export async function pickTradebookFile(): Promise<PickedFile | string | null> {
+  expectBack();
   const res = await DocumentPicker.getDocumentAsync({
     type: ['text/csv', 'text/comma-separated-values', 'text/plain', '*/*'],
     copyToCacheDirectory: true,

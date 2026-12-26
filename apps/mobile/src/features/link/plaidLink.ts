@@ -1,4 +1,5 @@
 import { createPlaidLinkSession } from 'react-native-plaid-link-sdk';
+import { expectBack } from '../lock/trip';
 
 /**
  * Plaid Link on Android through react-native-plaid-link-sdk (v13 sessions).
@@ -8,6 +9,8 @@ import { createPlaidLinkSession } from 'react-native-plaid-link-sdk';
 export function openPlaidLink(
   linkToken: string,
 ): Promise<{ publicToken: string; institutionName: string | null } | null> {
+  // A bank's own page can open in the browser on the way.
+  expectBack();
   return new Promise((resolve, reject) => {
     createPlaidLinkSession({
       token: linkToken,

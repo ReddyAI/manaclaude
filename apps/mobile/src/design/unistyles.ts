@@ -17,7 +17,7 @@ StyleSheet.configure({
   breakpoints,
   settings: {
     // The saved look replaces this before anything is drawn (see data/appearance.ts).
-    initialTheme: 'midnight-dark',
+    initialTheme: 'graphite-dark',
   },
 });
 

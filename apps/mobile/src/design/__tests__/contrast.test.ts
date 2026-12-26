@@ -87,6 +87,14 @@ describe.each(Object.values(themes).map((t) => [t.name, t] as const))('%s', (_na
     }
   });
 
+  // In the list of settings beside the open page, and while several transactions are picked.
+  it.each(['text', 'textMuted', 'income'] as const)('%s on a picked row', (key) => {
+    for (const bg of [c.canvas, c.surface]) {
+      const row = over(parse(c.tabPill), onCanvas(bg));
+      expect(contrast(c[key], hex(row))).toBeGreaterThanOrEqual(AA);
+    }
+  });
+
   it('the chosen half of a switch stands out from its track, also in a pop-up', () => {
     for (const [name, bg] of Object.entries(surfaces)) {
       const track = over(parse(c.fill), onCanvas(bg));

@@ -24,7 +24,10 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => ({ width: mockWidth, height: 800, scale: 1, fontScale: 1 }),
 }));
-jest.mock('../../design/haptics', () => ({ haptic: jest.fn() }));
+jest.mock('../../design/haptics', () => ({
+  ...jest.requireActual('../../design/haptics'),
+  haptic: jest.fn(),
+}));
 
 const mocked = router as unknown as Record<'dismissAll' | 'dismissTo' | 'navigate', jest.Mock>;
 const labels = (segments: string[]) => crumbsFor(segments).map((c) => c.label);

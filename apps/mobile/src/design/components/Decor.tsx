@@ -159,7 +159,7 @@ const styles = StyleSheet.create((theme) => ({
         ? theme.colors.pendingMuted
         : tone === 'danger'
           ? theme.colors.dangerMuted
-          : theme.colors.accentMuted,
+          : theme.colors.fill,
   }),
   bannerBody: { flex: 1, gap: theme.space.xxs },
 }));

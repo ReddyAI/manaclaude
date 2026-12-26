@@ -170,7 +170,7 @@ function publicUrl(env: Env): string {
 function page(c: C, status: 200 | 400, title: string, text: string): Response {
   const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
   return c.html(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Passbook</title></head><body style="margin:0;padding:32px 20px;font-family:system-ui,sans-serif;background:#000814;color:#e6edf7"><h1 style="font-size:22px;margin:0 0 12px">${esc(title)}</h1><p style="font-size:16px;line-height:1.5;margin:0;color:#a9b4c7">${esc(text)}</p></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Passbook</title></head><body style="margin:0;padding:32px 20px;font-family:system-ui,sans-serif;background:#0b0b0d;color:#f2f2f3"><h1 style="font-size:22px;margin:0 0 12px">${esc(title)}</h1><p style="font-size:16px;line-height:1.5;margin:0;color:#a8a8ad">${esc(text)}</p></body></html>`,
     status,
     { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
   );

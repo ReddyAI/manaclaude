@@ -23,8 +23,8 @@ function page(opts: {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connect to Passbook</title>
 <style>
-:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#14171c;--muted:#5b6370;--accent:#2457d6;--danger:#b42318;--line:#d9dde3}
-@media (prefers-color-scheme:dark){:root{--bg:#000814;--card:#0b1424;--text:#e6e8eb;--muted:#9aa3b2;--accent:#6c9bff;--danger:#ff8a80;--line:#1f2b40}}
+:root{color-scheme:light dark;--bg:#f5f5f7;--card:#fff;--text:#17171a;--muted:#62626a;--accent:#1659d6;--danger:#b42318;--line:#dcdce0}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b0d;--card:#18181b;--text:#f2f2f3;--muted:#a8a8ad;--accent:#5e9eff;--danger:#ff8a80;--line:#2f2f34}}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
 main{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px;max-width:420px;width:100%}
 h1{font-size:20px;margin:0 0 8px}p{margin:0 0 16px;color:var(--muted)}label{display:block;font-weight:600;margin-bottom:6px}

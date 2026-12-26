@@ -20,6 +20,23 @@ describe('Settings', () => {
     expect(getSettings().look).toBe('warm');
   });
 
+  it("changes the colours of the look that has several, and starts with graphite's", async () => {
+    await render(<SettingsScreen />);
+    expect(screen.getByTestId('palette-graphite').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    await fireEvent.press(screen.getByTestId('palette-teal'));
+    expect(getSettings().palette).toBe('teal');
+    expect(screen.getByTestId('palette-teal').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    await fireEvent.press(screen.getByTestId('look-warm'));
+    expect(screen.queryByTestId('palette-teal')).toBeNull();
+    // Still there when you come back to it.
+    await fireEvent.press(screen.getByTestId('look-midnight'));
+    expect(getSettings().palette).toBe('teal');
+  });
+
   it('turns haptics off', async () => {
     await render(<SettingsScreen />);
     await fireEvent.press(screen.getByTestId('switch-haptics'));
