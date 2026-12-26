@@ -37,10 +37,10 @@ function isFresh(): boolean {
 
 /** The next thing to do, done. False when there is nothing left. */
 export function keepSharing(): boolean {
-  const { sharing = NO_SHARING, moneyPolicies } = getSettings();
+  const { sharing = NO_SHARING, moneyPolicies, cardRewards } = getSettings();
   const data = getFinance();
   if (!data.tags.some((t) => isPersonTag(t.id)) || !isFresh()) return false;
-  const lookups = buildLookups(data, moneyPolicies);
+  const lookups = buildLookups(data, moneyPolicies, cardRewards);
 
   const { shares, done } = sharesToMake(
     data.transactions,

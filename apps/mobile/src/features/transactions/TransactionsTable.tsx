@@ -152,7 +152,7 @@ const TableRow = memo(function TableRow({
       <View style={[styles.cell(widths.category), styles.nameCell]}>
         {transfer ? null : (
           <Icon
-            name={neutral ? 'users' : (category?.icon ?? 'circle')}
+            name={neutral ? (row.icon ?? 'users') : (category?.icon ?? 'circle')}
             size="xs"
             color={theme.colors.category[(neutral ? person?.color : category?.color) ?? 'c12']}
           />

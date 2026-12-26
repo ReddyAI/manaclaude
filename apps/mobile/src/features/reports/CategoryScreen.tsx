@@ -126,10 +126,12 @@ export function CategoryScreen() {
       side,
       currency,
     });
-    return list.length > 0 ? { ...dates, list } : null;
+    // What the report counted, so a purchase that money came back for is here at what it cost.
+    const total = countedTransactions(data, lookups.treatment, { ...dates, currency })
+      .filter((c) => c.side === side && (c.txn.categoryId ?? UNCATEGORIZED) === categoryId)
+      .reduce((s, c) => s + c.amount, 0);
+    return list.length > 0 ? { ...dates, list, total } : null;
   }, [data, lookups, reportFrom, reportTo, categoryId, side, currency]);
-  const total = (list: readonly Transaction[]) =>
-    list.reduce((s, t) => s + (display.convert(t.amount, t.currency, currency, t.date) ?? 0), 0);
 
   const shops = useMemo(() => {
     const counted = countedTransactions(data, lookups.treatment, { ...around, currency }).filter(
@@ -315,7 +317,7 @@ export function CategoryScreen() {
                 leading={<IconBadge icon="calendar" color="c12" />}
                 trailing={
                   <MoneyText
-                    amount={side === 'income' ? total(report.list) : -total(report.list)}
+                    amount={report.total}
                     currency={currency}
                     format={{ cents: 'never' }}
                   />

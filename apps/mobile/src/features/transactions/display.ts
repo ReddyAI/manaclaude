@@ -1,7 +1,9 @@
 import {
   ACTIVE_TRANSFER_LINK_STATUSES,
+  cameBack,
   formatDayHeader,
   formatMoney,
+  formatShortDate,
   personOn,
   type Id,
   type LocalDate,
@@ -41,6 +43,8 @@ export interface TransactionListRow {
   person?: Tag;
   /** Not your spending or income, so the amount has no colour. */
   neutral?: boolean;
+  /** Of a neutral row that is about no other person. */
+  icon?: 'undo-2' | 'hand-coins';
 }
 
 export type TransactionListItem =
@@ -118,6 +122,60 @@ export function categoryTarget(txn: Transaction, lookups: Lookups): Transaction 
   return txn.isSplitParent ? ownPart(txn, lookups) : txn;
 }
 
+/** The purchase that a whole entry came back for, if it is here. */
+export function moneyBackPurchase(
+  txn: Transaction,
+  lookups: Pick<Lookups, 'moneyBack' | 'transactionsById'>,
+): Transaction | undefined {
+  const id = lookups.moneyBack.byCredit.get(txn.id)?.purchaseId;
+  return id ? lookups.transactionsById.get(id) : undefined;
+}
+
+/** What a purchase came to for you, after what came back for it. */
+export interface Cost {
+  /** With the sign of the purchase. */
+  amount: MinorUnits;
+  /** Offers and refunds: your part of them on a shared purchase. */
+  back: MinorUnits;
+  /** Still to come, whole. */
+  expected: MinorUnits;
+  /** What the card will pay, about. */
+  cashBack: MinorUnits;
+  /** Cash back is switched on, so it is off the amount too. */
+  lessCashBack: boolean;
+}
+
+export function costOf(
+  txn: Transaction,
+  lookups: Pick<Lookups, 'moneyBack' | 'shared' | 'treatment'>,
+): Cost {
+  const { moneyBack, treatment } = lookups;
+  const { back: whole, expected } = cameBack(txn.id, moneyBack);
+  const mine = lookups.shared.purchases.get(txn.id)?.mine;
+  const back = mine ? mine.reduce((sum, t) => sum + (moneyBack.back.get(t.id) ?? 0), 0) : whole;
+  const cashBack = moneyBack.cashBack.get(txn.id) ?? 0;
+  const lessCashBack = cashBack > 0 && treatment.policies.cashBack === 'reduce_category';
+  const paid = mine ? mine.reduce((sum, t) => sum + t.amount, 0) : txn.amount;
+  return {
+    amount: paid + back + (lessCashBack ? cashBack : 0),
+    back,
+    expected,
+    cashBack,
+    lessCashBack,
+  };
+}
+
+/** "$60.00, $10.00 back", as it stands beside what the purchase cost. */
+function backText(txn: Transaction, cost: Cost, first?: string): string | undefined {
+  const money = (n: MinorUnits) => formatMoney(Math.abs(n), txn.currency);
+  const parts = [
+    ...(cost.back > 0 ? [`${money(cost.back)} back`] : []),
+    ...(cost.lessCashBack ? [`about ${money(cost.cashBack)} cash back`] : []),
+    ...(cost.expected > 0 ? [`${money(cost.expected)} back expected`] : []),
+  ];
+  return parts.length > 0 ? [...(first ? [first] : []), ...parts].join(', ') : undefined;
+}
+
 /** What a row says about a purchase shared with others, and which part of it is shown. */
 function describeShared(
   shared: SharedPurchase,
@@ -186,6 +244,7 @@ export function describeTransaction(
     row.neutral = true;
   } else if (shared) Object.assign(row, describeShared(shared, lookups, own));
   else if (txn.isSplitParent) row.about = 'Split';
+  if (!part && !person) describeMoneyBack(row, lookups, own);
 
   const categoryId = row.part ? row.part.categoryId : txn.categoryId;
   const category = categoryId ? lookups.categoriesById.get(categoryId) : undefined;
@@ -201,6 +260,33 @@ export function describeTransaction(
   return row;
 }
 
+/** Says on the row what came back for a purchase, or what an entry came back for. */
+function describeMoneyBack(row: TransactionListRow, lookups: Lookups, own: boolean): void {
+  const { txn } = row;
+  const { byCredit, byPurchase, cashBack } = lookups.moneyBack;
+  if (txn.amount > 0) {
+    const settled = byCredit.get(txn.id);
+    if (!settled) return;
+    const purchase = moneyBackPurchase(txn, lookups);
+    if (settled.purchaseId !== null && !purchase) return;
+    row.about = purchase
+      ? `Back for ${purchase.name}, ${formatShortDate(purchase.date)}`
+      : 'Cash back you took out';
+    row.neutral = true;
+    row.icon = purchase ? 'undo-2' : 'hand-coins';
+    return;
+  }
+  if (!byPurchase.has(txn.id) && !cashBack.has(txn.id)) return;
+  const cost = costOf(txn, lookups);
+  // An account's own list has to add up to its balance.
+  if (own || cost.amount === (row.part?.amount ?? txn.amount)) {
+    row.about = [row.about, backText(txn, cost)].filter(Boolean).join(' · ') || undefined;
+    return;
+  }
+  row.about = backText(txn, cost, row.about ?? formatMoney(Math.abs(txn.amount), txn.currency));
+  row.part = { amount: cost.amount, categoryId: row.part ? row.part.categoryId : txn.categoryId };
+}
+
 /** Lists describe every row again after a change; most of them say the same as before. */
 export function sameRow(a: TransactionListRow, b: TransactionListRow): boolean {
   return (
@@ -211,6 +297,7 @@ export function sameRow(a: TransactionListRow, b: TransactionListRow): boolean {
     a.part?.amount === b.part?.amount &&
     a.part?.categoryId === b.part?.categoryId &&
     a.about === b.about &&
+    a.icon === b.icon &&
     a.person === b.person
   );
 }

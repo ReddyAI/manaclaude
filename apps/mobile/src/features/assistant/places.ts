@@ -43,7 +43,7 @@ export const PLACES: readonly Place[] = [
     'transactions',
     '/transactions',
     ['Transactions', 'purchases', 'spending list'],
-    'every transaction, with search, filters and changes to many at once',
+    'every transaction, with search, filters and changes to many at once; a purchase opens with money back expected, sharing and splitting',
     { via: 'tab-transactions' },
   ),
   page(
@@ -103,7 +103,7 @@ export const PLACES: readonly Place[] = [
     'accounts',
     '/accounts',
     ['Accounts', 'balances'],
-    'accounts and balances; the plus connects or adds one',
+    "accounts and balances; the plus connects or adds one, and a credit card's page has its cash back rates",
     { via: 'tab-accounts' },
   ),
   page('networth', '/networth', ['Net worth'], 'what is owned and owed, over time', {

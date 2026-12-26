@@ -71,6 +71,7 @@ describe('Settings', () => {
       investmentContributions: 'exclude',
       loanPrincipal: 'exclude',
       refunds: 'reduce_category',
+      cashBack: 'leave_out',
       categoryFloor: 'none',
       pendingTransactions: 'include',
     });

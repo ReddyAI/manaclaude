@@ -28,6 +28,7 @@ Change the model only by adding things (a field, a type, a union member). Don't 
 | BalanceSnapshot                                                         | `account.ts`                     | Balance history for net worth charts.                                                                                                                                                                                                                                                                                                                   |
 | Transaction                                                             | `transaction.ts`                 | `kind` (regular, transfer, card_payment, loan_payment, investment_contribution), `transferLinkId`, `receiptId`, `aiCategoryConfidence` 0 to 1, `reviewed`, `userEditedFields`, provider identity (`source`, `externalId`, `pendingExternalId`), import identity (`importFingerprint`).                                                                  |
 | TransferLink                                                            | `transaction.ts`                 | Both sides of a transfer with both amounts and `impliedRate`. Status `auto`, `suggested`, `confirmed`, `rejected`. Only `auto` and `confirmed` hide the pair from spending and income.                                                                                                                                                                  |
+| MoneyBack                                                               | `moneyBack.ts`                   | Ties money that came in to the purchase it is for: a card offer, a refund or cash back. Status `expected`, `auto`, `suggested`, `confirmed`, `rejected`.                                                                                                                                                                                                |
 | SplitRequest / SplitLineInput                                           | `transaction.ts`                 | Split children are transactions with `splitParentId`; the parent gets `isSplitParent` and is left out of reports.                                                                                                                                                                                                                                       |
 | Merchant                                                                | `transaction.ts`                 | Clean name, default category, raw aliases.                                                                                                                                                                                                                                                                                                              |
 | Category, CategoryGroup, Tag                                            | `category.ts`                    | `kind` expense, income or transfer. Icons are keys the app maps to Lucide icons.                                                                                                                                                                                                                                                                        |
@@ -48,10 +49,22 @@ Change the model only by adding things (a field, a type, a union member). Don't 
 - Transfers between own accounts, credit card payments and brokerage/retirement contributions are not spending or income.
 - Loan payments are split: principal (`kind: 'loan_payment'`) is excluded, interest (a regular line in an interest category) is spending.
 - A refund (money in, expense category) reduces that category in the month it posts. A category can go negative (`categoryFloor: 'none'`).
+- Money that is tied to a purchase (see "What a purchase really cost") lowers the purchase's category in the purchase's month, and is never income.
 - Pending transactions count until they post.
 - Spending reports convert each transaction with the rate on its date; balances use the latest rate; a linked cross-currency transfer keeps its own rate.
 
 Each option has an alternative value so Settings can change it later; tests cover both.
+
+## What a purchase really cost
+
+The card takes the whole price, and the offer, the refund or the cash back comes later as an entry of its own. A `MoneyBack` row (`packages/shared/src/model/moneyBack.ts`) ties the two together.
+
+- `purchaseId` and `creditId` are whole entries, never lines of a split. A purchase can have several rows, an entry that came in belongs to one purchase. Status: `expected` (you said it will come, no `creditId` yet), then the ones of a `TransferLink`.
+- A row without a purchase says what the entry is instead: `kind: 'cash_back'` and `confirmed` is cash back taken out of the card, `rejected` is "for no purchase", so nobody asks about it again.
+- `countsUnder` in `policy/treatment.ts` is the one place that says which day, category and amount an entry counts under. Whatever adds up by month or category goes through it, next to `reportTreatment`. A list that is cut by month or category first takes the credits along with `withMoneyBack`.
+- On a split purchase the money comes off your biggest line; a refund that is split itself comes off the lines with the same category. On a shared purchase a refund is divided like the purchase, while offers and cash back stay with the owner of the card.
+- `planMoneyBack` in `policy/moneyBack.ts` does the matching: the same card, up to 120 days after the purchase, all credits together not above it, and the shop's name in the text or money you said would come. One clear match is linked, several become `suggested`. The Worker runs it after the transfer matcher (`backend/src/services/money-back.ts`).
+- `Settings.cardRewards` holds what a card pays back, typed in on its page. `estimateCashBack` works out about what each purchase earns from the day the rates were set. It is only shown, unless `moneyPolicies.cashBack` is `reduce_category`.
 
 ## Shop orders
 

@@ -1,5 +1,6 @@
 import {
   convertAmount,
+  countsUnder,
   monthOf,
   reportTreatment,
   UNCATEGORIZED,
@@ -38,16 +39,17 @@ export function monthSums(
     for (const txn of data.transactions) {
       const { kind } = reportTreatment(txn, ctx);
       if (kind === 'excluded') continue;
-      const converted = convertAmount(txn.amount, txn.currency, currency, data.fxRates, {
+      const at = countsUnder(txn, ctx);
+      const converted = convertAmount(at.amount, txn.currency, currency, data.fxRates, {
         mode: 'on',
-        date: txn.date,
+        date: at.date,
       });
       if (converted === null) continue;
-      const month = monthOf(txn.date);
+      const month = monthOf(at.date);
       months.add(month);
       let sums = by[kind].get(month);
       if (!sums) by[kind].set(month, (sums = new Map()));
-      const id = txn.categoryId ?? UNCATEGORIZED;
+      const id = at.categoryId ?? UNCATEGORIZED;
       sums.set(id, (sums.get(id) ?? 0) + (kind === 'spending' ? -converted : converted));
     }
     // A category whose refunds outweigh its purchases counts as nothing under that rule.

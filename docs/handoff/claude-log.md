@@ -2180,3 +2180,34 @@ The next round on the same branch, `claude/assistant-honest-and-usd-first`. Sank
 - When it isn't known whether Claude is connected (no answer within 3 seconds), Claude opens as before.
 - When accounts are shown in their own currency, the button says "Per account", and a tap goes to USD.
 - A page turns past the middle or with a flick. A page that isn't built yet is built when the swipe begins.
+
+## 2026-12-26: Part 11, what a purchase really cost
+
+On the same branch. Sankar wants one release and one install with all twelve parts, so parts 11 and 12 were built one after the other, each in commits of its own. A total that looks wrong can then be traced to one of them.
+
+### What there is
+
+- Money that came in is tied to the purchase it is for (`MoneyBack`, migration 0027): a card offer, a refund or cash back. The purchase then counts for what it cost, under its own category in its own month, and the money is no income. The list shows $50.00 with "$60.00, $10.00 back" under it. The account's own list keeps both amounts, so it still adds up to the balance.
+- The Worker looks for pairs after each sync and import. One clear match is linked by itself. With several, the review list and Home ask "Which purchase is this $10.00 for?" with the likely ones, "It's cash back" and "None of these". Any entry that came in can be tied by hand too, with a search.
+- "Money back" on a purchase notes an offer that will come. It counts once it is there. After 30 days without it there is an alert, "Money still to come".
+- A credit card's page has its cash back: a rate by category with a yearly limit, and one for the rest. A purchase shows "About $1.80 cash back", and the card shows about how much has gathered and what was taken out.
+- "Take cash back off spending" under Settings, "How money counts", is off.
+- Claude can do the same through the connector: `link_money_back` and `expect_money_back`.
+
+### How the totals are kept right
+
+`countsUnder` in `packages/shared/src/policy/treatment.ts` says which day, category and amount an entry counts under. Reports, budgets, recaps, the plan for the month, day totals, list totals, the category page, the assistant's lookups and the connector all use it. `moneyBackTotals.test.ts` in the app and `money-back.test.ts` on the Worker compare all of those places for two sets of data: $10.00 back on a $60.00 purchase of the month before, and a purchase that simply cost $50.00. They have to be the same, also for a split purchase and with the zero floor on.
+
+### Defaults picked
+
+- A match is clear when the shop's name is in the credit's text, when you said the money would come, or when a refund is exactly the price of one purchase. Everything else is a question, and only for entries of the last 60 days that weren't reviewed.
+- Money back on a split purchase comes off your biggest line. A refund that is split itself comes off the lines of the same category.
+- A refund of a purchase you shared is divided like the purchase when it is at most 30 days old. Offers and cash back stay with the owner of the card.
+- Cash back is worked out from the day the rates were typed in, so the past doesn't change. A refund lowers it, an offer doesn't. The yearly limit counts from January 1.
+- "None of these" lets an entry count as it does today. A purchase left out of reports takes its money back along.
+- By hand, money can be tied to a purchase on another account in the same currency.
+- After a sync the matching runs only while the free plan's query budget allows it. The next sync catches up.
+
+### What isn't known
+
+- How each card company words an offer's credit. When the shop's name isn't in it, the question catches it.

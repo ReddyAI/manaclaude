@@ -110,7 +110,7 @@ async function swiped(times) {
   frames();
   const looks = [];
   for (let i = 0; i < times; i += 1) {
-    const [from, to] = i % 8 < 4 ? [0.8, 0.25] : [0.25, 0.8];
+    const [from, to] = i % 8 < 4 ? [0.88, 0.12] : [0.12, 0.88];
     slide(from, to, 180, title);
     await wait(900);
     looks.push(frames());

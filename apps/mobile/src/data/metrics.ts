@@ -2,6 +2,7 @@ import {
   addMonthsToMonth,
   classifyAccountType,
   convertAmount,
+  countsUnder,
   cumulativeDailySpending,
   daysInMonth,
   firstDayOfMonth,
@@ -168,14 +169,15 @@ export function transactionsWithoutRate(
   to: LocalDate,
   currency: CurrencyCode,
 ): Transaction[] {
-  return data.transactions.filter(
-    (t) =>
-      t.date >= from &&
-      t.date <= to &&
+  return data.transactions.filter((t) => {
+    const { date } = countsUnder(t, ctx);
+    return (
+      date >= from &&
+      date <= to &&
       reportTreatment(t, ctx).kind !== 'excluded' &&
-      convertAmount(t.amount, t.currency, currency, data.fxRates, { mode: 'on', date: t.date }) ===
-        null,
-  );
+      convertAmount(t.amount, t.currency, currency, data.fxRates, { mode: 'on', date }) === null
+    );
+  });
 }
 
 export interface MonthSpending {

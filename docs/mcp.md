@@ -37,6 +37,8 @@ Write tools are a separate group and are off by default:
 | `add_cash_transaction`   | Adds cash spending to the default cash account for that currency                                                                              |
 | `tag_transaction`        | Puts a tag on, or takes it off                                                                                                                |
 | `link_transfer`          | Links two transactions as a transfer between your accounts                                                                                    |
+| `link_money_back`        | Says which purchase an offer, refund or credit is for, or that it is cash back or for none; also undoes that                                  |
+| `expect_money_back`      | Notes on a purchase that money will come back for it, such as a card offer                                                                    |
 | `split_transaction`      | Divides a purchase into 2 to 20 parts with a category each; one part can take what is left                                                    |
 | `undo_split`             | Puts a split or shared purchase back together                                                                                                 |
 | `add_person`             | Adds someone to share costs with                                                                                                              |
@@ -57,6 +59,7 @@ What to expect of them:
 - None of them deletes a transaction, bill, goal, category, person or rule. That happens in the app.
 - They follow the same rules as the app's own screens, so a purchase shared from Claude counts the way one shared in the app does. What they change counts as your own edit: no bank sync undoes it.
 - The tools that add cash or somebody else's purchase take a key. A request that is sent twice with the same key adds one entry.
+- A purchase that money came back for shows its `cost` and what `cameBack`, and an entry that came in says what it is `moneyBackFor`. The totals count the purchase at what it cost, in its own month, the same as the app.
 - Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents.
 - The last six read tools answer in short lines, the same ones the app's own Ask page gives its AI.
 

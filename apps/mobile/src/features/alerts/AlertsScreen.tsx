@@ -25,6 +25,7 @@ const KIND: Record<string, { label: string; tone: BadgeTone; amount: string }> =
   duplicate: { label: 'Possible duplicate', tone: 'pending', amount: 'Charged' },
   unusual: { label: 'Unusual charge', tone: 'spending', amount: 'Charged' },
   price_increase: { label: 'Price went up', tone: 'accent', amount: 'More than before' },
+  money_back: { label: 'Money still to come', tone: 'pending', amount: 'Expected' },
 };
 /** A type this version of the app does not know yet still shows, with the Worker's message. */
 const OTHER = { label: 'Alert', tone: 'neutral' as BadgeTone, amount: 'Amount' };

@@ -47,6 +47,7 @@ export const SERVER_SETTINGS = [
   'debtTerms',
   'debtPlan',
   'giftCardsInNetWorth',
+  'cardRewards',
   'sharing',
   'aiChoices',
   'palette',
@@ -78,21 +79,37 @@ const NEWER_SETTINGS: readonly ServerKey[] = [
   'sharing',
   'aiChoices',
   'palette',
+  'cardRewards',
 ];
+/** The same for the money policies: each is sent by itself, so the others still arrive. */
+const NEWER_POLICIES: readonly (keyof MoneyPolicies)[] = ['cashBack'];
+type RefusableKey = ServerKey | keyof MoneyPolicies;
 /** The fields each backend (by scope) refused in this session. */
-const refusedBy = new Map<string, Set<ServerKey>>();
+const refusedBy = new Map<string, Set<RefusableKey>>();
+
+const leaveOut = (from: object, keys: ReadonlySet<string>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(from).filter(([k]) => !keys.has(k)));
 
 function withoutRefused(patch: SettingsPatch, scope: string): SettingsPatch {
-  const out: Record<string, unknown> = { ...patch };
-  for (const key of refusedBy.get(scope) ?? []) delete out[key];
+  const refused = refusedBy.get(scope);
+  if (!refused) return patch;
+  const out: Record<string, unknown> = leaveOut(patch, refused);
+  if (patch.moneyPolicies) {
+    const policies = leaveOut(patch.moneyPolicies, refused);
+    if (Object.keys(policies).length > 0) out.moneyPolicies = policies;
+    else delete out.moneyPolicies;
+  }
   return out as SettingsPatch;
 }
 
 /** Which of the newer fields in a save this Worker does not take; none when that wasn't the trouble. */
-function refusedKeys(e: unknown, patch: SettingsPatch): ServerKey[] {
+function refusedKeys(e: unknown, patch: SettingsPatch): RefusableKey[] {
   if (!(e instanceof BackendError) || e.status !== 400 || !/unrecognized key/i.test(e.message))
     return [];
-  const sent = NEWER_SETTINGS.filter((k) => k in patch);
+  const sent: RefusableKey[] = [
+    ...NEWER_SETTINGS.filter((k) => k in patch),
+    ...NEWER_POLICIES.filter((k) => k in (patch.moneyPolicies ?? {})),
+  ];
   // `body: Unrecognized keys: "a", "b"`, or `a.b: Unrecognized key: "c"` for something inside a field.
   const inside = /^(\w+)[.:]/.exec(e.message)?.[1];
   const named = [...e.message.matchAll(/"([^"]+)"/g)].map((m) => m[1]);

@@ -1,13 +1,14 @@
 import {
   convertAmount,
   summarizeSpending,
+  withMoneyBack,
   type CurrencyCode,
   type FinanceDataset,
   type LocalDate,
   type MinorUnits,
   type Transaction,
-  type TreatmentContext,
 } from '@manaclaude/shared';
+import type { Lookups } from '../../data/selectors';
 
 export interface ViewSummary {
   /** Everything that left and arrived, transfers and all. Both without a sign. */
@@ -32,7 +33,7 @@ export interface ViewSummary {
 export function summarizeView(
   counted: readonly Transaction[],
   data: Pick<FinanceDataset, 'fxRates'>,
-  ctx: TreatmentContext,
+  { treatment: ctx, moneyBack }: Pick<Lookups, 'treatment' | 'moneyBack'>,
   currency: CurrencyCode,
 ): ViewSummary {
   const s: ViewSummary = {
@@ -71,7 +72,8 @@ export function summarizeView(
   s.net = s.in - s.out;
   s.average = s.count > 0 ? Math.round((s.in + s.out) / s.count) : 0;
   if (s.first !== null && s.last !== null) {
-    const report = summarizeSpending(counted, ctx, {
+    // Whenever it came back, it belongs to the purchases found here.
+    const report = summarizeSpending(withMoneyBack(counted, moneyBack.credits, ctx), ctx, {
       from: s.first,
       to: s.last,
       currency,

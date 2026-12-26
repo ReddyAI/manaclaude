@@ -15,8 +15,8 @@ import { useLookups } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { CurrencyChip } from '../currency/CurrencyChip';
-import { answerAsk } from '../sharing/actions';
 import { markAllReviewed, setReviewed } from './actions';
+import { answerReview } from './answerReview';
 import { buildReviewQueue, reviewGroups, type ReviewItem } from './reviewQueue';
 import { skipReview, useSkippedReviews } from './reviewSkips';
 import { SwipeableReviewRow } from './SwipeableReviewRow';
@@ -105,9 +105,7 @@ export function ReviewQueueList() {
               onReviewed={(i) => setReviewed(i.txn.id, true)}
               onSkip={(i) => skipReview(i.txn.id)}
               onOpen={(i) => setOpen(i.txn)}
-              onAnswer={(i) => {
-                if (i.ask) answerAsk(i.txn.id, i.ask);
-              }}
+              onAnswer={(i, choice) => answerReview(i.txn.id, i.ask, choice)}
             />
           )}
         />

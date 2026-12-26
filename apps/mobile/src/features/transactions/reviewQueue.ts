@@ -1,4 +1,6 @@
 import {
+  formatMoney,
+  formatShortDate,
   NO_SHARING,
   paybackFrom,
   personOn,
@@ -6,6 +8,7 @@ import {
   shopKey,
   shopsShared,
   whyNotShared,
+  type CreditAnswer,
   type Id,
   type ShareSplit,
   type Sharing,
@@ -35,9 +38,19 @@ export type ShareAsk =
   | { kind: 'share'; split: ShareSplit; text: string }
   | { kind: 'payback'; person: Id; text: string };
 
+/** Money came in, and several purchases could be what it is for. */
+export interface MoneyBackAsk {
+  kind: 'money_back';
+  text: string;
+  /** The likely purchases first, then that it is for none of them. */
+  choices: { key: string; label: string; answer: CreditAnswer }[];
+}
+
+export type ReviewAsk = ShareAsk | MoneyBackAsk;
+
 export interface ReviewItem extends TransactionListRow {
-  /** Asked under the row, with a button for yes. The check mark says no: it is yours alone. */
-  ask?: ShareAsk;
+  /** Asked under the row, with a button for each answer. The check mark says no, and nothing changes. */
+  ask?: ReviewAsk;
   /** 0 to 1. */
   confidence: number;
   /** Skipped in this session: sorted after everything that was not skipped. */
@@ -104,6 +117,32 @@ export function shareAsk(
   return { kind: 'share', split, text: `Shared with ${names} last time.` };
 }
 
+/** Purchases a question offers; the others are behind the transaction itself. */
+const CHOICES = 3;
+
+/** Which purchase money that came in is for, when the matcher found several or wasn't sure. */
+export function moneyBackAsk(txn: Transaction, lookups: Lookups): MoneyBackAsk | undefined {
+  if (txn.reviewed) return undefined;
+  const likely = (lookups.moneyBack.suggestions.get(txn.id) ?? []).flatMap((m) => {
+    const purchase = m.purchaseId && lookups.transactionsById.get(m.purchaseId);
+    return purchase ? [purchase] : [];
+  });
+  if (likely.length === 0) return undefined;
+  return {
+    kind: 'money_back',
+    text: `Which purchase is this ${formatMoney(txn.amount, txn.currency)} for?`,
+    choices: [
+      ...likely.slice(0, CHOICES).map((p) => ({
+        key: p.id,
+        label: `${p.name}, ${formatShortDate(p.date)}, ${formatMoney(-p.amount, p.currency)}`,
+        answer: { purchaseId: p.id },
+      })),
+      { key: 'cash-back', label: "It's cash back", answer: { as: 'cash_back' as const } },
+      { key: 'none', label: 'None of these', answer: { as: 'none' as const } },
+    ],
+  };
+}
+
 /**
  * Questions first, then the lowest confidence; ties go to the newest, then to
  * the id so the order never jumps around. Skipped items follow, in the order
@@ -123,7 +162,7 @@ export function buildReviewQueue(
       ...describeTransaction(txn, lookups),
       confidence: reviewConfidence(txn, lookups),
       skipped: skippedOrder.has(txn.id),
-      ask: shareAsk(txn, transactions, lookups, sharing),
+      ask: shareAsk(txn, transactions, lookups, sharing) ?? moneyBackAsk(txn, lookups),
     });
   }
   const rank = (i: ReviewItem) => (i.ask ? -1 : i.confidence);

@@ -36,7 +36,8 @@ export function MoneyPoliciesSection() {
   const set = (patch: Partial<MoneyPolicies>) =>
     updateSettings({ moneyPolicies: { ...policies, ...patch } });
   const isDefault = (Object.keys(DEFAULT_MONEY_POLICIES) as (keyof MoneyPolicies)[]).every(
-    (k) => policies[k] === DEFAULT_MONEY_POLICIES[k],
+    // A backend from before a policy was added doesn't send it.
+    (k) => (policies[k] ?? DEFAULT_MONEY_POLICIES[k]) === DEFAULT_MONEY_POLICIES[k],
   );
   return (
     <SettingsGroup title="How money counts">
@@ -62,6 +63,17 @@ export function MoneyPoliciesSection() {
             value={policies.refunds === 'reduce_category'}
             onValueChange={(v) => set({ refunds: v ? 'reduce_category' : 'count_as_income' })}
             accessibilityLabel="Refunds reduce their category"
+          />
+        }
+      />
+      <SettingsRow
+        label="Take cash back off spending"
+        description="A purchase then counts for less by the rates on its card's page. Off: cash back is only shown"
+        control={
+          <Switch
+            value={policies.cashBack === 'reduce_category'}
+            onValueChange={(v) => set({ cashBack: v ? 'reduce_category' : 'leave_out' })}
+            accessibilityLabel="Take cash back off spending"
           />
         }
       />

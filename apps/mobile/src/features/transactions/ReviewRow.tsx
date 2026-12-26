@@ -1,20 +1,21 @@
 import { View } from 'react-native';
-import type { Transaction } from '@manaclaude/shared';
+import type { CreditAnswer, Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button, IconButton } from '../../design/components/Button';
+import { HStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
 import type { Lookups } from '../../data/selectors';
 import { ConfidencePill } from './ConfidencePill';
 import type { ReviewItem } from './reviewQueue';
 import { TransactionRow } from './TransactionRow';
 
-/** What the button under a question says. */
+/** What the button under a question with one answer says. */
 export const ASK_LABEL = { share: 'Share again', payback: 'Yes' } as const;
 
 /**
  * A transaction waiting for review, on Home and in the queue: tap the row to
- * change something, tap the check to say it is right. A question about shared
- * costs is under it, with one button.
+ * change something, tap the check to say it is right. A question is under it,
+ * with a button for each answer.
  */
 export function ReviewRow({
   item,
@@ -28,8 +29,8 @@ export function ReviewRow({
   lookups: Lookups;
   onOpen: (txn: Transaction) => void;
   onCheck: () => void;
-  /** Yes to the question under it. */
-  onAnswer: () => void;
+  /** An answer to the question under it: yes, or one of its choices. */
+  onAnswer: (choice?: CreditAnswer) => void;
   /** Of the check button. */
   testID: string;
 }) {
@@ -57,6 +58,30 @@ export function ReviewRow({
     </View>
   );
   if (!ask) return row;
+  if (ask.kind === 'money_back')
+    return (
+      <View>
+        {row}
+        <View style={[styles.ask, styles.choices]}>
+          <Text variant="caption" tone="muted">
+            {ask.text}
+          </Text>
+          <HStack gap="xs" wrap>
+            {ask.choices.map((c) => (
+              <Button
+                key={c.key}
+                label={c.label}
+                variant="secondary"
+                size="sm"
+                accessibilityLabel={`${ask.text} ${c.label}`}
+                onPress={() => onAnswer(c.answer)}
+                testID={`${testID}-answer-${c.key}`}
+              />
+            ))}
+          </HStack>
+        </View>
+      </View>
+    );
   return (
     <View>
       {row}
@@ -69,7 +94,7 @@ export function ReviewRow({
           variant="secondary"
           size="sm"
           accessibilityLabel={`${ask.text} ${ASK_LABEL[ask.kind]}`}
-          onPress={onAnswer}
+          onPress={() => onAnswer()}
           testID={`${testID}-answer`}
         />
       </View>
@@ -91,4 +116,5 @@ const styles = StyleSheet.create((theme) => ({
     paddingBottom: theme.space.sm,
   },
   askText: { flex: 1 },
+  choices: { flexDirection: 'column', alignItems: 'flex-start' },
 }));
