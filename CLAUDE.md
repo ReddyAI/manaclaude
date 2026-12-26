@@ -2,6 +2,8 @@
 
 Read this first in every session. The full brief is [docs/project-brief.md](docs/project-brief.md) and the requirements addendum is [docs/requirements-addendum.md](docs/requirements-addendum.md). Both are Sankar's words, saved unchanged; don't edit them.
 
+Then read the newest entries in [docs/handoff/claude-log.md](docs/handoff/claude-log.md), in every session and before you change anything. They are at the bottom of the file, and say what was built last, what Sankar decided and what still waits.
+
 ## The project in short
 
 A personal finance app for Sankar's own use. Claude writes all the code; Sankar says what they want and does not code.

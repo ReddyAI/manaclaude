@@ -2113,3 +2113,12 @@ Android 16 with a 120 Hz screen, on GitHub's machines (run 51927065565). "Before
 - The lock is for the Android app only for now. In a browser, whoever can open the computer can open Passbook.
 - Warm and Compact keep their own colours.
 - On a phone where the motor can't play the strongest version, the app starts with the best one it can.
+
+## 2026-12-26: Every session reads this log, and no folder is Codex's alone
+
+Sankar asked for both corrections. Only `CLAUDE.md`, `AGENTS.md` and this log changed.
+
+- `CLAUDE.md` tells every session, right at the top, to read the newest entries in this log before it changes anything. Until now it named only `next-steps.md`.
+- `AGENTS.md` said in two places that Codex owns `backend/` and `connectors/`. It now says that Claude works on both, as well as on `apps/mobile/`. Sankar had lifted that split on 2026-12-25.
+- The sentence about adding types from Codex's contract stays, for routes that Codex writes.
+- Left as they were in `AGENTS.md`, because Sankar didn't name them: "Screens are built only on merged routes", the requests under "For Codex", and the explicit authorization for `packages/shared/`, root configuration and workflows. The first two were written for the old split.
