@@ -2062,3 +2062,15 @@ Sankar would rather speak to the AI than type, and asked for the phone's own spe
 
 - The first try on Sankar's phone. The tests play the part of the recognizer, so nothing here has heard a real voice. When it fails on the phone, the message under the box has Android's code for the reason.
 - Recognition over the internet when there is no offline pack. Sankar will say after trying the offline one whether that is wanted.
+
+## 2026-12-26: ChatGPT's answers were thrown away
+
+Sankar's ChatGPT limit had reset, and Try still said "ChatGPT could not answer. Try again later."
+
+- On a plan ChatGPT sends its answer in pieces. The backend looked in the answer's headers for a line that says so. Other projects report that OpenAI has left that line out since September, and with it missing Passbook took the answer for a broken one. The backend now goes by the answer itself (`backend/src/ai/pieces.ts`). A test with such an answer gave Sankar's exact message before the change and passes now.
+- When ChatGPT, Claude or another service gives no answer, the message says why: used up, no answer in time, broken off halfway, or the service's own short name for the problem and the HTTP status. A picture of the screen is then enough to find the cause.
+- ChatGPT sometimes ignores the form Passbook asks for its answer in. It is asked once more in plain words then.
+
+### What waits
+
+- The backend release, and Sankar's own ChatGPT link to try it with. The header left out is the likely cause; only the real service can confirm it.

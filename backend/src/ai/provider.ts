@@ -7,6 +7,7 @@ import {
 import type { Env } from '../env';
 import { anthropic, anthropicModels } from './anthropic';
 import { toBase64 } from './base64';
+import { isJsonObject, parseJsonReply } from './json';
 import { withSavedKey } from './keys';
 import {
   CHATGPT_MODEL,
@@ -79,36 +80,12 @@ export function brainFor(env: Env, settings: Settings): Brain {
   };
 }
 
-/** Parses the reply as JSON, tolerating a fenced block or text around one object. */
-export function parseJsonReply<T>(text: string): T {
-  const trimmed = text.trim();
-  try {
-    return JSON.parse(trimmed) as T;
-  } catch {
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (fenced) return JSON.parse(fenced[1]!) as T;
-    const start = trimmed.indexOf('{');
-    const end = trimmed.lastIndexOf('}');
-    if (start >= 0 && end > start) return JSON.parse(trimmed.slice(start, end + 1)) as T;
-    throw new Error('The AI reply was not JSON.');
-  }
-}
-
 export async function completeJson<T>(ai: AiClient, req: AiRequest): Promise<T> {
   const text = await ai.complete(req);
   try {
     return parseJsonReply<T>(text);
   } catch {
-    throw garbled(ai.provider);
-  }
-}
-
-function isJsonObject(text: string): boolean {
-  try {
-    const value = parseJsonReply<unknown>(text);
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-  } catch {
-    return false;
+    throw garbled(ai.provider, text);
   }
 }
 
@@ -211,7 +188,7 @@ export async function getAi(env: Env, settings: Settings, deps: AiDeps = {}): Pr
       try {
         const text = await complete(req);
         if (typeof text !== 'string' || !text.trim()) throw noText(provider);
-        if (req.schema && !isJsonObject(text)) throw garbled(provider);
+        if (req.schema && !isJsonObject(text)) throw garbled(provider, text);
         return text;
       } catch (error) {
         if (day !== null) {
@@ -224,7 +201,7 @@ export async function getAi(env: Env, settings: Settings, deps: AiDeps = {}): Pr
         }
         // SDK and network errors can include request data. Only expose messages we wrote.
         if (error instanceof AiUnavailableError) throw error;
-        throw noAnswer(provider);
+        throw noAnswer(provider, error);
       }
     },
   };
@@ -291,6 +268,6 @@ export async function listModels(
     return { provider, usual: now, models };
   } catch (error) {
     if (error instanceof AiUnavailableError) throw error;
-    throw noAnswer(provider);
+    throw noAnswer(provider, error);
   }
 }

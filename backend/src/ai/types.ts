@@ -1,4 +1,4 @@
-import type { AiProvider, ThinkingLevel } from '@manaclaude/shared';
+import type { AiProvider, AiTrouble, ThinkingLevel } from '@manaclaude/shared';
 
 export class AiDisabledError extends Error {
   constructor() {
@@ -8,7 +8,11 @@ export class AiDisabledError extends Error {
 }
 
 export class AiUnavailableError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** For trouble the app has a button for. */
+    readonly trouble?: AiTrouble,
+  ) {
     super(message);
     this.name = 'AiUnavailableError';
   }

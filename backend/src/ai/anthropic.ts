@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { THINKING_LEVELS, type AiModel, type ThinkingLevel } from '@manaclaude/shared';
 import { toBase64 } from './base64';
 import { LevelRefused, roomFor, withThinking } from './thinking';
-import { declined, noText, ranOut, refused } from './trouble';
+import { declined, noText, onTheWay, ranOut, refused } from './trouble';
 import type { AiClient, AiDeps, AiRequest, Brain } from './types';
 
 /** Claude, through Anthropic's own library. */
@@ -21,8 +21,13 @@ function connect(apiKey: string, deps: AiDeps): Anthropic {
 
 /** An error from the service in our own words. Anything else goes on as it is. */
 function explained(e: unknown): unknown {
+  if (e instanceof Anthropic.APIConnectionTimeoutError)
+    return onTheWay('anthropic', new DOMException('', 'TimeoutError'), TEN_MINUTES);
+  if (e instanceof Anthropic.APIConnectionError) return onTheWay('anthropic', null, TEN_MINUTES);
   if (!(e instanceof Anthropic.APIError) || typeof e.status !== 'number') return e;
-  return refused('anthropic', e.status, /credit balance/i.test(e.message));
+  return refused('anthropic', e.status, {
+    code: /credit balance/i.test(e.message) ? 'insufficient_quota' : e.type,
+  });
 }
 
 /** Models that turned down having another model step in when they decline. */

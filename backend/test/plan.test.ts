@@ -27,10 +27,15 @@ const RETURNS_TO = 'http://127.0.0.1:1455/auth/callback';
 /** Pieces of a streamed answer, as OpenAI wraps them. */
 const piece = (event: { type: string; [k: string]: unknown }) =>
   `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
-const said = (text: string) => ({ type: 'message', content: [{ type: 'output_text', text }] });
+const said = (text: string, more: object = {}) => ({
+  type: 'message',
+  content: [{ type: 'output_text', text }],
+  ...more,
+});
+const LABEL = { 'content-type': 'text/event-stream; charset=utf-8' };
 
-function streamed(...events: { type: string; [k: string]: unknown }[]) {
-  const bytes = new TextEncoder().encode(events.map(piece).join(''));
+function sent(all: string, headers: Record<string, string> = LABEL) {
+  const bytes = new TextEncoder().encode(all);
   // Cut at odd places: neither a line nor a letter has to end where a part does.
   const body = new ReadableStream<Uint8Array>({
     start(c) {
@@ -38,8 +43,9 @@ function streamed(...events: { type: string; [k: string]: unknown }[]) {
       c.close();
     },
   });
-  return new Response(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  return new Response(body, { headers });
 }
+const streamed = (...events: Parameters<typeof piece>[0][]) => sent(events.map(piece).join(''));
 
 const answers = (text: string) =>
   streamed(
@@ -403,11 +409,101 @@ describe('asking on a plan', () => {
     expect((await ask(openAi)).text).toBe('Yes');
   });
 
-  it('takes no half answers', async () => {
+  // OpenAI leaves the content type off a plan's answers, or calls them plain text.
+  it.each<Record<string, string>>([{}, { 'content-type': 'text/plain; charset=utf-8' }])(
+    'reads an answer in pieces that does not say it is one (%o)',
+    async (headers) => {
+      const { openAi } = await linked();
+      openAi.answer = () => new Response(answers('Yes').body, { headers });
+      expect((await ask(openAi)).text).toBe('Yes');
+      const problem = { error: { code: 'subscription_sharing_usage_limit_exceeded' } };
+      const failed = piece({ type: 'response.failed', response: problem });
+      openAi.answer = () => sent(failed, headers);
+      await expect(ask(openAi)).rejects.toThrow("Your ChatGPT plan's limit is used up for now.");
+      // One JSON reply is still read as one.
+      openAi.answer = () => sent(JSON.stringify({ output: [said('In one piece')] }), headers);
+      expect((await ask(openAi)).text).toBe('In one piece');
+    },
+  );
+
+  it("leaves out what the model says on the way to its answer, and what isn't an event", async () => {
+    const { openAi } = await linked();
+    const output = [
+      { type: 'reasoning', content: [{ type: 'reasoning_text', text: 'Hm.' }] },
+      said('Let me look.', { phase: 'commentary' }),
+      said('{"ok":true}', { phase: 'final_answer' }),
+    ];
+    openAi.answer = () =>
+      sent(
+        `: ping\n\n${output.map((item) => piece({ type: 'response.output_item.done', item })).join('')}data: [DONE]\n\n${piece({ type: 'response.done', response: {} })}`,
+      );
+    expect((await ask(openAi, undefined, { schema: SCHEMA })).text).toBe('{"ok":true}');
+    expect((await ask(openAi)).text).toBe('{"ok":true}');
+    expect(openAi.asked).toHaveLength(2);
+
+    output.pop();
+    expect((await ask(openAi)).text).toBe('Let me look.');
+    output.pop();
+    await expect(ask(openAi)).rejects.toThrow('ChatGPT returned no text (reasoning).');
+  });
+
+  it('keeps several messages apart', async () => {
     const { openAi } = await linked();
     openAi.answer = () =>
-      streamed({ type: 'response.output_item.done', item: said('Half') }, { type: 'response.x' });
-    await expect(ask(openAi)).rejects.toThrow('ChatGPT could not answer. Try again later.');
+      streamed({ type: 'response.completed', response: { output: [said('One.'), said('Two.')] } });
+    expect((await ask(openAi)).text).toBe('One.\n\nTwo.');
+  });
+
+  it('spells an answer out when only its letters came', async () => {
+    const { openAi } = await linked();
+    const letters = (item_id: string, delta: string) => ({
+      type: 'response.output_text.delta',
+      item_id,
+      delta,
+    });
+    openAi.answer = () =>
+      streamed(letters('a', 'Y'), letters('a', 'es'), letters('b', '!'), {
+        type: 'response.completed',
+        response: { output: [] },
+      });
+    expect((await ask(openAi)).text).toBe('Yes\n\n!');
+    // The same without the names in front.
+    const all = ['No', '.'].map((d) => `data: ${JSON.stringify(letters('a', d))}\n\n`).join('');
+    openAi.answer = () => sent(`${all}data: {"type":"response.completed"}\r\n\r\n`);
+    expect((await ask(openAi)).text).toBe('No.');
+  });
+
+  it('takes a refusal that comes as a piece for one', async () => {
+    const { openAi } = await linked();
+    const code = 'subscription_sharing_unsupported_capability';
+    openAi.answer = ({ body }) =>
+      body.text
+        ? streamed({ type: 'error', error: { code, param: 'text.format' } })
+        : answers('{"ok":true}');
+    expect((await ask(openAi, newModel(), { schema: SCHEMA })).text).toBe('{"ok":true}');
+    openAi.answer = () => streamed({ type: 'error', code: 'server_is_overloaded' });
+    await expect(ask(openAi)).rejects.toThrow('of its own right now (HTTP 500, server_is_over');
+    await updateSettings(db, { aiProvider: 'chatgpt_plan' });
+    openAi.answer = () => refuses(429, 'subscription_sharing_usage_limit_exceeded');
+    expect(await api(openAi)('POST', '/v1/ai/ask', { question: 'Is it?' })).toMatchObject({
+      status: 503,
+      body: { error: 'ai_unavailable', trouble: 'plan_limit' },
+    });
+  });
+
+  it('takes no half answers, and says where they broke off', async () => {
+    const { openAi } = await linked();
+    const half = (item: object) =>
+      streamed({ type: 'response.output_item.done', item }, { type: 'response.x' });
+    openAi.answer = () => half(said('Half'));
+    await expect(ask(openAi)).rejects.toThrow(
+      "ChatGPT's answer broke off on the way (response.x). Try again in a minute.",
+    );
+    openAi.answer = () => half(said('On it', { status: 'completed', phase: 'commentary' }));
+    await expect(ask(openAi)).rejects.toThrow('broke off');
+    // This one says by itself that it is whole.
+    openAi.answer = () => half(said('All of it', { status: 'completed' }));
+    expect((await ask(openAi)).text).toBe('All of it');
     openAi.answer = () =>
       streamed({
         type: 'response.failed',
@@ -430,16 +526,59 @@ describe('asking on a plan', () => {
     expect(openAi.asked).toHaveLength(4);
   });
 
-  it('says what OpenAI made of it, in words that help', async () => {
+  it('asks in words once more when the plan took the form but passed over it', async () => {
     const { openAi } = await linked();
-    const says = async (status: number, code: string) => {
-      openAi.answer = () => refuses(status, code);
+    const model = newModel();
+    openAi.answer = ({ body }) => answers(body.text ? 'Yes, all is fine.' : '{"ok":true}');
+    expect((await ask(openAi, model, { schema: SCHEMA })).text).toBe('{"ok":true}');
+    expect(openAi.asked).toHaveLength(2);
+
+    openAi.answer = () => answers('No idea.');
+    await expect(ask(openAi, model, { schema: SCHEMA })).rejects.toThrow(
+      'ChatGPT answered in another form than Passbook asked for (8 letters).',
+    );
+    expect(openAi.asked).toHaveLength(3);
+  });
+
+  it('says what went wrong on the way', async () => {
+    const { openAi } = await linked();
+    const says = (answer: () => Response) => {
+      openAi.answer = answer;
       return ask(openAi).then(
         () => 'answered',
         (e: Error) => e.message,
       );
     };
-    expect(await says(429, 'subscription_sharing_usage_limit_exceeded')).toContain(
+    const page = { 'content-type': 'text/html; charset=utf-8' };
+    expect(await says(() => sent('<html>made up</html>', page))).toBe(
+      "ChatGPT sent something Passbook can't read (HTTP 200, text/html). Try again in a minute.",
+    );
+    expect(await says(() => sent('{"output": [', {}))).toContain('(HTTP 200)');
+    expect(await says(() => new Response(null))).toContain("can't read (HTTP 200)");
+    const fails = (error: Error) => () => {
+      throw error;
+    };
+    expect(await says(fails(new DOMException('made up', 'TimeoutError')))).toBe(
+      'ChatGPT gave no answer in 90 seconds. Try again, or pick less thinking in Settings, AI.',
+    );
+    expect(await says(fails(new TypeError('made up')))).toBe(
+      'ChatGPT could not be reached (TypeError). Try again in a minute.',
+    );
+    expect(await says(fails(new Error('made up')))).toBe(
+      'ChatGPT could not be reached. Try again in a minute.',
+    );
+  });
+
+  it('says what OpenAI made of it, in words that help', async () => {
+    const { openAi } = await linked();
+    const says = async (status: number, code: string, param?: string) => {
+      openAi.answer = () => refuses(status, code, param);
+      return ask(openAi).then(
+        () => 'answered',
+        (e: Error) => e.message,
+      );
+    };
+    expect(await says(400, 'subscription_sharing_usage_limit_exceeded')).toContain(
       "plan's limit is used up",
     );
     expect(
@@ -450,8 +589,19 @@ describe('asking on a plan', () => {
     expect(await says(404, 'model_not_found')).toContain('Pick another');
     expect(await says(429, 'rate_limit_exceeded')).toContain('Try again in a minute');
     expect(await says(502, '')).toContain('trouble of its own');
-    // Nothing OpenAI wrote is repeated.
-    expect(await says(400, 'something_else')).not.toContain('made up');
+    // Its short names for what was wrong are shown, and no sentence it wrote.
+    expect(await says(400, 'subscription_sharing_unsupported_capability', 'input[0].content')).toBe(
+      'ChatGPT could not answer (HTTP 400, subscription_sharing_unsupported_capability, input[0].content).',
+    );
+    expect(await says(400, 'made up words', 'your question')).toBe(
+      'ChatGPT could not answer (HTTP 400).',
+    );
+    // Other ways OpenAI is known to put it.
+    const error = { type: 'usage_limit_reached', message: 'made up' };
+    openAi.answer = () => Response.json({ error }, { status: 429 });
+    await expect(ask(openAi)).rejects.toThrow('is used up for now');
+    openAi.answer = () => Response.json({ detail: { code: 'model_not_found' } }, { status: 400 });
+    await expect(ask(openAi)).rejects.toThrow('Pick another');
   });
 
   it('tries again when OpenAI could not look up the plan', async () => {
@@ -499,7 +649,11 @@ describe('staying linked', () => {
         throw new TypeError('no network');
       },
     ];
-    await expect(ask(openAi)).rejects.toThrow('Try again later');
+    await expect(ask(openAi)).rejects.toThrow(
+      'OpenAI could not renew the link with your ChatGPT plan just now. Try again in a minute.',
+    );
+    openAi.next = [() => Response.json({ error: { code: 'made_up' } }, { status: 500 })];
+    await expect(ask(openAi)).rejects.toThrow('just now (HTTP 500, made_up). Try again');
     expect((await ask(openAi)).text).toBe('{"ok":true}');
   });
 

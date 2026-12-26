@@ -10,7 +10,7 @@ import {
 import { badRequest } from '../util/errors';
 import { newId, nowIso, safeEqual } from '../util/ids';
 import { CHATGPT_MODEL, OPENAI_URL, openAiModels, type Service } from './openai';
-import { noAnswer, planEnded, planNotLinked } from './trouble';
+import { onTheWay, planBusy, planEnded, planNotLinked, planNotRenewed } from './trouble';
 import { AiNotAllowedError, type AiDeps } from './types';
 
 /**
@@ -64,16 +64,18 @@ function toBase64Url(bytes: Uint8Array): string {
 
 const secret = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 
+const SIGN_IN_WAIT = 20_000;
+
 /** Asks OpenAI's sign-in service. Throws only when no answer came. */
 async function ask(env: Env, deps: AiDeps, path: string, form: Record<string, string>) {
   const res = await (deps.fetch ?? fetch)(`${accountsUrl(env)}${path}`, {
     method: 'POST',
     headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(form).toString(),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(SIGN_IN_WAIT),
   });
   const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  return { ok: res.ok, body: body ?? {} };
+  return { ok: res.ok, status: res.status, body: body ?? {} };
 }
 
 interface Tokens {
@@ -83,10 +85,13 @@ interface Tokens {
   mayUsePlan: boolean;
 }
 
+/** How long OpenAI's sign-ins last, for an answer that leaves it out. */
+const USUAL_SECONDS = 3600;
+
 function tokensIn(body: Record<string, unknown>, now: number): Tokens | null {
-  const { access_token: access, refresh_token: refresh, expires_in: seconds, scope } = body;
-  if (typeof access !== 'string' || !access || typeof seconds !== 'number' || !(seconds > 0))
-    return null;
+  const { access_token: access, refresh_token: refresh, expires_in: said, scope } = body;
+  if (typeof access !== 'string' || !access) return null;
+  const seconds = Number(said) > 0 ? Number(said) : USUAL_SECONDS;
   return {
     access,
     refresh: typeof refresh === 'string' && refresh ? refresh : undefined,
@@ -200,8 +205,8 @@ export async function finishPlanLink(env: Env, deps: AiDeps, address: string): P
     code_verifier: verifier,
     redirect_uri: returnsTo,
     resource: OPENAI_URL,
-  }).catch(() => {
-    throw noAnswer('chatgpt_plan');
+  }).catch((e: unknown) => {
+    throw onTheWay('chatgpt_plan', e, SIGN_IN_WAIT);
   });
   const tokens = answer.ok ? tokensIn(answer.body, now) : null;
   if (!tokens?.refresh)
@@ -275,7 +280,7 @@ async function alone<T>(env: Env, deps: AiDeps, work: () => Promise<T>): Promise
     }
     if (wait !== null) await new Promise((resolve) => setTimeout(resolve, wait));
   }
-  throw noAnswer('chatgpt_plan');
+  throw planBusy();
 }
 
 async function keptPlan(env: Env): Promise<Credentials> {
@@ -302,9 +307,9 @@ const OVER = new Set([
 ]);
 
 /** OAuth puts the code in `error` as text. OpenAI also puts it inside an object. */
-function isOver(body: Record<string, unknown>): boolean {
+function codesIn(body: Record<string, unknown>): string[] {
   const inside = [body, body.error, body.detail].map((o) => (o as { code?: unknown } | null)?.code);
-  return [body.error, ...inside].some((c) => typeof c === 'string' && OVER.has(c));
+  return [body.error, ...inside].filter((c) => typeof c === 'string');
 }
 
 async function renew(
@@ -328,7 +333,8 @@ async function renew(
     await save().catch(save);
     return next;
   }
-  if (tokens || (answer && isOver(answer.body))) {
+  const codes = answer ? codesIn(answer.body) : [];
+  if (tokens || codes.some((c) => OVER.has(c))) {
     const { linkedAt, account } = kept;
     await saveCredentials(
       env,
@@ -340,7 +346,7 @@ async function renew(
   }
   // Trouble on the way there. What is left of the one in use may still do.
   if (kept.access !== refused && Date.parse(kept.expires!) - time(deps) > MINUTE / 2) return kept;
-  throw noAnswer('chatgpt_plan');
+  throw planNotRenewed(answer?.status ?? null, codes[0]);
 }
 
 export interface PlanAccess {

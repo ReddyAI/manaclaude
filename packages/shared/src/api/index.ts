@@ -1016,6 +1016,12 @@ export interface AiTryRequest extends AiChoice {
   provider: AiProvider;
 }
 
+/**
+ * With a 503 `ai_unavailable`, as `trouble`: what the app can offer a button
+ * for. plan_limit: what the linked ChatGPT plan allows is used up.
+ */
+export type AiTrouble = 'plan_limit';
+
 /** POST /v1/ai/try: one practice page, to see that the model answers, how fast, and whether it presses the right button. */
 export interface AiTryResponse {
   model: string;

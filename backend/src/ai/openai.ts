@@ -7,8 +7,10 @@ import {
   type ThinkingLevel,
 } from '@manaclaude/shared';
 import { toBase64 } from './base64';
+import { isJsonObject } from './json';
+import { problemIn, readAnswer, type Answer, type Item } from './pieces';
 import { LevelRefused, roomFor, withThinking } from './thinking';
-import { declined, noAnswer, noText, planRefused, ranOut, refused } from './trouble';
+import { declined, noText, onTheWay, planRefused, ranOut, refused, type Problem } from './trouble';
 import {
   AiUnavailableError,
   type AiClient,
@@ -35,14 +37,6 @@ export interface Service {
   renew?: () => Promise<string>;
 }
 
-interface Problem {
-  message?: string;
-  param?: string | null;
-  code?: string | null;
-}
-
-type Answer = { reply: unknown; problem?: undefined } | { status: number; problem: Problem };
-
 const about = (p: Problem): string => `${p.param ?? ''} ${p.message ?? ''}`;
 
 async function call(
@@ -50,81 +44,26 @@ async function call(
   deps: AiDeps,
   path: string,
   init: RequestInit,
+  wait: number,
 ): Promise<Answer> {
+  const signal = AbortSignal.timeout(wait);
   const send = (key: string) =>
     (deps.fetch ?? fetch)(`${service.url}${path}`, {
       ...init,
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      headers: {
+        'content-type': 'application/json',
+        ...init.headers,
+        authorization: `Bearer ${key}`,
+      },
+      signal,
     });
-  let res = await send(service.key);
-  if (res.status === 401 && service.renew) res = await send(await service.renew());
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: Problem } | null;
-    return { status: res.status, problem: body?.error ?? {} };
-  }
-  if (res.body && res.headers.get('content-type')?.includes('text/event-stream'))
-    return inPieces(res.body, service.provider);
-  return { reply: (await res.json()) as unknown };
-}
-
-/** An answer that comes in pieces, put back together. The pieces of text are passed over: each part comes whole at its end. */
-async function inPieces(body: ReadableStream<Uint8Array>, provider: AiProvider): Promise<Answer> {
-  interface Reply {
-    output?: unknown[];
-    error?: Problem | null;
-  }
-  const parts: unknown[] = [];
-  const read = (name: string, data: string): Answer | null => {
-    if (!data || name.endsWith('.delta')) return null;
-    const event = JSON.parse(data) as Problem & {
-      type?: string;
-      item?: unknown;
-      response?: Reply;
-      error?: Problem;
-    };
-    switch (event.type ?? name) {
-      case 'response.output_item.done':
-        parts.push(event.item);
-        return null;
-      case 'response.completed':
-      case 'response.incomplete': {
-        const reply = event.response ?? {};
-        return { reply: reply.output?.length ? reply : { ...reply, output: parts } };
-      }
-      case 'response.failed':
-        return { status: 500, problem: event.response?.error ?? {} };
-      case 'error':
-        return { status: 500, problem: event.error ?? event };
-      default:
-        return null;
-    }
-  };
-
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let rest = '';
-  let name = '';
-  let data = '';
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      const text = done ? '\n\n' : decoder.decode(value, { stream: true });
-      const lines = (rest + text).split('\n');
-      rest = lines.pop()!;
-      for (const line of lines.map((l) => l.replace(/\r$/, ''))) {
-        if (line.startsWith('event:')) name = line.slice(6).trim();
-        else if (line.startsWith('data:')) data += line.slice(5).trim();
-        else if (line === '') {
-          const answer = read(name, data);
-          if (answer) return answer;
-          [name, data] = ['', ''];
-        }
-      }
-      // Cut off on the way: half an answer is none.
-      if (done) throw noAnswer(provider);
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
+    let res = await send(service.key);
+    if (res.status === 401 && service.renew) res = await send(await service.renew());
+    if (!res.ok) return { status: res.status, problem: await problemIn(res) };
+    return await readAnswer(res, service.provider);
+  } catch (e) {
+    throw onTheWay(service.provider, e, wait);
   }
 }
 
@@ -150,9 +89,26 @@ type Form = 'strict' | 'loose' | 'words';
 /** How the ways of asking differ: where the request goes, what it holds and how the answer reads. */
 interface Way {
   path: string;
+  headers?: Record<string, string>;
   body(req: AiRequest, room: number, level: ThinkingLevel | null, form: Form): object;
-  read(reply: unknown): { text: string; cut?: boolean; declined?: boolean };
+  read(reply: unknown): Said;
 }
+
+interface Said {
+  /** What it wrote, message by message. */
+  texts: string[];
+  /** What it sent, such as a thought, to say when there is no text among it. */
+  made?: (string | undefined)[];
+  cut?: boolean;
+  declined?: boolean;
+}
+
+const textsOf = (items: Item[]): string[] =>
+  items
+    .map((i) =>
+      (i.content ?? []).map((p) => (p.type === 'output_text' ? (p.text ?? '') : '')).join(''),
+    )
+    .filter(Boolean);
 
 const responses: Way = {
   path: '/responses',
@@ -196,17 +152,17 @@ const responses: Way = {
     store: false,
   }),
   read(reply) {
-    const r = reply as {
-      incomplete_details?: { reason?: string } | null;
-      output?: { content?: { type?: string; text?: string }[] }[];
-    };
-    const parts = (r.output ?? []).flatMap((o) => o.content ?? []);
+    const r = reply as { incomplete_details?: { reason?: string } | null; output?: Item[] };
+    const output = r.output ?? [];
+    // What it says on the way to the answer isn't the answer.
+    const answer = textsOf(output.filter((i) => i.phase !== 'commentary'));
     return {
-      text: parts.map((p) => (p.type === 'output_text' ? (p.text ?? '') : '')).join(''),
+      texts: answer.length ? answer : textsOf(output),
+      made: output.map((i) => i.type),
       cut: r.incomplete_details?.reason === 'max_output_tokens',
       declined:
         r.incomplete_details?.reason === 'content_filter' ||
-        parts.some((p) => p.type === 'refusal'),
+        output.some((i) => i.content?.some((p) => p.type === 'refusal')),
     };
   },
 };
@@ -214,6 +170,7 @@ const responses: Way = {
 /** The same on a plan, which takes fewer settings and only answers in pieces. */
 const onPlan: Way = {
   ...responses,
+  headers: { accept: 'text/event-stream' },
   body(req, room, level, form) {
     const words = form === 'words' && req.schema;
     const { max_output_tokens: _, ...body } = responses.body(
@@ -234,7 +191,7 @@ const onPlan: Way = {
   },
 };
 
-/** Models whose plan calls turned down a form for JSON, so it isn't tried on them again while this Worker instance lives. */
+/** Models whose plan calls turned down or passed over a form for JSON, so it isn't tried on them again while this Worker instance lives. */
 const inWords = new Set<string>();
 
 /** OpenAI's own words for "try again shortly" when it can't look up a plan. */
@@ -273,7 +230,7 @@ const chat: Way = {
       }
     ).choices?.[0];
     return {
-      text: choice?.message?.content ?? '',
+      texts: choice?.message?.content ? [choice.message.content] : [],
       cut: choice?.finish_reason === 'length',
       declined: choice?.finish_reason === 'content_filter' || Boolean(choice?.message?.refusal),
     };
@@ -291,22 +248,22 @@ export function openAi(service: Service, brain: Brain, deps: AiDeps): AiClient {
     level: ThinkingLevel | null,
     form: Form,
     tries = 0,
-  ): Promise<ReturnType<Way['read']>> {
-    const answer = await call(service, deps, way.path, {
-      method: 'POST',
-      body: JSON.stringify({
-        model,
-        ...way.body(req, roomFor(req.maxTokens ?? 4000, level), level, form),
-      }),
-      signal: AbortSignal.timeout(THINKING_WAIT_MS[level ?? 'medium']),
-    });
+  ): Promise<Said> {
+    const body = way.body(req, roomFor(req.maxTokens ?? 4000, level), level, form);
+    const answer = await call(
+      service,
+      deps,
+      way.path,
+      { method: 'POST', headers: way.headers, body: JSON.stringify({ model, ...body }) },
+      THINKING_WAIT_MS[level ?? 'medium'],
+    );
     if (answer.problem === undefined) return way.read(answer.reply);
     const { status, problem } = answer;
     const code = problem.code ?? '';
     if (status === 400) {
       if (level && /reasoning|effort/i.test(about(problem)))
         throw new LevelRefused(code === 'unsupported_parameter');
-      if (req.schema && /schema|format|\btext\b/i.test(about(problem))) {
+      if (req.schema && /schema|structured|format|\btext\b/i.test(about(problem))) {
         if (form === 'strict') return send(req, level, 'loose');
         if (form === 'loose' && plan) {
           inWords.add(model);
@@ -314,12 +271,12 @@ export function openAi(service: Service, brain: Brain, deps: AiDeps): AiClient {
         }
       }
     }
-    if (!plan) throw refused(provider, status, code === 'insufficient_quota');
+    if (!plan) throw refused(provider, status, problem);
     if (code.endsWith('_unavailable') && tries < PLAN_WAITS.length) {
       await new Promise((resolve) => setTimeout(resolve, PLAN_WAITS[tries]));
       return send(req, level, form, tries + 1);
     }
-    throw planRefused(status, code);
+    throw planRefused(status, problem);
   }
 
   const formFor = (req: AiRequest): Form => {
@@ -337,15 +294,28 @@ export function openAi(service: Service, brain: Brain, deps: AiDeps): AiClient {
       let used: ThinkingLevel | null = null;
       // Another service may know nothing of levels, so it is only sent one that was picked.
       const wanted = req.asked || brain.thinking === null ? brain.thinking : 'low';
-      const answer = await withThinking(model, wanted, (level) => {
-        used = level;
-        return send(req, level, formFor(req));
-      });
-      if (answer.declined) throw declined(provider);
-      if (answer.cut && (req.schema || !answer.text)) throw ranOut(provider);
-      if (!answer.text) throw noText(provider);
+      const get = async () => {
+        const said = await withThinking(model, wanted, (level) => {
+          used = level;
+          return send(req, level, formFor(req));
+        });
+        if (said.declined) throw declined(provider);
+        // With a schema, the answer is the last thing it wrote that is JSON.
+        const text = req.schema
+          ? (said.texts.findLast(isJsonObject) ?? said.texts.at(-1))
+          : said.texts.join('\n\n');
+        if (said.cut && (req.schema || !text)) throw ranOut(provider);
+        if (!text) throw noText(provider, ...(said.made ?? []));
+        return text;
+      };
+      let text = await get();
+      if (plan && req.schema && !inWords.has(model) && !isJsonObject(text)) {
+        // It took the form and passed over it. Asked in words it may still do it.
+        inWords.add(model);
+        text = await get();
+      }
       req.onUsed?.({ model, thinking: used });
-      return answer.text;
+      return text;
     },
   };
 }
@@ -395,13 +365,12 @@ function onPlanList(list: PlanModel[]): AiModel[] {
 
 /** The models this key or plan may use. A maker's own list is cut down to the ones that fit, newest first. */
 export async function openAiModels(service: Service, deps: AiDeps): Promise<AiModel[]> {
-  const answer = await call(service, deps, '/models', { signal: AbortSignal.timeout(20_000) });
+  const answer = await call(service, deps, '/models', {}, 20_000);
   if (answer.problem !== undefined) {
-    if (service.provider === 'chatgpt_plan')
-      throw planRefused(answer.status, answer.problem.code ?? '');
+    if (service.provider === 'chatgpt_plan') throw planRefused(answer.status, answer.problem);
     // Not every service has a list. Its models then go by the name you type.
     if (service.provider === 'openai_compatible' && [404, 405].includes(answer.status)) return [];
-    throw refused(service.provider, answer.status, answer.problem.code === 'insufficient_quota');
+    throw refused(service.provider, answer.status, answer.problem);
   }
   if (service.provider === 'chatgpt_plan') {
     const { models, data } = answer.reply as { models?: PlanModel[]; data?: PlanModel[] };
