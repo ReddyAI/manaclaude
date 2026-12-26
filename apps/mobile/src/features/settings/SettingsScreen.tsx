@@ -141,7 +141,7 @@ function SettingsList({
       {/* On a phone the look is set right above this list. */}
       {selected ? (
         <Section title="The app">
-          {row('appearance', 'Look, light or dark, haptics', 'palette', 'c11')}
+          {row('appearance', 'Look, light or dark, vibrations', 'palette', 'c11')}
           {display}
         </Section>
       ) : null}

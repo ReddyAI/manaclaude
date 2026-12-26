@@ -18,7 +18,10 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => ({ width: mockWidth, height: 800, scale: 1, fontScale: 1 }),
 }));
-jest.mock('../../design/haptics', () => ({ haptic: jest.fn() }));
+jest.mock('../../design/haptics', () => ({
+  ...jest.requireActual('../../design/haptics'),
+  haptic: jest.fn(),
+}));
 
 const tab = (name: string) => TABS.find((t) => t.name === name)!;
 const mocked = router as unknown as Record<

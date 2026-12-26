@@ -14,6 +14,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { UnistylesRuntime, useUnistyles } from 'react-native-unistyles';
 import { applyAppearance } from '../data/appearance';
 import { loadSettings, useSettings } from '../data/settingsStore';
+import { loadVibration } from '../data/vibration';
 import { HeaderTool, PageTrail } from '../design/pageTrail';
 import { LayerOverlay, setApp } from '../design/reach';
 import { AssistantLayer } from '../features/assistant/AssistantLayer';
@@ -64,6 +65,7 @@ export default function RootLayout() {
     void Promise.allSettled([
       loadSettings().then((saved) => applyAppearance(saved)),
       loadLock(),
+      loadVibration(),
     ]).then(() => setSettingsLoaded(true));
   }, []);
   useAppearance(settingsLoaded);

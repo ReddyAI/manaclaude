@@ -1,6 +1,6 @@
 # Design system
 
-Code: `apps/mobile/src/design/`. Every component reads its colours, type, spacing, corner radius, motion and haptic strength from the active Unistyles theme, so switching the look restyles the whole app at runtime.
+Code: `apps/mobile/src/design/`. Every component reads its colours, type, spacing, corner radius and motion from the active Unistyles theme, so switching the look restyles the whole app at runtime.
 
 ## How a page is built
 
@@ -77,19 +77,23 @@ Add a token instead of a number. ESLint fails on hex/rgb literals and numeric si
 
 Feature-level building blocks used by several screens: `features/currency/Amount.tsx` (follows the display currency), `features/currency/CurrencyChip.tsx`, `features/transactions/TransactionRow.tsx`, `features/transactions/CategoryPicker.tsx`, and `NeedsBackend`, the one notice for a page that works only with a backend.
 
-## Haptics (`haptics.ts`)
+## Vibrations (`haptics.ts`, `vibrations.ts`)
 
-Call `haptic(event)`; never call expo-haptics directly.
+Call `haptic(event)`; never call expo-haptics directly. The events are `tap`, `selection` (a pick, a tab), `toggleOn` and `toggleOff`, `longPress`, `tick` (sliding over a chart), `confirm` (saved, reviewed) and `reject` (it didn't work).
 
-| Event                            | Android (`performAndroidHapticsAsync`) | iOS                  |
-| -------------------------------- | -------------------------------------- | -------------------- |
-| `confirm` (transaction reviewed) | Confirm                                | notification success |
-| `reject` (error)                 | Reject                                 | notification error   |
-| `tick` (chart scrub)             | Segment_Tick                           | selection            |
-| `toggleOn` / `toggleOff`         | Toggle_On / Toggle_Off                 | impact               |
-| `tap`, `longPress`, `selection`  | Virtual_Key, Long_Press, Segment_Tick  | impact / selection   |
+Android plays our own patterns through `modules/vibration`, because the ones Android picks by itself were too weak to feel. `vibrations.ts` holds them as plain data, in three versions and three strengths:
 
-Settings > Haptics turns them all off. Compact skips scrub ticks.
+| Version     | What it plays                                | Needs                                             |
+| ----------- | -------------------------------------------- | ------------------------------------------------- |
+| Crisp       | single strokes of the motor: a click, a thud | Android 12 and a motor that knows them            |
+| Full        | plain pulses of 6 to 40 ms                   | Android 8 and a motor with more than one strength |
+| Phone's own | the clicks the phone's maker tuned           | Android 10                                        |
+
+The app starts with the first one of these that the phone has, on strong. Settings, Appearance, "How it vibrates" changes it, with a button to feel each event. The choice stays on that phone (`data/vibration.ts`). The phone's own strength for touch vibrations counts on top. iOS uses expo-haptics, and a browser has none.
+
+A tap is felt once. Give a control its vibration with `pressHaptic` (`Press` and everything built on it). `tapWith` runs what the tap is for first: when that calls `haptic` itself, such as `confirm` after saving, the control's own is left out. It comes as the finger lands, except inside something that scrolls and on primary buttons, where it comes as the finger lifts (`feel` overrides this). After one on touch, only `reject` still adds another.
+
+The switch in Settings turns them all off. Compact skips the ticks on charts.
 
 ## Motion and lists
 

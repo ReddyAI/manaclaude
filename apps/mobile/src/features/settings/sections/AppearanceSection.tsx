@@ -1,18 +1,24 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import { LOOKS, type Look } from '@manaclaude/shared';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { SegmentedControl, Switch } from '../../../design/components/Controls';
 import { Text } from '../../../design/components/Text';
+import { ListRow } from '../../../design/components/ListRow';
 import { haptic } from '../../../design/haptics';
 import { LOOK_LABELS, LOOK_TOKENS } from '../../../design/tokens';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
+import { useVibration } from '../../../data/vibration';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
+import { VibrationSheet, vibrationSummary } from '../VibrationSheet';
 import { Press } from '../../../design/components/Press';
 
-/** Look switch, light/dark and haptics (foundation). */
+/** Look switch, light/dark and vibrations. */
 export function AppearanceSection() {
   const settings = useSettings();
   const { theme } = useUnistyles();
+  const vibration = useVibration();
+  const [feeling, setFeeling] = useState(false);
   return (
     <SettingsGroup title="Appearance">
       <View style={styles.looks}>
@@ -64,17 +70,29 @@ export function AppearanceSection() {
         }
       />
       <SettingsRow
-        label="Haptics"
-        description="Vibration when you review, scrub a chart or flip a switch"
+        label="Vibrations"
+        description="When you tap, save, flip a switch or slide over a chart"
         control={
           <Switch
             value={settings.hapticsEnabled}
             onValueChange={(hapticsEnabled) => updateSettings({ hapticsEnabled })}
-            accessibilityLabel="Haptics"
+            accessibilityLabel="Vibrations"
             testID="switch-haptics"
           />
         }
       />
+      {vibration && settings.hapticsEnabled ? (
+        <>
+          <ListRow
+            title="How it vibrates"
+            subtitle={vibrationSummary(vibration)}
+            onPress={() => setFeeling(true)}
+            showChevron
+            testID="open-vibration"
+          />
+          <VibrationSheet now={vibration} visible={feeling} onClose={() => setFeeling(false)} />
+        </>
+      ) : null}
     </SettingsGroup>
   );
 }

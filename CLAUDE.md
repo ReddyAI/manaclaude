@@ -28,7 +28,7 @@ A personal finance app for Sankar's own use. Claude writes all the code; Sankar 
 ```
 apps/mobile/                 Expo app (Android, web, iOS)
   src/app/                   Expo Router routes: thin files that re-export screens
-  src/design/                design system: tokens, themes, haptics, components
+  src/design/                design system: tokens, themes, vibrations, components
   src/data/                  data store, settings store, shared metrics
   src/navigation/            tab bar (phone) and sidebar (wide screens)
   src/features/<area>/       one folder per screen area
@@ -83,7 +83,7 @@ Adding a dependency: add it to your own workspace only, `npm install <pkg> -w <w
 ## More docs
 
 - [docs/data-model.md](docs/data-model.md): entities, sign rules, transfers, splits, user edits
-- [docs/design-system.md](docs/design-system.md): looks, tokens, components, haptics
+- [docs/design-system.md](docs/design-system.md): looks, tokens, components, vibrations
 - [docs/backend-plan.md](docs/backend-plan.md): backend plan with the five build checks as test cases
 - [docs/setup.md](docs/setup.md): one-time Cloudflare and GitHub secrets setup, provider keys, Zerodha redirect URL
 - [docs/parallel-sessions.md](docs/parallel-sessions.md): prompts for sessions A to D

@@ -16,7 +16,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { haptic } from '../haptics';
 import { HIDDEN_VALUE, useReach } from '../reach';
 import { Icon, type IconName } from './Icon';
 import { Press } from './Press';
@@ -24,7 +23,7 @@ import { PressableScale } from './PressableScale';
 import { Text } from './Text';
 
 // ---------------------------------------------------------------------------
-// Switch: Toggle_On / Toggle_Off haptics.
+// Switch
 // ---------------------------------------------------------------------------
 
 export interface SwitchProps {
@@ -60,10 +59,10 @@ export function Switch({
       disabled={disabled}
       testID={testID}
       hitSlop={8}
-      onPress={() => {
-        haptic(value ? 'toggleOff' : 'toggleOn');
-        onValueChange(!value);
-      }}
+      pressHaptic={value ? 'toggleOff' : 'toggleOn'}
+      // As it switches, which is when the finger lifts.
+      feel="tap"
+      onPress={() => onValueChange(!value)}
     >
       <View style={styles.track(value, disabled)}>
         <Animated.View style={knob}>
@@ -135,11 +134,9 @@ export function SegmentedControl<T extends string>({
             accessibilityRole="radio"
             accessibilityState={{ selected }}
             accessibilityLabel={o.label}
+            pressHaptic={selected ? undefined : 'selection'}
             onPress={() => {
-              if (!selected) {
-                haptic('selection');
-                onChange(o.value);
-              }
+              if (!selected) onChange(o.value);
             }}
             style={styles.segment}
             reach={{ label: `${accessibilityLabel}: ${o.label}` }}

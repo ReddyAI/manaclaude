@@ -96,6 +96,7 @@ function BottomBar({
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={tab.title}
+            pressHaptic="selection"
             onPress={() => onSelect(tab)}
             style={styles.item}
             testID={`tab-${tab.name}`}
