@@ -45,9 +45,13 @@ export function ServiceSettings({
   const onPlan = provider === 'chatgpt_plan';
   const plan = status.plan ?? null;
 
+  const canList = ours ? Boolean(source) : status.configured[provider];
+  // A backend from before Cloudflare's models could be picked has an empty list of them.
+  const canPick = canList && (ours || Boolean(offer?.models.length));
+
   useEffect(() => {
-    if (ours && source) void offers.load();
-  }, [ours, source, offers]);
+    if (canList) void offers.load();
+  }, [canList, offers]);
 
   const { model, levels, thinking } = pickedFor(settings, provider, offer);
   const choice = settings.aiChoices?.[provider];
@@ -77,7 +81,7 @@ export function ServiceSettings({
           testID="ai-key"
         />
       ) : null}
-      {ours && source ? (
+      {canPick ? (
         <>
           <DetailRow
             label="Model"
@@ -86,17 +90,24 @@ export function ServiceSettings({
             onPress={() => setSheet('model')}
             testID="ai-model"
           />
-          <DetailRow
-            label="Thinking"
-            value={thinking ? THINKING_NAMES[thinking] : 'Up to the service'}
-            onPress={() => setSheet('thinking')}
-            testID="ai-thinking"
-          />
+          {ours || levels.length ? (
+            <DetailRow
+              label="Thinking"
+              value={thinking ? THINKING_NAMES[thinking] : 'Up to the service'}
+              onPress={() => setSheet('thinking')}
+              testID="ai-thinking"
+            />
+          ) : null}
         </>
       ) : null}
       {status.configured[provider] ? (
         <TryOut
-          ask={{ provider, ...choice, ...(ours && thinking ? { thinking } : {}) }}
+          ask={{
+            provider,
+            ...choice,
+            // One that was picked for another model says nothing about this one.
+            ...(thinking || offer ? { thinking: thinking ?? undefined } : {}),
+          }}
           result={result}
           onResult={setResult}
         />

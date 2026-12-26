@@ -1,4 +1,4 @@
-import { AI_SERVICE_NAMES, type AiProvider } from '@manaclaude/shared';
+import { AI_SERVICE_NAMES, aiModelName, type AiProvider } from '@manaclaude/shared';
 import { AiGarbledError, AiNotAllowedError, AiUnavailableError } from './types';
 
 /**
@@ -100,6 +100,48 @@ export function planRefused(status: number, problem: Problem): AiUnavailableErro
       `ChatGPT doesn't let this link do that${because('HTTP 403', code, problem.param)}.`,
     );
   return refused('chatgpt_plan', status, problem);
+}
+
+/** Cloudflare's own reasons, from the number its error starts with. null: it gave none. */
+export function cloudflareRefused(model: string, error: unknown): AiUnavailableError | null {
+  const said = error instanceof Error ? error.message : '';
+  const code = /(?:^|\s)([3-9]\d{3}): /.exec(said)?.[1];
+  const who = aiModelName(model);
+  // 4006 stands in no list of theirs, but comes for the same thing.
+  if (code === '3036' || code === '4006' || /daily free allocation/i.test(said))
+    return new AiUnavailableError(
+      "Cloudflare's free amount for today is used up. There is more after midnight UTC. Until then, you can pick another AI in Settings, AI.",
+    );
+  switch (code) {
+    case undefined:
+      return null;
+    case '5035':
+      return new AiUnavailableError(
+        `Cloudflare keeps ${who} for its paid plan now. Pick another model in Settings, AI.`,
+      );
+    case '5028':
+      return new AiUnavailableError(
+        `Cloudflare no longer runs ${who}. Pick another model in Settings, AI.`,
+      );
+    case '5007':
+    case '3042':
+      return new AiUnavailableError(
+        `Cloudflare has no model called ${model}. Pick another in Settings, AI.`,
+      );
+    case '3040':
+      return new AiUnavailableError(
+        'Cloudflare has too much to do right now. Try again in a minute.',
+      );
+    case '3007':
+    case '3008':
+      return new AiUnavailableError(
+        'Cloudflare gave no answer in time. Try again, or pick a faster model in Settings, AI.',
+      );
+    default:
+      return new AiUnavailableError(
+        `Cloudflare could not answer${because(code)}. Try again later.`,
+      );
+  }
 }
 
 export const planNotLinked = () =>

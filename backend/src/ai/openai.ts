@@ -94,7 +94,7 @@ interface Way {
   read(reply: unknown): Said;
 }
 
-interface Said {
+export interface Said {
   /** What it wrote, message by message. */
   texts: string[];
   /** What it sent, such as a thought, to say when there is no text among it. */
@@ -109,6 +109,29 @@ const textsOf = (items: Item[]): string[] =>
       (i.content ?? []).map((p) => (p.type === 'output_text' ? (p.text ?? '') : '')).join(''),
     )
     .filter(Boolean);
+
+/** The answer in the form of OpenAI's Responses. */
+export function readOutput(reply: unknown): Said {
+  const r = reply as { incomplete_details?: { reason?: string } | null; output?: Item[] };
+  const output = r.output ?? [];
+  // What it says on the way to the answer isn't the answer.
+  const answer = textsOf(output.filter((i) => i.phase !== 'commentary'));
+  return {
+    texts: answer.length ? answer : textsOf(output),
+    made: output.map((i) => i.type),
+    cut: r.incomplete_details?.reason === 'max_output_tokens',
+    declined:
+      r.incomplete_details?.reason === 'content_filter' ||
+      output.some((i) => i.content?.some((p) => p.type === 'refusal')),
+  };
+}
+
+/** The same request, with the form of the answer told in words and not as a setting. */
+export const inWordsOf = (req: AiRequest): AiRequest => ({
+  ...req,
+  schema: undefined,
+  system: `${req.system}\n\nAnswer with one JSON object and nothing around it. It fits this JSON schema:\n${JSON.stringify(req.schema)}`,
+});
 
 const responses: Way = {
   path: '/responses',
@@ -151,20 +174,7 @@ const responses: Way = {
     // Without this, OpenAI keeps every request and answer in the account for a month.
     store: false,
   }),
-  read(reply) {
-    const r = reply as { incomplete_details?: { reason?: string } | null; output?: Item[] };
-    const output = r.output ?? [];
-    // What it says on the way to the answer isn't the answer.
-    const answer = textsOf(output.filter((i) => i.phase !== 'commentary'));
-    return {
-      texts: answer.length ? answer : textsOf(output),
-      made: output.map((i) => i.type),
-      cut: r.incomplete_details?.reason === 'max_output_tokens',
-      declined:
-        r.incomplete_details?.reason === 'content_filter' ||
-        output.some((i) => i.content?.some((p) => p.type === 'refusal')),
-    };
-  },
+  read: readOutput,
 };
 
 /** The same on a plan, which takes fewer settings and only answers in pieces. */
@@ -172,22 +182,13 @@ const onPlan: Way = {
   ...responses,
   headers: { accept: 'text/event-stream' },
   body(req, room, level, form) {
-    const words = form === 'words' && req.schema;
     const { max_output_tokens: _, ...body } = responses.body(
-      words ? { ...req, schema: undefined } : req,
+      form === 'words' && req.schema ? inWordsOf(req) : req,
       room,
       level,
       form,
     ) as Record<string, unknown>;
-    return {
-      ...body,
-      ...(words
-        ? {
-            instructions: `${req.system}\n\nAnswer with one JSON object and nothing around it. It fits this JSON schema:\n${JSON.stringify(req.schema)}`,
-          }
-        : {}),
-      stream: true,
-    };
+    return { ...body, stream: true };
   },
 };
 
@@ -197,20 +198,35 @@ const inWords = new Set<string>();
 /** OpenAI's own words for "try again shortly" when it can't look up a plan. */
 const PLAN_WAITS = [1_000, 3_000];
 
+/** What is asked, with its picture. */
+export const asChatParts = (req: AiRequest) =>
+  req.image
+    ? [
+        { type: 'text', text: req.prompt },
+        { type: 'image_url', image_url: { url: imageUrl(req.image) } },
+      ]
+    : req.prompt;
+
+/** The answer in the form of OpenAI's Chat Completions, which most services took over. */
+export function readChat(reply: unknown): Said {
+  const choice = (
+    reply as {
+      choices?: { finish_reason?: string; message?: { content?: string; refusal?: string } }[];
+    }
+  ).choices?.[0];
+  return {
+    texts: choice?.message?.content ? [choice.message.content] : [],
+    cut: choice?.finish_reason === 'length',
+    declined: choice?.finish_reason === 'content_filter' || Boolean(choice?.message?.refusal),
+  };
+}
+
 const chat: Way = {
   path: '/chat/completions',
   body: (req, room, level) => ({
     messages: [
       { role: 'system', content: req.system },
-      {
-        role: 'user',
-        content: req.image
-          ? [
-              { type: 'text', text: req.prompt },
-              { type: 'image_url', image_url: { url: imageUrl(req.image) } },
-            ]
-          : req.prompt,
-      },
+      { role: 'user', content: asChatParts(req) },
     ],
     max_completion_tokens: room,
     ...(level ? { reasoning_effort: level } : {}),
@@ -223,18 +239,7 @@ const chat: Way = {
         }
       : {}),
   }),
-  read(reply) {
-    const choice = (
-      reply as {
-        choices?: { finish_reason?: string; message?: { content?: string; refusal?: string } }[];
-      }
-    ).choices?.[0];
-    return {
-      texts: choice?.message?.content ? [choice.message.content] : [],
-      cut: choice?.finish_reason === 'length',
-      declined: choice?.finish_reason === 'content_filter' || Boolean(choice?.message?.refusal),
-    };
-  },
+  read: readChat,
 };
 
 export function openAi(service: Service, brain: Brain, deps: AiDeps): AiClient {

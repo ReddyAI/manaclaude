@@ -4,7 +4,7 @@ import {
   type AiStatusResponse,
   type Settings,
 } from '@manaclaude/shared';
-import { aiInUse, chatGptWay, levelFor, pickedFor, tryText, withChoice } from '../choice';
+import { aiInUse, chatGptWay, pickedFor, tryText, withChoice } from '../choice';
 
 const settings = (patch: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, ...patch });
 const offer = (patch: Partial<AiModelsResponse> = {}): AiModelsResponse => ({
@@ -52,8 +52,6 @@ describe('what is picked for a service', () => {
   });
 
   it('shows the level the model really takes', () => {
-    expect(levelFor(['low', 'medium', 'high'], 'max')).toBe('high');
-    expect(levelFor(['high'], 'low')).toBe('high');
     const picked = settings({
       aiChoices: { anthropic: { model: 'claude-older', thinking: 'max' } },
     });

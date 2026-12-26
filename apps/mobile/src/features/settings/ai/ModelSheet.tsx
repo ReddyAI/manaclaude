@@ -72,6 +72,12 @@ export function ModelSheet({
       testID="ai-model-sheet"
     >
       <VStack gap="md">
+        {provider === 'workers_ai' ? (
+          <Text variant="body" tone="muted">
+            These cost nothing, up to the amount Cloudflare gives away each day. Photos of receipts
+            always go to one that can see.
+          </Text>
+        ) : null}
         {models.length > MANY ? (
           <TextField
             icon="search"
@@ -96,7 +102,7 @@ export function ModelSheet({
           {picked && picked !== usualId && !has(picked) && !wanted
             ? row(picked, aiModelName(picked), "Yours, though it isn't on the list", picked)
             : null}
-          {shown.map((m) => row(m.id, m.name, undefined, m.id))}
+          {shown.map((m) => row(m.id, m.name, m.note, m.id))}
         </SheetRows>
         {error ? (
           <Text variant="caption" tone="danger">

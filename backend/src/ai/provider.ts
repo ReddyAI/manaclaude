@@ -6,7 +6,7 @@ import {
 } from '@manaclaude/shared';
 import type { Env } from '../env';
 import { anthropic, anthropicModels } from './anthropic';
-import { toBase64 } from './base64';
+import { cloudflare, cloudflareBrain, cloudflareModels } from './cloudflare';
 import { isJsonObject, parseJsonReply } from './json';
 import { withSavedKey } from './keys';
 import {
@@ -42,20 +42,16 @@ export * from './types';
  * before anything leaves the Worker.
  */
 
-/** Used when nothing is picked in Settings. */
+/** Used when nothing is picked in Settings. Cloudflare's are in ai/cloudflare.ts. */
 export const DEFAULT_MODELS = {
-  workersText: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-  workersVision: '@cf/meta/llama-4-scout-17b-16e-instruct',
   anthropic: 'claude-opus-5-6',
   openai: CHATGPT_MODEL,
   // Google moves this name on to its newest one.
   gemini: 'gemini-flash-latest',
 } as const;
 
-function usualModel(env: Env, provider: AiProvider): string {
+function usualModel(env: Env, provider: Exclude<AiProvider, 'workers_ai'>): string {
   switch (provider) {
-    case 'workers_ai':
-      return env.AI_TEXT_MODEL ?? DEFAULT_MODELS.workersText;
     case 'anthropic':
       return env.ANTHROPIC_MODEL ?? DEFAULT_MODELS.anthropic;
     case 'openai':
@@ -71,11 +67,10 @@ function usualModel(env: Env, provider: AiProvider): string {
 /** The model in use, and how hard it thinks over what the owner asks. */
 export function brainFor(env: Env, settings: Settings): Brain {
   const provider = settings.aiProvider;
-  const usual = usualModel(env, provider);
-  if (provider === 'workers_ai') return { model: usual, thinking: null };
   const picked = settings.aiChoices?.[provider];
+  if (provider === 'workers_ai') return cloudflareBrain(env, picked);
   return {
-    model: picked?.model ?? usual,
+    model: picked?.model ?? usualModel(env, provider),
     thinking: picked?.thinking ?? (provider === 'openai_compatible' ? null : USUAL_THINKING),
   };
 }
@@ -119,53 +114,6 @@ async function reserveWorkersAiCall(env: Env, day: string): Promise<void> {
       `Today's Workers AI allowance (${limit} calls) is used up. Try again tomorrow.`,
     );
   }
-}
-
-function workersAi(env: Env): AiClient {
-  const binding = env.AI;
-  if (!binding) throw new AiUnavailableError('Workers AI is not bound to this Worker.');
-  return {
-    provider: 'workers_ai',
-    async complete(req) {
-      let prompt = req.prompt;
-      if (req.pdf) {
-        if (!binding.toMarkdown) throw new AiUnavailableError('Workers AI cannot read PDFs here.');
-        const [doc] = await binding.toMarkdown([
-          { name: req.pdf.fileName, blob: new Blob([req.pdf.data], { type: 'application/pdf' }) },
-        ]);
-        if (!doc || doc.error || !doc.data)
-          throw new AiUnavailableError('Could not read text from this PDF.');
-        prompt = `${req.prompt}\n\nStatement text:\n${doc.data}`;
-      }
-      const userContent: unknown = req.image
-        ? [
-            { type: 'text', text: prompt },
-            {
-              type: 'image_url',
-              image_url: {
-                url: `data:${req.image.mediaType};base64,${toBase64(req.image.data)}`,
-              },
-            },
-          ]
-        : prompt;
-      const inputs: Record<string, unknown> = {
-        messages: [
-          { role: 'system', content: req.system },
-          { role: 'user', content: userContent },
-        ],
-        max_tokens: req.maxTokens ?? 2048,
-      };
-      if (req.schema) inputs.response_format = { type: 'json_schema', json_schema: req.schema };
-      const model = req.image
-        ? (env.AI_VISION_MODEL ?? DEFAULT_MODELS.workersVision)
-        : usualModel(env, 'workers_ai');
-      const out = (await binding.run(model, inputs)) as { response?: unknown };
-      req.onUsed?.({ model, thinking: null });
-      if (typeof out?.response === 'string') return out.response;
-      if (req.schema && out?.response != null) return JSON.stringify(out.response);
-      throw new AiUnavailableError('Workers AI returned no answer.');
-    },
-  };
 }
 
 /**
@@ -226,8 +174,8 @@ function serviceFor(env: Env, provider: AiProvider, deps: AiDeps): Service | nul
 
 function clientFor(env: Env, settings: Settings, deps: AiDeps): AiClient {
   const provider = settings.aiProvider;
-  if (provider === 'workers_ai') return workersAi(env);
   const brain = brainFor(env, settings);
+  if (provider === 'workers_ai') return cloudflare(env, brain);
   if (provider === 'anthropic') {
     if (!env.ANTHROPIC_API_KEY) throw noKey(provider);
     return anthropic(env.ANTHROPIC_API_KEY, brain, deps);
@@ -252,8 +200,9 @@ export async function listModels(
   provider: AiProvider,
   deps: AiDeps = {},
 ): Promise<AiModelsResponse> {
+  if (provider === 'workers_ai')
+    return { provider, ...(await cloudflareModels(env, aiUsageDay(deps))) };
   const usual = usualModel(env, provider);
-  if (provider === 'workers_ai') return { provider, usual, models: [] };
   try {
     if (provider === 'anthropic') {
       if (!env.ANTHROPIC_API_KEY) throw noKey(provider);
