@@ -2,7 +2,7 @@ import type { CurrencyCode, Id, LocalDate, MinorUnits } from '../model/common';
 import type { FxRate } from '../model/fx';
 import type { Transaction } from '../model/transaction';
 import { convertAmount } from '../fx/convert';
-import { reportTreatment, type TreatmentContext } from './treatment';
+import { countsUnder, moneyBackByLine, reportTreatment, type TreatmentContext } from './treatment';
 
 export const UNCATEGORIZED = 'uncategorized';
 
@@ -24,7 +24,7 @@ export interface SpendingSummary {
 export interface SummaryOptions {
   from: LocalDate;
   to: LocalDate;
-  /** Report currency. Amounts are converted with the rate on each transaction's date. */
+  /** Report currency. Amounts are converted with the rate of the day they count on. */
   currency: CurrencyCode;
   rates: readonly FxRate[];
   /** Only these accounts (default: all). */
@@ -34,7 +34,9 @@ export interface SummaryOptions {
 /**
  * Spending and income for a date range, by category, in one currency.
  * Uses reportTreatment so transfers, card payments, contributions and split
- * parents are never double counted.
+ * parents are never double counted, and countsUnder so that money back lowers
+ * its purchase. `transactions` therefore needs money back that came later than
+ * `to` as well.
  */
 export function summarizeSpending(
   transactions: readonly Transaction[],
@@ -48,13 +50,14 @@ export function summarizeSpending(
   let missingRate = 0;
 
   for (const txn of transactions) {
-    if (txn.date < options.from || txn.date > options.to) continue;
+    const at = countsUnder(txn, ctx);
+    if (at.date < options.from || at.date > options.to) continue;
     if (options.accountIds && !options.accountIds.has(txn.accountId)) continue;
     const t = reportTreatment(txn, ctx);
     if (t.kind === 'excluded') continue;
-    const converted = convertAmount(txn.amount, txn.currency, options.currency, options.rates, {
+    const converted = convertAmount(at.amount, txn.currency, options.currency, options.rates, {
       mode: 'on',
-      date: txn.date,
+      date: at.date,
     });
     if (converted === null) {
       missingRate += 1;
@@ -62,7 +65,7 @@ export function summarizeSpending(
     }
     counted += 1;
     if (t.kind === 'spending') {
-      const key = txn.categoryId ?? UNCATEGORIZED;
+      const key = at.categoryId ?? UNCATEGORIZED;
       byCategory[key] = (byCategory[key] ?? 0) - converted;
       spending -= converted;
     } else {
@@ -102,18 +105,44 @@ export function cumulativeDailySpending(
   const perDay = new Array<number>(options.days).fill(0);
   const fromTime = Date.parse(`${options.from}T00:00:00Z`);
   for (const txn of transactions) {
-    if (txn.date < options.from || txn.date > options.to) continue;
+    const at = countsUnder(txn, ctx);
+    if (at.date < options.from || at.date > options.to) continue;
     if (options.accountIds && !options.accountIds.has(txn.accountId)) continue;
     const t = reportTreatment(txn, ctx);
     if (t.kind !== 'spending') continue;
-    const converted = convertAmount(txn.amount, txn.currency, options.currency, options.rates, {
+    const converted = convertAmount(at.amount, txn.currency, options.currency, options.rates, {
       mode: 'on',
-      date: txn.date,
+      date: at.date,
     });
     if (converted === null) continue;
-    const idx = Math.round((Date.parse(`${txn.date}T00:00:00Z`) - fromTime) / 86_400_000);
+    const idx = Math.round((Date.parse(`${at.date}T00:00:00Z`) - fromTime) / 86_400_000);
     if (idx >= 0 && idx < options.days) perDay[idx] = (perDay[idx] ?? 0) - converted;
   }
   let running = 0;
   return perDay.map((v) => (running += v));
+}
+
+/** The purchases of a time that cost the most, after what came back for them. */
+export function biggestPurchases(
+  transactions: readonly Transaction[],
+  ctx: TreatmentContext,
+  options: SummaryOptions,
+  most = 3,
+): { txn: Transaction; amount: MinorUnits }[] {
+  const back = moneyBackByLine(transactions, ctx);
+  const found: { txn: Transaction; amount: MinorUnits }[] = [];
+  for (const txn of transactions) {
+    if (txn.amount >= 0 || txn.date < options.from || txn.date > options.to) continue;
+    if (options.accountIds && !options.accountIds.has(txn.accountId)) continue;
+    if (reportTreatment(txn, ctx).kind !== 'spending') continue;
+    const cost = countsUnder(txn, ctx).amount + (back.get(txn.id) ?? 0);
+    const converted = convertAmount(cost, txn.currency, options.currency, options.rates, {
+      mode: 'on',
+      date: txn.date,
+    });
+    if (converted !== null && converted < 0) found.push({ txn, amount: -converted });
+  }
+  return found
+    .sort((a, b) => b.amount - a.amount || a.txn.id.localeCompare(b.txn.id))
+    .slice(0, most);
 }

@@ -5,13 +5,13 @@ import {
   billCharges,
   billParts,
   billsNow,
-  buildTreatmentContext,
   firstDayOfMonth,
   formatMoney,
   monthOf,
   monthPlan,
   NO_SHARING,
   sharedCosts,
+  withMoneyBack,
   type Settings,
 } from '@manaclaude/shared';
 import { selectAll } from '../db/table';
@@ -23,6 +23,7 @@ import {
   transferLinksTable,
 } from '../db/tables';
 import { loadRates } from '../fx/service';
+import { loadCounting } from './counting';
 
 const SHOWN = '(SELECT id FROM accounts WHERE hidden = 0)';
 /** How far back a bill's earlier charges are read, to know what the bank calls it: a yearly one, and a bit. */
@@ -68,6 +69,7 @@ export async function currentPlan(
   const items = billsNow(recurring, charges);
   const shared = sharedCosts(known, tags);
   const { planning } = settings;
+  const { ctx, credits } = await loadCounting(db, settings, categories, links);
   const plan = monthPlan({
     month,
     today,
@@ -79,8 +81,8 @@ export async function currentPlan(
       billParts(items, (settings.sharing ?? NO_SHARING).rules, shared, known, today),
     ),
     charges,
-    transactions: txns,
-    treatment: buildTreatmentContext(settings.moneyPolicies, categories, links),
+    transactions: withMoneyBack(txns, credits, ctx),
+    treatment: ctx,
     shared,
     savings: planning
       ? { amount: planning.monthlyContribution, currency: planning.currency }

@@ -1,4 +1,5 @@
 import type { CurrencyCode, Id, LocalDate, MinorUnits, Money, YearMonth } from './common';
+import type { CardRewards } from './moneyBack';
 import type { Sharing } from './sharing';
 import type { SavedView } from './view';
 
@@ -85,6 +86,12 @@ export interface MoneyPolicies {
   categoryFloor: 'none' | 'zero';
   /** Pending transactions count in spending until they post. */
   pendingTransactions: 'include' | 'exclude';
+  /**
+   * Cash back a card will pay for a purchase, worked out from the rates on the
+   * card's page. leave_out: only shown. reduce_category: comes off the
+   * purchase at once, though the card may count it in another way.
+   */
+  cashBack?: 'leave_out' | 'reduce_category';
 }
 
 export const DEFAULT_MONEY_POLICIES: MoneyPolicies = {
@@ -95,6 +102,7 @@ export const DEFAULT_MONEY_POLICIES: MoneyPolicies = {
   refunds: 'reduce_category',
   categoryFloor: 'none',
   pendingTransactions: 'include',
+  cashBack: 'leave_out',
 };
 
 /** Retirement / FIRE assumptions (Planning screen). Money is in `currency` minor units. */
@@ -256,6 +264,8 @@ export interface Settings {
   /** By account id. */
   debtTerms?: Record<Id, DebtTerms>;
   debtPlan?: DebtPlan;
+  /** What each card gives back, by account id. */
+  cardRewards?: Record<Id, CardRewards>;
   /** Add what is left on gift cards to net worth. Off by default. */
   giftCardsInNetWorth?: boolean;
   /** Costs shared with other people: what is always shared, and who pays under which name. */
@@ -268,6 +278,8 @@ export const SETTINGS_LIMITS = {
   dismissedInsights: 500,
   plannedCosts: 200,
   perItem: 500,
+  /** Rates of one card. */
+  cardRates: 50,
   sharingRules: 100,
   sharingWaiting: 100,
   sharingLeftAlone: 500,

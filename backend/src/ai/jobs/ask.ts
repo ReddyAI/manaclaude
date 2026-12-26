@@ -9,6 +9,7 @@ import {
   peopleIn,
   plainTags,
   summarizeSpending,
+  withMoneyBack,
   type AskLookup,
   type AskResponse,
   type LocalDate,
@@ -117,11 +118,12 @@ async function factsFor(b: Books): Promise<string> {
     firstDayOfMonth(addMonthsToMonth(now, -5)),
     b.today,
   ]);
+  const counted = withMoneyBack(rows, b.credits, b.treatment);
   const { currency } = b;
   const names = b.treatment.categoriesById;
   const months = [5, 4, 3, 2, 1, 0].map((back) => {
     const m = addMonthsToMonth(now, -back);
-    const s = summarizeSpending(rows, b.treatment, {
+    const s = summarizeSpending(counted, b.treatment, {
       from: firstDayOfMonth(m),
       to: lastDayOfMonth(m),
       currency,

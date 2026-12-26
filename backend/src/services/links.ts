@@ -75,6 +75,9 @@ async function activate(
         AND (out_transaction_id IN (?1, ?2) OR in_transaction_id IN (?1, ?2))`,
         )
         .bind(out, into),
+      db
+        .prepare("DELETE FROM money_back WHERE status = 'suggested' AND credit_id IN (?1, ?2)")
+        .bind(out, into),
     ]);
   } catch (error) {
     if (

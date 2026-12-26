@@ -45,7 +45,8 @@ import { filterBankResult, reviewBankPlan } from '../history/sync';
 import { newId, nowIso } from '../util/ids';
 import { recordAtmWithdrawals } from '../services/cash';
 import { matchOrders } from '../services/orders';
-import { runTransferMatcher } from '../services/matcher';
+import { matchTransfers } from '../services/matcher';
+import { runMoneyBackMatcher } from '../services/money-back';
 import {
   archiveInvestmentChanges,
   investmentRevision,
@@ -626,9 +627,11 @@ export async function applySyncResult(
   let suggested = 0;
   if (!more && (!opts.budget || opts.budget.allows(AFTER_SYNC_RESERVE))) {
     const atm = await recordAtmWithdrawals(db, undefined, { accountIds: connectionAccountIds });
-    const match = await runTransferMatcher(db);
+    const match = await matchTransfers(db);
     linked = match.linked + atm;
     suggested = match.suggested;
+    // Two reads and up to four writes. Where they don't fit, the next sync looks again.
+    if (!opts.budget || opts.budget.allows(6)) await runMoneyBackMatcher(db, match.loaded);
   }
   // Two reconciliation statements, four reads and one bulk update.
   if (!more && (!opts.budget || opts.budget.allows(7))) await matchOrders(db, now);

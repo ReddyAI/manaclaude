@@ -1,15 +1,15 @@
 import {
   addDays,
   addMonthsToMonth,
-  buildTreatmentContext,
+  biggestPurchases,
   classifyAccountType,
   convertAmount,
   firstDayOfMonth,
   formatMoney,
   lastDayOfMonth,
   monthOf,
-  reportTreatment,
   summarizeSpending,
+  withMoneyBack,
   type Account,
   type BalanceSnapshot,
   type FxRate,
@@ -28,6 +28,7 @@ import {
 } from '../../db/tables';
 import { loadRates } from '../../fx/service';
 import { newId, nowIso } from '../../util/ids';
+import { loadCounting } from '../../services/counting';
 import { countedGiftCards, giftCardsTotal } from '../../services/gift-cards';
 import { getSettings } from '../../services/settings';
 import { completeJson, tryGetAi, type AiDeps, type JsonSchema } from '../provider';
@@ -141,7 +142,7 @@ export async function generateRecap(
       : addDays(range.start, -days);
   const prevEnd =
     kind === 'monthly' ? lastDayOfMonth(monthOf(prevStart)) : addDays(range.start, -1);
-  const [txns, categories, links, rates, recurring, accounts, snaps] = await Promise.all([
+  const [rows, categories, links, rates, recurring, accounts, snaps] = await Promise.all([
     selectAll(db, transactionsTable, 'date >= ? AND date <= ?', [prevStart, range.end]),
     selectAll(db, categoriesTable),
     selectAll(db, transferLinksTable),
@@ -150,26 +151,17 @@ export async function generateRecap(
     selectAll(db, accountsTable),
     selectAll(db, balanceSnapshotsTable),
   ]);
-  const ctx = buildTreatmentContext(settings.moneyPolicies, categories, links);
+  const { ctx, credits } = await loadCounting(db, settings, categories, links);
+  const txns = withMoneyBack(rows, credits, ctx);
   const now = summarizeSpending(txns, ctx, { from: range.start, to: range.end, currency, rates });
   const prev = summarizeSpending(txns, ctx, { from: prevStart, to: prevEnd, currency, rates });
   const names = new Map(categories.map((c) => [c.id, c.name]));
-  const biggest = txns
-    .filter(
-      (t) =>
-        t.date >= range.start &&
-        t.date <= range.end &&
-        t.amount < 0 &&
-        reportTreatment(t, ctx).kind === 'spending',
-    )
-    .map((t) => ({
-      t,
-      amount: -(
-        convertAmount(t.amount, t.currency, currency, rates, { mode: 'on', date: t.date }) ?? 0
-      ),
-    }))
-    .sort((a, b) => b.amount - a.amount)
-    .slice(0, 3);
+  const biggest = biggestPurchases(txns, ctx, {
+    from: range.start,
+    to: range.end,
+    currency,
+    rates,
+  });
   const topCategories = Object.entries(now.byCategory)
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1])
@@ -189,7 +181,7 @@ export async function generateRecap(
       amount: c.amount,
     })),
     biggest: biggest[0]
-      ? { name: biggest[0].t.name || biggest[0].t.rawName, amount: biggest[0].amount }
+      ? { name: biggest[0].txn.name || biggest[0].txn.rawName, amount: biggest[0].amount }
       : null,
     newRecurring: recurring.filter((r) => {
       const first = r.priceHistory[0]?.date ?? '';
@@ -213,7 +205,7 @@ export async function generateRecap(
       range,
       facts,
       topCategories,
-      biggestTransactions: biggest.map((b) => ({ transactionId: b.t.id, amount: b.amount })),
+      biggestTransactions: biggest.map((b) => ({ transactionId: b.txn.id, amount: b.amount })),
       netWorthChange: startWorth === null || endWorth === null ? null : endWorth - startWorth,
     },
     deps,

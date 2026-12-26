@@ -54,6 +54,7 @@ const TABLES = [
   'sync_retries',
   'transactions',
   'transfer_links',
+  'money_back',
   'accounts',
   'balance_snapshots',
   'categories',

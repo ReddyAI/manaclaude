@@ -82,7 +82,13 @@ import { deleteCashTransaction } from '../services/cash-deletion';
 import { loadDataset } from '../services/dataset';
 import { editTransaction } from '../services/edits';
 import { confirmLink, linkManually, listLinks, rejectLink } from '../services/links';
-import { runTransferMatcher } from '../services/matcher';
+import {
+  cancelExpected,
+  expectMoneyBack,
+  releaseCredit,
+  runMatchers,
+  answerCredit,
+} from '../services/money-back';
 import { isOrderKey } from '../services/order-key';
 import { previewRule, runRules, saveRule } from '../services/rules';
 import { ensureDefaultCategories, loadDatasetIntoDb } from '../services/seed';
@@ -242,8 +248,21 @@ const policyValues = z
     refunds: z.enum(['reduce_category', 'count_as_income']),
     categoryFloor: z.enum(['none', 'zero']),
     pendingTransactions: z.enum(['include', 'exclude']),
+    cashBack: z.enum(['leave_out', 'reduce_category']),
   })
   .partial()
+  .strict();
+
+/** What an entry that came in is for. */
+const creditAnswerSchema = z.union([
+  z.object({ purchaseId: z.string(), kind: z.enum(['offer', 'refund']).optional() }).strict(),
+  z.object({ as: z.enum(['cash_back', 'none']) }).strict(),
+]);
+const expectedSchema = z
+  .object({
+    amount: z.number().int().positive().refine(Number.isSafeInteger, 'Must be whole minor units.'),
+    kind: z.enum(['offer', 'refund']).optional(),
+  })
   .strict();
 
 const settingsSchema = z
@@ -570,11 +589,33 @@ export function createApp(deps: AppDeps = {}) {
     return c.json({ link: await rejectLink(c.env.DB, t.transferLinkId) });
   });
 
+  // ---- Money that came back for a purchase ---------------------------------
+  // :id is the entry the money came in with, or, where it is still expected, the purchase.
+  app.put('/v1/transactions/:id/money-back', async (c) => {
+    const answer = await body(c, creditAnswerSchema);
+    return c.json({ moneyBack: await answerCredit(c.env.DB, c.req.param('id'), answer) });
+  });
+  app.delete('/v1/transactions/:id/money-back', async (c) =>
+    c.json({ moneyBack: await releaseCredit(c.env.DB, c.req.param('id')) }),
+  );
+  app.post('/v1/transactions/:id/money-back/expected', async (c) => {
+    const { kind, amount } = await body(c, expectedSchema);
+    const row = await expectMoneyBack(c.env.DB, c.req.param('id'), {
+      amount,
+      ...(kind ? { kind } : {}),
+    });
+    return c.json({ moneyBack: row }, 201);
+  });
+  app.delete('/v1/money-back/:id', async (c) => {
+    await cancelExpected(c.env.DB, c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
   app.get('/v1/transfer-links', async (c) => {
     const status = c.req.query('status') as TransferLinkStatus | undefined;
     return c.json({ links: await listLinks(c.env.DB, status) });
   });
-  app.post('/v1/transfer-links/run', async (c) => c.json(await runTransferMatcher(c.env.DB)));
+  app.post('/v1/transfer-links/run', async (c) => c.json(await runMatchers(c.env.DB)));
   app.post('/v1/transfer-links/:id/confirm', async (c) =>
     c.json({ link: await confirmLink(c.env.DB, c.req.param('id')) }),
   );

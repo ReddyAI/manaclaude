@@ -35,6 +35,7 @@ describe('API for the app', () => {
         'goals',
         'holdings',
         'merchants',
+        'moneyBack',
         'prices',
         'receipts',
         'recurring',
@@ -122,7 +123,10 @@ describe('API for the app', () => {
     await addTxn(savings, { date: '2026-11-02', amount: 50_000 });
     await addTxn(savings, { date: '2026-11-03', amount: 50_000 });
     const { api } = client();
-    expect((await api('POST', '/v1/transfer-links/run')).body).toEqual({ linked: 0, suggested: 2 });
+    expect((await api('POST', '/v1/transfer-links/run')).body).toMatchObject({
+      linked: 0,
+      suggested: 2,
+    });
     const list = await api<{ links: TransferLink[] }>('GET', '/v1/transfer-links?status=suggested');
     expect(list.body.links).toHaveLength(2);
     const ok = await api<{ link: TransferLink }>(

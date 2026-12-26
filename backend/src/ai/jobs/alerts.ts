@@ -1,6 +1,9 @@
 import {
   addDays,
   daysBetween,
+  EXPECTED_DAYS,
+  formatMoney,
+  formatShortDate,
   normalizeDescription,
   type AiJobResponse,
   type Transaction,
@@ -79,6 +82,54 @@ export function findAlerts(
   return out;
 }
 
+/** At most this many in one night. */
+const LATE_MOST = 8;
+
+/** Money you said would come back for a purchase, and that isn't there after 30 days. */
+export async function lateMoneyBack(
+  db: D1Database,
+  today: string,
+  now: string,
+): Promise<D1PreparedStatement[]> {
+  const late = await db
+    .prepare(
+      `SELECT m.id, m.amount, m.currency, t.id AS purchase_id, t.name, t.raw_name, t.date
+      FROM money_back m JOIN transactions t ON t.id = m.purchase_id
+      WHERE m.status = 'expected' AND m.created_at < ?
+        AND NOT EXISTS (SELECT 1 FROM alerts WHERE type = 'money_back' AND transaction_id = t.id)
+      ORDER BY m.id LIMIT ${LATE_MOST}`,
+    )
+    // Written down on the 1st, it is late on the 31st.
+    .bind(addDays(today, 1 - EXPECTED_DAYS))
+    .all<{
+      id: string;
+      amount: number;
+      currency: string;
+      purchase_id: string;
+      name: string;
+      raw_name: string;
+      date: string;
+    }>();
+  return late.results.map((m) =>
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO alerts
+        (id, type, transaction_id, recurring_id, message, amount, currency, created_at)
+        SELECT ?, 'money_back', ?, NULL, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM money_back WHERE id = ? AND status = 'expected')`,
+      )
+      .bind(
+        newId('alr'),
+        m.purchase_id,
+        `${formatMoney(m.amount, m.currency)} should have come back for ${m.name || m.raw_name} (${formatShortDate(m.date)}), and hasn't yet. Ask the shop or the card company.`,
+        m.amount,
+        m.currency,
+        now,
+        m.id,
+      ),
+  );
+}
+
 export async function runAlerts(
   env: Env,
   today = new Date().toISOString().slice(0, 10),
@@ -91,9 +142,10 @@ export async function runAlerts(
   ]);
   const proposals = findAlerts(recent, history);
   const now = nowIso();
-  await batchInChunks(
-    db,
-    proposals.map((p) =>
+  const late = await lateMoneyBack(db, today, now);
+  await batchInChunks(db, [
+    ...late,
+    ...proposals.map((p) =>
       db
         .prepare(
           'INSERT OR IGNORE INTO alerts (id, type, transaction_id, recurring_id, message, amount, currency, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)',
@@ -108,6 +160,6 @@ export async function runAlerts(
           now,
         ),
     ),
-  );
-  return { job: 'alerts', changed: proposals.length, usedAi: false, note: null };
+  ]);
+  return { job: 'alerts', changed: proposals.length + late.length, usedAi: false, note: null };
 }

@@ -1125,7 +1125,8 @@ export interface AssistantStepResponse {
   steps: AssistantStep[];
 }
 
-export type AlertType = 'duplicate' | 'unusual' | 'price_increase';
+/** `money_back`: money you said would come back for a purchase isn't there after 30 days. */
+export type AlertType = 'duplicate' | 'unusual' | 'price_increase' | 'money_back';
 
 export interface Alert {
   id: Id;
