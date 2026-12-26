@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Screen } from 'react-native-screens';
 import { haptic } from '../../design/haptics';
+import { ChipRow } from '../../design/components/ChipRow';
 import { Text } from '../../design/components/Text';
 import { useHoldTabs } from '../holdTabs';
 import { landingMs, pulled, turns } from '../swipe';
@@ -24,7 +25,11 @@ jest.mock('react-native-gesture-handler', () => ({
     (globalThis as { pan?: object }).pan = config;
     return config;
   },
-  GestureDetector: ({ children }: { children: unknown }) => children,
+  useNativeGesture: () => 'list',
+  GestureDetector: ({ gesture, children }: { gesture: unknown; children: unknown }) => {
+    if (gesture === 'list') (globalThis as { lists?: number }).lists = 1;
+    return children;
+  },
 }));
 // Shared values that last from one drawing to the next, and animations that are over in no time.
 jest.mock('react-native-reanimated', () => {
@@ -217,6 +222,19 @@ describe('swiping between the tabs', () => {
     await finger();
     await lift();
     expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the finger to a sideways list on a tab, and leaves lists elsewhere as they are', async () => {
+    const all = globalThis as { lists?: number };
+    const row = (
+      <ChipRow>
+        <Text>All</Text>
+      </ChipRow>
+    );
+    await render(row);
+    expect(all.lists).toBeUndefined();
+    await render(<TabSwipe>{row}</TabSwipe>);
+    expect(all.lists).toBe(1);
   });
 
   it('is off on the pages that are not in the bar, and where something holds it', async () => {

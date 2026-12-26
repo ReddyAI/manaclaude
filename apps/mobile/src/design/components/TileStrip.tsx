@@ -2,17 +2,20 @@ import type { ReactNode } from 'react';
 import { ScrollView } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { PressableRow, type PressableRowProps } from './PressableRow';
+import { Sideways } from './Sideways';
 
 /** Tiles to flick through sideways, inside a section: the short form a list takes on a phone. */
 export function TileStrip({ children }: { children: ReactNode }) {
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.strip}
-    >
-      {children}
-    </ScrollView>
+    <Sideways>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.strip}
+      >
+        {children}
+      </ScrollView>
+    </Sideways>
   );
 }
 

@@ -23,6 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { InnerScreen, ScreenContext, type ScreenProps } from 'react-native-screens';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { TabsTurn } from '../design/components/Sideways';
 import { haptic } from '../design/haptics';
 import { breakpoints } from '../design/themes';
 import { isHeld, onHolds, useHoldTabs } from './holdTabs';
@@ -267,7 +268,7 @@ function SwipeArea({ children }: { children: ReactNode }) {
       <ScreenContext.Provider value={Scene}>
         <GestureDetector gesture={pan}>
           <View style={styles.fill} collapsable={false}>
-            {children}
+            <TabsTurn.Provider value>{children}</TabsTurn.Provider>
           </View>
         </GestureDetector>
       </ScreenContext.Provider>

@@ -2171,6 +2171,7 @@ The next round on the same branch, `claude/assistant-honest-and-usd-first`. Sank
 - Free accounts have reported error 4006 for a used-up day where Cloudflare's own list says 3036. Both give the same sentence.
 - Claude's connectors are under Customize, Connectors now. The guides and the app say so.
 - On Android a pan's way is counted from where it was accepted, so `translationX` is 0 in `onActivate`, and a quick finger can be up before the first `onUpdate`. A swipe takes its side from the first move after that, or from where the finger lifted. The emulated phone found this. The tests in Jest had not.
+- A sideways list that starts sooner than the page doesn't always win: a quick finger passes both marks between two reports of where it is, and then the page took it. The filters and the row of coming bills are Gesture Handler's now while they are on a tab (`design/components/Sideways.tsx`), and what is further in goes first. The phone flicks the filters and the chart at four speeds to check.
 
 ### Defaults picked
 
