@@ -9,10 +9,12 @@ import {
 import { fakeBackend, json } from '../../../../data/backend/__tests__/helpers';
 import { setBackendConfigForTests } from '../../../../data/backend/config';
 import { getSettings, updateSettings } from '../../../../data/settingsStore';
+import { goTo } from '../../../../navigation/navigate';
 import { aiStatusStore } from '../../../ask/aiStatus';
 import { AiSection } from '../../sections/AiSection';
 import { aiModelStores } from '../aiApi';
 
+jest.mock('../../../../navigation/navigate', () => ({ goTo: jest.fn() }));
 jest.mock('expo-linking', () => ({ openURL: jest.fn(async () => true) }));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
@@ -88,6 +90,22 @@ beforeEach(async () => {
 afterEach(() => {
   backend?.restore();
   setBackendConfigForTests({ url: '', token: '' });
+});
+
+it('says what is missing without a backend, and opens where to set it up', async () => {
+  setBackendConfigForTests({ url: '', token: '' });
+  await render(<AiSection />);
+  expect(screen.getByTestId('ai-no-backend')).toHaveTextContent(/isn't connected to one/);
+  // Nothing can be ticked that would do nothing.
+  await press('ai-service-anthropic');
+  expect(getSettings().aiProvider).toBe('workers_ai');
+  await press('needs-backend-open');
+  expect(goTo).toHaveBeenCalledWith('/settings/backend');
+  await act(() => setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' }));
+  worker(status());
+  await waitFor(() => expect(screen.queryByTestId('ai-no-backend')).toBeNull());
+  await press('ai-service-anthropic');
+  expect(getSettings().aiProvider).toBe('anthropic');
 });
 
 it('takes a key, tries it on the backend and then offers its models', async () => {

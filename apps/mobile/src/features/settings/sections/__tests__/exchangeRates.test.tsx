@@ -92,7 +92,7 @@ describe('exchange rates in Settings', () => {
     worker({ openExchangeRates: 1, frankfurter: 1 });
     setBackendConfigForTests({ url: '', token: '' });
     await render(<ExchangeRatesSection />);
-    expect(screen.getByText('Needs the backend')).toBeTruthy();
+    expect(screen.getByTestId('rates-no-backend')).toBeTruthy();
     expect(screen.queryByTestId('fx-refresh')).toBeNull();
     expect(backend.calls).toHaveLength(0);
   });

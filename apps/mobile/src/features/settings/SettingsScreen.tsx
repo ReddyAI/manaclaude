@@ -179,7 +179,16 @@ function SettingsList({
           'server',
           'c3',
         )}
-        {row('ai', settings.aiEnabled ? `On, with ${aiInUse(settings)}` : 'Off', 'sparkles', 'c6')}
+        {row(
+          'ai',
+          !ready
+            ? 'Needs the backend'
+            : settings.aiEnabled
+              ? `On, with ${aiInUse(settings)}`
+              : 'Off',
+          'sparkles',
+          'c6',
+        )}
         <StatusRow />
       </Section>
       <InstallSection />

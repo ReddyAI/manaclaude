@@ -320,10 +320,9 @@ describe('AI assistants in Settings', () => {
     expect(screen.getByTestId('settings-assistants')).toBeTruthy();
   });
 
-  it('says the backend is needed when none is set', async () => {
+  it('has nothing to show without a backend, which the page says at its top', async () => {
     setBackendConfigForTests({ url: '', token: '' });
     await render(<AssistantsSection />);
-    expect(screen.getByText('Needs the backend')).toBeTruthy();
     expect(screen.queryByTestId('settings-assistants')).toBeNull();
   });
 });

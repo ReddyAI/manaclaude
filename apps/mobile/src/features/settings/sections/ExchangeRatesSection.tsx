@@ -8,6 +8,7 @@ import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { useBackendStatus } from '../../../data/backend/status';
 import { scheduleRefresh } from '../../../data/backend/sync';
 import { useFinance } from '../../../data/store';
+import { NeedsBackend } from '../../backend/NeedsBackend';
 import { olderThanRatesText, rateRanges, rateRangeText } from '../../currency/rateRanges';
 import { useMoneyDisplay } from '../../currency/useMoneyDisplay';
 import {
@@ -96,90 +97,89 @@ export function ExchangeRatesSection() {
     }
   };
 
+  if (!ready)
+    return (
+      <NeedsBackend
+        why="Your backend fetches the rates, every hour. Enter its address and token first."
+        testID="rates-no-backend"
+      />
+    );
   return (
     <SettingsGroup title="Exchange rates">
       <SettingsRow
         label={
-          !ready
-            ? 'Needs the backend'
-            : latest?.rate
-              ? formatRate(latest.rate, 'USD', 'INR')
-              : latest
-                ? 'No USD to INR rate stored yet'
-                : 'USD to INR'
+          latest?.rate
+            ? formatRate(latest.rate, 'USD', 'INR')
+            : latest
+              ? 'No USD to INR rate stored yet'
+              : 'USD to INR'
         }
         description={
-          !ready
-            ? 'Rates are fetched by your backend. Enter its address and token in Settings, Backend.'
-            : latest?.asOf
-              ? `Published ${utcText(latest.asOf)}${latest.source ? ` by ${SOURCE_LABEL[latest.source] ?? latest.source}` : ''}. The backend fetches new rates every hour.`
-              : error
-                ? `The rate could not be loaded. ${error}`
-                : 'The backend fetches new rates every hour.'
+          latest?.asOf
+            ? `Published ${utcText(latest.asOf)}${latest.source ? ` by ${SOURCE_LABEL[latest.source] ?? latest.source}` : ''}. The backend fetches new rates every hour.`
+            : error
+              ? `The rate could not be loaded. ${error}`
+              : 'The backend fetches new rates every hour.'
         }
         below
         control={
-          ready ? (
-            <VStack gap="sm">
-              <Button
-                label="Refresh rates now"
-                icon="refresh-cw"
-                size="sm"
-                variant="secondary"
-                loading={busy}
-                onPress={() => void refresh()}
-                testID="fx-refresh"
-              />
-              {result ? (
-                <Text
-                  variant="caption"
-                  tone={result.failed ? 'danger' : 'muted'}
-                  testID="fx-refresh-result"
-                >
-                  {result.text}
-                </Text>
-              ) : null}
+          <VStack gap="sm">
+            <Button
+              label="Refresh rates now"
+              icon="refresh-cw"
+              size="sm"
+              variant="secondary"
+              loading={busy}
+              onPress={() => void refresh()}
+              testID="fx-refresh"
+            />
+            {result ? (
+              <Text
+                variant="caption"
+                tone={result.failed ? 'danger' : 'muted'}
+                testID="fx-refresh-result"
+              >
+                {result.text}
+              </Text>
+            ) : null}
+          </VStack>
+        }
+      />
+      <SettingsRow
+        label="How far back day rates go"
+        description={
+          backend.mode === 'live'
+            ? 'Reports convert each transaction with the rate on its day, or the nearest one your backend has.'
+            : "Shown once your backend's data has loaded; the app is showing sample data now."
+        }
+        below
+        control={
+          backend.mode === 'live' ? (
+            <VStack gap="sm" testID="rate-ranges">
+              {ranges.map((r) => {
+                const older = olderThanRatesText(r);
+                return (
+                  <VStack key={r.currency} gap="xxs" testID={`rate-range-${r.currency}`}>
+                    <Text variant="caption" tone={r.noRate ? 'pending' : 'default'}>
+                      {rateRangeText(r, display.reportCurrency)}
+                    </Text>
+                    {older ? (
+                      <Text
+                        variant="caption"
+                        tone="muted"
+                        testID={`rate-range-older-${r.currency}`}
+                      >
+                        {older}
+                      </Text>
+                    ) : null}
+                  </VStack>
+                );
+              })}
             </VStack>
           ) : null
         }
       />
-      {ready ? (
-        <SettingsRow
-          label="How far back day rates go"
-          description={
-            backend.mode === 'live'
-              ? 'Reports convert each transaction with the rate on its day, or the nearest one your backend has.'
-              : "Shown once your backend's data has loaded; the app is showing sample data now."
-          }
-          below
-          control={
-            backend.mode === 'live' ? (
-              <VStack gap="sm" testID="rate-ranges">
-                {ranges.map((r) => {
-                  const older = olderThanRatesText(r);
-                  return (
-                    <VStack key={r.currency} gap="xxs" testID={`rate-range-${r.currency}`}>
-                      <Text variant="caption" tone={r.noRate ? 'pending' : 'default'}>
-                        {rateRangeText(r, display.reportCurrency)}
-                      </Text>
-                      {older ? (
-                        <Text
-                          variant="caption"
-                          tone="muted"
-                          testID={`rate-range-older-${r.currency}`}
-                        >
-                          {older}
-                        </Text>
-                      ) : null}
-                    </VStack>
-                  );
-                })}
-              </VStack>
-            ) : null
-          }
-        />
-      ) : null}
-      {ready && live && progressLines.length > 0 ? (
+      {live && progressLines.length > 0 ? (
         <SettingsRow
           label="Past rates checked each night"
           description="Your backend fetches past day rates from the European Central Bank in small steps each night, back to your oldest transaction."
