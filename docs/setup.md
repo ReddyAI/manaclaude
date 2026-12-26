@@ -320,7 +320,24 @@ The server address is the MCP line from the run summary. The full click-by-click
 1. Claude (Pro): open Settings, then Connectors, press Add custom connector, name it Passbook, paste the MCP address, press Add, then Connect. A Passbook page opens. Type MCP_OWNER_PASSWORD and press Allow.
 2. Perplexity (Pro): on the website open Settings, then Connectors, press Add custom connector, choose Remote, paste the MCP address, pick OAuth, save, and sign in with the same password. If Perplexity asks for a client ID and secret, docs/mcp.md shows how to create them.
 
-Write tools (changing categories, adding cash entries) stay off until you turn on "Let AI assistants make changes" in the app's Settings.
+They can only read until you turn on "Let them make changes" in the app (Settings, AI). Then they can also share and split costs, set categories, add cash, and set budgets, bills, goals and rules. They can't delete a transaction, bill, goal, category or rule.
+
+The app's "Ask Claude" button opens Claude with your question. Claude answers there, on your Claude plan.
+
+## 9. Let ChatGPT answer on your plan
+
+Passbook's AI runs on Cloudflare's free allowance until you pick another service in Settings, AI. ChatGPT can answer with an API key, which OpenAI bills per use, or on the ChatGPT Plus or Pro plan you already pay for. To use the plan:
+
+1. In ChatGPT open Settings, Data controls, and turn off "Improve the model for everyone". It is on by default for personal plans, and OpenAI doesn't say outright whether questions from other apps are left out.
+2. In Passbook open Settings, AI, pick ChatGPT and "Your plan", tap the row under it and press Sign in with ChatGPT. Sign in on OpenAI's page and allow it.
+3. On the phone you come back to the app and it is linked. In a browser the last page can't load, which is fine: copy its whole address, paste it in Passbook and press Link.
+4. Press Try. The model you picked answers a practice page, and Passbook shows how long it took.
+
+What Passbook asks counts toward your plan's limits. Nothing is billed on top, unless you turned on extra credits in ChatGPT. ChatGPT's settings show under Usage how much Passbook used, and you can set a weekly limit for it there.
+
+The backend keeps the sign-in, encrypted like your bank logins, and renews it by itself. It ends when you press Unlink in Passbook, when you disconnect Passbook in ChatGPT (Settings, Security and login, Login connections), or after a month in which it couldn't be renewed.
+
+Anthropic doesn't let other apps use a Claude plan, so for Claude there is the key, or "Ask Claude".
 
 ## What can go wrong
 

@@ -3,19 +3,19 @@ import { removeImportFile } from '../imports/cleanup';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { ClientInfo, GrantSummary } from '@cloudflare/workers-oauth-provider';
-import { COLOR_SLOTS, parseDateWithFormat } from '@manaclaude/shared';
-import type { CategoryBudget, ColorSlot, Goal, RecurringItem, Tag } from '@manaclaude/shared';
+import { COLOR_SLOTS } from '@manaclaude/shared';
+import type { ColorSlot } from '@manaclaude/shared';
 import type { Env } from '../env';
 import type { AppDeps } from './app';
-import { insertStatement, selectAll, selectOne } from '../db/table';
-import { budgetsTable, goalsTable, receiptsTable, recurringTable, tagsTable } from '../db/tables';
-import { nameWrites } from '../nightly/store';
-import { editBill, tieToBill, untieFromBill } from '../services/bills';
+import { selectOne } from '../db/table';
+import { goalsTable, receiptsTable, recurringTable } from '../db/tables';
+import { addBill, editBill, tieToBill, untieFromBill } from '../services/bills';
+import { saveBudget } from '../services/budgets';
+import { saveGoal } from '../services/goals';
 import { mergeCategory, removeTag } from '../services/merge';
+import { saveTag } from '../services/tags';
 import { receiptCandidates } from '../receipts/service';
-import { recurringNameKey } from '../nightly/transactions';
-import { bulkInsertSpecs, runSpecs } from '../db/bulk';
-import { ApiError, badRequest, conflict, notFound } from '../util/errors';
+import { ApiError, badRequest, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
 
 /**
@@ -54,7 +54,6 @@ const money = z
   .number()
   .int()
   .refine((n) => Number.isSafeInteger(n));
-const budgetId = (m: string, categoryId: string) => `bud_${m}_${categoryId}`;
 /** Ids the app makes for things it creates: letters, digits, _ and -. */
 const appId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/, 'Use letters, digits, _ and - only.');
 const currencyCode = z.string().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code.');
@@ -76,51 +75,7 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
         applyToLaterMonths: z.boolean().optional(),
       }),
     );
-    const fields = {
-      amount: b.amount,
-      currency: b.currency,
-      rollover: b.rollover,
-      flexType: b.flexType,
-    };
-    const rows: CategoryBudget[] = [
-      { id: budgetId(b.month, b.categoryId), categoryId: b.categoryId, month: b.month, ...fields },
-    ];
-    if (b.applyToLaterMonths) {
-      const later = await selectAll(c.env.DB, budgetsTable, 'category_id = ? AND month > ?', [
-        b.categoryId,
-        b.month,
-      ]);
-      for (const l of later) rows.push({ ...l, ...fields });
-    }
-    // Upsert on (category, month): the unique index decides, whatever the row id.
-    await runSpecs(c.env.DB, [
-      ...bulkInsertSpecs(budgetsTable, rows, 'ignore'),
-      {
-        sql: `UPDATE budgets SET amount = json_extract(j.value, '$[2]'), currency = json_extract(j.value, '$[3]'),
-                rollover = json_extract(j.value, '$[4]'), flex_type = json_extract(j.value, '$[5]')
-              FROM json_each(?) AS j
-              WHERE budgets.category_id = json_extract(j.value, '$[0]') AND budgets.month = json_extract(j.value, '$[1]')`,
-        params: [
-          JSON.stringify(
-            rows.map((r) => [
-              r.categoryId,
-              r.month,
-              r.amount,
-              r.currency,
-              r.rollover ? 1 : 0,
-              r.flexType,
-            ]),
-          ),
-        ],
-        rows: rows.length,
-      },
-    ]);
-    return c.json({
-      budgets: await selectAll(c.env.DB, budgetsTable, 'category_id = ? AND month >= ?', [
-        b.categoryId,
-        b.month,
-      ]),
-    });
+    return c.json({ budgets: await saveBudget(c.env.DB, b) });
   });
 
   app.delete('/v1/budgets/:month/:categoryId', async (c) => {
@@ -168,46 +123,8 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     .strict();
 
   app.post('/v1/recurring', async (c) => {
-    const db = c.env.DB;
-    const b = await parse(c, recurringBody);
-    if ((b.kind === 'income') !== b.expectedAmount > 0)
-      throw badRequest(
-        'expectedAmount: bills and subscriptions are money out (below 0); income is money in (above 0).',
-        'invalid_body',
-      );
-    if (b.nextDueDate !== null && !parseDateWithFormat(b.nextDueDate, 'YYYY-MM-DD'))
-      throw badRequest('nextDueDate: use a real date as YYYY-MM-DD.', 'invalid_body');
-    if (
-      b.accountId &&
-      !(await db.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(b.accountId).first())
-    )
-      throw badRequest('accountId: this account does not exist.', 'invalid_body');
-    if (
-      b.categoryId &&
-      !(await db.prepare('SELECT 1 FROM categories WHERE id = ?').bind(b.categoryId).first())
-    )
-      throw badRequest('categoryId: this category does not exist.', 'invalid_body');
-    const before = await selectOne(db, recurringTable, 'id = ?', [b.id]);
-    if (before) return c.json({ recurring: before, created: false });
-    const item: RecurringItem = {
-      ...b,
-      merchantId: null,
-      lastDate: null,
-      status: 'active',
-      decision: null,
-      priceHistory: [],
-      detectedBy: 'user',
-      aiConfidence: null,
-    };
-    await db.batch([
-      insertStatement(db, recurringTable, item),
-      ...(item.accountId
-        ? nameWrites(db, 'recurring', [
-            { id: item.id, key: recurringNameKey(item.accountId, item.name, item.expectedAmount) },
-          ])
-        : []),
-    ]);
-    return c.json({ recurring: item, created: true }, 201);
+    const added = await addBill(c.env.DB, await parse(c, recurringBody));
+    return c.json(added, added.created ? 201 : 200);
   });
 
   // Deleting one also clears it from its transactions. Something the Worker
@@ -289,23 +206,8 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const id = c.req.param('id');
     if (!/^[A-Za-z0-9_-]{1,100}$/.test(id))
       throw badRequest('Use a goal id of letters, digits, _ and - only.', 'invalid_body');
-    const b = await parse(c, goalBody);
-    if (b.targetDate !== null && !parseDateWithFormat(b.targetDate, 'YYYY-MM-DD'))
-      throw badRequest('targetDate: use a real date as YYYY-MM-DD.', 'invalid_body');
-    const accountIds = [...new Set(b.accountIds)];
-    if (accountIds.length > 0) {
-      const found = await c.env.DB.prepare(
-        'SELECT count(*) AS n FROM accounts WHERE id IN (SELECT value FROM json_each(?))',
-      )
-        .bind(JSON.stringify(accountIds))
-        .first<{ n: number }>();
-      if ((found?.n ?? 0) !== accountIds.length)
-        throw badRequest('accountIds: one of these accounts does not exist.', 'invalid_body');
-    }
-    const goal: Goal = { id, ...b, accountIds };
-    const before = await selectOne(c.env.DB, goalsTable, 'id = ?', [id]);
-    await insertStatement(c.env.DB, goalsTable, goal, 'upsert').run();
-    return c.json({ goal, created: !before }, before ? 200 : 201);
+    const saved = await saveGoal(c.env.DB, { id, ...(await parse(c, goalBody)) });
+    return c.json(saved, saved.created ? 201 : 200);
   });
 
   app.delete('/v1/goals/:id', async (c) => {
@@ -316,10 +218,8 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
   });
 
   // ---- Tags -------------------------------------------------------------------------
-  // PUT makes or renames a tag under the id the app chose. Names are unique
-  // whatever their case, because imports find tags by name.
+  // PUT makes or renames a tag under the id the app chose.
   app.put('/v1/tags/:id', async (c) => {
-    const db = c.env.DB;
     const id = appId.safeParse(c.req.param('id'));
     if (!id.success)
       throw badRequest('Use a tag id of letters, digits, _ and - only.', 'invalid_body');
@@ -332,15 +232,8 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
         })
         .strict(),
     );
-    const clash = await db
-      .prepare('SELECT id FROM tags WHERE lower(name) = lower(?) AND id <> ?')
-      .bind(b.name, id.data)
-      .first<{ id: string }>();
-    if (clash) throw conflict('A tag with this name already exists.', 'tag_exists');
-    const tag: Tag = { id: id.data, ...b };
-    const before = await selectOne(db, tagsTable, 'id = ?', [tag.id]);
-    await insertStatement(db, tagsTable, tag, 'upsert').run();
-    return c.json({ tag, created: !before }, before ? 200 : 201);
+    const saved = await saveTag(c.env.DB, { id: id.data, ...b });
+    return c.json(saved, saved.created ? 201 : 200);
   });
 
   // ---- Saved file layouts and stored statement files ------------------------------

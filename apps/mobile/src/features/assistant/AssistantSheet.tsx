@@ -9,8 +9,10 @@ import { Unread } from '../../design/components/Private';
 import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { PAGE_LAYER } from '../../design/reach';
+import { useSettings } from '../../data/settingsStore';
 import { goToScreen } from '../../navigation/navigate';
 import { setPendingQuestion } from '../ask/pending';
+import { AskClaude } from '../assistants/AskClaude';
 import { startAssistant } from './assistant';
 import { AssistantLayer } from './AssistantLayer';
 import { isQuestion } from './cashCommand';
@@ -42,6 +44,7 @@ export function AssistantButton() {
 function AssistantSheet() {
   const open = useComposer();
   const live = isBackendReady(useBackendConfig());
+  const { aiEnabled } = useSettings();
   const [text, setText] = useState('');
   const said = text.trim();
   const close = () => setComposer(false);
@@ -117,14 +120,26 @@ function AssistantSheet() {
           </ChipRow>
         )}
         <Text variant="caption" tone="muted">
-          It presses the buttons in front of you. Touch the screen to pause it. It asks when
-          something is missing, never deletes anything, and leaves what goes out of the app to you.
+          &quot;Do it&quot; presses the buttons in front of you. Touch the screen to pause it. It
+          asks when something is missing, never deletes anything, and leaves what goes out of the
+          app to you.
         </Text>
         <Text variant="caption" tone="muted">
           {live
             ? 'Adding cash and opening a page are worked out on this device. For the rest, the AI you picked in Settings gets the text of the pages it opens.'
             : 'Without a backend it can add cash and open pages. The rest needs the AI there.'}
         </Text>
+        {said && live && aiEnabled ? (
+          <AskClaude
+            text={said}
+            brief
+            onAsked={() => {
+              close();
+              setText('');
+            }}
+            testID="assistant-claude"
+          />
+        ) : null}
       </VStack>
     </BottomSheet>
   );

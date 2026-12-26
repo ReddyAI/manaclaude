@@ -8,6 +8,7 @@ import { VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { AskClaude } from '../assistants/AskClaude';
 import { NeedsBackend } from '../backend/NeedsBackend';
 import { isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
@@ -196,6 +197,16 @@ export function AskScreen() {
             onPress={() => void ask()}
             testID="ask-send"
           />
+          {off ? null : (
+            <AskClaude
+              text={question}
+              check={() => {
+                setTried(true);
+                return !problem;
+              }}
+              testID="ask-claude"
+            />
+          )}
         </VStack>
       </Section>
 

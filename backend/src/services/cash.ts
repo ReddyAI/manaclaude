@@ -9,7 +9,7 @@ import { getTransaction, makeTransaction } from './transactions';
 import { accountForWrite, guardedWrite } from './account-writes';
 import { NOT_A_DEBT } from './accounts';
 import { cashRequest } from './cash-requests';
-import { validateTransactionDate } from './transaction-validation';
+import { tagChecks, validateTransactionDate } from './transaction-validation';
 
 interface CashWallet {
   currency: CurrencyCode;
@@ -91,6 +91,9 @@ export interface CashEntry {
   idempotencyKey?: string;
   notes?: string | null;
   accountId?: Id;
+  /** For cash that is on someone's account: a transfer, with that person's tag. */
+  kind?: Transaction['kind'];
+  tagIds?: Id[];
 }
 
 export async function addCashTransaction(db: D1Database, entry: CashEntry): Promise<Transaction> {
@@ -114,6 +117,9 @@ export async function saveCashEntry(db: D1Database, entry: CashEntry, clock = ()
     name: entry.name?.trim() || 'Cash',
     categoryId: entry.categoryId ?? null,
     notes: entry.notes ?? null,
+    // Only when given, so that a key used before these existed still matches.
+    ...(entry.kind ? { kind: entry.kind } : {}),
+    ...(entry.tagIds ? { tagIds: entry.tagIds } : {}),
   };
   return cashRequest(
     db,
@@ -122,7 +128,7 @@ export async function saveCashEntry(db: D1Database, entry: CashEntry, clock = ()
     details,
     (id) => getTransaction(db, id),
     async (record) => {
-      const checks = [];
+      const checks = await tagChecks(db, entry.tagIds ?? []);
       let account: Account;
       let known = true;
       const writes: D1PreparedStatement[] = [];
@@ -170,10 +176,16 @@ export async function saveCashEntry(db: D1Database, entry: CashEntry, clock = ()
           categoryId: details.categoryId,
           categorySource: entry.categoryId ? 'user' : null,
           notes: entry.notes ?? null,
+          ...(entry.kind ? { kind: entry.kind } : {}),
+          ...(entry.tagIds ? { tagIds: entry.tagIds } : {}),
           source: 'manual',
           reviewed: true,
           reviewedAt: now,
-          userEditedFields: entry.categoryId ? ['categoryId'] : [],
+          userEditedFields: [
+            ...(entry.categoryId ? (['categoryId'] as const) : []),
+            ...(entry.kind ? (['kind'] as const) : []),
+            ...(entry.tagIds ? (['tagIds'] as const) : []),
+          ],
         },
         now,
       );

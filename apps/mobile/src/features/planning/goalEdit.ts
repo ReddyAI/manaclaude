@@ -1,6 +1,6 @@
 import {
   classifyAccountType,
-  COLOR_SLOTS,
+  freeColor,
   parseDateWithFormat,
   parseMoneyInput,
   type Account,
@@ -47,12 +47,6 @@ export interface GoalDraft {
   color: ColorSlot;
 }
 
-/** A colour no other goal uses yet, else the next one round. */
-export function pickColor(goals: readonly Pick<Goal, 'color'>[]): ColorSlot {
-  const used = new Set(goals.map((g) => g.color));
-  return COLOR_SLOTS.find((c) => !used.has(c)) ?? COLOR_SLOTS[goals.length % COLOR_SLOTS.length]!;
-}
-
 export function newGoalDraft(
   currency: CurrencyCode,
   goals: readonly Pick<Goal, 'color'>[],
@@ -65,7 +59,7 @@ export function newGoalDraft(
     targetDate: '',
     accountIds: [],
     progress: '',
-    color: pickColor(goals),
+    color: freeColor(goals),
   };
 }
 

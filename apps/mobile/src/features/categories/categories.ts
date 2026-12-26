@@ -1,11 +1,4 @@
-import {
-  COLOR_SLOTS,
-  type Category,
-  type CategoryGroup,
-  type CategoryIcon,
-  type CategoryKind,
-  type ColorSlot,
-} from '@manaclaude/shared';
+import type { Category, CategoryGroup, CategoryIcon, CategoryKind } from '@manaclaude/shared';
 
 /** The Worker takes names of 1 to 60 characters. */
 export const CATEGORY_NAME_MAX = 60;
@@ -107,12 +100,6 @@ export function sectionCategories(
 export function orderAtEnd(active: readonly Category[]): number | undefined {
   if (active.length === 0) return undefined;
   return Math.max(...active.map((c) => c.order)) + 1;
-}
-
-/** A colour no category in the group uses yet, else the first. */
-export function freeColor(active: readonly Category[]): ColorSlot {
-  const used = new Set(active.map((c) => c.color));
-  return COLOR_SLOTS.find((s) => !used.has(s)) ?? 'c1';
 }
 
 /**

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { formatMoney, peopleIn, type Transaction } from '@manaclaude/shared';
+import { formatMoney, othersCategoryId, peopleIn, type Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button, IconButton } from '../../design/components/Button';
@@ -13,7 +13,6 @@ import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useFinanceSelector } from '../../data/store';
-import { othersCategoryId } from '../sharing/sharing';
 import { newId, splitTransaction } from './actions';
 import { CategoryPicker } from './CategoryPicker';
 import { NOTES_MAX } from './edit';

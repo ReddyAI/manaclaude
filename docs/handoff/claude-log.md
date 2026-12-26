@@ -2001,3 +2001,42 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - A release of the backend. Until then these don't work: the assistant's AI part, the choice of model, look-ups in Ask, edits of bills, daily prices, card due dates from the bank, new barcode kinds, the extension's code with Target orders, and Venmo statements. The release adds migrations 0023 to 0026.
 - That release can't run while the repository is private: `deploy-worker.yml` asks for Sankar's approval through a GitHub environment with a required reviewer, and GitHub's Free, Pro and Team plans offer that only to public repositories. He decides: make the repository public again, or have the release ask for his approval another way.
 - Never tried for real: a real AI service, his real Amazon and Target accounts, a real Venmo file, prices from Yahoo, and "Save to this phone" on a phone.
+
+## 2026-12-26: Your ChatGPT and Claude plans
+
+Sankar pays for ChatGPT and for Claude, and doesn't want to pay for an API on top. The request was both ways for both: a key, or linking the apps.
+
+### ChatGPT answers on the plan
+
+- Settings, AI, ChatGPT has a choice between "Your plan" and "API key". The plan is linked through OpenAI's Sign in with ChatGPT, which OpenAI opened to open-source and personal apps. What Passbook asks counts toward the plan's limits.
+- The backend holds the sign-in, encrypted, and renews it. The app never has it. How it works is in `docs/backend-plan.md`, and Sankar's own steps are in `docs/setup.md`, step 9.
+- OpenAI sends the browser back only to an address on the device it runs on. The Android app has a small module of its own that listens there during the sign-in (`apps/mobile/modules/sign-in-return`). In a browser the address is pasted by hand.
+- When the plan's limit is reached, the app says so and when it opens again. A link that ended says that too, and signing in again keeps the same entry in ChatGPT's settings, with the limit set there.
+- OpenAI may train on what is sent on a personal plan while "Improve the model for everyone" is on, so the sheet asks to turn that off first.
+
+### Claude answers in Claude
+
+- Anthropic doesn't let other apps use a Claude plan, so there is nothing to link. "Ask Claude" hands the question to Claude itself, which looks things up through the Passbook connector and answers on the Claude plan. It is on the Ask page and in the assistant's sheet, and hidden while the AI is off.
+- The connector had four tools that change something. It has 18 now: share and split a purchase, paybacks, what somebody else paid, budgets, bills, goals, categories, rules, and edits of a transaction (`docs/mcp.md`). They take names as well as ids and delete nothing. "Let them make changes" in Settings, AI turns them on.
+- The app loads its data again when you come back to it, so what Claude saved is there.
+
+### Fixed on the way
+
+- In a browser, links to other sites opened in Passbook's own tab. They get a tab of their own now (`navigation/outside.ts`).
+- When something was changed while the data was loading, the answer could take the change off the screen until the next load. Such an answer is dropped now, and the load starts again once the change is saved.
+- The settings are one stored value, so of two changes at the same moment one was lost. The second is now made on top of the first.
+- A screen reader in a browser wasn't told whether a switch, tab or option is on. It is now (`Press.tsx`).
+
+### Defaults picked
+
+- With both a key and a plan there, the one chosen in Settings answers. They have their own model and thinking level.
+- Ask Claude adds "Use my Passbook connector for this." to the question. On the phone it copies the text too, because Anthropic describes no link that fills in a chat in its phone app.
+- Coming back loads the data after ten seconds away and at most once a minute, and says nothing when it fails.
+- The connector can change the amount of cash entered by hand, and of nothing a bank sent.
+- A rule made from Claude changes past transactions only when Sankar agrees; its answer says how many it fits.
+
+### What waits
+
+- The release of the backend, now with the ChatGPT link and the new tools. It still needs the repository to be public.
+- Sankar's first real link of a ChatGPT plan. Everything here ran against a stand-in, because there is no ChatGPT account to sign in with from the build computer.
+- Speaking in place of typing, asked for on 2026-12-26 and not started: a microphone button in "Ask or tell", on the Ask page and where the assistant asks something. The phone itself turns the speech into text, without the internet (`expo-speech-recognition` has a version for SDK 58 and can ask for on-device recognition only). Whether the phone has an offline model for the language shows only on the phone, and the online service is used only after asking.

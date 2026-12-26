@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as Linking from 'expo-linking';
 import type { AiStatusResponse } from '@manaclaude/shared';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { fakeBackend, held, json, settle } from '../../../data/backend/__tests__/helpers';
@@ -18,6 +19,8 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 jest.mock('../../../navigation/navigate', () => ({ goTo: jest.fn(), goToScreen: jest.fn() }));
+jest.mock('expo-linking', () => ({ openURL: jest.fn(async () => true) }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
 const STATUS: AiStatusResponse = {
   enabled: true,
@@ -95,6 +98,21 @@ describe('Ask AI', () => {
     await waitFor(() => expect(screen.getByText(/^Today: 13 of 300/)).toBeTruthy());
   });
 
+  it('hands a question to Claude, and asks nothing itself', async () => {
+    answering();
+    await render(<AskScreen />);
+    await press('ask-claude');
+    expect(screen.getByText(/^Type a question of at least/)).toBeTruthy();
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    await type(QUESTION);
+    await press('ask-claude');
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledTimes(1));
+    expect(jest.mocked(Linking.openURL).mock.calls[0]![0]).toContain(encodeURIComponent(QUESTION));
+    expect(backend.sent(ASK)).toHaveLength(0);
+    // It stays there, to ask it here too.
+    expect(screen.getByTestId('ask-question').props.value).toBe(QUESTION);
+  });
+
   it('sends one question for a fast double tap', async () => {
     const slow = held();
     worker(() => slow.promise);
@@ -169,6 +187,8 @@ describe('Ask AI', () => {
     await render(<AskScreen />);
     await waitFor(() => expect(screen.getByText('AI is off')).toBeTruthy());
     expect(screen.getByTestId('ask-send').props.accessibilityState.disabled).toBe(true);
+    // Off is off, for a question that would leave the app too.
+    expect(screen.queryByTestId('ask-claude')).toBeNull();
     expect(screen.getByTestId('ask-open-settings')).toBeTruthy();
     await type(QUESTION);
     await press('ask-send');

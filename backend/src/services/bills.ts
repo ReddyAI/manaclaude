@@ -18,7 +18,7 @@ import {
   type Transaction,
 } from '@manaclaude/shared';
 import { bulkUpdateSpecs, toStatement } from '../db/bulk';
-import { selectAll, selectOne, updateStatement } from '../db/table';
+import { insertStatement, selectAll, selectOne, updateStatement } from '../db/table';
 import { recurringTable, transactionsTable } from '../db/tables';
 import { recurringNameKey } from '../nightly/transactions';
 import { nameWrites } from '../nightly/store';
@@ -88,6 +88,12 @@ const chargeWrites = (db: D1Database, charges: readonly Transaction[]): D1Prepar
     })),
   ).map((spec) => toStatement(db, spec));
 
+const wrongSign = () =>
+  badRequest(
+    'expectedAmount: bills and subscriptions are money out (below 0); income is money in (above 0).',
+    'invalid_body',
+  );
+
 async function exists(db: D1Database, table: 'accounts' | 'categories', id: Id | null | undefined) {
   if (!id) return;
   if (!(await db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).bind(id).first()))
@@ -97,6 +103,57 @@ async function exists(db: D1Database, table: 'accounts' | 'categories', id: Id |
         : 'categoryId: this category does not exist.',
       'invalid_body',
     );
+}
+
+export type NewBill = Pick<
+  RecurringItem,
+  | 'id'
+  | 'name'
+  | 'kind'
+  | 'frequency'
+  | 'expectedAmount'
+  | 'currency'
+  | 'accountId'
+  | 'categoryId'
+  | 'nextDueDate'
+  | 'isVariable'
+>;
+
+/**
+ * Adds a bill, subscription or income under the id it was given: the same
+ * request again answers with the saved one. The nightly run ties it to its
+ * transactions by account, name and sign.
+ */
+export async function addBill(
+  db: D1Database,
+  bill: NewBill,
+): Promise<{ recurring: RecurringItem; created: boolean }> {
+  if ((bill.kind === 'income') !== bill.expectedAmount > 0) throw wrongSign();
+  if (bill.nextDueDate !== null && !parseDateWithFormat(bill.nextDueDate, 'YYYY-MM-DD'))
+    throw badRequest('nextDueDate: use a real date as YYYY-MM-DD.', 'invalid_body');
+  await exists(db, 'accounts', bill.accountId);
+  await exists(db, 'categories', bill.categoryId);
+  const before = await selectOne(db, recurringTable, 'id = ?', [bill.id]);
+  if (before) return { recurring: before, created: false };
+  const item: RecurringItem = {
+    ...bill,
+    merchantId: null,
+    lastDate: null,
+    status: 'active',
+    decision: null,
+    priceHistory: [],
+    detectedBy: 'user',
+    aiConfidence: null,
+  };
+  await db.batch([
+    insertStatement(db, recurringTable, item),
+    ...(item.accountId
+      ? nameWrites(db, 'recurring', [
+          { id: item.id, key: recurringNameKey(item.accountId, item.name, item.expectedAmount) },
+        ])
+      : []),
+  ]);
+  return { recurring: item, created: true };
 }
 
 /** Saves what you changed on a bill. */
@@ -119,10 +176,7 @@ export async function editBill(
     kind !== 'transfer' &&
     (kind === 'income') !== amount > 0
   )
-    throw badRequest(
-      'expectedAmount: bills and subscriptions are money out (below 0); income is money in (above 0).',
-      'invalid_body',
-    );
+    throw wrongSign();
   const same = (a: ChargeMatch, b: ChargeMatch) => a.name === b.name && a.about === b.about;
   if (kept && !kept.every((k) => before.matches?.some((m) => same(m, k))))
     throw badRequest('matches: names can only be taken away here.', 'invalid_body');

@@ -58,6 +58,12 @@ export const COLOR_SLOTS: readonly ColorSlot[] = [
   'c12',
 ];
 
+/** A colour none of these has yet, else the next one round. */
+export function freeColor(taken: readonly { color: ColorSlot }[]): ColorSlot {
+  const used = new Set(taken.map((t) => t.color));
+  return COLOR_SLOTS.find((c) => !used.has(c)) ?? COLOR_SLOTS[taken.length % COLOR_SLOTS.length]!;
+}
+
 /** Timestamps every stored record carries. */
 export interface Timestamps {
   createdAt: IsoDateTime;

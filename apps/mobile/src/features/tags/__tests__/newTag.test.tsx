@@ -1,13 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
-import type { FinanceDataset, Transaction } from '@manaclaude/shared';
+import { freeColor, type FinanceDataset, type Transaction } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { held, json, settle } from '../../../data/backend/__tests__/helpers';
 import { resetBackendForTests } from '../../../data/backend/sync';
 import { useLookups } from '../../../data/selectors';
 import { getFinance } from '../../../data/store';
-import { pickColor } from '../../planning/goalEdit';
 import { ActionEditor } from '../../rules/ActionEditor';
 import { newAction, type ActionDraft } from '../../rules/rules';
 import { TransactionDetailSheet } from '../../transactions/TransactionDetailSheet';
@@ -93,7 +92,7 @@ describe('a new tag from a transaction', () => {
     await fireEvent.changeText(screen.getByTestId('edit-new-tag-name'), '  Trip 2027 ');
     await press('edit-new-tag-add');
     expect(backend!.sent(PUT)).toHaveLength(1);
-    expect(backend!.sent(PUT)[0]!.body).toEqual({ name: 'Trip 2027', color: pickColor(data.tags) });
+    expect(backend!.sent(PUT)[0]!.body).toEqual({ name: 'Trip 2027', color: freeColor(data.tags) });
     expect(getFinance().tags.find((x) => x.id === 'tag_test_new')?.name).toBe('Trip 2027');
     expect(screen.getByTestId('edit-tag-tag_test_new').props.accessibilityState?.selected).toBe(
       true,

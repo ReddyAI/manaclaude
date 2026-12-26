@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react';
-import { NO_SHARING, type Account, type Id, type SharingRule } from '@manaclaude/shared';
+import {
+  dropSharingRule,
+  NO_SHARING,
+  putSharingRule,
+  type Account,
+  type Id,
+  type SharingRule,
+} from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Chip } from '../../design/components/Controls';
@@ -15,7 +22,6 @@ import { newId } from '../transactions/actions';
 import { changeSharing } from './actions';
 import { draftOf, resolveShare, type ShareDraft } from './draft';
 import { ruleReach } from './overview';
-import { dropRule, putRule } from './sharing';
 import { ShareFields, WHOLE } from './ShareFields';
 
 /** Accounts money is spent from. */
@@ -111,7 +117,7 @@ export function RuleSheet({
                 variant="secondary"
                 onPress={() => {
                   haptic('tap');
-                  changeSharing((s) => dropRule(s, rule.id));
+                  changeSharing((s) => dropSharingRule(s, rule.id));
                   onClose();
                 }}
                 testID="share-rule-stop"
@@ -125,7 +131,7 @@ export function RuleSheet({
             onPress={() => {
               if (!next) return;
               haptic('confirm');
-              changeSharing((s) => putRule(s, next));
+              changeSharing((s) => putSharingRule(s, next));
               onClose();
             }}
             fullWidth

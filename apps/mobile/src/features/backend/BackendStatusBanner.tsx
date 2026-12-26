@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button, IconButton } from '../../design/components/Button';
 import { Icon } from '../../design/components/Icon';
 import { Text } from '../../design/components/Text';
+import { reloadOnReturn } from '../../data/backend/onReturn';
 import {
   dismissBackendError,
   refreshDataset,
@@ -12,14 +13,16 @@ import {
 } from '../../data/backend/sync';
 
 /**
- * Starts the backend loader once, and shows its errors on every screen: a
- * strip above the tab bar with the plain message, Retry and close. The data
- * on screen stays as it was (the last loaded copy).
+ * Starts the backend loader once, has it load again when you come back to the
+ * app, and shows its errors on every screen: a strip above the tab bar with the
+ * plain message, Retry and close. The data on screen stays as it was (the last
+ * loaded copy).
  */
 export function BackendStatusBanner() {
   const status = useBackendStatus();
   useEffect(() => {
     void startBackend();
+    return reloadOnReturn();
   }, []);
   if (!status.error) return null;
   return (

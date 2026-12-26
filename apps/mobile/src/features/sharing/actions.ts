@@ -1,9 +1,16 @@
 import {
+  forgetPerson,
   isPersonTag,
+  leaveAlone,
+  letWait,
   NO_SHARING,
+  noLongerAlone,
+  othersCategoryId,
   personOn,
-  shareLines,
+  rememberPayer,
   sharedCosts,
+  shareLines,
+  stopWaiting,
   todayLocal,
   whyNotShared,
   type CashRequest,
@@ -40,15 +47,6 @@ import {
 } from '../transactions/actions';
 import { applyAddCash, pickCashAccount } from '../transactions/cash';
 import type { ShareAsk } from '../transactions/reviewQueue';
-import {
-  forgetPerson,
-  leaveAlone,
-  letWait,
-  noLongerAlone,
-  othersCategoryId,
-  rememberPayer,
-  stopWaiting,
-} from './sharing';
 
 /**
  * Costs shared with other people. A shared purchase is an ordinary split on

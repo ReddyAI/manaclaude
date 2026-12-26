@@ -1,20 +1,22 @@
-import { NO_SHARING, SETTINGS_LIMITS, type Sharing } from '@manaclaude/shared';
-import { getFinance } from '../../../data/store';
-import { sharePurchase } from '../actions';
-import { draftOf, ME, resolveShare, startDraft, switchShareBy, type ShareDraft } from '../draft';
-import { askText, entryTitle, openEntries, overview } from '../overview';
 import {
   addPayer,
   dropPayer,
   forgetPerson,
   leaveAlone,
   letWait,
+  NO_SHARING,
   noLongerAlone,
-  putRule,
+  putSharingRule,
   rememberPayer,
+  SETTINGS_LIMITS,
   shopRule,
   splitText,
-} from '../sharing';
+  type Sharing,
+} from '@manaclaude/shared';
+import { getFinance } from '../../../data/store';
+import { sharePurchase } from '../actions';
+import { draftOf, ME, resolveShare, startDraft, switchShareBy, type ShareDraft } from '../draft';
+import { askText, entryTitle, openEntries, overview } from '../overview';
 import { equally, incoming, lookups, PRIYA, purchase, SAM, withPeople } from './helpers';
 
 const nameOf = (id: string) => (id === SAM.id ? 'Sam' : 'Priya');
@@ -29,8 +31,8 @@ const draft = (over: Partial<ShareDraft> = {}): ShareDraft => ({
 describe('what you chose about shared costs', () => {
   it('keeps one standing choice per shop, whatever the branch, and per card', () => {
     const rule = { id: 'a', on: 'shop' as const, match: 'Corner Market 12', since: '2026-10-01' };
-    const one = putRule(NO_SHARING, { ...rule, split: equally(SAM) });
-    const two = putRule(one, {
+    const one = putSharingRule(NO_SHARING, { ...rule, split: equally(SAM) });
+    const two = putSharingRule(one, {
       ...rule,
       id: 'b',
       match: 'Corner Market 7',
@@ -43,7 +45,7 @@ describe('what you chose about shared costs', () => {
       since: '2026-09-01',
       split: equally(SAM, PRIYA),
     });
-    const card = putRule(two, {
+    const card = putSharingRule(two, {
       ...rule,
       id: 'c',
       on: 'account',
@@ -79,7 +81,7 @@ describe('what you chose about shared costs', () => {
   });
 
   it('forgets everything about someone who is removed', () => {
-    let s = putRule(NO_SHARING, {
+    let s = putSharingRule(NO_SHARING, {
       id: 'a',
       on: 'shop',
       match: 'Cinema',

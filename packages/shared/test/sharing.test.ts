@@ -17,6 +17,7 @@ import {
   sharesToMake,
   shopKey,
   shopsShared,
+  smallestWeights,
   splitOf,
   summarizeSpending,
   whyNotShared,
@@ -137,6 +138,15 @@ describe('dividing a purchase', () => {
       tagIds: ['tag_trip'],
       notes: 'Soap',
     });
+  });
+
+  it('writes the same choice the same way, however it was given', () => {
+    expect(smallestWeights([7000, 3000])).toEqual([7, 3]);
+    expect(smallestWeights([50, 50])).toEqual([1, 1]);
+    expect(smallestWeights([0, 1250])).toEqual([0, 1]);
+    // Nothing to divide by, and amounts with nothing in common, stay.
+    expect(smallestWeights([0, 0])).toEqual([0, 0]);
+    expect(smallestWeights([1234, 567])).toEqual([1234, 567]);
   });
 
   it('says why something cannot be shared', () => {

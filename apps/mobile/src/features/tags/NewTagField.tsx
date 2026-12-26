@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { Tag, TagSaveRequest } from '@manaclaude/shared';
+import { freeColor, type Tag, type TagSaveRequest } from '@manaclaude/shared';
 import { Button } from '../../design/components/Button';
 import { TextField } from '../../design/components/Controls';
 import { HStack, VStack } from '../../design/components/Layout';
@@ -8,7 +8,6 @@ import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
 import { canSaveToBackend, refreshDataset } from '../../data/backend/sync';
 import { getFinance, useFinanceSelector } from '../../data/store';
-import { pickColor } from '../planning/goalEdit';
 import { nameTaken, newTagId, putTag, putTagInData, sameName, TAG_NAME_MAX } from './actions';
 
 type Pending = { id: string; body: TagSaveRequest };
@@ -99,7 +98,7 @@ export function NewTagField({
     }
     void send({
       id: newTagId(Math.random, person),
-      body: { name: trimmed, color: pickColor(tags) },
+      body: { name: trimmed, color: freeColor(tags) },
     });
   };
 

@@ -98,6 +98,14 @@ export function ServiceSettings({
           onResult={setResult}
         />
       ) : null}
+      {provider === 'anthropic' ? (
+        <SettingsRow
+          label="Your Claude plan"
+          description="Anthropic doesn't let other apps use a Claude plan, so answers in Passbook need a key. In Claude itself the plan does pay: connect Passbook to it under AI assistants, then use Ask Claude."
+          control={null}
+          testID="ai-claude-plan"
+        />
+      ) : null}
       {accessSeen && onPlan ? (
         <PlanSheet plan={plan} visible={sheet === 'access'} onClose={close} />
       ) : accessSeen ? (

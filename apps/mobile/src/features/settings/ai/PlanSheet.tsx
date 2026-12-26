@@ -1,4 +1,3 @@
-import * as Linking from 'expo-linking';
 import { useRef, useState } from 'react';
 import { formatFullDate, todayLocal, type AiPlan } from '@manaclaude/shared';
 import { BottomSheet } from '../../../design/components/BottomSheet';
@@ -12,6 +11,7 @@ import { Steps } from '../../../design/components/Steps';
 import { Text } from '../../../design/components/Text';
 import { haptic } from '../../../design/haptics';
 import { errorText, isSuperseded } from '../../../data/backend/client';
+import { openOutside } from '../../../navigation/outside';
 import { aiStatusStore } from '../../ask/aiStatus';
 import { DetailRow } from '../../transactions/DetailRow';
 import { linkPlan, unlinkPlan } from './aiApi';
@@ -19,8 +19,6 @@ import { signInToPlan } from './planSignIn';
 
 const DATA_CONTROLS = 'https://chatgpt.com/#settings/DataControls';
 const USAGE = 'https://chatgpt.com/settings/usage';
-
-const open = (url: string) => void Linking.openURL(url).catch(() => {});
 
 /**
  * Links a ChatGPT plan, so that it answers in place of a key. You sign in on
@@ -142,7 +140,7 @@ export function PlanSheet({
         label="See usage in ChatGPT"
         variant="secondary"
         fullWidth
-        onPress={() => open(USAGE)}
+        onPress={() => void openOutside(USAGE)}
         yours
         testID="ai-plan-usage"
       />
@@ -248,7 +246,7 @@ export function PlanSheet({
                         label="Open Data controls"
                         size="sm"
                         variant="secondary"
-                        onPress={() => open(DATA_CONTROLS)}
+                        onPress={() => void openOutside(DATA_CONTROLS)}
                         yours
                         testID="ai-plan-data-controls"
                       />

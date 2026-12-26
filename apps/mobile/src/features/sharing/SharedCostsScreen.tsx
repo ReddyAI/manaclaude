@@ -3,6 +3,7 @@ import {
   formatMoney,
   formatShortDate,
   NO_SHARING,
+  splitText,
   type Id,
   type SharingRule,
   type Transaction,
@@ -30,7 +31,6 @@ import { NewTagField } from '../tags/NewTagField';
 import { TransactionDetailSheet } from '../transactions/TransactionDetailSheet';
 import { PersonRow } from './PersonRow';
 import { RuleSheet } from './RuleSheet';
-import { splitText } from './sharing';
 import { useSharedOverview } from './useSharedOverview';
 
 /**

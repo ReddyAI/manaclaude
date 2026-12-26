@@ -80,37 +80,78 @@ function withLocalReceipts(data: FinanceDataset): FinanceDataset {
 
 /** The backend whose data is on screen; null while the sample data is shown. */
 let liveScope: string | null = null;
-let inflight: { scope: string; promise: Promise<boolean> } | null = null;
+let inflight: { scope: string; promise: Promise<boolean>; quiet: boolean } | null = null;
+/** What the last failed load said. */
+let loadError: string | null = null;
+
+/** How often a load starts again because you changed something while it was on its way. */
+const LOAD_TRIES = 3;
+
+/** Changes the screen shows already and the backend may not have yet. */
+let saving = 0;
+const whenSaved = new Set<() => void>();
+
+const savesDone = (): Promise<void> =>
+  saving === 0 ? Promise.resolve() : new Promise((done) => whenSaved.add(done));
+
+function saveEnded(): void {
+  saving -= 1;
+  if (saving > 0) return;
+  for (const done of whenSaved) done();
+  whenSaved.clear();
+}
 
 /** True when the data on screen came from the backend selected now, so changes may be saved to it. */
 export function canSaveToBackend(): boolean {
   return isBackendReady() && liveScope !== null && liveScope === getBackendConfig().scope;
 }
 
-/** GET /v1/dataset into the store. Keeps the current data when it fails. Returns true on success. */
-export function refreshDataset(): Promise<boolean> {
+/**
+ * GET /v1/dataset into the store. Keeps the current data when it fails. Returns
+ * true on success. `quiet` is for a load nobody asked for: when it fails, the
+ * screen stays as it was and nothing is said.
+ */
+export function refreshDataset({ quiet = false } = {}): Promise<boolean> {
   if (!isBackendReady()) return Promise.resolve(false);
   const scope = getBackendConfig().scope;
-  if (inflight?.scope === scope) return inflight.promise;
+  if (inflight?.scope === scope) {
+    // Someone is waiting for it now.
+    if (!quiet) inflight.quiet = false;
+    return inflight.promise;
+  }
   watchSettingChanges();
   setBackendStatus({ loading: true });
-  const marker = settingsMarker();
   const current = () => getBackendConfig().scope === scope && isBackendReady();
-  const entry = { scope, promise: Promise.resolve(false) };
+  const entry = { scope, promise: Promise.resolve(false), quiet };
   entry.promise = (async () => {
     try {
-      const data = await api<FinanceDataset>('GET', '/v1/dataset', undefined, {
-        timeoutMs: 60_000,
-      });
-      // The backend was changed or forgotten while this was on its way: drop the answer.
-      if (!current()) return false;
+      let data: FinanceDataset;
+      let marker: ReturnType<typeof settingsMarker>;
+      for (let tries = LOAD_TRIES; ; tries -= 1) {
+        marker = settingsMarker();
+        const before = getFinance();
+        const settled = saving === 0;
+        data = await api<FinanceDataset>('GET', '/v1/dataset', undefined, { timeoutMs: 60_000 });
+        // The backend was changed or forgotten while this was on its way: drop the answer.
+        if (!current()) return false;
+        if (liveScope !== scope || (settled && getFinance() === before)) break;
+        // You changed something meanwhile, and showing this could take it off the screen again.
+        if (tries <= 1) {
+          setBackendStatus({ loading: false });
+          scheduleRefresh(5_000);
+          return false;
+        }
+        await savesDone();
+      }
       const now = new Date().toISOString();
       setFinance(withLocalReceipts(data));
       liveScope = scope;
+      const { error } = getBackendStatus();
       setBackendStatus({
         mode: 'live',
         loading: false,
-        error: null,
+        // What could not be saved stays until you have asked for a load or closed it.
+        error: entry.quiet && error !== loadError ? error : null,
         lastLoadedAt: now,
         fromCache: false,
       });
@@ -119,13 +160,15 @@ export function refreshDataset(): Promise<boolean> {
       return true;
     } catch (e) {
       if (isSuperseded(e) || !current()) return false;
+      if (entry.quiet) {
+        setBackendStatus({ loading: false });
+        return false;
+      }
       const { lastLoadedAt } = getBackendStatus();
-      setBackendStatus({
-        loading: false,
-        error: lastLoadedAt
-          ? `${errorText(e)} Showing your data from ${new Date(lastLoadedAt).toLocaleString()}.`
-          : errorText(e),
-      });
+      loadError = lastLoadedAt
+        ? `${errorText(e)} Showing your data from ${new Date(lastLoadedAt).toLocaleString()}.`
+        : errorText(e);
+      setBackendStatus({ loading: false, error: loadError });
       return false;
     } finally {
       if (inflight === entry) inflight = null;
@@ -138,11 +181,11 @@ export function refreshDataset(): Promise<boolean> {
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Reload soon, once, after a burst of changes. */
-export function scheduleRefresh(delayMs = 800): void {
+export function scheduleRefresh(delayMs = 800, opts: { quiet?: boolean } = {}): void {
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     refreshTimer = null;
-    void refreshDataset();
+    void refreshDataset(opts);
   }, delayMs);
 }
 
@@ -211,6 +254,7 @@ export function resetBackendForTests(): void {
   lastScope = '';
   liveScope = null;
   inflight = null;
+  loadError = null;
   unsubscribeConfig?.();
   unsubscribeConfig = null;
   setBackendStatus({
@@ -246,22 +290,26 @@ export function persist<T>(
   if (!canSaveToBackend()) return Promise.resolve(null);
   const scope = getBackendConfig().scope;
   const after = getFinance();
-  return call().then(
-    (result) => {
-      if (getBackendConfig().scope !== scope) return null;
-      opts.onSaved?.(result);
-      if (opts.refreshAfter) scheduleRefresh();
-      return result;
-    },
-    (e: unknown) => {
-      // The data on screen is no longer this backend's: nothing to undo or report.
-      if (isSuperseded(e) || getBackendConfig().scope !== scope) return null;
-      if (getFinance() === after) setFinance(before);
-      else scheduleRefresh();
-      reportBackendError(`Not saved (${label}). ${opts.explain?.(e) ?? errorText(e)}`);
-      return null;
-    },
-  );
+  const saved = call();
+  saving += 1;
+  return saved
+    .then(
+      (result) => {
+        if (getBackendConfig().scope !== scope) return null;
+        opts.onSaved?.(result);
+        if (opts.refreshAfter) scheduleRefresh();
+        return result;
+      },
+      (e: unknown) => {
+        // The data on screen is no longer this backend's: nothing to undo or report.
+        if (isSuperseded(e) || getBackendConfig().scope !== scope) return null;
+        if (getFinance() === after) setFinance(before);
+        else scheduleRefresh();
+        reportBackendError(`Not saved (${label}). ${opts.explain?.(e) ?? errorText(e)}`);
+        return null;
+      },
+    )
+    .finally(saveEnded);
 }
 
 /** Puts the backend's copy of some transactions into the store (adding any that are new). */

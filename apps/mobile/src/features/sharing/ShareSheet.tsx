@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { formatMoney, NO_SHARING, ruleFor, type Id, type Transaction } from '@manaclaude/shared';
+import {
+  dropSharingRule,
+  formatMoney,
+  NO_SHARING,
+  putSharingRule,
+  ruleFor,
+  shopRule,
+  type Id,
+  type Transaction,
+} from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
 import { Form, SwitchRow } from '../../design/components/Form';
@@ -12,7 +21,6 @@ import { useFinance } from '../../data/store';
 import { newId } from '../transactions/actions';
 import { changeShare, changeSharing } from './actions';
 import { resolveShare, startDraft, type ShareDraft } from './draft';
-import { dropRule, putRule, shopRule } from './sharing';
 import { ShareFields } from './ShareFields';
 import { ruleReach } from './overview';
 
@@ -93,7 +101,7 @@ export function ShareSheet({
     const had = shopRule(sharing, txn.name, txn.date);
     if (canRepeat && always)
       changeSharing((s) =>
-        putRule(s, {
+        putSharingRule(s, {
           id: newId('share'),
           on: 'shop',
           match: txn.name,
@@ -101,7 +109,7 @@ export function ShareSheet({
           since: had?.since ?? txn.date,
         }),
       );
-    else if (had) changeSharing((s) => dropRule(s, had.id));
+    else if (had) changeSharing((s) => dropSharingRule(s, had.id));
     haptic('confirm');
     onClose();
   };

@@ -4,6 +4,7 @@ import {
   NO_SHARING,
   personOn,
   ruleFor,
+  splitText,
   type Id,
   type Transaction,
 } from '@manaclaude/shared';
@@ -19,7 +20,6 @@ import type { Lookups } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { peopleText } from '../transactions/display';
 import { stopSharing, takeOffAccount } from './actions';
-import { splitText } from './sharing';
 
 function Shared({ children, testID }: { children: ReactNode; testID: string }) {
   return (

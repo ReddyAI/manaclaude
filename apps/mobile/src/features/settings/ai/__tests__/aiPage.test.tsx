@@ -110,6 +110,8 @@ it('takes a key, tries it on the backend and then offers its models', async () =
   await see('Add yours');
   // No model to pick before there is a key to ask with.
   expect(screen.queryByTestId('ai-model')).toBeNull();
+  // A Claude plan pays for no answers here, and it says where it does.
+  expect(screen.getByTestId('ai-claude-plan')).toHaveTextContent(/then use Ask Claude/);
 
   await press('ai-key');
   await press('ai-key-page');
