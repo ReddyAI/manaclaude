@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router/js-tabs';
 import { useEffect, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
+import { whenStill } from '../../design/scrolling';
 import { breakpoints } from '../../design/themes';
 import { SidebarCashButton } from '../../features/transactions/CashQuickAdd';
 import { TabBar } from '../../navigation/TabBar';
@@ -12,27 +13,28 @@ import { TABS } from '../../navigation/tabs';
 const PRELOAD_AFTER_MS = 1200;
 const PRELOAD_EVERY_MS = 250;
 
-const LATER_TABS = TABS.filter((t) => t.bar && t.name !== 'index');
+const LATER_TABS = TABS.filter((t) => t.preload);
 
 /**
- * Builds the other bottom-bar tabs in the background once the first screen is
- * up, so the first tap on each one opens it at once. Only while the tabs are in
- * front: with a page opened over them, the router would build a second set of
- * tabs, out of sight, that is never used and still follows every change.
+ * Builds the other tabs in the background once the first screen is up, so the
+ * first tap on each one opens it at once. Never while you scroll, and only while
+ * the tabs are in front: with a page opened over them, the router would build a
+ * second set of tabs, out of sight, that is never used and still follows every
+ * change.
  */
 function usePreloadedTabs() {
   const inFront = useIsFocused();
   const built = useRef(0);
   useEffect(() => {
     if (!inFront) return undefined;
-    let timer = setTimeout(function build() {
+    let stop = whenStill(function build() {
       const tab = LATER_TABS[built.current];
       if (!tab) return;
       built.current += 1;
       router.prefetch(`/${tab.name}` as Href);
-      timer = setTimeout(build, PRELOAD_EVERY_MS);
+      stop = whenStill(build, PRELOAD_EVERY_MS);
     }, PRELOAD_AFTER_MS);
-    return () => clearTimeout(timer);
+    return () => stop();
   }, [inFront]);
 }
 

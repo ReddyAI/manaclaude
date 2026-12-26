@@ -1,4 +1,5 @@
 import { startTransition, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { whenStill } from '../design/scrolling';
 import { getSettings, HeldSettings, subscribeSettings } from './settingsStore';
 import { getFinance, HeldFinance, subscribeFinance } from './store';
 
@@ -9,8 +10,8 @@ const CALM_MS = 600;
  * Keeps a screen still while it is out of sight. Every tab stays loaded, so one
  * tap on "Reviewed" would otherwise redraw all of them before the next frame.
  * The screen in front follows the data at once. The others catch up when
- * nothing has changed for a moment, a little at a time so taps still go first,
- * or in the same frame they are opened.
+ * nothing has changed or scrolled for a moment, a little at a time so taps still
+ * go first, or in the same frame they are opened.
  */
 export function HoldWhileHidden({ shown, children }: { shown: boolean; children: ReactNode }) {
   const finance = useSyncExternalStore(subscribeFinance, getFinance, getFinance);
@@ -21,8 +22,7 @@ export function HoldWhileHidden({ shown, children }: { shown: boolean; children:
   if (shown && behind) setHeld({ finance, settings });
   useEffect(() => {
     if (shown || !behind) return undefined;
-    const t = setTimeout(() => startTransition(() => setHeld({ finance, settings })), CALM_MS);
-    return () => clearTimeout(t);
+    return whenStill(() => startTransition(() => setHeld({ finance, settings })), CALM_MS);
   }, [shown, behind, finance, settings]);
   return (
     <HeldFinance value={shown ? finance : held.finance}>

@@ -1,0 +1,70 @@
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+
+/** Drives the installed Android app on an emulator or a phone, through adb. */
+
+export const APP = 'com.reddyai.manaclaude';
+
+const adb = (...args) => execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024 });
+export const shell = (command) => adb('shell', command).toString();
+export const say = (line) => void process.stdout.write(`${line}\n`);
+export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const install = (apk) => adb('install', '-r', '-g', apk);
+
+/** Starts it from nothing. Gives how long Android waited for the first picture. */
+export function start({ fresh = false } = {}) {
+  shell(`am force-stop ${APP}`);
+  if (fresh) shell(`pm clear ${APP}`);
+  const said = shell(`am start -W -n ${APP}/.MainActivity`);
+  return Number(/TotalTime: (\d+)/.exec(said)?.[1] ?? NaN);
+}
+
+export const running = () => shell(`pidof ${APP} || true`).trim() !== '';
+
+/** What the app wrote when it crashed, if it did. */
+export const crashes = () => shell('logcat -d -b crash').trim();
+
+/** Everything on the screen that has a name, a testID or a text. */
+export function page() {
+  for (let tries = 0; ; tries += 1) {
+    const said = shell('uiautomator dump /sdcard/page.xml 2>&1; cat /sdcard/page.xml');
+    const nodes = [...said.matchAll(/<node [^>]*>/g)].map(([node]) => {
+      const value = (name) => new RegExp(` ${name}="([^"]*)"`).exec(node)?.[1] ?? '';
+      const [x1, y1, x2, y2] = value('bounds').match(/\d+/g).map(Number);
+      return {
+        id: value('resource-id'),
+        name: value('content-desc'),
+        text: value('text'),
+        x: Math.round((x1 + x2) / 2),
+        y: Math.round((y1 + y2) / 2),
+      };
+    });
+    if (nodes.length || tries === 4) return nodes;
+  }
+}
+
+/** Waits for something by its testID, its label or its text. */
+export async function find(what, seconds = 30) {
+  const until = Date.now() + seconds * 1000;
+  for (;;) {
+    const node = page().find((n) => [n.id, n.name, n.text].includes(what));
+    if (node) return node;
+    if (Date.now() > until) throw new Error(`"${what}" isn't on the screen.`);
+    await wait(500);
+  }
+}
+
+export const press = ({ x, y }) => shell(`input tap ${x} ${y}`);
+
+export const tap = async (what, seconds) => press(await find(what, seconds));
+
+export const size = () =>
+  shell('wm size')
+    .match(/(\d+)x(\d+)/)
+    .slice(1)
+    .map(Number);
+
+export function picture(file) {
+  writeFileSync(file, adb('exec-out', 'screencap', '-p'));
+}

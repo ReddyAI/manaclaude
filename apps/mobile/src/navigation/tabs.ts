@@ -7,6 +7,8 @@ export interface TabDef {
   icon: IconName;
   /** Shown in the phone's bottom bar. */
   bar: boolean;
+  /** Built in the background, so that its first tap opens it at once. */
+  preload?: boolean;
   /** The bottom-bar tab to mark while this one is open and has no place of its own there. */
   under?: string;
 }
@@ -18,12 +20,19 @@ export interface TabDef {
  */
 export const TABS: readonly TabDef[] = [
   { name: 'index', title: 'Home', icon: 'home', bar: true },
-  { name: 'transactions', title: 'Transactions', icon: 'list', bar: true },
-  { name: 'budgets', title: 'Budgets', icon: 'chart-pie', bar: true },
-  { name: 'recurring', title: 'Recurring', icon: 'calendar', bar: true },
-  { name: 'accounts', title: 'Accounts', icon: 'landmark', bar: true },
+  { name: 'transactions', title: 'Transactions', icon: 'list', bar: true, preload: true },
+  { name: 'budgets', title: 'Budgets', icon: 'chart-pie', bar: true, preload: true },
+  { name: 'recurring', title: 'Recurring', icon: 'calendar', bar: true, preload: true },
+  { name: 'accounts', title: 'Accounts', icon: 'landmark', bar: true, preload: true },
   { name: 'networth', title: 'Net worth', icon: 'chart-line', bar: false, under: 'accounts' },
-  { name: 'settings', title: 'Settings', icon: 'settings', bar: false, under: 'index' },
+  {
+    name: 'settings',
+    title: 'Settings',
+    icon: 'settings',
+    bar: false,
+    under: 'index',
+    preload: true,
+  },
 ];
 
 export interface SidebarLink {

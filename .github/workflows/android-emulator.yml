@@ -1,0 +1,86 @@
+# Runs the Android app on an emulated phone with a 120 Hz screen: opens its main
+# pages, then scrolls through them and prints how long the frames took, next to
+# those of another commit. Takes about 45 minutes.
+name: Android frames
+
+on:
+  workflow_dispatch:
+    inputs:
+      compare:
+        description: 'Commit or branch to compare with'
+        required: false
+        default: main
+  push:
+    branches: [claude/dreamy-johnson-fagty0]
+    paths:
+      - 'apps/mobile/e2e/android/**'
+      - '.github/workflows/android-emulator.yml'
+
+concurrency:
+  group: android-frames-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - name: new
+            ref: ${{ github.sha }}
+          - name: old
+            ref: ${{ inputs.compare || 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: npm ci
+      - name: Build the app for the emulator's processor
+        working-directory: apps/mobile
+        env:
+          CI: '1'
+        run: |
+          npx expo prebuild --platform android --no-install --clean
+          cd android
+          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g/' gradle.properties
+          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  frames:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+      - name: Start the phone
+        run: bash apps/mobile/e2e/android/emulator.sh
+      - name: Open the main pages
+        run: node apps/mobile/e2e/android/smoke.mjs apks/new/app-release.apk
+      - name: Scroll and measure
+        run: node apps/mobile/e2e/android/frames.mjs old=apks/old/app-release.apk new=apks/new/app-release.apk | tee -a "$GITHUB_STEP_SUMMARY"
