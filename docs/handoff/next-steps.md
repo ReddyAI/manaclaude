@@ -1,12 +1,12 @@
 # What is left of the December 26 update
 
-Read this first when you go on with the work. Sankar agreed to all twelve parts. Parts 1 to 6 are built on the branch `claude/assistant-honest-and-usd-first`. The rest has no code yet, and the order is the one planned.
+Read this first when you go on with the work. Sankar agreed to all twelve parts. Parts 1 to 10 are built on the branch `claude/assistant-honest-and-usd-first`. Parts 11 and 12 have no code yet. They are the biggest, and Sankar decides after looking at part 10 when they come.
 
 ## How it goes
 
 Sankar changed this on 2026-12-26. It replaces what an earlier version of this page said about merging and releasing.
 
-1. Build in rounds of about three parts, on the branch above. After each round, say what changed and how to try it, with pictures, and wait. Sankar says whether to go on or to open a pull request.
+1. Build in rounds, on the branch above. After each round, say what changed and how to try it, with pictures, and wait. Sankar says whether to go on or to open a pull request.
 2. Write tests with each part, and look at each new screen at 412 and 1280 px (`picture()` in the browser tests keeps pictures, see apps/mobile/e2e/README.md). Keep the docs and [claude-log.md](claude-log.md) up to date.
 3. Before each report, run `npm run check` and the browser tests, and look once more for anything private. "Browser tests" and "Android APK" can be started by hand on GitHub for a branch without a pull request.
 4. Never push to main, merge, or release the backend. Sankar does those. The release is "Deploy to Cloudflare" on main, step 6 in [setup.md](../setup.md); nothing should be merged into main while it runs.
@@ -20,6 +20,8 @@ The lock, the vibrations, the colours (Sankar picked graphite and blue) and the 
 
 Parts 1 to 6 of this list: the assistant says "Added" only when something was saved and makes a missing cash account, it hears "at $12" as "add $12", its closing message goes by itself, every form starts in USD, the AI page says when there is no backend, and a used-up ChatGPT limit has a button to its usage page. Try asks a question as well and says what the model did. The log has an entry for them.
 
+Parts 7 to 10: a list of Cloudflare's free models to pick from, Ask Claude looks first whether Claude was let in, a swipe turns from tab to tab in the phone's app, and each account's own currency is left to Settings, Display. The log has an entry for them too.
+
 ## What Sankar has decided
 
 - Passbook is the only name to be seen anywhere.
@@ -28,31 +30,6 @@ Parts 1 to 6 of this list: the assistant says "Added" only when something was sa
 - Nothing may cost extra. Cloudflare's free amount, the ChatGPT plan and Claude in its own app do the AI work, and keys stay a choice.
 - Not every entry needs a look. The app asks only about what is unclear.
 - Money that comes back lowers what the purchase cost. Estimated cash back stays out of the totals until it is switched on.
-
-## 7. A model list for Cloudflare
-
-- For `workers_ai` there is no list today (`listModels` in `backend/src/ai/provider.ts`), the usual model always answers, and `ServiceSettings.tsx` hides the choice. Offer the models that are still free, a hand-picked list checked against the live one of the account (`env.AI.models()`), and use the one picked.
-- Answers come as `{ response }`, `{ choices }` or `{ output }`, depending on the model.
-- Sentences for Cloudflare's own reasons: 5035 (paid plan only), 5028 (the model has ended), 3036 (today's free amount is used up). A free account gets 10,000 neurons a day, and the app stops at 300 calls a day (`AI_DAILY_CALL_LIMIT`).
-- On December 26 these were for the paid plan only: Kimi K2.6 and K2.7 Code, GLM 5.2, 5.3 and 4.7 Flash, Gemma 4 26B, Nemotron 3 120B, DeepSeek V4. Still to find out: `@cf/openai/gpt-oss-120b`, `@cf/qwen/qwen3.8-27b` and the Clef models.
-
-## 8. Ask Claude checks the connection first
-
-- `GET /v1/mcp/clients` says which assistants were allowed in (`listAssistants` in `assistants/ConnectedAssistants.tsx`). When Claude isn't one of them, `AskClaude.tsx` shows the steps to connect it, with a way to open Claude anyway.
-- The backend can't see a connector that was removed inside Claude, so the text claims no more than that Claude was allowed in on that day.
-- Sankar's Claude has the connector under the app's old name and was told to remove it and add it again as Passbook.
-
-## 9. Swiping between the five tabs
-
-- Almost anywhere, the transaction list included. The page follows the finger and can be slid back. Charts, filter chips and the row of coming bills keep their own swipe, scrolling never turns the page, and the edges of the screen stay Android's Back. Off in forms, on pages opened from a tab, while the assistant works and while several rows are picked. Stops at both ends. One light vibration when the page has turned, and the marker in the bar moves along. The phone app first, and nothing on wide screens, which have the sidebar.
-- The tabs are `Tabs` from `expo-router/js-tabs` (`src/app/(tabs)/_layout.tsx`) with our own `navigation/TabBar.tsx`. A hidden tab is taken off the window and holds its updates (`navigation/tabScreen.tsx`, `data/HoldWhileHidden.tsx`), so the neighbour has to be back and drawn before the finger moves it.
-- Two ways to build it: `expo-router/js-top-tabs`, which needs the native `react-native-pager-view`, or a pan of our own with Gesture Handler, which keeps the bar, the sidebar and the hidden tabs as they are.
-- Areas with a swipe of their own: `charts/Charts.tsx` (its pan starts after 4 sideways and gives up after 12 up or down), `TileStrip`, `ChipRow`, `SpendingPulse` and `NetWorthHero`.
-- The "Android frames" workflow can be started by hand for any branch. It opens the app on an emulated phone, tries the lock and measures scrolling (`apps/mobile/e2e/android/`). Have it measure the swipe too.
-
-## 10. "Native" off the currency button
-
-- A tap on `currency/CurrencyChip.tsx` goes USD, INR, USD + INR. The mode stays in the model and in Settings, Display (`settings/sections/DisplaySection.tsx`) as "Each account's own currency".
 
 ## 11. What a purchase really cost
 
@@ -94,6 +71,7 @@ Every new entry from a bank lands in "To review" today (`transactions/reviewQueu
 - Turn on the lock under Settings, Lock.
 - Try the three vibrations under Settings, Appearance, "How it vibrates", and say which one is best.
 - Settings, Status, "Count the frames", then scroll through Settings. The slowest frame counts most: on the emulated phone the first look at Settings stops for a moment, and only the real phone can tell whether that is real. If it is, have `frames.mjs` print what the longest stops wait for, then look for what is costly to draw on that page.
-- Settings, AI, Cloudflare, Try. It says now what Llama 3.3 did in place of pressing Save. That is what to go by when picking the models in part 7.
+- Settings, AI, Cloudflare, Try. It says now what Llama 3.3 did in place of pressing Save. Then pick another model there and press Try again. The list was made from what Cloudflare writes, and only a try shows which ones can press buttons.
+- Swipe between the tabs, also over the transaction list, a chart and the filters, and say whether the page keeps up with the finger.
 - Settings, AI, ChatGPT, Try. A header that OpenAI leaves out is the likely cause of "could not answer", and only the real service can confirm it.
 - The microphone, offline. If the phone has no offline pack, Sankar decides whether speech may go over the internet.
