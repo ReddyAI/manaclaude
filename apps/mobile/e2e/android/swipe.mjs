@@ -32,6 +32,30 @@ async function stands(name, after) {
   throw new Error(`${after}: ${there.join(' and ') || 'nothing'} in place of screen-${name}.`);
 }
 
+/**
+ * What scrolls sideways itself keeps the finger, also a quick one. There it and the
+ * page can both begin on the same report of where the finger is.
+ */
+async function keeps(name, what, at) {
+  height = at;
+  const turned = [];
+  for (const ms of [180, 110, 70, 50])
+    for (const [from, to] of [
+      [0.88, 0.12],
+      [0.12, 0.88],
+    ]) {
+      slide(from, to, ms, at);
+      try {
+        await stands(name, `Swiped on ${what}`);
+      } catch {
+        turned.push(`${from < to ? 'back' : 'on'} in ${ms} ms`);
+        await tap(name === 'dashboard' ? 'tab-index' : `tab-${name}`);
+        await stands(name, name);
+      }
+    }
+  if (turned.length) throw new Error(`On ${what} the page turned: ${turned.join(', ')}.`);
+}
+
 export async function trySwipes() {
   await tap('tab-index');
   await stands('dashboard', 'Home');
@@ -78,15 +102,15 @@ export async function trySwipes() {
   slide(0.8, 0.55, 900, 0.6);
   await stands('transactions', 'A short and slow one');
   const chips = await find('transactions-strip');
-  await swipe('on', chips.y / tall);
-  await stands('transactions', 'Swiped on the filters');
+  await keeps('transactions', 'the filters', chips.y / tall);
   await tap('tab-index');
   await stands('dashboard', 'Home');
+  await keeps('dashboard', 'the chart', (await find('spending-chart')).y / tall);
   await tap('open-settings');
   await stands('settings', 'Settings');
   await swipe('on', 0.6);
   await stands('settings', 'Swiped on Settings');
   shell('input keyevent BACK');
   await stands('dashboard', 'Back');
-  say('A short one, the filters and Settings keep the page');
+  say('A short one, the filters, the chart and Settings keep the page');
 }
