@@ -16,11 +16,12 @@ import { aiModelStores, tryAi } from './aiApi';
 import { pickedFor, tryText, withChoice } from './choice';
 import { KeySheet } from './KeySheet';
 import { ModelSheet } from './ModelSheet';
+import { PlanSheet } from './PlanSheet';
 import { ThinkingSheet } from './ThinkingSheet';
 
-type Sheet = 'key' | 'model' | 'thinking';
+type Sheet = 'access' | 'model' | 'thinking';
 
-/** The key, model and thinking of the service in use, and a way to try them. Give it the service as `key`. */
+/** The key or plan, model and thinking of the service in use, and a way to try them. Give it the service as `key`. */
 export function ServiceSettings({
   provider,
   status,
@@ -33,11 +34,13 @@ export function ServiceSettings({
   const { value: offer, error } = offers.use();
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [result, setResult] = useState<{ text: string; failed: boolean } | null>(null);
-  const keySeen = useOpened(sheet === 'key');
+  const accessSeen = useOpened(sheet === 'access');
   const modelSeen = useOpened(sheet === 'model');
   const thinkingSeen = useOpened(sheet === 'thinking');
   const ours = provider !== 'workers_ai';
   const source = status.keys?.[provider];
+  const onPlan = provider === 'chatgpt_plan';
+  const plan = status.plan ?? null;
 
   useEffect(() => {
     if (ours && source) void offers.load();
@@ -54,12 +57,20 @@ export function ServiceSettings({
 
   return (
     <>
-      {ours ? (
+      {onPlan ? (
+        <DetailRow
+          label="Plan"
+          value={plan && !plan.ended ? (plan.account ?? 'Linked') : null}
+          empty={plan ? 'Ended. Link it again' : 'Link yours'}
+          onPress={() => setSheet('access')}
+          testID="ai-plan"
+        />
+      ) : ours ? (
         <DetailRow
           label={provider === 'openai_compatible' ? 'Address and key' : 'Key'}
           value={source === 'app' ? 'Saved' : source === 'backend' ? 'Set on your backend' : null}
           empty="Add yours"
-          onPress={() => setSheet('key')}
+          onPress={() => setSheet('access')}
           testID="ai-key"
         />
       ) : null}
@@ -87,8 +98,15 @@ export function ServiceSettings({
           onResult={setResult}
         />
       ) : null}
-      {keySeen ? (
-        <KeySheet provider={provider} source={source} visible={sheet === 'key'} onClose={close} />
+      {accessSeen && onPlan ? (
+        <PlanSheet plan={plan} visible={sheet === 'access'} onClose={close} />
+      ) : accessSeen ? (
+        <KeySheet
+          provider={provider}
+          source={source}
+          visible={sheet === 'access'}
+          onClose={close}
+        />
       ) : null}
       {modelSeen ? (
         <ModelSheet

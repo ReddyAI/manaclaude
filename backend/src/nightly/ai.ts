@@ -21,6 +21,9 @@ export async function scheduledAi(
       ]),
     });
     if (!response.body) return response;
+    // An answer in pieces repeats its wrapping around every word.
+    const pieces = response.headers.get('content-type')?.includes('text/event-stream');
+    const most = pieces ? 2_097_152 : 131_072;
     const reader = response.body.getReader();
     const chunks: Uint8Array<ArrayBuffer>[] = [];
     let size = 0;
@@ -29,7 +32,7 @@ export async function scheduledAi(
         const chunk = await reader.read();
         if (chunk.done) break;
         size += chunk.value.byteLength;
-        if (size > 131_072) throw new Error('Scheduled AI response too large');
+        if (size > most) throw new Error('Scheduled AI response too large');
         chunks.push(chunk.value as Uint8Array<ArrayBuffer>);
       }
     } finally {

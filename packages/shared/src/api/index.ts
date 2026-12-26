@@ -942,6 +942,8 @@ export interface AiStatusResponse {
   workersAiDailyLimit: number;
   /** Where each service's key is kept. A backend from before keys could be saved in the app leaves this out, and the next two. */
   keys?: Partial<Record<AiProvider, AiKeySource>>;
+  /** The ChatGPT plan linked to this backend, null when none is. Left out by a backend that can't link one. */
+  plan?: AiPlan | null;
   /** What answers you now, by id. */
   model?: string;
   /** null: the service in use has no such setting, or decides by itself. */
@@ -950,6 +952,41 @@ export interface AiStatusResponse {
 
 /** Saved in the app, or set as a secret when the backend was released. */
 export type AiKeySource = 'app' | 'backend';
+
+/** A ChatGPT plan (Plus, Pro) that pays for what is asked here, within its own limits. */
+export interface AiPlan {
+  /** The email address of the account it belongs to, when OpenAI gave one. */
+  account: string | null;
+  linkedAt: string;
+  /** OpenAI ended the link: after a month without use, or because access was taken back there. */
+  ended: boolean;
+}
+
+/** POST /v1/ai/plan/start */
+export interface AiPlanStartRequest {
+  /** Where the app itself waits for the browser to come back, when it can. */
+  port?: number;
+}
+
+export interface AiPlanStartResponse {
+  /** OpenAI's page to sign in on. */
+  url: string;
+  /** How the address begins that the browser ends on. */
+  returnsTo: string;
+}
+
+/** POST /v1/ai/plan/finish, answered with AiStatusResponse */
+export interface AiPlanFinishRequest {
+  /** The whole address the browser ended on. */
+  address: string;
+}
+
+/** DELETE /v1/ai/plan */
+export interface AiPlanEndResponse {
+  status: AiStatusResponse;
+  /** False when OpenAI could not be told that the link is over. */
+  told: boolean;
+}
 
 export interface AiModel {
   id: string;

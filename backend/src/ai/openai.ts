@@ -1,4 +1,5 @@
 import {
+  THINKING_LEVELS,
   THINKING_WAIT_MS,
   aiModelName,
   type AiModel,
@@ -7,7 +8,7 @@ import {
 } from '@manaclaude/shared';
 import { toBase64 } from './base64';
 import { LevelRefused, roomFor, withThinking } from './thinking';
-import { declined, noText, ranOut, refused } from './trouble';
+import { declined, noAnswer, noText, planRefused, ranOut, refused } from './trouble';
 import {
   AiUnavailableError,
   type AiClient,
@@ -22,11 +23,16 @@ import {
 export const OPENAI_URL = 'https://api.openai.com/v1';
 export const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
 
+/** What ChatGPT answers with when nothing is picked. */
+export const CHATGPT_MODEL = 'gpt-6.2-sol';
+
 export interface Service {
   provider: AiProvider;
   /** Without a slash at the end. */
   url: string;
   key: string;
+  /** Another key, for when this one is turned down before its time. Throws when there is none to be had. */
+  renew?: () => Promise<string>;
 }
 
 interface Problem {
@@ -45,13 +51,81 @@ async function call(
   path: string,
   init: RequestInit,
 ): Promise<Answer> {
-  const res = await (deps.fetch ?? fetch)(`${service.url}${path}`, {
-    ...init,
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${service.key}` },
-  });
-  if (res.ok) return { reply: (await res.json()) as unknown };
-  const body = (await res.json().catch(() => null)) as { error?: Problem } | null;
-  return { status: res.status, problem: body?.error ?? {} };
+  const send = (key: string) =>
+    (deps.fetch ?? fetch)(`${service.url}${path}`, {
+      ...init,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+    });
+  let res = await send(service.key);
+  if (res.status === 401 && service.renew) res = await send(await service.renew());
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: Problem } | null;
+    return { status: res.status, problem: body?.error ?? {} };
+  }
+  if (res.body && res.headers.get('content-type')?.includes('text/event-stream'))
+    return inPieces(res.body, service.provider);
+  return { reply: (await res.json()) as unknown };
+}
+
+/** An answer that comes in pieces, put back together. The pieces of text are passed over: each part comes whole at its end. */
+async function inPieces(body: ReadableStream<Uint8Array>, provider: AiProvider): Promise<Answer> {
+  interface Reply {
+    output?: unknown[];
+    error?: Problem | null;
+  }
+  const parts: unknown[] = [];
+  const read = (name: string, data: string): Answer | null => {
+    if (!data || name.endsWith('.delta')) return null;
+    const event = JSON.parse(data) as Problem & {
+      type?: string;
+      item?: unknown;
+      response?: Reply;
+      error?: Problem;
+    };
+    switch (event.type ?? name) {
+      case 'response.output_item.done':
+        parts.push(event.item);
+        return null;
+      case 'response.completed':
+      case 'response.incomplete': {
+        const reply = event.response ?? {};
+        return { reply: reply.output?.length ? reply : { ...reply, output: parts } };
+      }
+      case 'response.failed':
+        return { status: 500, problem: event.response?.error ?? {} };
+      case 'error':
+        return { status: 500, problem: event.error ?? event };
+      default:
+        return null;
+    }
+  };
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let rest = '';
+  let name = '';
+  let data = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      const text = done ? '\n\n' : decoder.decode(value, { stream: true });
+      const lines = (rest + text).split('\n');
+      rest = lines.pop()!;
+      for (const line of lines.map((l) => l.replace(/\r$/, ''))) {
+        if (line.startsWith('event:')) name = line.slice(6).trim();
+        else if (line.startsWith('data:')) data += line.slice(5).trim();
+        else if (line === '') {
+          const answer = read(name, data);
+          if (answer) return answer;
+          [name, data] = ['', ''];
+        }
+      }
+      // Cut off on the way: half an answer is none.
+      if (done) throw noAnswer(provider);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
 }
 
 /** Strict answers need every field listed as required and no others allowed, all the way down. */
@@ -70,16 +144,19 @@ export function isStrict(schema: unknown): boolean {
 const imageUrl = (image: NonNullable<AiRequest['image']>) =>
   `data:${image.mediaType};base64,${toBase64(image.data)}`;
 
-/** How the two ways of asking differ: where the request goes, what it holds and how the answer reads. */
+/** How JSON is asked for: in a form the service holds the model to, more or less strictly, or in words. */
+type Form = 'strict' | 'loose' | 'words';
+
+/** How the ways of asking differ: where the request goes, what it holds and how the answer reads. */
 interface Way {
   path: string;
-  body(req: AiRequest, room: number, level: ThinkingLevel | null, strict: boolean): object;
+  body(req: AiRequest, room: number, level: ThinkingLevel | null, form: Form): object;
   read(reply: unknown): { text: string; cut?: boolean; declined?: boolean };
 }
 
 const responses: Way = {
   path: '/responses',
-  body: (req, room, level, strict) => ({
+  body: (req, room, level, form) => ({
     instructions: req.system,
     input: [
       {
@@ -104,7 +181,16 @@ const responses: Way = {
     max_output_tokens: room,
     ...(level ? { reasoning: { effort: level } } : {}),
     ...(req.schema
-      ? { text: { format: { type: 'json_schema', name: 'result', schema: req.schema, strict } } }
+      ? {
+          text: {
+            format: {
+              type: 'json_schema',
+              name: 'result',
+              schema: req.schema,
+              strict: form === 'strict',
+            },
+          },
+        }
       : {}),
     // Without this, OpenAI keeps every request and answer in the account for a month.
     store: false,
@@ -124,6 +210,35 @@ const responses: Way = {
     };
   },
 };
+
+/** The same on a plan, which takes fewer settings and only answers in pieces. */
+const onPlan: Way = {
+  ...responses,
+  body(req, room, level, form) {
+    const words = form === 'words' && req.schema;
+    const { max_output_tokens: _, ...body } = responses.body(
+      words ? { ...req, schema: undefined } : req,
+      room,
+      level,
+      form,
+    ) as Record<string, unknown>;
+    return {
+      ...body,
+      ...(words
+        ? {
+            instructions: `${req.system}\n\nAnswer with one JSON object and nothing around it. It fits this JSON schema:\n${JSON.stringify(req.schema)}`,
+          }
+        : {}),
+      stream: true,
+    };
+  },
+};
+
+/** Models whose plan calls turned down a form for JSON, so it isn't tried on them again while this Worker instance lives. */
+const inWords = new Set<string>();
+
+/** OpenAI's own words for "try again shortly" when it can't look up a plan. */
+const PLAN_WAITS = [1_000, 3_000];
 
 const chat: Way = {
   path: '/chat/completions',
@@ -167,32 +282,55 @@ const chat: Way = {
 
 export function openAi(service: Service, brain: Brain, deps: AiDeps): AiClient {
   const { provider } = service;
-  const way = provider === 'openai' ? responses : chat;
+  const plan = provider === 'chatgpt_plan';
+  const way = plan ? onPlan : provider === 'openai' ? responses : chat;
   const { model } = brain;
 
-  async function send(req: AiRequest, level: ThinkingLevel | null, strict: boolean) {
+  async function send(
+    req: AiRequest,
+    level: ThinkingLevel | null,
+    form: Form,
+    tries = 0,
+  ): Promise<ReturnType<Way['read']>> {
     const answer = await call(service, deps, way.path, {
       method: 'POST',
       body: JSON.stringify({
         model,
-        ...way.body(req, roomFor(req.maxTokens ?? 4000, level), level, strict),
+        ...way.body(req, roomFor(req.maxTokens ?? 4000, level), level, form),
       }),
       signal: AbortSignal.timeout(THINKING_WAIT_MS[level ?? 'medium']),
     });
     if (answer.problem === undefined) return way.read(answer.reply);
     const { status, problem } = answer;
+    const code = problem.code ?? '';
     if (status === 400) {
       if (level && /reasoning|effort/i.test(about(problem)))
-        throw new LevelRefused(problem.code === 'unsupported_parameter');
-      if (strict && /schema|format/i.test(about(problem))) return send(req, level, false);
+        throw new LevelRefused(code === 'unsupported_parameter');
+      if (req.schema && /schema|format|\btext\b/i.test(about(problem))) {
+        if (form === 'strict') return send(req, level, 'loose');
+        if (form === 'loose' && plan) {
+          inWords.add(model);
+          return send(req, level, 'words');
+        }
+      }
     }
-    throw refused(provider, status, problem.code === 'insufficient_quota');
+    if (!plan) throw refused(provider, status, code === 'insufficient_quota');
+    if (code.endsWith('_unavailable') && tries < PLAN_WAITS.length) {
+      await new Promise((resolve) => setTimeout(resolve, PLAN_WAITS[tries]));
+      return send(req, level, form, tries + 1);
+    }
+    throw planRefused(status, code);
   }
+
+  const formFor = (req: AiRequest): Form => {
+    if (plan && inWords.has(model)) return 'words';
+    return way !== chat && isStrict(req.schema) ? 'strict' : 'loose';
+  };
 
   return {
     provider,
     async complete(req) {
-      if (req.pdf && way !== responses)
+      if (req.pdf && way === chat)
         throw new AiUnavailableError(
           'Reading a PDF needs Claude, ChatGPT or Cloudflare. Pick one in Settings, AI.',
         );
@@ -201,7 +339,7 @@ export function openAi(service: Service, brain: Brain, deps: AiDeps): AiClient {
       const wanted = req.asked || brain.thinking === null ? brain.thinking : 'low';
       const answer = await withThinking(model, wanted, (level) => {
         used = level;
-        return send(req, level, way === responses && isStrict(req.schema));
+        return send(req, level, formFor(req));
       });
       if (answer.declined) throw declined(provider);
       if (answer.cut && (req.schema || !answer.text)) throw ranOut(provider);
@@ -215,6 +353,7 @@ export function openAi(service: Service, brain: Brain, deps: AiDeps): AiClient {
 /** Which of a maker's models are for general use. The ones before these don't think before they answer. */
 const FAMILY: Partial<Record<AiProvider, { id: RegExp; from: number }>> = {
   openai: { id: /^gpt-\d/, from: 5 },
+  chatgpt_plan: { id: /^gpt-\d/, from: 5 },
   gemini_paid: { id: /^gemini-\d/, from: 2.5 },
 };
 
@@ -224,13 +363,50 @@ const SPECIAL =
 
 const version = (id: string): number => Number(/\d+(?:\.\d+)?/.exec(id)?.[0] ?? 0);
 
-/** The models this key may use. A maker's own list is cut down to the ones that fit, newest first. */
+/** A model as a plan's list has it, which says more than the one for keys: best first, with the levels each takes. */
+interface PlanModel {
+  slug?: unknown;
+  id?: unknown;
+  display_name?: unknown;
+  visibility?: unknown;
+  supported_in_api?: unknown;
+  supported_reasoning_levels?: unknown;
+}
+
+function onPlanList(list: PlanModel[]): AiModel[] {
+  return list.flatMap((m) => {
+    const id = m.slug ?? m.id;
+    if (typeof id !== 'string' || m.visibility !== 'list' || m.supported_in_api === false)
+      return [];
+    const said = m.supported_reasoning_levels;
+    const levels = Array.isArray(said)
+      ? said.map((l: unknown) => (l as { effort?: unknown } | null)?.effort ?? l)
+      : null;
+    const name = aiModelName(id);
+    return [
+      {
+        id,
+        name: name === id && typeof m.display_name === 'string' ? m.display_name : name,
+        thinking: levels && THINKING_LEVELS.filter((l) => levels.includes(l)),
+      },
+    ];
+  });
+}
+
+/** The models this key or plan may use. A maker's own list is cut down to the ones that fit, newest first. */
 export async function openAiModels(service: Service, deps: AiDeps): Promise<AiModel[]> {
   const answer = await call(service, deps, '/models', { signal: AbortSignal.timeout(20_000) });
   if (answer.problem !== undefined) {
+    if (service.provider === 'chatgpt_plan')
+      throw planRefused(answer.status, answer.problem.code ?? '');
     // Not every service has a list. Its models then go by the name you type.
     if (service.provider === 'openai_compatible' && [404, 405].includes(answer.status)) return [];
     throw refused(service.provider, answer.status, answer.problem.code === 'insufficient_quota');
+  }
+  if (service.provider === 'chatgpt_plan') {
+    const { models, data } = answer.reply as { models?: PlanModel[]; data?: PlanModel[] };
+    const list = models ?? data ?? [];
+    if (list.some((m) => m.visibility !== undefined)) return onPlanList(list);
   }
   const found = ((answer.reply as { data?: { id?: unknown; created?: number }[] }).data ?? [])
     .filter((m): m is { id: string; created?: number } => typeof m.id === 'string')

@@ -9,6 +9,7 @@ import {
 } from '@manaclaude/shared';
 import type { Env } from '../env';
 import type { AiDeps } from '../ai/provider';
+import { keepPlanLinked } from '../ai/plan';
 import { merchantsTable, recurringTable } from '../db/tables';
 import { meterDb } from '../db/meter';
 import { getSettings } from '../services/settings';
@@ -59,6 +60,7 @@ export async function runNightlyStep(
 ) {
   const meter = meterDb(env.DB);
   env = { ...env, DB: meter.db };
+  deps = { ...deps, waitUntil: (work) => ctx?.waitUntil(work) };
   const db = env.DB;
   const now = deps.now ?? (() => new Date());
   const token = crypto.randomUUID();
@@ -229,6 +231,7 @@ export async function runNightlyStep(
       }
       case 'done':
         await cleanImportPreviews(env, scheduled);
+        await keepPlanLinked(env, deps);
         break;
     }
     const commitTime = now().getTime();

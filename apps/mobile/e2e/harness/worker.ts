@@ -19,6 +19,8 @@ const DEV_VARS = [
   // Used only once a test picks this service in Settings. Nothing listens there otherwise.
   `OPENAI_BASE_URL=http://127.0.0.1:${AI_PORT}`,
   'OPENAI_API_KEY=e2e-invented-ai-key-0001',
+  // The same for signing in with ChatGPT (harness/fakeChatGpt.ts).
+  `CHATGPT_STAND_IN_URL=http://127.0.0.1:${AI_PORT}/chatgpt`,
   '',
 ].join('\n');
 

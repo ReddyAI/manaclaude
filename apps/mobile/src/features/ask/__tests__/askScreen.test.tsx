@@ -26,6 +26,7 @@ const STATUS: AiStatusResponse = {
     workers_ai: true,
     anthropic: false,
     openai: false,
+    chatgpt_plan: false,
     openai_compatible: false,
     gemini_paid: false,
   },

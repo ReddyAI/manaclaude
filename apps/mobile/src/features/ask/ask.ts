@@ -93,11 +93,14 @@ export function statusLines(s: AiStatusResponse): { headline: string; lines: str
     };
   const lines: string[] = [];
   const free = s.provider === 'workers_ai';
+  const plan = s.provider === 'chatgpt_plan';
   if (!s.configured[s.provider])
     lines.push(
       free
         ? "Cloudflare's AI is not connected to this backend."
-        : 'It has no key yet. Add one in Settings, AI.',
+        : plan
+          ? "Your ChatGPT plan isn't linked. Link it in Settings, AI."
+          : 'It has no key yet. Add one in Settings, AI.',
     );
   if (free) {
     lines.push(
@@ -105,7 +108,12 @@ export function statusLines(s: AiStatusResponse): { headline: string; lines: str
     );
     if (s.workersAiCallsToday >= s.workersAiDailyLimit)
       lines.push("Today's allowance is used up, so questions will be refused until tomorrow.");
-  } else lines.push('Each question is billed to your key, by its length and how much it thinks.');
+  } else
+    lines.push(
+      plan
+        ? "Each question counts toward your ChatGPT plan's limits, by its length and how much it thinks."
+        : 'Each question is billed to your key, by its length and how much it thinks.',
+    );
   return { headline: `Answered by ${answering(s)}`, lines };
 }
 

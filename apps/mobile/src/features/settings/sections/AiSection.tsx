@@ -2,18 +2,23 @@ import { useEffect, useState } from 'react';
 import { AI_PROVIDERS, AI_SERVICE_NAMES, type AiProvider } from '@manaclaude/shared';
 import { Icon } from '../../../design/components/Icon';
 import { ListRow } from '../../../design/components/ListRow';
-import { Switch } from '../../../design/components/Controls';
+import { SegmentedControl, Switch } from '../../../design/components/Controls';
 import { haptic } from '../../../design/haptics';
 import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { AiJobsSheet } from '../../ask/AiJobsSheet';
 import { aiStatusStore } from '../../ask/aiStatus';
 import { goTo } from '../../../navigation/navigate';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
+import { chatGptWay, isChatGpt } from '../ai/choice';
 import { ServiceSettings } from '../ai/ServiceSettings';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
+/** One row for ChatGPT, whether a plan or a key pays for it. */
+const SERVICES = AI_PROVIDERS.filter((p) => p !== 'chatgpt_plan');
+type Service = (typeof SERVICES)[number];
+
 /** Who is behind each service, and what it needs before it answers. */
-const ABOUT: Record<AiProvider, { by: string; needs?: string }> = {
+const ABOUT: Record<Service, { by: string; needs?: string }> = {
   workers_ai: { by: 'Free on your own account, up to a limit each day' },
   anthropic: { by: 'By Anthropic', needs: 'needs your key' },
   openai: { by: 'By OpenAI', needs: 'needs your key' },
@@ -36,10 +41,16 @@ export function AiSection() {
 
   /** A backend from before keys could be saved in the app doesn't say where they are. */
   const older = status !== null && !status.keys;
-  const about = (p: AiProvider): string => {
+  const about = (p: Service): string => {
     const { by, needs } = ABOUT[p];
     if (!needs) return by;
-    return `${by}, ${status?.configured[p] ? 'key saved' : needs}`;
+    if (p === 'openai' && status?.configured.chatgpt_plan) return `${by}, your plan is linked`;
+    if (status?.configured[p]) return `${by}, key saved`;
+    return `${by}, ${p === 'openai' && status?.plan !== undefined ? 'needs your plan or a key' : needs}`;
+  };
+  const use = (aiProvider: AiProvider) => {
+    haptic('selection');
+    updateSettings({ aiProvider });
   };
 
   return (
@@ -85,23 +96,41 @@ export function AiSection() {
       <AiJobsSheet visible={jobsOpen} onClose={() => setJobsOpen(false)} />
       {settings.aiEnabled ? (
         <SettingsGroup title="Which AI">
-          {AI_PROVIDERS.map((p) => (
-            <ListRow
-              key={p}
-              title={AI_SERVICE_NAMES[p]}
-              subtitle={about(p)}
-              onPress={() => {
-                haptic('selection');
-                updateSettings({ aiProvider: p });
-              }}
-              chosen={provider === p}
-              testID={`ai-service-${p}`}
-            />
-          ))}
+          {SERVICES.map((p) => {
+            const chosen = provider === p || (p === 'openai' && isChatGpt(provider));
+            return (
+              <ListRow
+                key={p}
+                title={AI_SERVICE_NAMES[p]}
+                subtitle={about(p)}
+                onPress={() => use(chosen ? provider : p === 'openai' ? chatGptWay(status) : p)}
+                chosen={chosen}
+                testID={`ai-service-${p}`}
+              />
+            );
+          })}
         </SettingsGroup>
       ) : null}
       {settings.aiEnabled && backendReady ? (
         <SettingsGroup title={AI_SERVICE_NAMES[provider]}>
+          {isChatGpt(provider) && status?.plan !== undefined ? (
+            <SettingsRow
+              label="Paid by"
+              description="Your ChatGPT subscription, within its limits, or an API key that OpenAI bills by use"
+              below
+              control={
+                <SegmentedControl
+                  accessibilityLabel="Paid by"
+                  value={provider}
+                  onChange={(aiProvider) => updateSettings({ aiProvider })}
+                  options={[
+                    { value: 'chatgpt_plan', label: 'Your plan' },
+                    { value: 'openai', label: 'API key' },
+                  ]}
+                />
+              }
+            />
+          ) : null}
           {status && !older ? (
             <ServiceSettings key={provider} provider={provider} status={status} />
           ) : (

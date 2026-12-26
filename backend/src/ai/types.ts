@@ -17,6 +17,9 @@ export class AiUnavailableError extends Error {
 /** It did answer, with something other than the JSON it was asked for. */
 export class AiGarbledError extends AiUnavailableError {}
 
+/** This account or sign-in may not ask at all, however often it tries. */
+export class AiNotAllowedError extends AiUnavailableError {}
+
 export interface JsonSchema {
   type: 'object';
   properties: Record<string, unknown>;
@@ -67,4 +70,8 @@ export interface AiDeps {
   client?: AiClient;
   /** Override the clock for usage counting in tests. */
   today?: string;
+  /** Clock for sign-ins that run out; defaults to real time. */
+  now?: () => Date;
+  /** Sees work through to its end even when nobody waits for the answer any more. */
+  waitUntil?: (work: Promise<unknown>) => void;
 }

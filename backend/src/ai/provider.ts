@@ -8,8 +8,16 @@ import type { Env } from '../env';
 import { anthropic, anthropicModels } from './anthropic';
 import { toBase64 } from './base64';
 import { withSavedKey } from './keys';
-import { GEMINI_URL, OPENAI_URL, openAi, openAiModels, type Service } from './openai';
-import { garbled, noAnswer, noKey, noText } from './trouble';
+import {
+  CHATGPT_MODEL,
+  GEMINI_URL,
+  OPENAI_URL,
+  openAi,
+  openAiModels,
+  type Service,
+} from './openai';
+import { keepUsual, planAccess, planService, usualIn } from './plan';
+import { garbled, noAnswer, noKey, noText, planNotLinked } from './trouble';
 import {
   AiDisabledError,
   AiUnavailableError,
@@ -25,8 +33,9 @@ export * from './types';
  * One AI layer for every in-app AI feature. Workers AI is the default (free
  * allowance, inputs aren't used for training). Claude, ChatGPT, paid Gemini or
  * another service are used only when chosen in Settings and given a key, in the
- * app or as a Worker secret. Free tiers whose terms allow training on or human
- * review of inputs are never used.
+ * app or as a Worker secret. ChatGPT can also be paid by the owner's own plan,
+ * linked in Settings (ai/plan.ts). Free tiers whose terms allow training on or
+ * human review of inputs are never used.
  *
  * settings.aiEnabled = false stops every call: getAi() throws AiDisabledError
  * before anything leaves the Worker.
@@ -37,7 +46,7 @@ export const DEFAULT_MODELS = {
   workersText: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   workersVision: '@cf/meta/llama-4-scout-17b-16e-instruct',
   anthropic: 'claude-opus-5-6',
-  openai: 'gpt-6.2-sol',
+  openai: CHATGPT_MODEL,
   // Google moves this name on to its newest one.
   gemini: 'gemini-flash-latest',
 } as const;
@@ -51,6 +60,8 @@ function usualModel(env: Env, provider: AiProvider): string {
     case 'openai':
     case 'openai_compatible':
       return env.OPENAI_MODEL ?? DEFAULT_MODELS.openai;
+    case 'chatgpt_plan':
+      return env.CHATGPT_PLAN_MODEL ?? DEFAULT_MODELS.openai;
     case 'gemini_paid':
       return DEFAULT_MODELS.gemini;
   }
@@ -188,7 +199,7 @@ export async function getAi(env: Env, settings: Settings, deps: AiDeps = {}): Pr
   if (!settings.aiEnabled) throw new AiDisabledError();
   if (deps.client) return deps.client;
   const { provider, complete } = clientFor(
-    await withSavedKey(env, settings.aiProvider),
+    await withSavedKey(env, settings.aiProvider, deps),
     settings,
     deps,
   );
@@ -220,10 +231,17 @@ export async function getAi(env: Env, settings: Settings, deps: AiDeps = {}): Pr
 }
 
 /** The services that speak OpenAI's language, or null when the key (or the address) is missing. */
-function serviceFor(env: Env, provider: AiProvider): Service | null {
+function serviceFor(env: Env, provider: AiProvider, deps: AiDeps): Service | null {
   const at = (url: string | undefined, key: string | undefined): Service | null =>
     url && key ? { provider, url: url.replace(/\/+$/, ''), key } : null;
   if (provider === 'openai') return at(OPENAI_URL, env.OPENAI_API_KEY);
+  if (provider === 'chatgpt_plan') {
+    const token = env.CHATGPT_PLAN_TOKEN;
+    if (!token) return null;
+    // OpenAI can end a sign-in before its time, and a new one may then still be had.
+    const renew = async () => (await planAccess(env, deps, token)).token;
+    return { ...planService(env, token), renew };
+  }
   // Paid key only: Gemini's free tier lets reviewers read inputs, so it is never used.
   if (provider === 'gemini_paid') return at(GEMINI_URL, env.GEMINI_API_KEY);
   return at(env.OPENAI_BASE_URL, env.OPENAI_API_KEY);
@@ -237,8 +255,8 @@ function clientFor(env: Env, settings: Settings, deps: AiDeps): AiClient {
     if (!env.ANTHROPIC_API_KEY) throw noKey(provider);
     return anthropic(env.ANTHROPIC_API_KEY, brain, deps);
   }
-  const service = serviceFor(env, provider);
-  if (!service) throw noKey(provider);
+  const service = serviceFor(env, provider, deps);
+  if (!service) throw provider === 'chatgpt_plan' ? planNotLinked() : noKey(provider);
   return openAi(service, brain, deps);
 }
 
@@ -264,9 +282,13 @@ export async function listModels(
       if (!env.ANTHROPIC_API_KEY) throw noKey(provider);
       return { provider, usual, models: await anthropicModels(env.ANTHROPIC_API_KEY, deps) };
     }
-    const service = serviceFor(env, provider);
-    if (!service) throw noKey(provider);
-    return { provider, usual, models: await openAiModels(service, deps) };
+    const service = serviceFor(env, provider, deps);
+    if (!service) throw provider === 'chatgpt_plan' ? planNotLinked() : noKey(provider);
+    const models = await openAiModels(service, deps);
+    if (provider !== 'chatgpt_plan') return { provider, usual, models };
+    const now = usualIn(models);
+    if (now !== env.CHATGPT_PLAN_MODEL) await keepUsual(env, deps, now);
+    return { provider, usual: now, models };
   } catch (error) {
     if (error instanceof AiUnavailableError) throw error;
     throw noAnswer(provider);

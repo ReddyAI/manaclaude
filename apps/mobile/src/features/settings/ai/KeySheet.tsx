@@ -21,7 +21,7 @@ const HELP: Partial<Record<AiProvider, { how: string; page?: string; url?: strin
     url: 'https://platform.claude.com/keys/api-keys',
   },
   openai: {
-    how: "Make a key on OpenAI's platform page and paste it here. What it's used for is billed there, apart from a ChatGPT subscription.",
+    how: "Make a key on OpenAI's platform page and paste it here. What it's used for is billed there, apart from a ChatGPT subscription. To use that in its place, close this and pick Your plan.",
     page: "Open OpenAI's platform page",
     url: 'https://platform.openai.com/api-keys',
   },

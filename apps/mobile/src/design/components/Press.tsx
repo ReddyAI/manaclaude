@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import {
+  Platform,
   Pressable,
   type GestureResponderEvent,
   type PressableProps,
@@ -14,6 +15,23 @@ export interface PressProps extends PressableProps {
 
 /** A press the assistant makes has no finger behind it. */
 const NO_EVENT = undefined as unknown as GestureResponderEvent;
+
+/** React Native for the web leaves `accessibilityState` out, so a browser's screen reader gets it in ARIA's terms. */
+function ariaState({ accessibilityRole: role, accessibilityState: state }: PressableProps) {
+  if (Platform.OS !== 'web' || !state) return undefined;
+  const on = typeof state.checked === 'boolean' ? state.checked : state.selected;
+  return {
+    'aria-busy': state.busy,
+    'aria-expanded': state.expanded,
+    ...(role === 'radio' || role === 'checkbox' || role === 'switch'
+      ? { 'aria-checked': on }
+      : role === 'tab'
+        ? { 'aria-selected': on }
+        : role === 'link'
+          ? { 'aria-current': on ? ('page' as const) : undefined }
+          : { 'aria-pressed': on }),
+  };
+}
 
 /**
  * React Native's Pressable, which the assistant can press too. Every button,
@@ -40,5 +58,5 @@ export function Press({ reach, ...props }: PressProps) {
       ...reach,
     };
   });
-  return <Pressable {...props} ref={ref} />;
+  return <Pressable {...props} {...ariaState(props)} ref={ref} />;
 }

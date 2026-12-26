@@ -19,6 +19,8 @@ export interface Env {
   RELEASE_COMMIT?: string;
   /** Test harness only; omitted from all deployment configurations. */
   MAINTENANCE_TEST_DEFAULT?: string;
+  /** Browser tests only: a stand-in for OpenAI on this computer. Ignored unless the sample data may be loaded. */
+  CHATGPT_STAND_IN_URL?: string;
   /** Set internally for audited read requests, never a client-controlled header. */
   MAINTENANCE_READ?: boolean;
   DB: D1Database;
@@ -64,6 +66,9 @@ export interface Env {
   OPENAI_API_KEY?: string;
   /** Paid Gemini API key (never the free tier). */
   GEMINI_API_KEY?: string;
+  /** Put here for one request from the linked ChatGPT plan (ai/plan.ts), never set on the Worker. */
+  CHATGPT_PLAN_TOKEN?: string;
+  CHATGPT_PLAN_MODEL?: string;
 
   // Plain vars (wrangler.toml [vars])
   /** OpenAI-compatible endpoint, for the openai_compatible provider. */
