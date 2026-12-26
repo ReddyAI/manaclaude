@@ -195,6 +195,30 @@ function SwipeArea({ children }: { children: ReactNode }) {
 
   const last = ROW.length - 1;
   const { begins, lands, goesBack } = swipe;
+  /** The page goes where the finger is. `gone` is its way since the swipe began. */
+  const pull = (gone: number) => {
+    'worklet';
+    const moved = gone - start.get();
+    if (undecided.get()) {
+      if (moved === 0) return;
+      undecided.set(false);
+      const at = from.get();
+      const next = at + (moved < 0 ? 1 : -1);
+      const before = to.get();
+      // Caught again on its way back: it goes on from there.
+      if (next === before) start.set(start.get() + (next - at) * part.get() * width.get());
+      else {
+        const some = at >= 0 && next >= 0 && next <= last;
+        part.set(0);
+        ready.set(0);
+        to.set(some ? next : -1);
+        if (some) scheduleOnRN(begins, next);
+        else if (before >= 0 && before !== at) scheduleOnRN(goesBack, before);
+      }
+    }
+    if (to.get() < 0) return;
+    part.set(pulled(gone - start.get(), width.get(), to.get() - from.get()));
+  };
   const pan = usePanGesture({
     enabled: on,
     maxPointers: 1,
@@ -216,29 +240,12 @@ function SwipeArea({ children }: { children: ReactNode }) {
     },
     onUpdate: (e) => {
       'worklet';
-      const moved = e.translationX - start.get();
-      if (undecided.get()) {
-        if (moved === 0) return;
-        undecided.set(false);
-        const at = from.get();
-        const next = at + (moved < 0 ? 1 : -1);
-        const before = to.get();
-        // Caught again on its way back: it goes on from there.
-        if (next === before) start.set(start.get() + (next - at) * part.get() * width.get());
-        else {
-          const some = at >= 0 && next >= 0 && next <= last;
-          part.set(0);
-          ready.set(0);
-          to.set(some ? next : -1);
-          if (some) scheduleOnRN(begins, next);
-          else if (before >= 0 && before !== at) scheduleOnRN(goesBack, before);
-        }
-      }
-      if (to.get() < 0) return;
-      part.set(pulled(e.translationX - start.get(), width.get(), to.get() - from.get()));
+      pull(e.translationX);
     },
     onDeactivate: (e) => {
       'worklet';
+      // A quick one can be over before it was ever told of a move.
+      pull(e.translationX);
       const next = to.get();
       if (next < 0) return;
       const speed = (-e.velocityX * (next - from.get())) / Math.max(1, width.get());
