@@ -28,7 +28,10 @@ export const crashes = () => shell('logcat -d -b crash').trim();
 /** Everything on the screen that has a name, a testID or a text. */
 export function page() {
   for (let tries = 0; ; tries += 1) {
-    const said = shell('uiautomator dump /sdcard/page.xml 2>&1; cat /sdcard/page.xml');
+    // While a window opens there is nothing to read. An older page must not be taken for it.
+    const said = shell(
+      'rm -f /sdcard/page.xml; uiautomator dump /sdcard/page.xml 2>&1; cat /sdcard/page.xml 2>&1 || true',
+    );
     const nodes = [...said.matchAll(/<node [^>]*>/g)].map(([node]) => {
       const value = (name) => new RegExp(` ${name}="([^"]*)"`).exec(node)?.[1] ?? '';
       const [x1, y1, x2, y2] = value('bounds').match(/\d+/g).map(Number);
