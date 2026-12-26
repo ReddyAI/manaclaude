@@ -256,6 +256,20 @@ export const useFrontLayer = (): number =>
     () => PAGE_LAYER,
   );
 
+// ---------------------------------------------------------------------------
+// The lock screen, over all of it
+// ---------------------------------------------------------------------------
+
+let coverBack: (() => void) | null = null;
+
+/** Says what Back does while the whole app is covered, or null when it isn't any more. */
+export function coverApp(back: (() => void) | null): void {
+  coverBack = back;
+}
+
+/** What Back does instead of closing what is under the cover. */
+export const backOnCover = (): (() => void) | null => coverBack;
+
 /**
  * Draws what goes on top of a layer, given its id and whether it is a drawer
  * on the right. A sheet is a window of its own on a phone, so what has to stay

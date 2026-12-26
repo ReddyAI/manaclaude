@@ -146,6 +146,9 @@ export interface SizeTokens {
   switchWidth: number;
   switchHeight: number;
   dot: number;
+  /** A key of the PIN pad, and a dot for each digit. */
+  pinKey: number;
+  pinDot: number;
 }
 
 export interface MotionTokens {
@@ -305,6 +308,8 @@ const baseSize: SizeTokens = {
   switchWidth: 48,
   switchHeight: 28,
   dot: 8,
+  pinKey: 72,
+  pinDot: 14,
 };
 
 const midnight: LookTokens = {

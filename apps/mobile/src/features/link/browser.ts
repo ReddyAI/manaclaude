@@ -1,6 +1,7 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { OLD_NAME } from '../../data/backend/oldName';
+import { expectBack } from '../lock/trip';
 
 /**
  * Opens a provider's page (the Kite login, the SnapTrade portal) in an
@@ -17,6 +18,7 @@ export function linkReturnUrl(): string {
 export async function openLinkPage(
   url: string,
 ): Promise<{ result: 'ok' | 'error' | 'closed'; message: string | null }> {
+  expectBack();
   const res = await WebBrowser.openAuthSessionAsync(url, linkReturnUrl());
   if (res.type !== 'success') return { result: 'closed', message: null };
   const back = new URL(res.url);

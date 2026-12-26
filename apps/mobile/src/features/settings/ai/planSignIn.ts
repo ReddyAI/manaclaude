@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule, type NativeModule } from 'expo';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
+import { expectBack } from '../../lock/trip';
 import { linkPlan, startPlan } from './aiApi';
 import { LAST_PAGE, SIGNED_IN } from './signedIn';
 
@@ -22,6 +23,7 @@ const WAKING = 2_500;
  * (The web build uses planSignIn.web.ts.)
  */
 export async function signInToPlan(): Promise<'linked' | 'paste'> {
+  expectBack();
   const here = requireOptionalNativeModule<SignInReturn>('SignInReturn');
   if (!here) {
     await Linking.openURL((await startPlan()).url);

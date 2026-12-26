@@ -16,6 +16,8 @@ import { useBackendStatus } from '../../data/backend/status';
 import { useSettings } from '../../data/settingsStore';
 import { goTo } from '../../navigation/navigate';
 import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigation/settingsPages';
+import { useLock } from '../lock/lock';
+import { lockPhone } from '../lock/phone';
 import { aiInUse } from './ai/choice';
 import { AiSection } from './sections/AiSection';
 import { AppearanceSection } from './sections/AppearanceSection';
@@ -28,6 +30,7 @@ import { ExportSection } from './sections/ExportSection';
 import { HistoryRows } from './sections/HistorySection';
 import { HomeGoalsSection } from './sections/HomeGoalsSection';
 import { InstallSection } from './sections/InstallSection';
+import { LockSection, lockSummary } from './sections/LockSection';
 import { MoneyPoliciesSection } from './sections/MoneyPoliciesSection';
 import { OrganizeRows } from './sections/OrganizeSection';
 import { StatusRow } from './sections/StatusSection';
@@ -46,6 +49,11 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
   money: () => <MoneyPoliciesSection />,
   rates: () => <ExchangeRatesSection />,
   export: () => <ExportSection />,
+  lock: () => (
+    <Private>
+      <LockSection />
+    </Private>
+  ),
   ai: () => (
     <Private>
       <AiSection />
@@ -115,6 +123,7 @@ function SettingsList({
   const settings = useSettings();
   const ready = isBackendReady(useBackendConfig());
   const status = useBackendStatus();
+  const lock = useLock();
   const row = (page: SettingsPage, subtitle: string, icon: IconName, color: ColorSlot) => (
     <ListRow
       title={SETTINGS_PAGES[page]}
@@ -135,6 +144,9 @@ function SettingsList({
           {row('appearance', 'Look, light or dark, haptics', 'palette', 'c11')}
           {display}
         </Section>
+      ) : null}
+      {lockPhone() ? (
+        <Section title="Security">{row('lock', lockSummary(lock), 'lock', 'c2')}</Section>
       ) : null}
       <Section title="Money">
         {selected ? null : display}

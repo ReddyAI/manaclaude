@@ -19,6 +19,8 @@ import { LayerOverlay, setApp } from '../design/reach';
 import { AssistantLayer } from '../features/assistant/AssistantLayer';
 import { AssistantButton, AssistantHost } from '../features/assistant/AssistantSheet';
 import { BackendStatusBanner } from '../features/backend/BackendStatusBanner';
+import { loadLock } from '../features/lock/lock';
+import { LockHost, LockLayer } from '../features/lock/LockLayer';
 import { ShareKeeper } from '../features/sharing/ShareKeeper';
 import { SidebarCashButton } from '../features/transactions/CashQuickAdd';
 import { ReceiptShareHandler } from '../features/transactions/ReceiptShareHandler';
@@ -28,8 +30,11 @@ import { PushedSidebar } from '../navigation/PushedSidebar';
 /** One element for good, so pages are not drawn again because of it. */
 const TRAIL = Platform.OS === 'web' ? <Breadcrumbs /> : null;
 const TOOL = <AssistantButton />;
-const drawAssistant = (layer: number, drawer?: boolean) => (
-  <AssistantLayer layer={layer} drawer={drawer} />
+const drawOver = (layer: number, drawer?: boolean) => (
+  <>
+    <AssistantLayer layer={layer} drawer={drawer} />
+    <LockLayer layer={layer} />
+  </>
 );
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -55,10 +60,11 @@ export default function RootLayout() {
   const { theme } = useUnistyles();
 
   useEffect(() => {
-    loadSettings()
-      // Before the first page is drawn, so it isn't drawn twice.
-      .then((saved) => applyAppearance(saved))
-      .finally(() => setSettingsLoaded(true));
+    // Before the first page is drawn: it isn't drawn twice, and a locked app shows nothing.
+    void Promise.allSettled([
+      loadSettings().then((saved) => applyAppearance(saved)),
+      loadLock(),
+    ]).then(() => setSettingsLoaded(true));
   }, []);
   useAppearance(settingsLoaded);
   useEffect(() => {
@@ -93,7 +99,7 @@ export default function RootLayout() {
           again in its sizes; the router keeps you where you were. */}
       <ThemeProvider key={Platform.OS === 'web' ? theme.look : undefined} value={navTheme}>
         <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
-        <LayerOverlay value={drawAssistant}>
+        <LayerOverlay value={drawOver}>
           <View style={{ flex: 1, flexDirection: 'row' }} ref={setApp}>
             <PushedSidebar action={<SidebarCashButton />} />
             <View style={{ flex: 1 }}>
@@ -115,6 +121,7 @@ export default function RootLayout() {
           <ShareKeeper />
           <BackendStatusBanner />
           <AssistantHost />
+          <LockHost />
         </LayerOverlay>
       </ThemeProvider>
     </GestureHandlerRootView>

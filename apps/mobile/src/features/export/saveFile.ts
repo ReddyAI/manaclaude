@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { ResultCode, startActivityAsync } from 'expo-intent-launcher';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
+import { expectBack } from '../lock/trip';
 
 /**
  * Handing a file the app made to the person. On a phone it is written to the
@@ -26,10 +27,12 @@ export async function saveFile(file: MadeFile): Promise<void> {
   const target = new File(dir, file.name);
   target.create();
   target.write(file.content);
+  expectBack();
   await Sharing.shareAsync(target.uri, { mimeType: file.type, dialogTitle: file.name });
 }
 
 async function saveAs(file: MadeFile): Promise<boolean> {
+  expectBack();
   const { resultCode, data } = await startActivityAsync('android.intent.action.CREATE_DOCUMENT', {
     category: 'android.intent.category.OPENABLE',
     type: file.type,
