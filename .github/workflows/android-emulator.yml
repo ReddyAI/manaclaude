@@ -38,19 +38,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.ref }}
+      # The same code isn't built twice.
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: built
+          key: emulator-apk-${{ hashFiles('package-lock.json', 'apps/mobile/*.json', 'apps/mobile/*.js', 'apps/mobile/*.ts', 'apps/mobile/assets/**', 'apps/mobile/modules/**', 'apps/mobile/plugins/**', 'apps/mobile/src/**', 'connectors/src/**', 'packages/shared/src/**') }}
       - uses: actions/setup-node@v4
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           node-version-file: .nvmrc
           cache: npm
       - uses: actions/setup-java@v4
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           cache-read-only: true
       - run: npm ci
+        if: steps.built.outputs.cache-hit != 'true'
       - name: Build the app for the emulator's processor
+        if: steps.built.outputs.cache-hit != 'true'
         working-directory: apps/mobile
         env:
           CI: '1'
@@ -59,10 +70,12 @@ jobs:
           cd android
           sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g/' gradle.properties
           ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+          mkdir -p ../../../built
+          mv app/build/outputs/apk/release/app-release.apk ../../../built/
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          path: built/app-release.apk
           if-no-files-found: error
           retention-days: 3
 
@@ -81,6 +94,15 @@ jobs:
       - name: Start the phone
         run: bash apps/mobile/e2e/android/emulator.sh
       - name: Open the main pages
-        run: node apps/mobile/e2e/android/smoke.mjs apks/new/app-release.apk
+        run: mkdir pictures && node apps/mobile/e2e/android/smoke.mjs apks/new/app-release.apk pictures
+      - name: Try the lock
+        id: lock
+        # The frames are measured all the same; the last step reports it.
+        continue-on-error: true
+        run: node apps/mobile/e2e/android/lock.mjs apks/new/app-release.apk pictures
       - name: Scroll and measure
-        run: node apps/mobile/e2e/android/frames.mjs old=apks/old/app-release.apk new=apks/new/app-release.apk | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          node apps/mobile/e2e/android/frames.mjs old=apks/old/app-release.apk new=apks/new/app-release.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The lock held
+        run: test "${{ steps.lock.outcome }}" = success

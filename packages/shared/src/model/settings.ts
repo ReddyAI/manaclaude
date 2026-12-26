@@ -53,6 +53,11 @@ export type Look = 'midnight' | 'warm' | 'compact';
 
 export const LOOKS: readonly Look[] = ['midnight', 'warm', 'compact'];
 
+/** The colours the Midnight look comes in. Warm and Compact have their own. */
+export const PALETTES = ['graphite', 'black', 'gold', 'teal', 'lime', 'navy'] as const;
+
+export type Palette = (typeof PALETTES)[number];
+
 export type ColorSchemePreference = 'system' | 'light' | 'dark';
 
 export type DashboardLayout = 'widgets' | 'safe_to_spend';
@@ -211,6 +216,8 @@ export interface Settings {
   /** The model of each AI service and how hard it thinks, kept when you switch services. */
   aiChoices?: Partial<Record<AiProvider, AiChoice>>;
   look: Look;
+  /** Missing means the first of PALETTES. */
+  palette?: Palette;
   colorScheme: ColorSchemePreference;
   hapticsEnabled: boolean;
   dashboardLayout: DashboardLayout;

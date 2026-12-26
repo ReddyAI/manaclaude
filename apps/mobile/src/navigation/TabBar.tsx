@@ -144,6 +144,6 @@ const styles = StyleSheet.create((theme, rt) => ({
     width: theme.size.iconMd + theme.space.xxl,
     height: theme.size.iconMd + theme.space.sm,
     borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.accentMuted,
+    backgroundColor: theme.colors.tabPill,
   },
 }));

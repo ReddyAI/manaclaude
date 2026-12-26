@@ -40,13 +40,13 @@ const drawOver = (layer: number, drawer?: boolean) => (
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-/** Follows the look and the light or dark choice, the system's too, once settings are loaded. */
+/** Follows the look, its colours and the light or dark choice, the system's too, once settings are loaded. */
 function useAppearance(ready: boolean) {
-  const { look, colorScheme } = useSettings();
+  const { look, colorScheme, palette } = useSettings();
   const system = useColorScheme();
   useEffect(() => {
-    if (ready) applyAppearance({ look, colorScheme }, system);
-  }, [ready, look, colorScheme, system]);
+    if (ready) applyAppearance({ look, colorScheme, palette }, system);
+  }, [ready, look, colorScheme, palette, system]);
 }
 
 export default function RootLayout() {

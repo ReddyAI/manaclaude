@@ -129,6 +129,6 @@ const styles = StyleSheet.create((theme, rt) => ({
     minHeight: theme.size.touchTarget,
     borderRadius: theme.radius.md,
     overflow: 'hidden',
-    ...(active ? { backgroundColor: theme.colors.accentMuted } : {}),
+    ...(active ? { backgroundColor: theme.colors.tabPill } : {}),
   }),
 }));

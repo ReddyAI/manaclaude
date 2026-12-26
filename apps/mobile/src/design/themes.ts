@@ -1,24 +1,18 @@
-import type { ColorSlot, Look } from '@manaclaude/shared';
-import { CATEGORY_TEXT_LIGHT, LOOK_TOKENS, type Scheme } from './tokens';
+import { PALETTES, type ColorSlot, type Look, type Palette } from '@manaclaude/shared';
+import { CATEGORY_TEXT_LIGHT, PALETTE_COLORS, withAlpha } from './palettes';
+import { LOOK_TOKENS, type ColorTokens, type Scheme } from './tokens';
 
-/** "#7AA2FF" + 0.16 -> "rgba(122,162,255,0.16)" */
-function withAlpha(hex: string, alpha: number): string {
-  const h = hex.replace('#', '');
-  const n = parseInt(h.length === 3 ? h.replace(/(.)/g, '$1$1') : h.slice(0, 6), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
-}
+/** Midnight is a theme of its own in each of its colours. */
+export type ThemeName = `${Palette | Exclude<Look, 'midnight'>}-${Scheme}`;
 
-export type ThemeName = `${Look}-${Scheme}`;
-
-function buildTheme(look: Look, scheme: Scheme) {
+function buildTheme(look: Look, scheme: Scheme, name: ThemeName, palette: ColorTokens) {
   const tokens = LOOK_TOKENS[look];
-  const palette = tokens.colors[scheme];
   const tint = scheme === 'dark' ? 0.18 : 0.12;
   const categoryMuted = Object.fromEntries(
     Object.entries(palette.category).map(([slot, hex]) => [slot, withAlpha(hex, tint)]),
   ) as Record<ColorSlot, string>;
   return {
-    name: `${look}-${scheme}` as ThemeName,
+    name,
     look,
     scheme,
     colors: {
@@ -39,18 +33,25 @@ function buildTheme(look: Look, scheme: Scheme) {
 
 export type AppTheme = ReturnType<typeof buildTheme>;
 
-export const themes = {
-  'midnight-dark': buildTheme('midnight', 'dark'),
-  'midnight-light': buildTheme('midnight', 'light'),
-  'warm-light': buildTheme('warm', 'light'),
-  'warm-dark': buildTheme('warm', 'dark'),
-  'compact-light': buildTheme('compact', 'light'),
-  'compact-dark': buildTheme('compact', 'dark'),
-} satisfies Record<ThemeName, AppTheme>;
-
-export function themeNameFor(look: Look, scheme: Scheme): ThemeName {
-  return `${look}-${scheme}`;
+export function themeNameFor(
+  look: Look,
+  scheme: Scheme,
+  palette: Palette = PALETTES[0],
+): ThemeName {
+  return `${look === 'midnight' ? palette : look}-${scheme}`;
 }
+
+const both = (look: Look, colors: Record<Scheme, ColorTokens>, palette?: Palette) =>
+  (['dark', 'light'] as const).map((scheme) => {
+    const name = themeNameFor(look, scheme, palette);
+    return [name, buildTheme(look, scheme, name, colors[scheme])] as const;
+  });
+
+export const themes = Object.fromEntries([
+  ...PALETTES.flatMap((p) => both('midnight', PALETTE_COLORS[p], p)),
+  ...both('warm', LOOK_TOKENS.warm.colors),
+  ...both('compact', LOOK_TOKENS.compact.colors),
+]) as Record<ThemeName, AppTheme>;
 
 /** Screen-width breakpoints. md and up gets the sidebar and two-column layouts. */
 export const breakpoints = {

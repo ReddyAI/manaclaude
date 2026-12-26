@@ -35,7 +35,7 @@ beforeEach(() => {
   phone.abilities.mockReturnValue(abilities);
   setHapticsEnabled(true);
   setVibrationChoice(null);
-  jest.spyOn(UnistylesRuntime, 'getTheme').mockReturnValue(themes['midnight-dark'] as never);
+  jest.spyOn(UnistylesRuntime, 'getTheme').mockReturnValue(themes['graphite-dark'] as never);
 });
 
 describe('haptic() without patterns of our own', () => {

@@ -26,15 +26,28 @@ Pop-ups are `BottomSheet`s with their buttons pinned in `footer`. One button doe
 
 ## Looks
 
-Three looks, each with light and dark, give six themes (`themes.ts`). The user picks the look and light/dark/system in Settings > Appearance.
+Three looks, each with light and dark. The user picks the look, its colours and light, dark or the phone's own setting in Settings, Appearance.
 
 | Look     | Inspired by | What changes                                                                                                                                                            |
 | -------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Midnight | Copilot     | Near-black navy canvas `#000814`, text at 90% white, large display numbers (46 px hero), charts first, flat cards in dark mode                                          |
+| Midnight | Copilot     | Large display numbers (46 px hero), charts first, flat cards in dark mode, in the colours you pick (below)                                                              |
 | Warm     | Monarch     | Cream and brown palette, orange accent, card widgets with soft shadows                                                                                                  |
 | Compact  | Lunch Money | 13 px body text, 44 px rows, tighter spacing, small radii, outlined cards, spreadsheet transactions table on wide screens with resizable columns and bulk-select totals |
 
-All looks use green for income, red for spending, blue for net worth and yellow for pending (`theme.colors.income`, `spending`, `netWorth`, `pending`).
+Midnight comes in six palettes (`palettes.ts`), and the first is the one the app starts with:
+
+| Palette  | Page and cards       | What you can tap |
+| -------- | -------------------- | ---------------- |
+| Graphite | plain greys          | blue             |
+| Black    | true black           | white            |
+| Gold     | warm charcoal        | gold             |
+| Teal     | black, a bit green   | teal             |
+| Lime     | graphite             | lime             |
+| Navy     | the navy it began as | blue             |
+
+Colour goes where it says something: the accent on what can be tapped, green, red and yellow in the money, and one colour per category. Pages, cards, the bars and notices stay grey. A palette is a few lines in `palettes.ts`; `contrast.test.ts` checks that every text can be read on every surface in all sixteen themes.
+
+All looks use green for income, red for spending and yellow for pending (`theme.colors.income`, `spending`, `pending`). Net worth has a colour of its own, `netWorth`: blue, or the accent.
 
 `data/appearance.ts` puts the saved look on before the first page is drawn. On the phone a change of look then reaches every style by itself. In a browser only the colours do (they are CSS variables), so two things take care of the sizes: `unistyles.ts` makes every StyleSheet follow the theme, and the root layout redraws the pages when the look changes, at the same address. `e2e/looks.spec.ts` fails when any text has a size its look doesn't have.
 

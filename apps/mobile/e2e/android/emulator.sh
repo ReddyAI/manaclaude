@@ -4,6 +4,8 @@ set -euo pipefail
 
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+# For the steps after this one.
+echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 IMAGE='system-images;android-36;google_apis;x86_64'
 mkdir -p "$ANDROID_AVD_HOME"
 

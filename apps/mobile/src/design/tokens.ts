@@ -1,10 +1,11 @@
-import type { ColorSlot, Look } from '@manaclaude/shared';
+import { PALETTES, type ColorSlot, type Look } from '@manaclaude/shared';
+import { CATEGORY_DARK, CATEGORY_LIGHT, PALETTE_COLORS } from './palettes';
 
 /**
  * Design tokens for the three looks. Every component reads these through the
  * active Unistyles theme; screens never hard-code colours or sizes.
  *
- * Midnight: near-black navy canvas, large display numbers, charts first.
+ * Midnight: large display numbers, charts first, in the colours you pick (palettes.ts).
  * Warm: warmer palette, card widgets with soft shadows.
  * Compact: short rows, smaller type, dense tables on wide screens.
  */
@@ -51,6 +52,8 @@ export interface ColorTokens {
   tabBar: string;
   tabActive: string;
   tabInactive: string;
+  /** Behind the tab you are on, in the bar and the sidebar. */
+  tabPill: string;
   skeleton: string;
   /** Shadow colour including its opacity; transparent for flat looks. */
   shadow: string;
@@ -204,59 +207,6 @@ function t(
 }
 
 // ---------------------------------------------------------------------------
-// Category colour slots, tuned per scheme.
-// ---------------------------------------------------------------------------
-
-const CATEGORY_DARK: Record<ColorSlot, string> = {
-  c1: '#7AA2FF',
-  c2: '#F6C45B',
-  c3: '#5FD4C4',
-  c4: '#C59BFF',
-  c5: '#6FD98C',
-  c6: '#FF9671',
-  c7: '#E5A46C',
-  c8: '#F38BB6',
-  c9: '#8EC5FF',
-  c10: '#B8C46A',
-  c11: '#FF8FA3',
-  c12: '#9FA8FF',
-};
-
-const CATEGORY_LIGHT: Record<ColorSlot, string> = {
-  c1: '#3D6FE0',
-  c2: '#C98A12',
-  c3: '#14958A',
-  c4: '#8A55D6',
-  c5: '#2E9E55',
-  c6: '#DD5A31',
-  c7: '#A86A2D',
-  c8: '#C94683',
-  c9: '#2F86D6',
-  c10: '#7C8A1E',
-  c11: '#D2405F',
-  c12: '#5A63D8',
-};
-
-/**
- * Category colours for text on their own light tint (initials in a tinted
- * circle): CATEGORY_LIGHT darkened just enough for 4.5:1 on that tint.
- */
-export const CATEGORY_TEXT_LIGHT: Record<ColorSlot, string> = {
-  c1: '#315AB5',
-  c2: '#81580C',
-  c3: '#0E6A62',
-  c4: '#7347B2',
-  c5: '#206D3B',
-  c6: '#9F4123',
-  c7: '#855424',
-  c8: '#9F3767',
-  c9: '#22629C',
-  c10: '#5B6516',
-  c11: '#A6334B',
-  c12: '#4C53B5',
-};
-
-// ---------------------------------------------------------------------------
 // Looks
 // ---------------------------------------------------------------------------
 
@@ -313,88 +263,8 @@ const baseSize: SizeTokens = {
 };
 
 const midnight: LookTokens = {
-  colors: {
-    dark: {
-      canvas: '#000814',
-      surface: '#08142A',
-      surfaceRaised: '#0F1E3A',
-      surfaceSunken: '#030B1A',
-      fill: 'rgba(255,255,255,0.08)',
-      segmentThumb: 'rgba(150,180,255,0.22)',
-      pressed: 'rgba(255,255,255,0.05)',
-      track: 'rgba(255,255,255,0.10)',
-      border: 'rgba(255,255,255,0.08)',
-      borderStrong: 'rgba(255,255,255,0.16)',
-      overlay: 'rgba(0,4,12,0.72)',
-      text: 'rgba(255,255,255,0.90)',
-      textMuted: 'rgba(255,255,255,0.62)',
-      textFaint: 'rgba(255,255,255,0.47)',
-      textInverse: '#000814',
-      accent: '#699FFF',
-      accentMuted: 'rgba(105,159,255,0.18)',
-      onAccent: '#000814',
-      income: '#3DDC97',
-      incomeMuted: 'rgba(61,220,151,0.16)',
-      spending: '#FF6B6B',
-      spendingMuted: 'rgba(255,107,107,0.16)',
-      netWorth: '#5AA9FF',
-      netWorthMuted: 'rgba(90,169,255,0.16)',
-      pending: '#FFD23F',
-      pendingMuted: 'rgba(255,210,63,0.16)',
-      danger: '#FF5C5C',
-      dangerMuted: 'rgba(255,92,92,0.16)',
-      success: '#3DDC97',
-      focus: '#8AB4FF',
-      chartGrid: 'rgba(255,255,255,0.07)',
-      chartComparison: 'rgba(255,255,255,0.28)',
-      tabBar: '#030B1A',
-      tabActive: 'rgba(255,255,255,0.95)',
-      tabInactive: 'rgba(255,255,255,0.47)',
-      skeleton: 'rgba(255,255,255,0.06)',
-      shadow: 'rgba(0,0,0,0)',
-      category: CATEGORY_DARK,
-    },
-    light: {
-      canvas: '#F5F7FB',
-      surface: '#FFFFFF',
-      surfaceRaised: '#FFFFFF',
-      surfaceSunken: '#EBEFF6',
-      fill: 'rgba(0,8,20,0.05)',
-      segmentThumb: '#FFFFFF',
-      pressed: 'rgba(0,8,20,0.035)',
-      track: 'rgba(0,8,20,0.08)',
-      border: 'rgba(0,8,20,0.08)',
-      borderStrong: 'rgba(0,8,20,0.16)',
-      overlay: 'rgba(0,8,20,0.40)',
-      text: 'rgba(0,8,20,0.92)',
-      textMuted: 'rgba(0,8,20,0.60)',
-      textFaint: 'rgba(0,8,20,0.57)',
-      textInverse: '#FFFFFF',
-      accent: '#1F5FE0',
-      accentMuted: 'rgba(31,95,224,0.10)',
-      onAccent: '#FFFFFF',
-      income: '#0B7552',
-      incomeMuted: 'rgba(11,117,82,0.10)',
-      spending: '#BB3434',
-      spendingMuted: 'rgba(187,52,52,0.10)',
-      netWorth: '#1C63C8',
-      netWorthMuted: 'rgba(28,99,200,0.10)',
-      pending: '#826000',
-      pendingMuted: 'rgba(130,96,0,0.12)',
-      danger: '#C22828',
-      dangerMuted: 'rgba(194,40,40,0.10)',
-      success: '#0B7552',
-      focus: '#1F5FE0',
-      chartGrid: 'rgba(0,8,20,0.06)',
-      chartComparison: 'rgba(0,8,20,0.25)',
-      tabBar: '#FFFFFF',
-      tabActive: 'rgba(0,8,20,0.92)',
-      tabInactive: 'rgba(0,8,20,0.57)',
-      skeleton: 'rgba(0,8,20,0.06)',
-      shadow: 'rgba(0,8,20,0.07)',
-      category: CATEGORY_LIGHT,
-    },
-  },
+  // One of the colours it comes in (palettes.ts).
+  colors: PALETTE_COLORS[PALETTES[0]],
   type: {
     display: t(FONT.bold, 44, 50, -1.2),
     title: t(FONT.semibold, 26, 32, -0.6),
@@ -481,6 +351,7 @@ const warm: LookTokens = {
       tabBar: '#FFFFFF',
       tabActive: '#A04820',
       tabInactive: '#6F655B',
+      tabPill: 'rgba(160,72,32,0.12)',
       skeleton: '#EFE8DF',
       shadow: 'rgba(91,60,30,0.09)',
       category: CATEGORY_LIGHT,
@@ -521,6 +392,7 @@ const warm: LookTokens = {
       tabBar: '#1C1713',
       tabActive: '#F08A55',
       tabInactive: '#978B7F',
+      tabPill: 'rgba(240,138,85,0.16)',
       skeleton: '#2B241E',
       shadow: 'rgba(0,0,0,0.35)',
       category: CATEGORY_DARK,
@@ -612,6 +484,7 @@ const compact: LookTokens = {
       tabBar: '#FFFFFF',
       tabActive: '#5146D9',
       tabInactive: '#646B77',
+      tabPill: 'rgba(81,70,217,0.10)',
       skeleton: '#ECEEF2',
       shadow: 'rgba(0,0,0,0)',
       category: CATEGORY_LIGHT,
@@ -652,6 +525,7 @@ const compact: LookTokens = {
       tabBar: '#12161C',
       tabActive: '#8B83FF',
       tabInactive: '#838997',
+      tabPill: 'rgba(152,146,255,0.16)',
       skeleton: '#1C212A',
       shadow: 'rgba(0,0,0,0)',
       category: CATEGORY_DARK,
@@ -731,7 +605,7 @@ const compact: LookTokens = {
 export const LOOK_TOKENS: Record<Look, LookTokens> = { midnight, warm, compact };
 
 export const LOOK_LABELS: Record<Look, { name: string; description: string }> = {
-  midnight: { name: 'Midnight', description: 'Deep navy, big numbers, charts first' },
+  midnight: { name: 'Midnight', description: 'Big numbers, charts first' },
   warm: { name: 'Warm', description: 'Soft cream tones and card widgets' },
   compact: { name: 'Compact', description: 'Dense rows and tables for big screens' },
 };

@@ -4,7 +4,7 @@ Read this first in every session. The full brief is [docs/project-brief.md](docs
 
 ## The project in short
 
-A personal finance app for Sankar's own use. Claude writes all the code; Sankar says what he wants and does not code.
+A personal finance app for Sankar's own use. Claude writes all the code; Sankar says what they want and does not code.
 
 - Platforms, in order: Android (Oppo Find X9 Pro), web/desktop, iOS.
 - App: Expo SDK 58 (React Native 0.88) + TypeScript, Expo Router, one codebase.
