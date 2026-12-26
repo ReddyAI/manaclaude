@@ -5,7 +5,9 @@ import { router } from 'expo-router';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { setBackendStatus } from '../../../data/backend/status';
 import { fakeBackend, held, json, settle } from '../../../data/backend/__tests__/helpers';
-import { setFinance } from '../../../data/store';
+import { buildLookups } from '../../../data/selectors';
+import { getFinance, setFinance } from '../../../data/store';
+import { setReviewed } from '../../transactions/actions';
 import { AlertsEntry } from '../AlertsEntry';
 import { AlertsScreen } from '../AlertsScreen';
 import { dismiss, getAlertsState, loadAlerts, resetAlertsForTests } from '../alertsStore';
@@ -382,5 +384,46 @@ describe('dismissed alerts', () => {
     await waitFor(() => expect(screen.getByTestId(`alert-restore-${one.id}`)).toBeTruthy());
     await press(`alert-restore-${one.id}`);
     await waitFor(() => expect(shown()).toEqual([one.id]));
+  });
+});
+
+describe('an alert and the question in the review list', () => {
+  // The sample has two equal coffees on one day, which is asked about in both places.
+  const asked = data.transactions.find((t) => {
+    const state = buildLookups(data).review.of(t);
+    return state.state === 'ask' && state.question?.reason === 'twice';
+  })!;
+  const twice = alert('alr_twice', { transactionId: asked.id });
+  const review = { [`POST /v1/transactions/${asked.id}/review`]: () => json(200, {}) };
+  const reviewed = () => getFinance().transactions.find((t) => t.id === asked.id)?.reviewed;
+
+  it('are one question: letting the alert go answers the other', async () => {
+    worker([twice], review);
+    await render(<AlertsScreen />);
+    await waitFor(() => expect(shown()).toEqual(['alr_twice']));
+    await press('alert-dismiss-alr_twice');
+    await waitFor(() => expect(reviewed()).toBe(true));
+    expect(shown()).toEqual([]);
+  });
+
+  it('and the check in the review list lets the alert go', async () => {
+    worker([twice, alert('alr_other', { transactionId: 'txn_other' })], review);
+    await act(async () => {
+      await loadAlerts();
+      setReviewed(asked.id, true);
+      await settle();
+    });
+    expect(backend.sent('POST /v1/alerts/alr_twice/dismiss')).toHaveLength(1);
+    expect(shown()).toEqual(['alr_other']);
+  });
+
+  it('leaves a transaction alone that is asked about for another reason', async () => {
+    const bare = data.transactions.find((t) => t.categoryId === null && !t.reviewed)!;
+    worker([alert('alr_bare', { transactionId: bare.id })]);
+    await render(<AlertsScreen />);
+    await waitFor(() => expect(shown()).toEqual(['alr_bare']));
+    await press('alert-dismiss-alr_bare');
+    await waitFor(() => expect(shown()).toEqual([]));
+    expect(getFinance().transactions.find((t) => t.id === bare.id)?.reviewed).toBe(false);
   });
 });

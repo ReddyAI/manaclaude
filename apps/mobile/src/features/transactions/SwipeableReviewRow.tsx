@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
+import type { CreditAnswer } from '@manaclaude/shared';
 import { View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -28,8 +29,8 @@ export interface SwipeableReviewRowProps {
   /** Swipe left. */
   onSkip: (item: ReviewItem) => void;
   onOpen: (item: ReviewItem) => void;
-  /** Yes to the question under it. */
-  onAnswer: (item: ReviewItem) => void;
+  /** An answer to the question under it: yes, or one of its choices. */
+  onAnswer: (item: ReviewItem, choice?: CreditAnswer) => void;
 }
 
 const HAPTIC = { reviewed: 'confirm', skip: 'tap', answer: 'confirm' } as const;
@@ -64,10 +65,14 @@ export function SwipeableReviewRow({
   // The list hands a used row to another transaction, which must not start folded or half swiped.
   useLayoutEffect(reopen, [item.txn.id, reopen]);
 
-  const decide = (kind: 'reviewed' | 'skip' | 'answer') => {
+  const decide = (kind: 'reviewed' | 'skip' | 'answer', choice?: CreditAnswer) => {
     haptic(HAPTIC[kind]);
     const save = () =>
-      kind === 'reviewed' ? onReviewed(item) : kind === 'skip' ? onSkip(item) : onAnswer(item);
+      kind === 'reviewed'
+        ? onReviewed(item)
+        : kind === 'skip'
+          ? onSkip(item)
+          : onAnswer(item, choice);
     if (reducedMotion) {
       save();
       reopen();
@@ -92,7 +97,11 @@ export function SwipeableReviewRow({
       accessible
       accessibilityLabel={`${item.title}, ${item.subtitle}. ${item.ask ? `${item.ask.text} ` : ''}${item.skipped ? 'Skipped. ' : ''}Swipe right to mark reviewed, left to skip.`}
       accessibilityActions={[
-        ...(item.ask ? [{ name: 'answer', label: ASK_LABEL[item.ask.kind] }] : []),
+        ...(!item.ask
+          ? []
+          : item.ask.kind === 'money_back'
+            ? item.ask.choices.map((c) => ({ name: `answer-${c.key}`, label: c.label }))
+            : [{ name: 'answer', label: ASK_LABEL[item.ask.kind] }]),
         { name: 'reviewed', label: 'Mark reviewed' },
         { name: 'skip', label: 'Skip' },
         { name: 'activate', label: 'Open details' },
@@ -102,6 +111,8 @@ export function SwipeableReviewRow({
         if (action === 'reviewed') decide('reviewed');
         else if (action === 'skip') decide('skip');
         else if (action === 'answer') decide('answer');
+        else if (action.startsWith('answer-') && item.ask?.kind === 'money_back')
+          decide('answer', item.ask.choices.find((c) => `answer-${c.key}` === action)?.answer);
         else onOpen(item);
       }}
     >
@@ -125,7 +136,7 @@ export function SwipeableReviewRow({
               lookups={lookups}
               onOpen={() => onOpen(item)}
               onCheck={() => decide('reviewed')}
-              onAnswer={() => decide('answer')}
+              onAnswer={(choice) => decide('answer', choice)}
               testID={`review-check-${item.txn.id}`}
             />
           </View>

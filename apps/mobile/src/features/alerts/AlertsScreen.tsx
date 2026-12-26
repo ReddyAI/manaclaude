@@ -1,4 +1,4 @@
-import { formatShortDate, type Alert } from '@manaclaude/shared';
+import { formatShortDate, type Alert, type Transaction } from '@manaclaude/shared';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { RefreshControl, View } from 'react-native';
@@ -17,6 +17,8 @@ import { useBills } from '../../data/bills';
 import { useLookups, useToday } from '../../data/selectors';
 import { Amount } from '../currency/Amount';
 import { ShowOlder } from '../../data/backend/ShowOlder';
+import { setReviewed } from '../transactions/actions';
+import { questionOf } from '../transactions/reviewQueue';
 import { dismiss, loadAlerts, loadMoreAlerts } from './alertsStore';
 import { DismissedAlerts } from './DismissedAlerts';
 import { useShownAlerts } from './shownAlerts';
@@ -25,6 +27,7 @@ const KIND: Record<string, { label: string; tone: BadgeTone; amount: string }> =
   duplicate: { label: 'Possible duplicate', tone: 'pending', amount: 'Charged' },
   unusual: { label: 'Unusual charge', tone: 'spending', amount: 'Charged' },
   price_increase: { label: 'Price went up', tone: 'accent', amount: 'More than before' },
+  money_back: { label: 'Money still to come', tone: 'pending', amount: 'Expected' },
 };
 /** A type this version of the app does not know yet still shows, with the Worker's message. */
 const OTHER = { label: 'Alert', tone: 'neutral' as BadgeTone, amount: 'Amount' };
@@ -59,6 +62,13 @@ export function AlertsScreen() {
       </Screen>
     );
   }
+
+  /** The review list has the same question, unless the category is one as well. */
+  const letGo = async (a: Alert, txn: Transaction | undefined) => {
+    const question = txn?.categoryId ? questionOf(txn, lookups)?.reason : undefined;
+    const same = a.type === 'duplicate' ? 'twice' : a.type === 'unusual' ? 'amount' : null;
+    if ((await dismiss(a.id)) && txn && question && question === same) setReviewed(txn.id, true);
+  };
 
   const row = (a: Alert) => {
     const kind = alertKind(a.type);
@@ -121,7 +131,7 @@ export function AlertsScreen() {
             size="sm"
             variant="ghost"
             loading={busy}
-            onPress={() => void dismiss(a.id)}
+            onPress={() => void letGo(a, txn)}
             testID={`alert-dismiss-${a.id}`}
           />
         </HStack>

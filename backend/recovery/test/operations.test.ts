@@ -212,7 +212,7 @@ describe('GitHub recovery flow against real wrangler dev', () => {
   it('captures all originals AND an empty unreferenced object, exact metadata and both revisions', async () => {
     expect(snapshot.manifest.files).toHaveLength(2);
     expect(snapshot.manifest.bucket).toHaveLength(3);
-    expect(snapshot.image.triggers).toHaveLength(27);
+    expect(snapshot.image.triggers).toHaveLength(28);
     expect(snapshot.image.triggers).toContainEqual(
       expect.stringContaining('restore_kind_on_transfer_removal'),
     );

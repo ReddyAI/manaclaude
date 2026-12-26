@@ -2180,3 +2180,60 @@ The next round on the same branch, `claude/assistant-honest-and-usd-first`. Sank
 - When it isn't known whether Claude is connected (no answer within 3 seconds), Claude opens as before.
 - When accounts are shown in their own currency, the button says "Per account", and a tap goes to USD.
 - A page turns past the middle or with a flick. A page that isn't built yet is built when the swipe begins.
+
+## 2026-12-26: Part 11, what a purchase really cost
+
+On the same branch. Sankar wants one release and one install with all twelve parts, so parts 11 and 12 were built one after the other, each in commits of its own. A total that looks wrong can then be traced to one of them.
+
+### What there is
+
+- Money that came in is tied to the purchase it is for (`MoneyBack`, migration 0027): a card offer, a refund or cash back. The purchase then counts for what it cost, under its own category in its own month, and the money is no income. The list shows $50.00 with "$60.00, $10.00 back" under it. The account's own list keeps both amounts, so it still adds up to the balance.
+- The Worker looks for pairs after each sync and import. One clear match is linked by itself. With several, the review list and Home ask "Which purchase is this $10.00 for?" with the likely ones, "It's cash back" and "None of these". Any entry that came in can be tied by hand too, with a search.
+- "Money back" on a purchase notes an offer that will come. It counts once it is there. After 30 days without it there is an alert, "Money still to come".
+- A credit card's page has its cash back: a rate by category with a yearly limit, and one for the rest. A purchase shows "About $1.80 cash back", and the card shows about how much has gathered and what was taken out.
+- "Take cash back off spending" under Settings, "How money counts", is off.
+- Claude can do the same through the connector: `link_money_back` and `expect_money_back`.
+
+### How the totals are kept right
+
+`countsUnder` in `packages/shared/src/policy/treatment.ts` says which day, category and amount an entry counts under. Reports, budgets, recaps, the plan for the month, day totals, list totals, the category page, the assistant's lookups and the connector all use it. `moneyBackTotals.test.ts` in the app and `money-back.test.ts` on the Worker compare all of those places for two sets of data: $10.00 back on a $60.00 purchase of the month before, and a purchase that simply cost $50.00. They have to be the same, also for a split purchase and with the zero floor on.
+
+### Defaults picked
+
+- A match is clear when the shop's name is in the credit's text, when you said the money would come, or when a refund is exactly the price of one purchase. Everything else is a question, and only for entries of the last 60 days that weren't reviewed.
+- Money back on a split purchase comes off your biggest line. A refund that is split itself comes off the lines of the same category.
+- A refund of a purchase you shared is divided like the purchase when it is at most 30 days old. Offers and cash back stay with the owner of the card.
+- Cash back is worked out from the day the rates were typed in, so the past doesn't change. A refund lowers it, an offer doesn't. The yearly limit counts from January 1.
+- "None of these" lets an entry count as it does today. A purchase left out of reports takes its money back along.
+- By hand, money can be tied to a purchase on another account in the same currency.
+- After a sync the matching runs only while the free plan's query budget allows it. The next sync catches up.
+
+### What isn't known
+
+- How each card company words an offer's credit. When the shop's name isn't in it, the question catches it.
+
+## 2026-12-26: Part 12, asking only about what is unclear
+
+On the same branch, in commits of its own after part 11. All twelve parts of [next-steps.md](next-steps.md) are built now.
+
+### What there is
+
+- One function says whether an entry needs a look, and why (`packages/shared/src/policy/review.ts`). The list to review, the count on Home, the dot on a row, two filters, the assistant (a new look-up, `review`) and Claude (`search_transactions` with `toReview`) all use it. Nothing is written for an entry that is filed.
+- Each entry in the list says in one line why it is there: "Charged twice? $5.75 went here the same day too.", "Far above the usual $20.00 here.", "The AI is only 62% sure of the category." The transaction's page says the same.
+- Money on a card that fits no purchase has "It's cash back" and "For no purchase" under it. A tap on the row opens it to pick the purchase.
+- Settings, "What to ask me about": what's unclear (the start), everything new, or nothing. The same page opens what the app filed by itself.
+- An alert about a second charge or an unusual amount and the question in the list are one: letting one go settles the other.
+
+### Defaults picked
+
+- You keep a category once for a shop, and the next time a guess of 60% or more is enough for the same category there. Without that, a shop the AI is 80% sure of would be asked about every week.
+- A category from the bank or from a file isn't doubted, because it comes without a number to go by.
+- An amount is odd when it is more than three times the usual at that shop (the middle one of at least three others in 400 days) and at least $20 or ₹1,000 above it. The nightly alerts keep their own limit of 20 units in every currency.
+- Two equal charges within two days are asked about once for a shop. After you let such a pair pass, equal pairs there are taken as usual, like two bus tickets a day.
+- Odd amounts, second charges and money that fits no purchase are asked about for 60 days. A missing category has no such limit.
+- A pending entry waits until the bank has settled it. An entry left out of reports isn't asked about.
+- The filter "Not reviewed" is "To review" now and finds what is asked. Saved views with it follow.
+
+### What isn't known
+
+- How sure the AI really is of Sankar's entries. The sample's numbers are invented. If too much is still asked after a week, `FAIR` and `SURE` in that file are the two numbers to change.

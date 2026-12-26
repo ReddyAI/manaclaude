@@ -9,9 +9,12 @@ import {
   isSomeonesShare,
   lastDayOfMonth,
   monthOf,
+  moneyBackLine,
+  moneyBackPlace,
   personOn,
   reportTreatment,
   UNCATEGORIZED,
+  withMoneyBack,
   type CurrencyCode,
   type FilterFlag,
   type FilterPeriod,
@@ -24,7 +27,7 @@ import {
 } from '@manaclaude/shared';
 import { memoOn } from '../../data/memo';
 import type { Lookups } from '../../data/selectors';
-import { activeLink, type MatchedPart } from './display';
+import { activeLink, moneyBackPurchase, type MatchedPart } from './display';
 import { amountText, kindLabel } from './edit';
 
 /**
@@ -97,7 +100,8 @@ export const PERIOD_LABEL: Record<FilterPeriod, string> = {
 
 export const FLAG_LABEL: Record<FilterFlag, string> = {
   pending: 'Pending',
-  unreviewed: 'Not reviewed',
+  unreviewed: 'To review',
+  filed: 'Filed by the app',
   receipt: 'With a receipt',
   excluded: 'Left out of reports',
   edited: 'Changed by hand',
@@ -146,6 +150,8 @@ function searchText(t: Transaction, tags: ReadonlyMap<string, string>, lookups: 
     lookups.accountsById.get(t.accountId)?.name,
     t.notes,
     ...t.tagIds.map((id) => tags.get(id)),
+    // A credit that names no shop is found by the shop it is for.
+    moneyBackPurchase(t, lookups)?.name,
     // A search for a friend finds what you shared with them.
     ...(lookups.shared.purchases.get(t.id)?.others.map((o) => tags.get(o.person)) ?? []),
   ]
@@ -245,9 +251,16 @@ export function findTransactions(
     if (accounts.size > 0 && !accounts.has(t.accountId)) return false;
     if (categories.size > 0) {
       // Someone's part of the groceries is found under groceries.
-      const id = whole && isSomeonesShare(t) ? whole.categoryId : t.categoryId;
+      const id =
+        whole && isSomeonesShare(t)
+          ? whole.categoryId
+          : (moneyBackLine(t, lookups.treatment) ?? t).categoryId;
       // A linked transfer or a friend's payment shows no category, so it is not "without one" either.
-      if (id === null && (activeLink(t, lookups) || personOn(t))) return false;
+      if (
+        id === null &&
+        (activeLink(t, lookups) || personOn(t) || moneyBackPlace(t, lookups.treatment))
+      )
+        return false;
       if (!categories.has(id ?? UNCATEGORIZED)) return false;
     }
     if (tags.size > 0 && !t.tagIds.some((id) => tags.has(id))) return false;
@@ -255,7 +268,8 @@ export function findTransactions(
     if (kinds.size > 0 && !kinds.has(t.kind)) return false;
     if (f.direction === 'out' ? t.amount >= 0 : f.direction === 'in' && t.amount <= 0) return false;
     if (flags.has('pending') && !t.pending) return false;
-    if (flags.has('unreviewed') && (whole ?? t).reviewed) return false;
+    if (flags.has('unreviewed') && lookups.review.of(whole ?? t).state !== 'ask') return false;
+    if (flags.has('filed') && lookups.review.of(whole ?? t).state !== 'filed') return false;
     if (flags.has('receipt') && (whole ?? t).receiptId === null) return false;
     if (flags.has('excluded') && !t.excluded) return false;
     if (flags.has('edited') && t.userEditedFields.length === 0) return false;
@@ -281,7 +295,7 @@ export function findTransactions(
   });
 
   const listed = new Set<string>();
-  const counted: Transaction[] = [];
+  let counted: Transaction[] = [];
   const partial = new Map<Id, MatchedPart>();
   for (const t of data.transactions) {
     if (t.splitParentId) continue;
@@ -318,6 +332,13 @@ export function findTransactions(
     )
       listed.add(link.outTransactionId);
     else listed.add(t.id);
+  }
+  const { credits } = lookups.moneyBack;
+  if (sides.size > 0 && credits.length > 0) {
+    // What counts, counts under its purchase: with it, and in no other list.
+    counted = withMoneyBack(counted, credits, lookups.treatment);
+    const kept = new Set(counted.map((t) => t.splitParentId ?? t.id));
+    for (const t of credits) if (!t.splitParentId && !kept.has(t.id)) listed.delete(t.id);
   }
   return { rows: data.transactions.filter((t) => listed.has(t.id)), counted, partial };
 }
@@ -457,6 +478,9 @@ export function filterPath(filter: Partial<TransactionFilter>, title: string): s
 type Params = Record<string, string | string[] | undefined>;
 
 /** The filter in an address made by `filterPath`. Anything it can't read is left out. */
+/** The entries that nobody had to look at, on a page of their own. */
+export const FILED_PATH = filterPath({ flags: ['filed'] }, 'Filed by the app');
+
 export function filterFromParams(params: Params, currency: CurrencyCode): TransactionFilter {
   const one = (key: string): string | null => {
     const v = params[key];

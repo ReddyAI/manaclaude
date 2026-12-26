@@ -16,6 +16,7 @@ import { addCashTransaction } from '../services/cash';
 import { cashRequestKey } from '../services/cash-requests';
 import { editTransaction, type TransactionPatch } from '../services/edits';
 import { linkManually } from '../services/links';
+import { expectMoneyBack, releaseCredit, answerCredit } from '../services/money-back';
 import {
   addTheirPurchase,
   alwaysShare,
@@ -31,7 +32,7 @@ import { getTransaction } from '../services/transactions';
 import { badRequest, notFound } from '../util/errors';
 import { newId } from '../util/ids';
 import { ADD, amount, CHANGE, currencyCode, minorUnits, said, tool, ymd } from './answers';
-import { openNames, type Names } from './names';
+import { moneyBackFor, openNames, type Names } from './names';
 
 /**
  * Changes to transactions, and to costs shared with other people. Each call
@@ -317,6 +318,64 @@ export const transactionTools = [
     async (args, { db }) => {
       const link = await linkManually(db, args.transactionId, args.otherTransactionId);
       return { linkId: link.id, kind: link.kind, impliedRate: link.impliedRate };
+    },
+  ),
+
+  tool(
+    'link_money_back',
+    {
+      title: 'Say what money that came in is for',
+      description:
+        "Tie a refund or a card offer's credit to the purchase it came back for, so that the purchase counts for what it really cost. Or say that it is cash back taken out of a card, or for no purchase. Use undo to take back what was said or found.",
+      inputSchema: {
+        creditId: transactionId.describe('Id of the entry the money came in with'),
+        purchaseId: transactionId.optional().describe('Id of the purchase it is for'),
+        otherwise: z.enum(['cash_back', 'no_purchase', 'undo']).optional(),
+      },
+      annotations: CHANGE,
+    },
+    async (args, { db }) => {
+      if (Boolean(args.purchaseId) === Boolean(args.otherwise))
+        throw badRequest('Give either purchaseId or otherwise.');
+      const credit = (await wholeOf(db, args.creditId)).whole;
+      if (args.otherwise === 'undo') await releaseCredit(db, credit.id);
+      else
+        await answerCredit(
+          db,
+          credit.id,
+          args.purchaseId
+            ? { purchaseId: args.purchaseId }
+            : { as: args.otherwise === 'cash_back' ? 'cash_back' : 'none' },
+        );
+      const txns = [
+        credit,
+        ...(args.purchaseId ? [(await wholeOf(db, args.purchaseId)).whole] : []),
+      ];
+      const moneyBack = await moneyBackFor(db, txns);
+      const known = await openNames(db);
+      const [entry, purchase] = txns.map((t) => known.transaction(t, moneyBack(t)));
+      return { credit: entry, ...(purchase ? { purchase } : {}) };
+    },
+  ),
+
+  tool(
+    'expect_money_back',
+    {
+      title: 'Expect money back for a purchase',
+      description:
+        "Note that money will come back for a purchase, such as a clipped card offer or a promised refund. It lowers nothing until it arrives; the app ties the credit to the purchase then, and tells the user when it isn't there after 30 days.",
+      inputSchema: {
+        purchaseId: transactionId.describe('Id of the purchase'),
+        amount: minorUnits.describe('Minor units, without a sign'),
+        kind: z.enum(['offer', 'refund']).optional(),
+      },
+      annotations: ADD,
+    },
+    async (args, { db }) => {
+      await expectMoneyBack(db, args.purchaseId, { amount: args.amount, kind: args.kind });
+      const { whole } = await wholeOf(db, args.purchaseId);
+      const moneyBack = await moneyBackFor(db, [whole]);
+      return { purchase: (await openNames(db)).transaction(whole, moneyBack(whole)) };
     },
   ),
 

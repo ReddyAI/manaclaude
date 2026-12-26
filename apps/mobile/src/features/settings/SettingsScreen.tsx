@@ -33,6 +33,7 @@ import { InstallSection } from './sections/InstallSection';
 import { LockSection, lockSummary } from './sections/LockSection';
 import { MoneyPoliciesSection } from './sections/MoneyPoliciesSection';
 import { OrganizeRows } from './sections/OrganizeSection';
+import { ASK_ABOUT_TITLE, ReviewSection } from './sections/ReviewSection';
 import { StatusRow } from './sections/StatusSection';
 import { SettingsPageTitle } from './SettingsRow';
 
@@ -47,6 +48,7 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
   ),
   budgets: () => <BudgetsSection />,
   money: () => <MoneyPoliciesSection />,
+  review: () => <ReviewSection />,
   rates: () => <ExchangeRatesSection />,
   export: () => <ExportSection />,
   lock: () => (
@@ -152,6 +154,7 @@ function SettingsList({
         {selected ? null : display}
         {row('budgets', 'Flex groups, rollover, retirement', 'chart-pie', 'c4')}
         {row('money', 'What stays out of spending', 'scale', 'c5')}
+        {row('review', ASK_ABOUT_TITLE[settings.askAbout ?? 'unclear'], 'circle-check', 'c10')}
         {row('rates', 'The rate used, and how far back', 'arrow-left-right', 'c7')}
       </Section>
       <Section title="Your data">

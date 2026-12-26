@@ -4,6 +4,7 @@ import {
   type CashRequest,
   type CashResponse,
   type CashTransactionDeleteResponse,
+  type CreditAnswer,
   type MatchRunResponse,
   type Receipt,
   type ReceiptAttachRequest,
@@ -31,6 +32,7 @@ import { reportBackendError } from '../../data/backend/status';
 import { fileForm, imageTypeOf } from '../../data/backend/upload';
 import { getFinance, updateFinance } from '../../data/store';
 import type { Lookups } from '../../data/selectors';
+import { dismissFor } from '../alerts/alertsStore';
 import { splitUndone } from '../orders/ordersStore';
 import type { BulkChange, BulkPlan } from './bulk';
 import { applyAddCash, type CashEntry } from './cash';
@@ -50,6 +52,7 @@ import {
 } from './receiptSplit';
 import { categoryTarget } from './display';
 import { applyEdit } from './edit';
+import { applyAnswer, applyCancelExpected, applyExpect, applyRelease } from './moneyBack';
 import {
   applyConfirmTransfer,
   applyLinkTransfer,
@@ -98,6 +101,7 @@ export function setReviewed(transactionId: string, reviewed: boolean): void {
     () => api<TxnResponse>('POST', `/v1/transactions/${transactionId}/review`, { reviewed }),
     { onSaved: savedTxn },
   );
+  if (reviewed) dismissFor(transactionId);
 }
 
 /** How many saves run at once when many transactions change together. */
@@ -355,6 +359,57 @@ export function rejectSuggestion(linkId: string): void {
   const before = getFinance();
   updateFinance((d) => applyRejectSuggestion(d, linkId, now));
   void persist('not a transfer', before, () => api('POST', `/v1/transfer-links/${linkId}/reject`), {
+    refreshAfter: true,
+  });
+}
+
+// Money that came back for a purchase ----------------------------------------
+
+/** Says which purchase money that came in is for, or that it is cash back or for none. */
+export function answerCredit(creditId: string, answer: CreditAnswer): void {
+  const before = getFinance();
+  updateFinance((d) => applyAnswer(d, creditId, answer, { id: newId('mb'), now: nowIso() }));
+  if (getFinance() === before) return;
+  void persist(
+    'what this money is for',
+    before,
+    () => api('PUT', `/v1/transactions/${creditId}/money-back`, answer),
+    { refreshAfter: true },
+  );
+}
+
+/** Takes back what was said or found about it. */
+export function releaseCredit(creditId: string): void {
+  const before = getFinance();
+  updateFinance((d) => applyRelease(d, creditId, nowIso()));
+  void persist(
+    'unlink the purchase',
+    before,
+    () => api('DELETE', `/v1/transactions/${creditId}/money-back`),
+    { refreshAfter: true },
+  );
+}
+
+/** Money you know will come for a purchase: a clipped offer, a promised refund. */
+export function expectMoneyBack(
+  purchase: Transaction,
+  input: { amount: number; kind: 'offer' | 'refund' },
+): void {
+  const before = getFinance();
+  updateFinance((d) => applyExpect(d, purchase, input, { id: newId('mb'), now: nowIso() }));
+  void persist(
+    'money back expected',
+    before,
+    () => api('POST', `/v1/transactions/${purchase.id}/money-back/expected`, input),
+    { refreshAfter: true },
+  );
+}
+
+/** It isn't coming after all. */
+export function cancelExpected(id: string): void {
+  const before = getFinance();
+  updateFinance((d) => applyCancelExpected(d, id));
+  void persist('money back expected', before, () => api('DELETE', `/v1/money-back/${id}`), {
     refreshAfter: true,
   });
 }

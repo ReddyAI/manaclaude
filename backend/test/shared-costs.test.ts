@@ -125,9 +125,10 @@ describe('a purchase shared with other people', () => {
       tagIds: [ANA],
     });
     await addTxn(savings, { amount: -5_000, date: '2026-10-22', rawName: 'ZELLE TO LANDLORD' });
-    expect((await api('POST', '/v1/transfer-links/run')).body).toEqual({
+    expect((await api('POST', '/v1/transfer-links/run')).body).toMatchObject({
       linked: 0,
       suggested: 0,
+      moneyBack: { linked: 0, suggested: 0 },
     });
     expect((await getTransaction(db, zelle.id))!.transferLinkId).toBeNull();
   });

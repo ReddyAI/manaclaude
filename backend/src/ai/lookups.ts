@@ -3,7 +3,6 @@ import {
   addMonthsToMonth,
   asMine,
   billParts,
-  buildTreatmentContext,
   classifyAccountType,
   computeBudgetMonth,
   convertAmount,
@@ -20,6 +19,9 @@ import {
   isPersonTag,
   isSomeonesShare,
   lastDayOfMonth,
+  moneyBackByLine,
+  moneyBackLine,
+  moneyBackPlace,
   monthOf,
   NO_SHARING,
   parseDateWithFormat,
@@ -34,6 +36,7 @@ import {
   summarizePosition,
   summarizeSpending,
   UNCATEGORIZED,
+  withMoneyBack,
   type AskLookup,
   type Category,
   type CategoryBudget,
@@ -43,12 +46,14 @@ import {
   type Id,
   type LocalDate,
   type MinorUnits,
+  type MoneyBack,
   type RecurringItem,
   type Settings,
   type SpendingSummary,
   type Tag,
   type Transaction,
   type TransactionFilter,
+  type TransferLink,
   type TreatmentContext,
   type TreatmentReason,
   type YearMonth,
@@ -76,7 +81,9 @@ import {
 import { loadRates } from '../fx/service';
 import { countedGiftCards, giftCardsTotal } from '../services/gift-cards';
 import { listAccounts } from '../services/accounts';
+import { loadCounting } from '../services/counting';
 import { recurringForecast } from '../services/recurring-forecast';
+import { toReview } from '../services/review';
 import { currentPlan } from '../services/spending-plan';
 import type { JsonSchema } from './types';
 
@@ -91,6 +98,8 @@ import type { JsonSchema } from './types';
 export const LOOKUPS = {
   transactions:
     'single purchases, payments and income, with how many there are and what they add up to. Takes text (words in the name, notes, category, account or tags), from, to, account, category, tag, only ("spending" or "income"), order ("newest", "oldest" or "largest").',
+  review:
+    'new transactions the app has a question about, and why each one is asked: no category or a doubtful one, a possible second charge, an unusual amount, money that fits no purchase.',
   spending:
     'what was spent from "from" to "to", grouped by "by": "category", "shop", "account", "month" or "tag". By month it has income too. Also takes text, account, category and tag.',
   budgets: 'each budget for the month of "from": planned, spent and left.',
@@ -189,6 +198,15 @@ export interface Books {
   tags: Tag[];
   rates: FxRate[];
   treatment: TreatmentContext;
+  /** Entries that came back for a purchase: a total takes those of its purchases along. */
+  credits: Transaction[];
+  /** The purchases they came back for, by id. */
+  purchases: ReadonlyMap<Id, Transaction>;
+  /** What came back for each purchase or line of one, by its id. */
+  cameBack: ReadonlyMap<Id, MinorUnits>;
+  /** Linked and expected. */
+  moneyBack: MoneyBack[];
+  links: TransferLink[];
 }
 
 export async function openBooks(
@@ -204,6 +222,12 @@ export async function openBooks(
     selectAll(db, transferLinksTable),
     loadRates(db),
   ]);
+  const { ctx, credits, purchases, moneyBack } = await loadCounting(
+    db,
+    settings,
+    categories,
+    links,
+  );
   return {
     db,
     settings,
@@ -214,7 +238,12 @@ export async function openBooks(
     categories,
     tags,
     rates,
-    treatment: buildTreatmentContext(settings.moneyPolicies, categories, links),
+    treatment: ctx,
+    credits,
+    purchases,
+    cameBack: moneyBackByLine(credits, ctx),
+    moneyBack,
+    links,
   };
 }
 
@@ -316,6 +345,8 @@ export function rangeText(from: LocalDate | null, to: LocalDate | null): string 
 
 interface Picked {
   rows: Transaction[];
+  /** The same for adding up: with what came back for them, and nothing that came back for others. */
+  counted: Transaction[];
   filter: Partial<TransactionFilter>;
   /** There were more than are read at once. */
   cut: boolean;
@@ -387,8 +418,10 @@ async function pick(b: Books, q: Lookup): Promise<Picked> {
     params,
     `date DESC, created_at DESC LIMIT ${ROWS}`,
   );
+  const own = q.only ? rows.filter((t) => reportTreatment(t, b.treatment).kind === q.only) : rows;
   return {
-    rows: q.only ? rows.filter((t) => reportTreatment(t, b.treatment).kind === q.only) : rows,
+    rows: own,
+    counted: withMoneyBack(own, b.credits, b.treatment),
     filter,
     cut: rows.length === ROWS,
   };
@@ -412,7 +445,31 @@ const NOT_COUNTED: Partial<Record<TreatmentReason, string>> = {
   loan_principal: 'paying off a loan',
   investment_contribution: 'moved into investments',
   transfer_category: 'a transfer',
+  money_back: 'money back for a purchase that is left out',
+  cash_back: 'cash back taken out of a card',
 };
+
+/** What came back for a purchase, or the purchase an entry came back for. */
+function moneyBackNote(b: Books, t: Transaction): string[] {
+  const line = moneyBackLine(t, b.treatment);
+  if (line) {
+    const place = moneyBackPlace(t, b.treatment)!;
+    const purchase = b.purchases.get(place.purchaseId!);
+    return [`money back for ${purchase?.name ?? 'a purchase'} of ${place.date}, counted there`];
+  }
+  const back = b.cameBack.get(t.id) ?? 0;
+  const coming = b.moneyBack
+    .filter((m) => m.status === 'expected' && m.purchaseId === (t.splitParentId ?? t.id))
+    .reduce((sum, m) => sum + m.amount, 0);
+  return [
+    ...(back > 0
+      ? [
+          `${formatMoney(back, t.currency)} came back, so it cost ${formatMoney(-t.amount - back, t.currency)}`,
+        ]
+      : []),
+    ...(coming > 0 ? [`${formatMoney(coming, t.currency)} still expected back`] : []),
+  ];
+}
 
 function transactionLine(b: Books, t: Transaction): string {
   const parts = [t.date, t.name || t.rawName, formatMoney(t.amount, t.currency)];
@@ -429,6 +486,7 @@ function transactionLine(b: Books, t: Transaction): string {
     else parts.push(categoryName(b, t.categoryId));
   }
   parts.push(accountName(b, t.accountId));
+  parts.push(...moneyBackNote(b, t));
   if (t.pending) parts.push('pending');
   const tags = b.tags.filter((tag) => t.tagIds.includes(tag.id) && !isPersonTag(tag.id));
   if (tags.length > 0) parts.push(`tags: ${list(tags)}`);
@@ -441,8 +499,8 @@ const howMany = (rows: readonly Transaction[]) =>
   new Set(rows.map((t) => t.splitParentId ?? t.id)).size;
 
 async function transactions(b: Books, q: Lookup): Promise<Found> {
-  const { rows, filter, cut } = await pick(b, q);
-  const sum = sumUp(b, rows);
+  const { rows, counted, filter, cut } = await pick(b, q);
+  const sum = sumUp(b, counted);
   const n = howMany(rows);
   if (n === 0) return { lines: ['None found.'] };
   const size = (t: Transaction) => Math.abs(toMain(b, t.amount, t.currency, t.date) ?? t.amount);
@@ -459,9 +517,33 @@ async function transactions(b: Books, q: Lookup): Promise<Found> {
   };
 }
 
+async function review(b: Books): Promise<Found> {
+  const waiting = await toReview(b.db, b);
+  if (waiting.length === 0)
+    return {
+      lines: [
+        b.settings.askAbout === 'nothing'
+          ? 'Nothing. They chose to be asked about nothing, in Settings, What to ask me about.'
+          : 'Nothing needs a look.',
+      ],
+    };
+  return {
+    lines: [
+      `${waiting.length} to look at. They count in every total already. Each is: date | name | amount, minus is money out | category | account | why it is asked. Newest first:`,
+      ...atMost(
+        waiting.map(
+          ({ txn, question }) => `${transactionLine(b, txn)} | ${question?.text ?? 'new'}`,
+        ),
+      ),
+    ],
+    filter: { flags: ['unreviewed'] },
+  };
+}
+
 async function spending(b: Books, q: Lookup): Promise<Found> {
-  const { rows, filter, cut } = await pick(b, q);
+  const { counted: rows, filter, cut } = await pick(b, q);
   const all = sumUp(b, rows);
+  const byId = new Map(rows.map((t) => [t.id, t]));
   const by = q.by ?? 'category';
   const keysOf = (t: Transaction): string[] => {
     switch (by) {
@@ -483,13 +565,19 @@ async function spending(b: Books, q: Lookup): Promise<Found> {
   for (const t of rows) {
     const kind = reportTreatment(t, b.treatment).kind;
     if (kind === 'excluded' || (kind === 'income' && by !== 'month')) continue;
-    for (const key of keysOf(t)) {
+    // Money back goes with its purchase, whatever shop, day or card it came with.
+    const line = moneyBackLine(t, b.treatment);
+    for (const key of keysOf((line && byId.get(line.id)) ?? t)) {
       const group = groups.get(key);
       if (group) group.push(t);
       else groups.set(key, [t]);
     }
   }
-  const sums = [...groups].map(([key, group]) => ({ key, n: howMany(group), ...sumUp(b, group) }));
+  const sums = [...groups].map(([key, group]) => ({
+    key,
+    n: howMany(group.filter((t) => !moneyBackLine(t, b.treatment))),
+    ...sumUp(b, group),
+  }));
   sums.sort((x, y) => (by === 'month' ? x.key.localeCompare(y.key) : y.spending - x.spending));
   return {
     lines: [
@@ -535,12 +623,13 @@ async function budgets(b: Books, q: Lookup): Promise<Found> {
     firstDayOfMonth(chainStart(month, all)),
     end,
   ]);
+  const counted = withMoneyBack(rows, b.credits, b.treatment);
   const result = computeBudgetMonth({
     month,
     budgets: all,
     currency: b.currency,
     spentByCategory: (m) =>
-      summarizeSpending(rows, b.treatment, {
+      summarizeSpending(counted, b.treatment, {
         from: firstDayOfMonth(m),
         to: lastDayOfMonth(m) < end ? lastDayOfMonth(m) : end,
         currency: b.currency,
@@ -1125,6 +1214,8 @@ export function lookupLabel(b: Books, asked: Lookup): string {
         q.only === 'spending' ? 'Purchases' : q.only === 'income' ? 'Income' : 'Transactions';
       return `${what}${which}, ${range}${q.order === 'largest' ? ', largest first' : ''}`;
     }
+    case 'review':
+      return 'Transactions to review';
     case 'spending':
       return `Spending by ${q.by ?? 'category'}${which}, ${range}`;
     case 'budgets':
@@ -1154,6 +1245,7 @@ export function lookupLabel(b: Books, asked: Lookup): string {
 
 const RUN: Record<LookupKind, (b: Books, q: Lookup) => Promise<Found>> = {
   transactions,
+  review,
   spending,
   budgets,
   bills,

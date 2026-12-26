@@ -136,8 +136,8 @@ const TableRow = memo(function TableRow({
         <View style={styles.mark}>
           {transfer ? (
             <Icon name="link" size="xs" tone="muted" />
-          ) : !txn.reviewed ? (
-            <View style={styles.unreviewed} accessibilityLabel="Not reviewed" />
+          ) : row.toReview ? (
+            <View style={styles.unreviewed} accessibilityLabel="To review" />
           ) : null}
         </View>
         <Text variant="bodyStrong" numberOfLines={1} style={styles.nameText}>
@@ -152,7 +152,7 @@ const TableRow = memo(function TableRow({
       <View style={[styles.cell(widths.category), styles.nameCell]}>
         {transfer ? null : (
           <Icon
-            name={neutral ? 'users' : (category?.icon ?? 'circle')}
+            name={neutral ? (row.icon ?? 'users') : (category?.icon ?? 'circle')}
             size="xs"
             color={theme.colors.category[(neutral ? person?.color : category?.color) ?? 'c12']}
           />
@@ -181,7 +181,7 @@ const TableRow = memo(function TableRow({
           format={neutral ? { sign: 'always' } : undefined}
         />
       </View>
-      {txn.reviewed ? (
+      {!row.toReview ? (
         <View style={styles.checkCell} />
       ) : (
         <Press

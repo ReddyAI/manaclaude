@@ -93,8 +93,8 @@ export function useHome(): HomeData {
   const currency = display.reportCurrency;
 
   const queue = useMemo(
-    () => buildReviewQueue(data.transactions, lookups, skipped, sharing),
-    [data.transactions, lookups, skipped, sharing],
+    () => buildReviewQueue(data.transactions, lookups, skipped),
+    [data.transactions, lookups, skipped],
   );
 
   const recent = useMemo(

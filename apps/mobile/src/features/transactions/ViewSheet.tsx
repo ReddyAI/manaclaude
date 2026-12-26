@@ -70,7 +70,7 @@ export function ViewSheet({
     }
   }
   const s = useMemo(
-    () => (open ? summarizeView(counted, data, lookups.treatment, reportCurrency) : null),
+    () => (open ? summarizeView(counted, data, lookups, reportCurrency) : null),
     [open, counted, data, lookups, reportCurrency],
   );
   const money = (n: number) => formatMoney(n, reportCurrency);

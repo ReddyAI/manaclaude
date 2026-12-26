@@ -8,25 +8,25 @@ The server URL is `https://manaclaude-api.<your-subdomain>.workers.dev/mcp` (the
 
 Read tools are always on:
 
-| Tool                  | What it returns                                                                        |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `list_accounts`       | Accounts with type, currency, balance and when the balance was read                    |
-| `list_categories`     | The categories by group, the tags, and the people costs are shared with                |
-| `search_transactions` | Transactions by text, dates, account or category, newest first                         |
-| `spending_summary`    | Spending and income for a date range by category, in one currency, using your policies |
-| `budget_status`       | Each category budget for a month: budgeted, spent, left                                |
-| `holdings_with_lots`  | Positions with value, cost basis, unrealized gain and every open lot                   |
-| `net_worth_history`   | Net worth by date, converted with each date's rate                                     |
-| `list_recurring`      | Bills, subscriptions and income with next due date and price history                   |
-| `recurring_forecast`  | What is due and what comes in over the next days, and what is due before payday        |
-| `spending_plan`       | What is left to spend this month after bills and savings                               |
-| `search_receipts`     | Receipts by merchant or line item, with totals and the matched transaction             |
-| `search_items`        | Single items on receipts and in online orders                                          |
-| `investment_activity` | Trades, dividends and fees, with the gains from sales                                  |
-| `shared_costs`        | Who owes what for costs shared with others, and every purchase and payment with them   |
-| `savings_goals`       | How far each goal is and what it needs each month                                      |
-| `gift_cards`          | What is left on gift cards and when cards and passes run out, never their codes        |
-| `cards_and_loans`     | What is owed on cards and loans, the interest, when each is due and whether it is paid |
+| Tool                  | What it returns                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `list_accounts`       | Accounts with type, currency, balance and when the balance was read                                                         |
+| `list_categories`     | The categories by group, the tags, and the people costs are shared with                                                     |
+| `search_transactions` | Transactions by text, dates, account or category, newest first; with `toReview` only what the app still asks about, and why |
+| `spending_summary`    | Spending and income for a date range by category, in one currency, using your policies                                      |
+| `budget_status`       | Each category budget for a month: budgeted, spent, left                                                                     |
+| `holdings_with_lots`  | Positions with value, cost basis, unrealized gain and every open lot                                                        |
+| `net_worth_history`   | Net worth by date, converted with each date's rate                                                                          |
+| `list_recurring`      | Bills, subscriptions and income with next due date and price history                                                        |
+| `recurring_forecast`  | What is due and what comes in over the next days, and what is due before payday                                             |
+| `spending_plan`       | What is left to spend this month after bills and savings                                                                    |
+| `search_receipts`     | Receipts by merchant or line item, with totals and the matched transaction                                                  |
+| `search_items`        | Single items on receipts and in online orders                                                                               |
+| `investment_activity` | Trades, dividends and fees, with the gains from sales                                                                       |
+| `shared_costs`        | Who owes what for costs shared with others, and every purchase and payment with them                                        |
+| `savings_goals`       | How far each goal is and what it needs each month                                                                           |
+| `gift_cards`          | What is left on gift cards and when cards and passes run out, never their codes                                             |
+| `cards_and_loans`     | What is owed on cards and loans, the interest, when each is due and whether it is paid                                      |
 
 Write tools are a separate group and are off by default:
 
@@ -37,6 +37,8 @@ Write tools are a separate group and are off by default:
 | `add_cash_transaction`   | Adds cash spending to the default cash account for that currency                                                                              |
 | `tag_transaction`        | Puts a tag on, or takes it off                                                                                                                |
 | `link_transfer`          | Links two transactions as a transfer between your accounts                                                                                    |
+| `link_money_back`        | Says which purchase an offer, refund or credit is for, or that it is cash back or for none; also undoes that                                  |
+| `expect_money_back`      | Notes on a purchase that money will come back for it, such as a card offer                                                                    |
 | `split_transaction`      | Divides a purchase into 2 to 20 parts with a category each; one part can take what is left                                                    |
 | `undo_split`             | Puts a split or shared purchase back together                                                                                                 |
 | `add_person`             | Adds someone to share costs with                                                                                                              |
@@ -57,6 +59,7 @@ What to expect of them:
 - None of them deletes a transaction, bill, goal, category, person or rule. That happens in the app.
 - They follow the same rules as the app's own screens, so a purchase shared from Claude counts the way one shared in the app does. What they change counts as your own edit: no bank sync undoes it.
 - The tools that add cash or somebody else's purchase take a key. A request that is sent twice with the same key adds one entry.
+- A purchase that money came back for shows its `cost` and what `cameBack`, and an entry that came in says what it is `moneyBackFor`. The totals count the purchase at what it cost, in its own month, the same as the app.
 - Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents.
 - The last six read tools answer in short lines, the same ones the app's own Ask page gives its AI.
 

@@ -2,14 +2,16 @@ import {
   addDays,
   addMonthsToMonth,
   buildTreatmentContext,
+  biggestPurchases,
   classifyAccountType,
   convertAmount,
+  countsUnder,
   firstDayOfMonth,
   monthOf,
-  reportTreatment,
   summarizeSpending,
   type Recap,
   type Settings,
+  type TreatmentContext,
 } from '@manaclaude/shared';
 import { finishRecap, lastCompletePeriod } from '../ai/jobs/recap';
 import type { AiDeps } from '../ai/provider';
@@ -21,8 +23,9 @@ import {
   transactionsTable,
   transferLinksTable,
 } from '../db/tables';
-import { fromRow } from '../db/table';
+import { fromRow, selectAll } from '../db/table';
 import type { Env } from '../env';
+import { loadCounting, moneyBackAround } from '../services/counting';
 import { countedGiftCards, giftCardsTotal } from '../services/gift-cards';
 import { byIds, page, SCAN_PAGE } from './store';
 import { ratesFor } from './rates';
@@ -44,6 +47,8 @@ export interface RecapCursor {
   hasEnd: boolean;
   newRecurring: number;
   settings: Settings;
+  /** What cash back takes off each purchase, where that is switched on. */
+  cashBack?: [id: string, amount: number][];
 }
 export function startRecap(kind: Recap['kind'], today: string, settings: Settings): RecapCursor {
   const range = lastCompletePeriod(kind, today, settings.weekStartsOn);
@@ -71,6 +76,22 @@ export function startRecap(kind: Recap['kind'], today: string, settings: Setting
   };
 }
 
+/** Once, before the first page: a yearly limit needs all of the year's purchases. */
+async function cashBackFor(db: D1Database, c: RecapCursor): Promise<RecapCursor['cashBack']> {
+  if (c.settings.moneyPolicies.cashBack !== 'reduce_category' || !c.settings.cardRewards)
+    return undefined;
+  const { ctx, days } = await loadCounting(
+    db,
+    c.settings,
+    await selectAll(db, categoriesTable),
+    await selectAll(db, transferLinksTable),
+  );
+  return [...(ctx.cashBackById ?? [])].filter(([id]) => {
+    const day = days.get(id);
+    return day !== undefined && day >= c.prevStart && day <= c.range.end;
+  });
+}
+
 export async function recapStep(env: Env, c: RecapCursor, deps: AiDeps) {
   const db = env.DB;
   const writes: D1PreparedStatement[] = [];
@@ -81,27 +102,47 @@ export async function recapStep(env: Env, c: RecapCursor, deps: AiDeps) {
   };
   if (c.phase === 'transactions') {
     // IDs are immutable: a date edit between pages cannot count one row twice.
+    if (c.after === '') c.cashBack = await cashBackFor(db, c);
     const scanned = await page(db, transactionsTable, c.after);
-    const txns = scanned.filter((t) => t.date >= c.prevStart && t.date <= c.range.end);
-    const categories = await byIds(
+    const { moneyBack, related } = await moneyBackAround(
       db,
-      categoriesTable,
-      txns.map((t) => t.categoryId),
+      scanned.map((t) => t.splitParentId ?? t.id),
     );
-    const links = await byIds(
-      db,
-      transferLinksTable,
-      txns.map((t) => t.transferLinkId),
-    );
+    const near = [...scanned, ...related];
+    const [categories, links] = [
+      await byIds(
+        db,
+        categoriesTable,
+        near.map((t) => t.categoryId),
+      ),
+      await byIds(
+        db,
+        transferLinksTable,
+        near.map((t) => t.transferLinkId),
+      ),
+    ];
+    // Floors apply after all pages have been summed per category.
+    const context: TreatmentContext = {
+      ...buildTreatmentContext(
+        { ...c.settings.moneyPolicies, categoryFloor: 'none' },
+        categories,
+        links,
+        { moneyBack, transactions: related },
+      ),
+      ...(c.cashBack ? { cashBackById: new Map(c.cashBack) } : {}),
+    };
+    // Money back counts on the day of its purchase, which can be in another month.
+    const txns = scanned.filter((t) => {
+      const { date } = countsUnder(t, context);
+      return date >= c.prevStart && date <= c.range.end;
+    });
     const rates = await ratesFor(
       db,
-      txns.map((t) => ({ from: t.currency, to: currency, date: t.date })),
-    );
-    // Floors apply after all pages have been summed per category.
-    const context = buildTreatmentContext(
-      { ...c.settings.moneyPolicies, categoryFloor: 'none' },
-      categories,
-      links,
+      txns.map((t) => ({
+        from: t.currency,
+        to: currency,
+        date: countsUnder(t, context).date,
+      })),
     );
     const now = summarizeSpending(txns, context, {
       from: c.range.start,
@@ -131,20 +172,19 @@ export async function recapStep(env: Env, c: RecapCursor, deps: AiDeps) {
             ),
           ),
       );
-    for (const t of txns)
-      if (
-        t.date >= c.range.start &&
-        t.amount < 0 &&
-        reportTreatment(t, context).kind === 'spending'
-      ) {
-        c.biggest.push({
-          transactionId: t.id,
-          name: t.name || t.rawName,
-          amount: -(
-            convertAmount(t.amount, t.currency, currency, rates, { mode: 'on', date: t.date }) ?? 0
-          ),
-        });
-      }
+    const ownIds = new Set(txns.map((t) => t.id));
+    const biggest = biggestPurchases(
+      [...txns, ...related.filter((t) => t.amount > 0 && !ownIds.has(t.id))],
+      context,
+      { from: c.range.start, to: c.range.end, currency, rates },
+    );
+    c.biggest.push(
+      ...biggest.map(({ txn, amount }) => ({
+        transactionId: txn.id,
+        name: txn.name || txn.rawName,
+        amount,
+      })),
+    );
     c.biggest.sort((a, b) => b.amount - a.amount || a.transactionId.localeCompare(b.transactionId));
     c.biggest = c.biggest.slice(0, 3);
     const last = scanned.at(-1);

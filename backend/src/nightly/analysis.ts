@@ -1,5 +1,5 @@
 import { addDays, isTiedByHand, type Transaction } from '@manaclaude/shared';
-import { findAlerts } from '../ai/jobs/alerts';
+import { findAlerts, lateMoneyBack } from '../ai/jobs/alerts';
 import { cleanMerchantName, merchantKey } from '../ai/merchant';
 import { runRecurringDetection, usableForRecurring } from '../ai/jobs/recurring';
 import { selectAll } from '../db/table';
@@ -169,7 +169,10 @@ export async function alertStep(
     )
       .bind(after)
       .first<{ key: string; history_count: number }>();
-    if (!next) return { after, cursor: null, done: true, writes };
+    if (!next) {
+      writes.push(...(await lateMoneyBack(env.DB, today, `${today}T06:30:00.000Z`)));
+      return { after, cursor: null, done: true, writes };
+    }
     cursor = { key: next.key, count: next.history_count, seen: 0, amount: -1, id: '' };
     if (cursor.count < 3) cursor.typical = 0;
   }

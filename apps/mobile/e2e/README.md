@@ -53,6 +53,7 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `handmade.spec.ts`: a subscription added by hand and deleted, and a tag made from a transaction and saved on it.
 - `transactions.spec.ts`: the transactions of a search get a category together and go out as a spreadsheet, and a purchase is split by hand and put back.
 - `sharing.spec.ts`: a purchase shared with someone new, the next one at that shop divided by the app itself, what the person owes, then all of it taken back.
+- `money-back.spec.ts`: a refund tied to its purchase and taken off again, a card's cash back rates, and the review list with why each entry is in it, before and after "What to ask me about" is changed.
 - `bills.spec.ts`: a bill's name and amount changed by hand, and an older charge put on a bill and taken off again.
 - `spending-plan.spec.ts`: an income and a planned cost change what is left to spend, and a card with its day, smallest payment and rate gets a payoff plan.
 - `export.spec.ts`: everything in one ZIP and the transactions as a spreadsheet, opened and added up again, with no key in either.

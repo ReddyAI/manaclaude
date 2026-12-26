@@ -1,9 +1,12 @@
 import {
   convertAmount,
+  countsUnder,
+  moneyBackLine,
   reportTreatment,
   UNCATEGORIZED,
   type CurrencyCode,
   type FinanceDataset,
+  type Id,
   type LocalDate,
   type MinorUnits,
   type Transaction,
@@ -14,7 +17,10 @@ import {
 export interface Counted {
   txn: Transaction;
   side: 'income' | 'spending';
-  /** In the report's currency, with that day's rate. Below 0 only for a refund. */
+  /**
+   * In the report's currency, with that day's rate. A purchase at what it cost
+   * after what came back for it. Below 0 only for a refund that is tied to none.
+   */
   amount: MinorUnits;
 }
 
@@ -28,17 +34,22 @@ export function countedTransactions(
   options: { from: LocalDate; to: LocalDate; currency: CurrencyCode },
 ): Counted[] {
   const out: Counted[] = [];
+  const back = new Map<Id, MinorUnits>();
   for (const txn of data.transactions) {
-    if (txn.date < options.from || txn.date > options.to) continue;
+    const at = countsUnder(txn, ctx);
+    if (at.date < options.from || at.date > options.to) continue;
     const { kind } = reportTreatment(txn, ctx);
     if (kind === 'excluded') continue;
-    const converted = convertAmount(txn.amount, txn.currency, options.currency, data.fxRates, {
+    const converted = convertAmount(at.amount, txn.currency, options.currency, data.fxRates, {
       mode: 'on',
-      date: txn.date,
+      date: at.date,
     });
     if (converted === null) continue;
-    out.push({ txn, side: kind, amount: kind === 'spending' ? -converted : converted });
+    const line = moneyBackLine(txn, ctx);
+    if (line) back.set(line.id, (back.get(line.id) ?? 0) + converted);
+    else out.push({ txn, side: kind, amount: kind === 'spending' ? -converted : converted });
   }
+  if (back.size > 0) for (const c of out) c.amount -= back.get(c.txn.id) ?? 0;
   if (ctx.policies.categoryFloor !== 'zero') return out;
   // A category whose refunds outweigh its purchases counts as nothing then.
   const byCategory = new Map<string, number>();

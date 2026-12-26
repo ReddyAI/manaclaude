@@ -176,6 +176,41 @@ describe('settings the backend keeps', () => {
     expect(server.hapticsEnabled).toBe(true);
   });
 
+  it('a money policy an older Worker does not know stays here, and the other ones go', async () => {
+    backend = settingsBackend({
+      'PATCH /v1/settings': (call) => {
+        const patch = call.body as Partial<Settings>;
+        if (patch.moneyPolicies && 'cashBack' in patch.moneyPolicies)
+          return json(400, {
+            error: 'invalid_body',
+            message: 'moneyPolicies: Unrecognized key: "cashBack"',
+          });
+        server = {
+          ...server,
+          ...patch,
+          moneyPolicies: { ...server.moneyPolicies, ...patch.moneyPolicies },
+        };
+        return json(200, server);
+      },
+    });
+    await open();
+    await change({
+      moneyPolicies: {
+        ...getSettings().moneyPolicies,
+        cashBack: 'reduce_category',
+        categoryFloor: 'zero',
+      },
+    });
+    await act(async () => {
+      await sendWaitingSettingsForTests();
+      await settle();
+    });
+    expect(patches().at(-1)).toEqual({ moneyPolicies: { categoryFloor: 'zero' } });
+    expect(server.moneyPolicies.categoryFloor).toBe('zero');
+    expect(getSettings().moneyPolicies.cashBack).toBe('reduce_category');
+    expect(getBackendStatus().error ?? null).toBeNull();
+  });
+
   it('only the field an older Worker names stays on the phone', async () => {
     const savedViews = [{ id: 'view_1', name: 'Pizza', filter: { text: 'pizza' } }];
     backend = settingsBackend({

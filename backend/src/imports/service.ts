@@ -48,7 +48,8 @@ import { badRequest, conflict, notFound } from '../util/errors';
 import { newId, nowIso, sha256Hex } from '../util/ids';
 import { NOT_A_DEBT } from '../services/accounts';
 import { recordAtmWithdrawals } from '../services/cash';
-import { linkFromCandidate, linkKind, runTransferMatcher } from '../services/matcher';
+import { linkFromCandidate, linkKind } from '../services/matcher';
+import { runMatchers } from '../services/money-back';
 import { getSettings } from '../services/settings';
 import {
   getTransaction,
@@ -1358,7 +1359,7 @@ async function commitLocked(
   try {
     if (preview.sourceFormat !== 'monefy' && (added || !metadataPlan.length)) {
       atm = await recordAtmWithdrawals(db, addedTxns);
-      match = await runTransferMatcher(db);
+      match = await runMatchers(db);
     }
   } catch {
     // The import is already durably saved. Do not report it as failed or invite

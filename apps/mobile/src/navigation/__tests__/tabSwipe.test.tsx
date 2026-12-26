@@ -155,7 +155,7 @@ describe('swiping between the tabs', () => {
     expect([state('index'), state('transactions'), state('budgets')]).toEqual([2, 1, 0]);
     expect(haptic).not.toHaveBeenCalled();
     await lift(-1200);
-    expect(shown.mock.calls).toEqual([['key-transactions']]);
+    await waitFor(() => expect(shown.mock.calls).toEqual([['key-transactions']]));
     expect(haptic).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByText('transactions')).toBeTruthy());
     expect([state('index'), state('transactions')]).toEqual([0, 2]);
@@ -163,7 +163,8 @@ describe('swiping between the tabs', () => {
     await finger(20, WIDTH);
     expect(state('index')).toBe(1);
     await lift();
-    expect(shown).toHaveBeenLastCalledWith('key-index');
+    // Landing takes a few frames, more of them on a busy computer.
+    await waitFor(() => expect(shown).toHaveBeenLastCalledWith('key-index'));
   });
 
   it('slides back when it is let go too soon or the phone takes the finger away', async () => {
@@ -265,7 +266,7 @@ describe('swiping between the tabs', () => {
     });
     expect(shown).toHaveBeenLastCalledWith('key-transactions');
     await lift(-900);
-    expect(shown).toHaveBeenLastCalledWith('key-budgets');
+    await waitFor(() => expect(shown).toHaveBeenLastCalledWith('key-budgets'));
     await waitFor(() => expect(state('budgets')).toBe(2));
     expect(TABS.map((t) => state(t.name)).filter((s) => s !== 0)).toEqual([2]);
   });

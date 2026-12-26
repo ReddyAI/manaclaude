@@ -1,6 +1,7 @@
 export * from './common';
 export * from './account';
 export * from './transaction';
+export * from './moneyBack';
 export * from './category';
 export * from './rule';
 export * from './budget';
