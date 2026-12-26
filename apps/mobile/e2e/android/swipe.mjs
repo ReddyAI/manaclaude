@@ -10,7 +10,6 @@ let height = 0;
 
 /** Swipes to the page on the right, or back to the one on the left, at a height or beside the title. */
 async function swipe(way, at) {
-  shell('logcat -c');
   // On Home a chart fills most of the page, and that one keeps the finger. The button is beside the title.
   height = at ?? (await find('currency-chip')).y / size()[1];
   // Well past the middle: the speed that Android tells of here is not to be relied on.

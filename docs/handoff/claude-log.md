@@ -2170,6 +2170,7 @@ The next round on the same branch, `claude/assistant-honest-and-usd-first`. Sank
 - Clef judges and Clairic fills in fields. Neither can hold a conversation, so they aren't in the list.
 - Free accounts have reported error 4006 for a used-up day where Cloudflare's own list says 3036. Both give the same sentence.
 - Claude's connectors are under Customize, Connectors now. The guides and the app say so.
+- On Android a pan's way is counted from where it was accepted, so `translationX` is 0 in `onActivate`, and a quick finger can be up before the first `onUpdate`. A swipe takes its side from the first move after that, or from where the finger lifted. The emulated phone found this. The tests in Jest had not.
 
 ### Defaults picked
 
