@@ -9,10 +9,14 @@ import {
   type Id,
   type LocalDate,
 } from '@manaclaude/shared';
+import { canSaveToBackend } from '../../data/backend/sync';
+import { errorText } from '../../data/backend/client';
 import { getSettings } from '../../data/settingsStore';
 import { getFinance } from '../../data/store';
 import { controlAt } from '../../design/reach';
 import { goTo } from '../../navigation/navigate';
+import { createCashAccount } from '../accounts/actions';
+import { checkCashAccount } from '../accounts/cashAccount';
 import { newestCashEntry } from '../transactions/actions';
 import {
   padAmount,
@@ -28,7 +32,7 @@ import { categoryNamed, paidByCard, readCash, withAnswer, type CashCommand } fro
 import { act, settle, type Step } from './hands';
 import { findById, readPage, type Change, type Page, type PageControl } from './page';
 import { Said } from './said';
-import { done, stuck, unlessTouched, type Ending, type Talk } from './talk';
+import { done, stuck, told, unlessTouched, type Ending, type Talk } from './talk';
 
 /**
  * Adds a cash entry from a sentence without any AI: it asks for what is
@@ -37,6 +41,9 @@ import { done, stuck, unlessTouched, type Ending, type Talk } from './talk';
  */
 
 const CANCEL = /^(?:cancel|stop|never ?mind|forget it|no|don't(?: add it)?)[.!]?$/i;
+/** No cash there was before. */
+const NO_CASH = /^(?:none|nothing|zero|no cash|empty|i had (?:none|nothing))\b/i;
+const NOTHING_ADDED = told('Nothing was added.');
 const QUESTIONS = 6;
 const LOOKS = 40;
 /** The same step this often in a row means the form doesn't take it. */
@@ -212,17 +219,71 @@ export async function addCash(goal: string, talk: Talk): Promise<Ending> {
       'Card and app payments come in from your bank by themselves, so adding this could count it twice. Add it as cash anyway?',
       ['Add it as cash', "Don't add it"],
     );
-    if (CANCEL.test(answer)) return done('Nothing was added.');
+    if (CANCEL.test(answer)) return NOTHING_ADDED;
   }
   const command = await complete(goal, talk, today);
-  if (!command) return done('Nothing was added.');
+  if (!command) return NOTHING_ADDED;
 
   const { displayCurrencyMode, primaryCurrency } = getSettings();
   const currency = command.currency ?? quickAddCurrency(displayCurrencyMode, primaryCurrency);
-  if (!pickCashAccount(getFinance().accounts, currency))
+  if (pickCashAccount(getFinance().accounts, currency))
+    return fillForm(command, currency, talk, today);
+  if (!canSaveToBackend())
     return stuck(
-      `There is no ${currency} cash account to put it in. Add one under Accounts, then ask me again.`,
+      `There is no ${currency} cash account to put it in. Your backend keeps them, so connect to it in Settings, Backend first.`,
     );
+  const wallet = await makeWallet(currency, talk);
+  if (typeof wallet !== 'string') return wallet;
+  const ending = await fillForm(command, currency, talk, today);
+  return ending && { ...ending, line: `${ending.line} ${wallet}` };
+}
+
+/**
+ * Asks how much cash there was, and makes the account for it. Hands back what
+ * to say about it at the end, or the ending when there is none.
+ */
+async function makeWallet(currency: CurrencyCode, talk: Talk): Promise<string | Ending> {
+  const none = formatMoney(0, currency, { cents: 'never' });
+  let ask = `You don't have a ${currency} cash account yet. I can make one and put this in it. How much cash did you have before this?`;
+  let before: string | null = null;
+  for (let asked = 0; asked < QUESTIONS && before === null; asked += 1) {
+    const answer = await talk.ask(ask, [`Start at ${none}`, "Don't add it"]);
+    if (CANCEL.test(answer)) return NOTHING_ADDED;
+    const { either, rest } = whichAmount(answer);
+    before = NO_CASH.test(answer)
+      ? '0'
+      : either
+        ? await talk.ask(`Was it ${either[0]} or ${either[1]}?`, either)
+        : takeAmount(new Said(rest)).amount;
+    ask = "I didn't see an amount in that. How much cash did you have before this?";
+  }
+  const { accounts } = getFinance();
+  const taken = (name: string) =>
+    accounts.some((a) => !a.hidden && a.name.trim().toLowerCase() === name.toLowerCase());
+  const name =
+    ['Wallet', `Wallet ${currency}`].find((n) => !taken(n)) ?? `Wallet ${currency} ${todayLocal()}`;
+  const { body } = checkCashAccount(
+    { name, currency, balance: before ?? '', isDefault: true },
+    accounts,
+  );
+  if (!body) return told("I didn't get how much cash there was, so nothing was added.");
+  talk.say(`Making the cash account "${name}"`);
+  try {
+    await createCashAccount(body);
+  } catch (e) {
+    return stuck(`The cash account could not be made, so nothing was added. ${errorText(e)}`);
+  }
+  const had = body.balance ? `, with ${formatMoney(body.balance, currency)} in it before this` : '';
+  return `I made the cash account "${name}" for it${had}.`;
+}
+
+/** Fills in the cash form in front of you, saves it and opens the entry. */
+async function fillForm(
+  command: Filled,
+  currency: CurrencyCode,
+  talk: Talk,
+  today: LocalDate,
+): Promise<Ending> {
   const { categories } = getFinance();
   const filed = categories.find((c) => c.id === command.categoryId)?.name.toLowerCase();
   // "At Shell for gas" in Gas says it already.
@@ -258,7 +319,7 @@ export async function addCash(goal: string, talk: Talk): Promise<Ending> {
     if (yours) return yours;
     const next = nextCashStep(page, want, today);
     if (!next) {
-      if (opened) return done('The form was closed, so nothing was added.');
+      if (opened) return told('The form was closed, so nothing was added.');
       talk.say('Opening the cash form');
       const outcome = await act({ do: 'open', place: 'cash' }, page, talk.checkpoint);
       if (!outcome.ok) return stuck(outcome.said);

@@ -3,6 +3,7 @@ import { createContext } from 'react';
 import { DEFAULT_SETTINGS, type Settings } from '@manaclaude/shared';
 import { setHapticsEnabled } from '../design/haptics';
 import { useStoreOrHeld } from './held';
+import { noteKept } from './kept';
 
 /**
  * App settings, saved on the device (AsyncStorage; localStorage on web).
@@ -84,6 +85,7 @@ export function updateSettings(patch: Partial<Settings>): void {
   settings = merge({ ...settings, ...patch });
   emit();
   save();
+  noteKept();
   for (const l of changeListeners) l(prev, settings);
 }
 

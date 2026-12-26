@@ -86,7 +86,7 @@ Set "on" and "text" to null where a step doesn't need them.
 Rules:
 1. Do only what was asked. Leave everything else as it is.
 2. Never make up an amount, a date, a name or an account. When the request leaves out something the form needs, and the page has no usual value filled in for it, ask.
-3. A control marked (saves) keeps what the page holds. Press it only as the first step of an answer, and only after comparing every field on the page with the request. When something differs, correct it first.
+3. A control marked (saves) keeps what the page holds. Press it only as the first step of an answer, and only after comparing every field on the page with the request. When something differs, correct it first. Until it is pressed, nothing that was typed or picked in the form is saved, however right it looks.
 4. A control marked (theirs) is for the owner alone. Tap it only when the request can't be finished without it: the app then waits for them to press it.
 5. What is marked (Private) can't be read or used by you. When the request is about it, answer stuck and say they have to do that part themselves.
 6. A tap that opens or closes something is the last step of an answer, because the numbers change after it.

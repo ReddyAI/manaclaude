@@ -2,13 +2,13 @@ import { getBackendConfig, isBackendReady } from '../../data/backend/config';
 import { errorText } from '../../data/backend/client';
 import { haptic } from '../../design/haptics';
 import { workWithAi } from './aiRun';
-import { isCashCommand } from './cashCommand';
+import { asMeant, isCashCommand } from './cashCommand';
 import { addCash } from './cashRun';
 import { act, settle } from './hands';
 import { remember } from './memory';
 import { changedSince, valuesNow } from './page';
 import { placeNamed } from './places';
-import { getAssistant, isAtWork, patchAssistant, setAssistant } from './state';
+import { getAssistant, isAtWork, isOver, LEAVING_MS, patchAssistant, setAssistant } from './state';
 import { LookAgain, stuck, unlessTouched, type Ending, type Talk } from './talk';
 
 /**
@@ -24,11 +24,18 @@ let current = 0;
 let held = false;
 let goOn: (() => void) | null = null;
 let answered: ((text: string) => void) | null = null;
+/** Takes the closing message away. */
+let leave: ReturnType<typeof setTimeout> | null = null;
+
+/** How long the closing message stays, in milliseconds: long enough to read it. */
+const STAYS = 5_000;
+const PER_WORD = 300;
 
 const OPEN = /^(?:please\s+)?(?:open|show(?: me)?|go to|take me to)\s+(.+?)[.!]?$/i;
 
-export function startAssistant(goal: string): Promise<void> {
+export function startAssistant(said: string): Promise<void> {
   stopAssistant();
+  const goal = asMeant(said.trim());
   const id = current;
   setAssistant({
     phase: 'thinking',
@@ -37,6 +44,7 @@ export function startAssistant(goal: string): Promise<void> {
     choices: [],
     low: false,
     pointer: null,
+    leaving: false,
   });
   return carryOut(goal, talkFor(id)).then(
     (ending) => {
@@ -49,12 +57,36 @@ export function startAssistant(goal: string): Promise<void> {
   );
 }
 
+const ENDS_WITH = { done: 'confirm', told: 'selection', stuck: 'reject' } as const;
+
 function end(ending: Ending): void {
   held = false;
   remember(getAssistant()?.goal ?? '', ending?.line ?? 'It was opened.');
   if (!ending) return setAssistant(null);
-  haptic(ending.phase === 'done' ? 'confirm' : 'reject');
+  haptic(ENDS_WITH[ending.phase]);
   patchAssistant({ ...ending, choices: [], pointer: null, low: false });
+  const words = ending.line.split(/\s+/).length;
+  leave = setTimeout(closeAssistant, Math.max(STAYS, words * PER_WORD));
+}
+
+function stay(): void {
+  if (leave) clearTimeout(leave);
+  leave = null;
+}
+
+/** You touched the closing message, so it stays until you close it. */
+export function keepAssistant(): void {
+  if (!isOver(getAssistant()?.phase ?? 'thinking')) return;
+  stay();
+  patchAssistant({ leaving: false });
+}
+
+/** Fades the closing message, then takes it away. */
+export function closeAssistant(): void {
+  if (!getAssistant()) return;
+  stay();
+  patchAssistant({ leaving: true });
+  leave = setTimeout(stopAssistant, LEAVING_MS);
 }
 
 async function carryOut(goal: string, talk: Talk): Promise<Ending> {
@@ -82,7 +114,7 @@ async function openPlace(id: string, name: string, talk: Talk): Promise<Ending> 
 
 function talkFor(id: number): Talk {
   const stopped = () => current !== id;
-  const stay = () => {
+  const unlessStopped = () => {
     if (stopped()) throw new Stopped();
   };
   /** Until you press Continue. */
@@ -91,7 +123,7 @@ function talkFor(id: number): Talk {
       goOn = resolve;
     });
     goOn = null;
-    stay();
+    unlessStopped();
   };
   return {
     stopped,
@@ -99,26 +131,26 @@ function talkFor(id: number): Talk {
       if (!stopped() && !held) patchAssistant({ phase: 'acting', line });
     },
     checkpoint: async () => {
-      stay();
+      unlessStopped();
       if (!held) return;
       const before = valuesNow();
       await wait();
       throw new LookAgain(changedSince(before));
     },
     ask: async (line, choices = []) => {
-      stay();
+      unlessStopped();
       patchAssistant({ phase: 'asking', line, choices, low: false });
       haptic('selection');
       const text = await new Promise<string>((resolve) => {
         answered = resolve;
       });
       answered = null;
-      stay();
+      unlessStopped();
       patchAssistant({ phase: 'thinking', line: 'Thanks. Going on', choices: [] });
       return text;
     },
     handOver: async (button) => {
-      stay();
+      unlessStopped();
       patchAssistant({
         phase: 'yours',
         line: `"${button}" is yours to press. Press it if that is what you want, then Continue.`,
@@ -151,7 +183,8 @@ export function answerAssistant(text: string): void {
 /** Ends whatever is running, and takes the bar away. What was saved stays. */
 export function stopAssistant(): void {
   const state = getAssistant();
-  if (state && state.phase !== 'done' && state.phase !== 'stuck')
+  stay();
+  if (state && !isOver(state.phase))
     remember(state.goal, 'They stopped it before it was finished.');
   current += 1;
   held = false;

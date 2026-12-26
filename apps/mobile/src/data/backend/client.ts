@@ -1,3 +1,4 @@
+import { countKept } from '../kept';
 import { getBackendConfig, subscribeBackendConfig } from './config';
 
 /**
@@ -96,12 +97,28 @@ function message(status: number, code: string, fallback: string): string {
   return fallback || `The backend answered with an error (HTTP ${status}).`;
 }
 
-export async function api<T>(
+/** Calls that keep nothing, though they aren't a GET. A change of the settings counts where it is made. */
+const KEEPS_NOTHING =
+  /^\/v1\/(assistant\/step|ai\/(ask|try|plan\/start)|fx\/refresh|settings$)|\/preview$/;
+
+interface ApiOptions {
+  timeoutMs?: number;
+  url?: string;
+  token?: string;
+  acceptStatus?: number[];
+}
+
+export function api<T>(
   method: string,
   path: string,
   body?: unknown,
-  opts: { timeoutMs?: number; url?: string; token?: string; acceptStatus?: number[] } = {},
+  opts: ApiOptions = {},
 ): Promise<T> {
+  const answer = call<T>(method, path, body, opts);
+  return method === 'GET' || KEEPS_NOTHING.test(path) ? answer : countKept(answer);
+}
+
+async function call<T>(method: string, path: string, body: unknown, opts: ApiOptions): Promise<T> {
   watchConfig();
   const cfg = getBackendConfig();
   const base = (opts.url ?? cfg.url).replace(/\/+$/, '');

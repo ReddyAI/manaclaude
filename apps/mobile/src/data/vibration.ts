@@ -7,6 +7,7 @@ import {
   VIBRATION_STYLES,
   type VibrationChoice,
 } from '../design/vibrations';
+import { noteKept } from './kept';
 
 /**
  * Which vibrations you picked, on this phone only: another one has another
@@ -36,6 +37,7 @@ export async function loadVibration(): Promise<void> {
 /** Uses it from now on. */
 export function pickVibration(next: VibrationChoice): void {
   set(next);
+  noteKept();
   // Without storage it lasts until the app is closed.
   AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
 }

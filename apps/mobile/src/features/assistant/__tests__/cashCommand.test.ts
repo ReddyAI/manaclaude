@@ -1,5 +1,6 @@
 import { createSampleData } from '@manaclaude/shared/sample';
 import {
+  asMeant,
   categoryNamed,
   isCashCommand,
   isQuestion,
@@ -354,8 +355,46 @@ describe('what is left to the AI', () => {
     'cash 20 for lunch',
     'spent 12 dollars and 50 cents on lunch',
     'add 20 for tea and snacks',
+    'add a $12 lunch',
+    'log an 8 dollar coffee',
   ])('but not %s', (text) => {
     expect(isCashCommand(text)).toBe(true);
+  });
+});
+
+describe('"add" that was heard as something else', () => {
+  it.each([
+    ['at 12 for lunch', 'add 12 for lunch'],
+    ['At $12 for lunch', 'Add $12 for lunch'],
+    ['ad twelve dollars for lunch', 'add twelve dollars for lunch'],
+    ['Had $12 for lunch', 'Add $12 for lunch'],
+    ['edit $5 coffee', 'add $5 coffee'],
+    ['And 20 at Kroger', 'Add 20 at Kroger'],
+    ['a $12 lunch', 'add $12 lunch'],
+    ['okay, at 12 dollars for lunch', 'okay, add 12 dollars for lunch'],
+  ])('%s', (said, meant) => {
+    expect(asMeant(said)).toBe(meant);
+    expect(isCashCommand(meant)).toBe(true);
+  });
+
+  it.each([
+    'At 12 I had lunch for $15',
+    'At 12, lunch for 15',
+    'at 12:30 lunch at Chipotle',
+    'at 3 pm remind me',
+    'had $50 left',
+    'had 2 coffees for 9',
+    'at Shell for $20',
+    'edit my last purchase',
+    'edit $12 lunch to $15',
+    'a coffee for $4',
+    'add $12 for lunch',
+  ])('but not in: %s', (said) => {
+    expect(asMeant(said)).toBe(said);
+  });
+
+  it('reads what is left the usual way', () => {
+    expect(parts('add a $12 lunch')).toMatchObject({ amount: '12', name: 'Lunch' });
   });
 });
 

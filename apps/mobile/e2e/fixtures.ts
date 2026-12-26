@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { test as base, expect, type Page } from '@playwright/test';
 import type { FinanceDataset } from '@manaclaude/shared';
 
@@ -143,6 +144,17 @@ export async function open(page: Page, route: string, screenTestId: string): Pro
   await expect(page.getByTestId(screenTestId).first()).toBeVisible();
   // Let the store take the answer before the test reads the screen.
   await page.waitForTimeout(300);
+}
+
+/**
+ * Keeps a picture of the window as it is now, to look at a new screen. GitHub
+ * keeps them with the run ("passbook-pictures").
+ */
+export async function picture(page: Page, name: string): Promise<void> {
+  const dir = process.env.E2E_PICTURES_DIR;
+  if (!dir) return;
+  const width = page.viewportSize()?.width ?? 0;
+  await page.screenshot({ path: path.join(dir, `${name}-${width}.png`) });
 }
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;

@@ -6,13 +6,15 @@ import {
   type AssistantStepResponse,
 } from '@manaclaude/shared';
 import { api, BackendError, errorText } from '../../data/backend/client';
+import { keptInTheEnd, keptSoFar } from '../../data/kept';
 import { controlAt } from '../../design/reach';
 import { AI_TOO_SLOW, aiWaitMs } from '../ask/askApi';
+import { endOf, isNo } from './ended';
 import { act, settle, type Step } from './hands';
 import { remembered } from './memory';
 import { samePage, type Page } from './page';
 import { PLACES } from './places';
-import { done, stuck, unlessTouched, type Ending, type Talk } from './talk';
+import { stuck, unlessTouched, type Ending, type Talk } from './talk';
 
 /**
  * The AI looks at the page as text, says what to press, and looks again. What
@@ -80,14 +82,14 @@ const LEADS: readonly Step['do'][] = ['tap', 'enter', 'open', 'back'];
 /**
  * Does what the AI answered, up to the first thing that moves the page on or
  * can't be done. Hands back the page as it was when the last step should have
- * changed it.
+ * changed it, or 'yours' after a button that was left to you.
  */
 async function carryOut(
   steps: readonly AssistantStep[],
   page: Page,
   log: string[],
   talk: Talk,
-): Promise<Page | undefined> {
+): Promise<Page | 'yours' | undefined> {
   for (const [i, raw] of steps.entries()) {
     const step = toStep(raw);
     if (!step) return undefined;
@@ -103,7 +105,7 @@ async function carryOut(
     if (outcome.yours) {
       await talk.handOver(outcome.yours);
       log.push(`They were asked to press "${outcome.yours}" themselves, and said to go on.`);
-      return undefined;
+      return 'yours';
     }
     if (!outcome.ok) return undefined;
     const was = LEADS.includes(step.do) ? page : undefined;
@@ -117,6 +119,11 @@ async function carryOut(
 export async function workWithAi(goal: string, talk: Talk): Promise<Ending> {
   const log: string[] = [];
   const before = remembered();
+  const start = keptSoFar();
+  /** You were handed a button, or called something off. What the AI says then counts. */
+  let yours = false;
+  /** It was told that nothing was saved. */
+  let again = false;
   let seen: Page | undefined;
   let same = 0;
   /** The page a press was made on, until it is seen what that did. */
@@ -151,15 +158,26 @@ export async function workWithAi(goal: string, talk: Talk): Promise<Ending> {
         return;
       }
       await talk.checkpoint();
-      if (reply.status === 'done') ended = done(reply.say);
-      else if (reply.status === 'stuck') ended = stuck(reply.say);
+      if (reply.status === 'done') {
+        const kept = await keptInTheEnd(start);
+        await talk.checkpoint();
+        const end = endOf({ goal, say: reply.say, kept, yours, again });
+        if (typeof end === 'string') {
+          log.push(end);
+          again = true;
+          seen = undefined;
+        } else ended = end;
+      } else if (reply.status === 'stuck') ended = stuck(reply.say);
       else if (reply.status === 'ask') {
         const answer = await talk.ask(reply.say, reply.choices);
         log.push(`You asked: ${reply.say}`, `They answered: ${answer}`);
+        if (isNo(answer)) yours = true;
         seen = undefined;
       } else {
         if (reply.say) talk.say(reply.say);
-        pressed = await carryOut(reply.steps, page, log, talk);
+        const was = await carryOut(reply.steps, page, log, talk);
+        if (was === 'yours') yours = true;
+        else pressed = was;
       }
     };
     await unlessTouched(look, (changes) => {

@@ -24,6 +24,7 @@ export * from './sharing/choices';
 export * from './investments/lots';
 export * from './import';
 export * from './api';
+export * from './ai/assistant';
 export * from './ai/names';
 export * from './orders/match';
 export * from './investments/gains';

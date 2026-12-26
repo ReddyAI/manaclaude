@@ -8,7 +8,7 @@ import {
   type Id,
   type LocalDate,
 } from '@manaclaude/shared';
-import { AMOUNT_FIRST, GOT_MONEY, HAD_FOR, SEVERAL, takeAmount } from './amount';
+import { AMOUNT_FIRST, GOT_MONEY, HAD_FOR, heardAdd, SEVERAL, takeAmount } from './amount';
 import { Said } from './said';
 
 /**
@@ -100,7 +100,7 @@ const INCOME =
   /\b(received|earned|income|refund(?:ed)?|gave me|paid me|pays me|got (?:some )?(?:money|cash)|got (?:\w+ ){0,2}?(?:pay ?check|salary|bonus|wages|stipend|cash ?back|gift of))\b/i;
 
 /** Said before what is meant: "okay, can you please". */
-const LEAD =
+export const LEAD =
   /^(?:(?:ok(?:ay)?|so|well|hey|um+|uh+|yes|yeah|please|now|and|just|passbook|(?:can|could|would|will) you|i (?:want|need|would like) (?:you )?to|i'd like (?:you )?to|let's)\b[\s,]*)+/i;
 /** "Can you add $20 for lunch?" asks for something to be done, and dictation gives it a question mark. */
 const ASKED_NICELY =
@@ -108,6 +108,16 @@ const ASKED_NICELY =
 
 export const isQuestion = (text: string): boolean =>
   !ASKED_NICELY.test(text.trim()) && QUESTION.test(text.trim());
+
+/** Said before the request itself, and no part of what was heard wrong. */
+const BEFORE =
+  /^(?:(?:ok(?:ay)?|so|well|hey|um+|uh+|yes|yeah|please|now|just|passbook|(?:can|could) you)\b[\s,]*)+/i;
+
+/** What you said, where a phone writes "at $12 for lunch" for "add $12 for lunch". */
+export function asMeant(text: string): string {
+  const before = BEFORE.exec(text)?.[0] ?? '';
+  return before + heardAdd(text.slice(before.length));
+}
 
 /** Ways to pay that the bank or the app itself reports. */
 const NOT_CASH =

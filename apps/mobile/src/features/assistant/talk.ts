@@ -15,9 +15,12 @@ export interface Talk {
 }
 
 /** How a request ended. Null when there is nothing left to say. */
-export type Ending = { phase: 'done' | 'stuck'; line: string } | null;
+export type Ending = { phase: 'done' | 'told' | 'stuck'; line: string } | null;
 
+/** Something was saved. */
 export const done = (line: string): Ending => ({ phase: 'done', line });
+/** Nothing was, and that is fine: an answer, or something you called off. */
+export const told = (line: string): Ending => ({ phase: 'told', line });
 export const stuck = (line: string): Ending => ({ phase: 'stuck', line });
 
 /** The app was yours for a moment, so what was read before may no longer be there. */

@@ -80,9 +80,9 @@ const bare = (source: string) => source.replace(/\((?!\?)/g, '(?:');
 const MONEY_SAID = `(?:${bare(SIGNED)}|${bare(NAMED)})`;
 const ABOUT = '(?:(?:of|about|around|like|only|just|almost|nearly|another)\\s+)*';
 
-/** The sentence starts with an amount: "$20 groceries", "add 15 for lunch", "expense 35 haircut". */
+/** The sentence starts with an amount: "$20 groceries", "add 15 for lunch", "add a $12 lunch", "expense 35 haircut". */
 export const AMOUNT_FIRST = pattern(
-  `^(?:(?:add|log|record|enter|cash|(?:new\\s+)?(?:expense|income))\\s*[:.,]?\\s+${ABOUT})?(?:${MONEY_SAID}|(?:${bare(PAIR)}|${NUMBER})${STOP}|${DIGITS}k?\\b)`,
+  `^(?:(?:add|log|record|enter|cash|(?:new\\s+)?(?:expense|income))\\s*[:.,]?\\s+${ABOUT}(?:an?\\s+(?=${MONEY_SAID}))?)?(?:${MONEY_SAID}|(?:${bare(PAIR)}|${NUMBER})${STOP}|${DIGITS}k?\\b)`,
 );
 /** "$5 for tea and $6 for coffee" is more than one entry. */
 export const SEVERAL = pattern(
@@ -92,6 +92,25 @@ export const SEVERAL = pattern(
 export const HAD_FOR = pattern(
   `\\b(?:had|ate|took|got|grabbed|ordered)\\s+(?!${ABOUT}(?:${MONEY_SAID}|${NUMBER}${STOP})).*?(?:\\b(?:for|was|cost(?:\\s+me)?)\\s+|[,:]\\s*)${ABOUT}${MONEY_SAID}`,
 );
+/** What "add" can turn into when it is said out loud, straight before an amount that is spoken of alone. */
+const HEARD = pattern(
+  `^(at|ad|and|edit|had|an?)\\s+(?=((?:${MONEY_SAID}|${NUMBER}${STOP})(?!\\s*(?:[ap]\\.?m\\b|o'?clock|:\\d)))(.*))`,
+);
+/** An amount further on: "At 12 I had lunch for $15" starts with a time. */
+const ANOTHER = pattern(
+  `${MONEY_SAID}|\\b(?:for|was|cost|spent|paid|gave)\\s+${ABOUT}${NUMBER}${STOP}`,
+);
+
+/** "At $12 for lunch" was "add $12 for lunch" before a phone wrote it down. */
+export function heardAdd(text: string): string {
+  const heard = HEARD.exec(text);
+  if (!heard) return text;
+  const [word, after] = [heard[1]!, heard[3]!];
+  if (ANOTHER.test(after)) return text;
+  if (/^had$/i.test(word) && !/^\s*(?:for|on|at|from)\b/i.test(after)) return text;
+  return `${/^[A-Z]/.test(word) ? 'Add' : 'add'}${text.slice(word.length)}`;
+}
+
 /** "Got $100 from dad" is money that came in, "got 2 coffees" isn't. */
 export const GOT_MONEY = pattern(`\\bgot\\s+(?:paid\\b|(?:${MONEY_SAID}|${NUMBER})${STOP})`);
 

@@ -5,8 +5,10 @@ import type {
   AssistantStepRequest,
   AssistantStepResponse,
 } from '@manaclaude/shared';
+import { NOTHING_SAVED } from '@manaclaude/shared';
 import { fakeBackend, json } from '../../../data/backend/__tests__/helpers';
 import { setBackendConfigForTests } from '../../../data/backend/config';
+import { countKept, noteKept } from '../../../data/kept';
 import { BottomSheet } from '../../../design/components/BottomSheet';
 import { Button } from '../../../design/components/Button';
 import { SegmentedControl, Switch, TextField } from '../../../design/components/Controls';
@@ -66,7 +68,13 @@ function Demo() {
       />
       <Switch value={on} onValueChange={setOn} accessibilityLabel="Carry over" />
       <Button label="More" variant="secondary" onPress={() => setOpen(true)} />
-      <Button label="Save" onPress={() => setSaved(amount)} />
+      <Button
+        label="Save"
+        onPress={() => {
+          setSaved(amount);
+          noteKept();
+        }}
+      />
       <Button label="Delete budget" variant="danger" onPress={removed} testID="delete" />
       <TextField label="Card number" value={token} onChangeText={setToken} secret testID="card" />
       <Private>
@@ -205,7 +213,9 @@ it('leaves deleting to you, and goes on when you say so', async () => {
   await fireEvent.press(screen.getByTestId('delete'));
   expect(removed).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByTestId('assistant-continue'));
-  await until('done');
+  // Nothing was saved that the app knows of, and after your own press the AI's word counts.
+  expect(await until('told')).toBe('It is gone.');
+  expect(asked()).toHaveLength(2);
   expect(asked()[1]!.log).toEqual([
     '"Delete budget" is theirs to press.',
     'They were asked to press "Delete budget" themselves, and said to go on.',
@@ -217,7 +227,7 @@ it("never reads back a card's number, and still types one in", async () => {
     status: 'done',
     say: 'Done.',
   });
-  await tell('The card number is 6035 1111', 'done');
+  await tell('Show the card number 6035 1111', 'told');
   expect(screen.getByTestId('card').props.value).toBe('6035 1111');
   expect(asked()[1]!.page.text).toContain('field "Card number" = "(hidden)"');
   expect(asked()[1]!.log).toEqual(['Typed "6035 1111" into "Card number".']);
@@ -228,30 +238,28 @@ it('asks you, and hands your answer on', async () => {
     { status: 'ask', say: 'How much?', choices: ['$200', '$300'] },
     { status: 'done', say: 'Fine.' },
   );
-  expect(await tell('Change the budget', 'asking')).toBe('How much?');
+  expect(await tell('Compare my budgets', 'asking')).toBe('How much?');
   expect(screen.getByText('$200')).toBeTruthy();
-  await reply('$280', 'done');
+  await reply('$280', 'told');
   expect(asked()[1]!.log).toEqual(['You asked: How much?', 'They answered: $280']);
 });
 
 it('remembers what you asked before and how it ended', async () => {
-  answering({ status: 'done', say: 'The budget is $300 now.' }, { status: 'done', say: 'Done.' });
-  await tell('Set the budget to $300', 'done');
-  await tell('Make that 350', 'done');
+  answering({ status: 'done', say: 'It is $250.' }, { status: 'done', say: 'Done.' });
+  await tell('What is my budget?', 'told');
+  await tell('And for May?', 'told');
   expect(asked()[0]!.before).toEqual([]);
-  expect(asked()[1]!.before).toEqual([
-    { goal: 'Set the budget to $300', ended: 'The budget is $300 now.' },
-  ]);
+  expect(asked()[1]!.before).toEqual([{ goal: 'What is my budget?', ended: 'It is $250.' }]);
   void tell('Wait', 'asking').catch(() => {});
   await act(() => stopAssistant());
-  await tell('Go on', 'done');
+  await tell('Compare the rest', 'told');
   expect(asked().at(-1)!.before!.at(-1)).toEqual({
     goal: 'Wait',
     ended: 'They stopped it before it was finished.',
   });
   // Another backend is another set of books.
   await act(() => setBackendConfigForTests({ url: 'https://other.test', token: 'demo-token' }));
-  await tell('Go on', 'done');
+  await tell('Compare the rest', 'told');
   expect(asked().at(-1)!.before).toEqual([]);
 });
 
@@ -269,7 +277,7 @@ it('works dates, choices and switches, and reads a sheet by itself', async () =>
     { steps: [{ do: 'back', on: null, text: null }] },
     { status: 'done', say: 'Done.' },
   );
-  await tell('Try everything', 'done');
+  await tell('Show everything', 'told');
   const [, second, third] = asked();
   // The sheet opened, so what came after it was left out.
   expect(second!.page).toMatchObject({ title: 'More about it', sheet: true });
@@ -299,20 +307,20 @@ it('opens pages', async () => {
     { say: 'Opening', steps: [{ do: 'open', on: null, text: 'recurring' }] },
     { status: 'done', say: 'Done.' },
   );
-  await tell('Cancel my gym bill', 'done');
+  await tell('Show my gym bill', 'told');
   expect(goToScreen).toHaveBeenCalledWith('/recurring');
 });
 
 it('tells the AI what you changed yourself while it waited', async () => {
   answering({ steps: [{ do: 'wait', on: null, text: null }] }, { status: 'done', say: 'Done.' });
-  void tell('Set it to $300', 'done').catch(() => {});
+  void tell('Show it for $300', 'told').catch(() => {});
   await waitFor(() => screen.getByTestId('assistant-shield'), { interval: 1 });
   await fireEvent(screen.getByTestId('assistant-shield'), 'pressIn');
   await until('paused');
   await act(() => new Promise<void>((r) => setTimeout(r, 30)));
   await fireEvent.changeText(screen.getByTestId('amount'), '320');
   await fireEvent.press(screen.getByTestId('assistant-continue'));
-  await until('done');
+  await until('told');
   expect(asked().at(-1)!.log).toEqual(
     expect.arrayContaining(['They changed "Amount" from "250" to "320" themselves. Keep that.']),
   );
@@ -333,6 +341,72 @@ it.each([
 ])('explains a %i from the backend', async (status, error, words) => {
   backend = fakeBackend({ [STEP]: () => json(status, { error, message: 'No key is set.' }) });
   expect(await tell('Set the budget to $300', 'stuck')).toContain(words);
+});
+
+describe('an AI that says it is done with nothing saved', () => {
+  it('is told so and looks once more, and may still finish', async () => {
+    answering(
+      (r) => ({ steps: [type(r, 'Amount', '300')] }),
+      { status: 'done', say: 'Added.' },
+      (r) => ({ steps: [tap(r, 'Save')] }),
+      { status: 'done', say: 'The budget is $300 now.' },
+    );
+    expect(await tell('Set the budget to $300', 'done')).toBe('The budget is $300 now.');
+    expect(asked()[2]!.log.at(-1)).toBe(NOTHING_SAVED);
+    expect(screen.getByText('Saved: 300')).toBeTruthy();
+  });
+
+  it('is not believed the second time', async () => {
+    answering({ status: 'done', say: 'Added $12 for lunch' });
+    expect(await tell('Set the budget to $300', 'stuck')).toBe(
+      'Nothing was saved. The AI said: "Added $12 for lunch"',
+    );
+    expect(asked()).toHaveLength(2);
+    // The answer alone can speak of a change too.
+    expect(await tell('Lunch budget please', 'stuck')).toContain('Nothing was saved.');
+  });
+
+  it('may answer a question, or show something', async () => {
+    answering({ status: 'done', say: 'You added 3 this week.' });
+    for (const goal of [
+      'How many did I add this week?',
+      'can you please show me what I added',
+      'Compare March and April',
+    ])
+      expect(await tell(goal, 'told')).toBe('You added 3 this week.');
+    expect(asked()).toHaveLength(3);
+  });
+
+  it('says that nothing was saved when that could matter', async () => {
+    answering({ status: 'done', say: 'That is the budget page' });
+    expect(await tell('Groceries for May', 'told')).toBe(
+      'That is the budget page. Nothing was saved.',
+    );
+  });
+
+  it('is believed after you said no', async () => {
+    answering(
+      { status: 'ask', say: 'Change it for later months too?' },
+      { status: 'done', say: 'I left the budget as it was.' },
+    );
+    await tell('Set the budget to $300', 'asking');
+    expect(await reply("No, don't", 'told')).toBe('I left the budget as it was.');
+  });
+
+  it('waits for a change that is still on its way', async () => {
+    const send = (arrives: boolean) =>
+      void countKept(new Promise((yes, no) => setTimeout(arrives ? yes : no, 60))).catch(() => {});
+    const saying =
+      (arrives: boolean): Answer =>
+      () => {
+        send(arrives);
+        return { status: 'done', say: 'Done.' };
+      };
+    answering(saying(true));
+    expect(await tell('Set the budget to $300', 'done')).toBe('Done.');
+    answering(saying(false));
+    expect(await tell('Set the budget to $300', 'stuck')).toContain('Nothing was saved.');
+  });
 });
 
 it('says what works without a backend', async () => {
@@ -370,6 +444,6 @@ it('gives a page that is slow to open time to show', async () => {
     look({ steps: [{ do: 'open', on: null, text: 'rules' }] }),
     look({ status: 'done', say: 'There.' }),
   );
-  await tell('Walk through the pages', 'done');
+  await tell('Show me the pages', 'told');
   expect(seen).toEqual(['First', 'Second', 'Third']);
 });
