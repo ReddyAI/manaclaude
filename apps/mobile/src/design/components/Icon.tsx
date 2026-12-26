@@ -62,6 +62,7 @@ import Link2 from 'lucide-react-native/icons/link-2';
 import List from 'lucide-react-native/icons/list';
 import Lock from 'lucide-react-native/icons/lock';
 import Merge from 'lucide-react-native/icons/merge';
+import Mic from 'lucide-react-native/icons/mic';
 import Minus from 'lucide-react-native/icons/minus';
 import Monitor from 'lucide-react-native/icons/monitor';
 import Moon from 'lucide-react-native/icons/moon';
@@ -92,6 +93,7 @@ import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
 import Smartphone from 'lucide-react-native/icons/smartphone';
 import Sparkles from 'lucide-react-native/icons/sparkles';
 import Split from 'lucide-react-native/icons/split';
+import Square from 'lucide-react-native/icons/square';
 import Sun from 'lucide-react-native/icons/sun';
 import Tag from 'lucide-react-native/icons/tag';
 import Ticket from 'lucide-react-native/icons/ticket';
@@ -160,6 +162,7 @@ const UI_ICONS = {
   list: List,
   lock: Lock,
   merge: Merge,
+  mic: Mic,
   minus: Minus,
   monitor: Monitor,
   moon: Moon,
@@ -176,6 +179,7 @@ const UI_ICONS = {
   'sliders-horizontal': SlidersHorizontal,
   smartphone: Smartphone,
   split: Split,
+  square: Square,
   sun: Sun,
   ticket: Ticket,
   trash: Trash,

@@ -3,7 +3,7 @@ import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button, IconButton } from '../../design/components/Button';
 import { ChipRow } from '../../design/components/ChipRow';
-import { Chip, TextField } from '../../design/components/Controls';
+import { Chip } from '../../design/components/Controls';
 import { VStack } from '../../design/components/Layout';
 import { Unread } from '../../design/components/Private';
 import { SheetActions } from '../../design/components/SheetActions';
@@ -13,6 +13,8 @@ import { useSettings } from '../../data/settingsStore';
 import { goToScreen } from '../../navigation/navigate';
 import { setPendingQuestion } from '../ask/pending';
 import { AskClaude } from '../assistants/AskClaude';
+import { SpokenField } from '../speech/SpokenField';
+import { stopSpeaking } from '../speech/speaking';
 import { startAssistant } from './assistant';
 import { AssistantLayer } from './AssistantLayer';
 import { isQuestion } from './cashCommand';
@@ -40,14 +42,17 @@ export function AssistantButton() {
   );
 }
 
-/** One line of text, and two things to do with it: have it done, or have it answered. */
+/** What you type or say, and two things to do with it: have it done, or have it answered. */
 function AssistantSheet() {
   const open = useComposer();
   const live = isBackendReady(useBackendConfig());
   const { aiEnabled } = useSettings();
   const [text, setText] = useState('');
   const said = text.trim();
-  const close = () => setComposer(false);
+  const close = () => {
+    stopSpeaking();
+    setComposer(false);
+  };
   const tell = () => {
     if (!said) return;
     close();
@@ -95,7 +100,7 @@ function AssistantSheet() {
       testID="assistant-sheet"
     >
       <VStack gap="md">
-        <TextField
+        <SpokenField
           accessibilityLabel="What to do or answer"
           placeholder="Add $45 at Shell for gas yesterday"
           value={text}
@@ -103,8 +108,11 @@ function AssistantSheet() {
           onSubmitEditing={live && isQuestion(said) ? ask : tell}
           maxLength={LONGEST}
           autoFocus
+          multiline
           returnKeyType="go"
           submitBehavior="submit"
+          // The browser's own way to say that Enter sends it.
+          blurOnSubmit
           testID="assistant-text"
         />
         {said ? null : (
@@ -113,7 +121,10 @@ function AssistantSheet() {
               <Chip
                 key={e}
                 label={e}
-                onPress={() => setText(e)}
+                onPress={() => {
+                  stopSpeaking();
+                  setText(e);
+                }}
                 testID={`assistant-example-${i}`}
               />
             ))}

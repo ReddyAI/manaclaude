@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Button, IconButton } from '../../design/components/Button';
 import { ChipRow } from '../../design/components/ChipRow';
-import { Chip, TextField } from '../../design/components/Controls';
+import { Chip } from '../../design/components/Controls';
 import { Banner } from '../../design/components/Decor';
 import { VStack } from '../../design/components/Layout';
 import { Screen } from '../../design/components/Screen';
@@ -10,6 +10,9 @@ import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
 import { AskClaude } from '../assistants/AskClaude';
 import { NeedsBackend } from '../backend/NeedsBackend';
+import { canSpeak } from '../speech/recognizer';
+import { SpokenField } from '../speech/SpokenField';
+import { stopSpeaking } from '../speech/speaking';
 import { isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import {
@@ -159,7 +162,7 @@ export function AskScreen() {
       ) : null}
       <Section padded>
         <VStack gap="md">
-          <TextField
+          <SpokenField
             label="Your question"
             value={question}
             onChangeText={setQuestion}
@@ -177,7 +180,10 @@ export function AskScreen() {
                 <Chip
                   key={e}
                   label={e}
-                  onPress={() => setQuestion(e)}
+                  onPress={() => {
+                    stopSpeaking();
+                    setQuestion(e);
+                  }}
                   testID={`ask-example-${i}`}
                 />
               ))}
@@ -260,6 +266,12 @@ export function AskScreen() {
             gets what you asked for and the text of each page it opens to do it, names and amounts
             included. Adding cash and opening a page are done without it.
           </Text>
+          {canSpeak() ? (
+            <Text variant="caption" tone="muted">
+              When you speak, this device writes down the words by itself. The sound isn&apos;t kept
+              and goes nowhere, and the words go only where typed ones would.
+            </Text>
+          ) : null}
           {summary ? (
             <VStack gap="xxs">
               <Text variant="label" testID="ask-status">

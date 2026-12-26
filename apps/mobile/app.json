@@ -53,7 +53,6 @@
         "expo-camera",
         {
           "cameraPermission": "Passbook uses the camera to photograph receipts and to scan gift card and membership barcodes.",
-          "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
@@ -67,6 +66,18 @@
       ],
       "expo-secure-store",
       "expo-web-browser",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Passbook listens when you tap the microphone, and your device turns what you say into text by itself.",
+          "speechRecognitionPermission": "Passbook lets your device turn what you say into text, without the internet.",
+          "androidSpeechServicePackages": [
+            "com.google.android.as",
+            "com.google.android.tts",
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ],
       [
         "expo-build-properties",
         {

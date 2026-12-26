@@ -2037,6 +2037,28 @@ Sankar pays for ChatGPT and for Claude, and doesn't want to pay for an API on to
 
 ### What waits
 
-- The release of the backend, now with the ChatGPT link and the new tools. It still needs the repository to be public.
+- The release of the backend, now with the ChatGPT link and the new tools. Sankar made the repository public on 2026-12-26, so the release can wait for an approval on GitHub.
 - Sankar's first real link of a ChatGPT plan. Everything here ran against a stand-in, because there is no ChatGPT account to sign in with from the build computer.
-- Speaking in place of typing, asked for on 2026-12-26 and not started: a microphone button in "Ask or tell", on the Ask page and where the assistant asks something. The phone itself turns the speech into text, without the internet (`expo-speech-recognition` has a version for SDK 58 and can ask for on-device recognition only). Whether the phone has an offline model for the language shows only on the phone, and the online service is used only after asking.
+
+## 2026-12-26: Speaking in place of typing
+
+Sankar would rather speak to the AI than type, and asked for the phone's own speech recognition, without the internet, because a service on the internet takes too long.
+
+### What there is
+
+- A microphone button in "Ask or tell", on the Ask page and where the assistant asks something (`features/speech/SpokenField.tsx`). The words appear while they are said, after what was typed already, and can be changed. Nothing is sent until "Do it" or "Ask" is pressed. Listening ends with a tap or after three seconds without a new word.
+- On the phone it is Android's recognition with the offline pack (`features/speech/recognizer.ts`, with the `expo-speech-recognition` package). No sound and no words leave the phone for it. It needs Android 13. When the pack for the language isn't there, the button offers to have the phone download it.
+- In a browser it is there where the browser can do it on the computer itself: Chrome and Edge from version 139, Firefox from 160. Other browsers would send the voice to a server, so they get no button.
+- The assistant understands prices the way they are said. "Twelve." answers "How much was it?", "two fifty rupees" are 250, and for "twelve fifty" it asks whether that was 12.50 or 1250.
+
+### Defaults picked
+
+- Phones differ in which way of listening works. The app first records and passes the sound on, which has no beep and goes on through a pause. When that fails or gives no words, it lets the phone's recognizer do all of it. The way that gave words is remembered on the phone.
+- When the phone names no offline recognizer of its own, Google's are asked, and only one that says it has the pack is used.
+- The names of your accounts, people and usual shops are given to the phone's own recognizer to expect. They go nowhere else.
+- English is used when there is no pack for the phone's language.
+
+### What waits
+
+- The first try on Sankar's phone. The tests play the part of the recognizer, so nothing here has heard a real voice. When it fails on the phone, the message under the box has Android's code for the reason.
+- Recognition over the internet when there is no offline pack. Sankar will say after trying the offline one whether that is wanted.

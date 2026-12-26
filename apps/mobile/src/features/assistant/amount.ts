@@ -55,7 +55,11 @@ const SCALES = new Map([
 /** "45", "1,250.75", ".50" */
 const DIGITS = '(?:(?:\\d[\\d,]*)?\\.\\d+|\\d[\\d,]*)';
 const ONE = ONES.join('|');
-const COUNT = `(?:${DIGITS}|\\b(?:(?:${TENS.join('|')})(?:[ -](?:${ONE}))?|${TEENS.join('|')}|${ONE})\\b)`;
+/** Ten to ninety-nine. */
+const TWO_DIGITS = `(?:(?:${TENS.join('|')})(?:[ -](?:${ONE}))?|${TEENS.join('|')})`;
+const COUNT = `(?:${DIGITS}|\\b(?:${TWO_DIGITS}|${ONE})\\b)`;
+/** "Two fifty", the way it is said out loud. */
+const PAIR = `(${TWO_DIGITS}|${ONE}) (${TWO_DIGITS})\\b`;
 const SCALE = '(?:\\s*(?:hundred|thousands?|k|la(?:kh|c)s?|million|cr(?:ores?)?)\\b)';
 /** "2k", "a hundred", "1 lakh 20 thousand", "two hundred and fifty" */
 const SCALED = `(?:${COUNT}|\\ban?)${SCALE}+(?:\\s+(?:and\\s+)?${COUNT}${SCALE}*)*`;
@@ -78,7 +82,7 @@ const ABOUT = '(?:(?:of|about|around|like|only|just|almost|nearly|another)\\s+)*
 
 /** The sentence starts with an amount: "$20 groceries", "add 15 for lunch", "expense 35 haircut". */
 export const AMOUNT_FIRST = pattern(
-  `^(?:(?:add|log|record|enter|cash|(?:new\\s+)?(?:expense|income))\\s*:?\\s+${ABOUT})?(?:${MONEY_SAID}|${NUMBER}${STOP}|${DIGITS}k?\\b)`,
+  `^(?:(?:add|log|record|enter|cash|(?:new\\s+)?(?:expense|income))\\s*[:.,]?\\s+${ABOUT})?(?:${MONEY_SAID}|(?:${bare(PAIR)}|${NUMBER})${STOP}|${DIGITS}k?\\b)`,
 );
 /** "$5 for tea and $6 for coffee" is more than one entry. */
 export const SEVERAL = pattern(
@@ -123,7 +127,18 @@ export interface Amount {
   currency: CurrencyCode | null;
 }
 
+/** "Two fifty rupees" are 250. "Two twenty dollar notes" are two notes. */
+const HUNDREDS = new RegExp(`\\b${PAIR}(?= (?:dollars|bucks|rupees|rs|euros|pounds)\\b)`, 'gi');
+/** Nothing but a number: "Twelve.", "it was about forty five". */
+const ALONE = pattern(
+  `^\\s*(?:(?:it|that)(?:'s| was| is| cost)(?: me)? )?${ABOUT}(${NUMBER})[.\\s]*$`,
+);
+
 export function takeAmount(said: Said): Amount {
+  said.text = said.text.replace(
+    HUNDREDS,
+    (_said, hundreds: string, rest: string) => `${valueOf(hundreds)}${valueOf(rest)}`,
+  );
   const signed = pattern(SIGNED).exec(said.text);
   const named = pattern(NAMED).exec(said.text);
   if (signed && (!named || signed.index < named.index)) {
@@ -146,6 +161,10 @@ export function takeAmount(said: Said): Amount {
       currency: cents[2]!.toLowerCase() === 'paise' ? 'INR' : 'USD',
     };
   amount ??= takeOnly(said);
+  if (!amount) {
+    const alone = said.take(ALONE);
+    if (alone) amount = typed(alone[1]!);
+  }
   const inWhat = amount && said.take(pattern(`\\bin\\s+(${WORD})\\b`))?.[1];
   return { amount, currency: inWhat ? currencyOf(inWhat) : null };
 }
@@ -170,4 +189,17 @@ function takeOnly(said: Said): string | null {
     /^\s+\p{L}+s\b/iu.test(said.text.slice(n.index + n[0].length));
   const left = numbers.length === 1 ? numbers : numbers.filter((n) => !counted(n));
   return left.length === 1 ? typed(said.cut(left[0]!)![1]!) : null;
+}
+
+/** "4 50" as well, and "12:50", which is how a phone may write it down. Not "at 6 30" or "6:30 pm". */
+const EITHER = pattern(
+  `(?<![\\w.,:-]|\\b(?:at|around|by) )(\\d{1,2}|${TWO_DIGITS}|${ONE})[ :](\\d\\d|${TWO_DIGITS})(?![\\w:]|[.,]\\d|\\s*[ap]\\.?m\\b)`,
+);
+
+/** "Twelve fifty" is 12.50 to one and 1250 to another. Both, to ask which. */
+export function takeEither(said: Said): [string, string] | null {
+  const pair = said.take(EITHER);
+  if (!pair) return null;
+  const [whole, rest] = [valueOf(pair[1]!), String(valueOf(pair[2]!)).padStart(2, '0')];
+  return [`${whole}.${rest}`, `${whole}${rest}`];
 }

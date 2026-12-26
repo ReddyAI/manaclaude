@@ -145,6 +145,14 @@ describe('a cash entry in words', () => {
     ['spent 1.5 lakh on a bike', '150000', null],
     // Other things that are counted.
     ['spent 5 on 2 pounds of apples', '5', null],
+    // An answer that is the number alone, as a phone writes down a small one.
+    ['Twelve.', '12', null],
+    ['it was about forty five', '45', null],
+    ['a hundred', '100', null],
+    // The way prices are said out loud.
+    ['two fifty rupees for an auto', '250', 'INR'],
+    ['spent six ninety nine dollars on a phone', '699', 'USD'],
+    ['add twelve fifty for coffee', null, null],
     ['got 2 coffees for 9', '9', null],
     ['add 3 tacos 9', '9', null],
     ['spent 3 at a dollar store', '3', null],
