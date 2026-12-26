@@ -53,7 +53,7 @@ jest.mock('react-native-worklets', () => ({
 }));
 
 interface Pan {
-  enabled: { get: () => boolean };
+  enabled: boolean;
   onActivate: (e: { translationX: number }) => void;
   onUpdate: (e: { translationX: number }) => void;
   onDeactivate: (e: { velocityX: number; canceled: boolean }) => void;
@@ -137,7 +137,7 @@ describe('the numbers of a swipe', () => {
 describe('swiping between the tabs', () => {
   it('puts the next page on the window, turns to it and vibrates once', async () => {
     await render(<Tabs />);
-    expect(pan().enabled.get()).toBe(true);
+    expect(pan().enabled).toBe(true);
     await finger(-20, -300);
     expect(screen.getByText('transactions comes')).toBeTruthy();
     expect([state('index'), state('transactions'), state('budgets')]).toEqual([2, 1, 0]);
@@ -180,14 +180,14 @@ describe('swiping between the tabs', () => {
 
   it('is off on the pages that are not in the bar, and where something holds it', async () => {
     const { unmount } = await render(<Tabs first="settings" />);
-    expect(pan().enabled.get()).toBe(false);
+    expect(pan().enabled).toBe(false);
     await unmount();
     await render(<Tabs first="transactions" />);
-    expect(pan().enabled.get()).toBe(true);
+    expect(pan().enabled).toBe(true);
     await act(async () => holder.hold(true));
-    expect(pan().enabled.get()).toBe(false);
+    expect(pan().enabled).toBe(false);
     await act(async () => holder.hold(false));
-    expect(pan().enabled.get()).toBe(true);
+    expect(pan().enabled).toBe(true);
   });
 
   it('has a page built that was not there yet', async () => {

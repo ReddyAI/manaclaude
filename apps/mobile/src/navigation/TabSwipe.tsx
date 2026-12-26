@@ -99,7 +99,8 @@ function SwipeArea({ children }: { children: ReactNode }) {
     return () => watch.forEach((w) => w.remove());
   }, []);
 
-  const on = useSharedValue(false);
+  // Not a shared value: the gesture would miss a change made before it listens.
+  const [on, setOn] = useState(false);
   const width = useSharedValue(screen.width);
   /** The page in front, and the one the finger goes to; -1 for none. */
   const from = useSharedValue(-1);
@@ -133,7 +134,7 @@ function SwipeArea({ children }: { children: ReactNode }) {
       to.set(-1);
       setNear(null);
     };
-    const permit = () => on.set(Boolean(front) && ROW.includes(front!) && !isHeld(front!));
+    const permit = () => setOn(Boolean(front) && ROW.includes(front!) && !isHeld(front!));
     return {
       where,
       width,
