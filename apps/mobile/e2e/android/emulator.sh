@@ -18,12 +18,12 @@ sudo udevadm trigger --name-match=kvm
 sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
 echo no | avdmanager create avd --force -n phone -k "$IMAGE" -d pixel_6 > /dev/null
 
-# Small, because the graphics chip is played by the processor: 360 by 800 dp, as on a phone.
+# As few pixels as go, because the graphics chip is played by the processor: 360 by 800 dp, as on a phone.
 CONFIG="$ANDROID_AVD_HOME/phone.avd/config.ini"
 set_to() { sed -i "/^$1 *=/d" "$CONFIG"; echo "$1=$2" >> "$CONFIG"; }
-set_to hw.lcd.width 540
-set_to hw.lcd.height 1200
-set_to hw.lcd.density 240
+set_to hw.lcd.width 360
+set_to hw.lcd.height 800
+set_to hw.lcd.density 160
 set_to hw.lcd.vsync 120
 set_to hw.ramSize 4096
 set_to hw.cpu.ncore 4

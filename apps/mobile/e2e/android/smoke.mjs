@@ -1,5 +1,6 @@
 import {
   crashes,
+  drag,
   find,
   install,
   page,
@@ -40,7 +41,7 @@ for (const [tab, screen] of [
 }
 await tap('open-settings');
 await find('screen-settings');
-shell('input swipe 300 900 300 200 100');
+drag(0.75, 0.17, 100);
 await wait(1500);
 shot('settings');
 if (!running() || crashes()) {

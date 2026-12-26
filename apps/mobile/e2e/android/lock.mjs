@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import {
   APP,
   crashes,
+  drag,
   find,
   install,
   page,
@@ -43,7 +44,7 @@ async function gone(what, seconds = 20) {
 /** Further down the page. */
 async function scrollTo(what) {
   for (let i = 0; i < 12 && !there(what); i += 1) {
-    shell('input swipe 270 800 270 450 300');
+    drag(0.67, 0.37, 300);
     await wait(500);
   }
   return find(what, 2);

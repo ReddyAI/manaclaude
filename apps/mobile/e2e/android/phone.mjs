@@ -65,6 +65,13 @@ export const size = () =>
     .slice(1)
     .map(Number);
 
+/** Drags from one height to another, given as parts of the screen, in `ms`. */
+export function drag(from, to, ms) {
+  const [width, height] = size();
+  const [y1, y2] = [from, to].map((y) => Math.round(height * y));
+  shell(`input swipe ${Math.round(width / 2)} ${y1} ${Math.round(width / 2)} ${y2} ${ms}`);
+}
+
 export function picture(file) {
   writeFileSync(file, adb('exec-out', 'screencap', '-p'));
 }
