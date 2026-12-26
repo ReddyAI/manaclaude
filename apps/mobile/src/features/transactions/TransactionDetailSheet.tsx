@@ -143,6 +143,12 @@ export function TransactionDetailSheet({
     ? data.receipts.find((r) => r.id === current.receiptId)
     : undefined;
   const shared = current ? lookups.shared.purchases.get(current.id) : undefined;
+  const looked = current ? lookups.review.of(current) : { state: 'done' as const };
+  // Which purchase it is for is asked further down, beside the purchases.
+  const why =
+    looked.state === 'ask' && looked.question?.reason !== 'money_back'
+      ? looked.question?.text
+      : undefined;
   const cost = current && current.amount < 0 ? costOf(current, lookups) : null;
   const target = current ? categoryTarget(current, lookups) : null;
   const tagged = current ? (ownPart(current, lookups) ?? current) : null;
@@ -326,9 +332,11 @@ export function TransactionDetailSheet({
                 {current.excluded ? <Badge label="Left out of reports" tone="neutral" /> : null}
                 {current.reviewed ? (
                   <Badge label="Reviewed" tone="income" icon="check" />
-                ) : (
+                ) : looked.state === 'ask' ? (
                   <Badge label="To review" tone="accent" />
-                )}
+                ) : looked.state === 'filed' ? (
+                  <Badge label="Filed by the app" tone="neutral" />
+                ) : null}
                 {current.aiCategoryConfidence !== null ? (
                   <Badge
                     label={`AI ${Math.round(current.aiCategoryConfidence * 100)}%`}
@@ -338,6 +346,12 @@ export function TransactionDetailSheet({
                 ) : null}
               </HStack>
             </VStack>
+
+            {why ? (
+              <Text variant="body" tone="muted" align="center" testID="review-why">
+                {why}
+              </Text>
+            ) : null}
 
             <SheetRows>
               {target ? (

@@ -8,25 +8,25 @@ The server URL is `https://manaclaude-api.<your-subdomain>.workers.dev/mcp` (the
 
 Read tools are always on:
 
-| Tool                  | What it returns                                                                        |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `list_accounts`       | Accounts with type, currency, balance and when the balance was read                    |
-| `list_categories`     | The categories by group, the tags, and the people costs are shared with                |
-| `search_transactions` | Transactions by text, dates, account or category, newest first                         |
-| `spending_summary`    | Spending and income for a date range by category, in one currency, using your policies |
-| `budget_status`       | Each category budget for a month: budgeted, spent, left                                |
-| `holdings_with_lots`  | Positions with value, cost basis, unrealized gain and every open lot                   |
-| `net_worth_history`   | Net worth by date, converted with each date's rate                                     |
-| `list_recurring`      | Bills, subscriptions and income with next due date and price history                   |
-| `recurring_forecast`  | What is due and what comes in over the next days, and what is due before payday        |
-| `spending_plan`       | What is left to spend this month after bills and savings                               |
-| `search_receipts`     | Receipts by merchant or line item, with totals and the matched transaction             |
-| `search_items`        | Single items on receipts and in online orders                                          |
-| `investment_activity` | Trades, dividends and fees, with the gains from sales                                  |
-| `shared_costs`        | Who owes what for costs shared with others, and every purchase and payment with them   |
-| `savings_goals`       | How far each goal is and what it needs each month                                      |
-| `gift_cards`          | What is left on gift cards and when cards and passes run out, never their codes        |
-| `cards_and_loans`     | What is owed on cards and loans, the interest, when each is due and whether it is paid |
+| Tool                  | What it returns                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `list_accounts`       | Accounts with type, currency, balance and when the balance was read                                                         |
+| `list_categories`     | The categories by group, the tags, and the people costs are shared with                                                     |
+| `search_transactions` | Transactions by text, dates, account or category, newest first; with `toReview` only what the app still asks about, and why |
+| `spending_summary`    | Spending and income for a date range by category, in one currency, using your policies                                      |
+| `budget_status`       | Each category budget for a month: budgeted, spent, left                                                                     |
+| `holdings_with_lots`  | Positions with value, cost basis, unrealized gain and every open lot                                                        |
+| `net_worth_history`   | Net worth by date, converted with each date's rate                                                                          |
+| `list_recurring`      | Bills, subscriptions and income with next due date and price history                                                        |
+| `recurring_forecast`  | What is due and what comes in over the next days, and what is due before payday                                             |
+| `spending_plan`       | What is left to spend this month after bills and savings                                                                    |
+| `search_receipts`     | Receipts by merchant or line item, with totals and the matched transaction                                                  |
+| `search_items`        | Single items on receipts and in online orders                                                                               |
+| `investment_activity` | Trades, dividends and fees, with the gains from sales                                                                       |
+| `shared_costs`        | Who owes what for costs shared with others, and every purchase and payment with them                                        |
+| `savings_goals`       | How far each goal is and what it needs each month                                                                           |
+| `gift_cards`          | What is left on gift cards and when cards and passes run out, never their codes                                             |
+| `cards_and_loans`     | What is owed on cards and loans, the interest, when each is due and whether it is paid                                      |
 
 Write tools are a separate group and are off by default:
 

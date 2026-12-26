@@ -100,7 +100,8 @@ export const PERIOD_LABEL: Record<FilterPeriod, string> = {
 
 export const FLAG_LABEL: Record<FilterFlag, string> = {
   pending: 'Pending',
-  unreviewed: 'Not reviewed',
+  unreviewed: 'To review',
+  filed: 'Filed by the app',
   receipt: 'With a receipt',
   excluded: 'Left out of reports',
   edited: 'Changed by hand',
@@ -267,7 +268,8 @@ export function findTransactions(
     if (kinds.size > 0 && !kinds.has(t.kind)) return false;
     if (f.direction === 'out' ? t.amount >= 0 : f.direction === 'in' && t.amount <= 0) return false;
     if (flags.has('pending') && !t.pending) return false;
-    if (flags.has('unreviewed') && (whole ?? t).reviewed) return false;
+    if (flags.has('unreviewed') && lookups.review.of(whole ?? t).state !== 'ask') return false;
+    if (flags.has('filed') && lookups.review.of(whole ?? t).state !== 'filed') return false;
     if (flags.has('receipt') && (whole ?? t).receiptId === null) return false;
     if (flags.has('excluded') && !t.excluded) return false;
     if (flags.has('edited') && t.userEditedFields.length === 0) return false;
@@ -476,6 +478,9 @@ export function filterPath(filter: Partial<TransactionFilter>, title: string): s
 type Params = Record<string, string | string[] | undefined>;
 
 /** The filter in an address made by `filterPath`. Anything it can't read is left out. */
+/** The entries that nobody had to look at, on a page of their own. */
+export const FILED_PATH = filterPath({ flags: ['filed'] }, 'Filed by the app');
+
 export function filterFromParams(params: Params, currency: CurrencyCode): TransactionFilter {
   const one = (key: string): string | null => {
     const v = params[key];

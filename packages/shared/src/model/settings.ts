@@ -270,7 +270,14 @@ export interface Settings {
   giftCardsInNetWorth?: boolean;
   /** Costs shared with other people: what is always shared, and who pays under which name. */
   sharing?: Sharing;
+  /** Which new entries wait to be looked at. 'unclear' when it isn't set. */
+  askAbout?: AskAbout;
 }
+
+/** What the app asks you about: only what it isn't sure of, everything new, or nothing. */
+export const ASK_ABOUT = ['unclear', 'everything', 'nothing'] as const;
+
+export type AskAbout = (typeof ASK_ABOUT)[number];
 
 /** How much of each the Worker stores, so one setting never grows without end. */
 export const SETTINGS_LIMITS = {

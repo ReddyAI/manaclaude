@@ -32,6 +32,7 @@ import { reportBackendError } from '../../data/backend/status';
 import { fileForm, imageTypeOf } from '../../data/backend/upload';
 import { getFinance, updateFinance } from '../../data/store';
 import type { Lookups } from '../../data/selectors';
+import { dismissFor } from '../alerts/alertsStore';
 import { splitUndone } from '../orders/ordersStore';
 import type { BulkChange, BulkPlan } from './bulk';
 import { applyAddCash, type CashEntry } from './cash';
@@ -100,6 +101,7 @@ export function setReviewed(transactionId: string, reviewed: boolean): void {
     () => api<TxnResponse>('POST', `/v1/transactions/${transactionId}/review`, { reviewed }),
     { onSaved: savedTxn },
   );
+  if (reviewed) dismissFor(transactionId);
 }
 
 /** How many saves run at once when many transactions change together. */

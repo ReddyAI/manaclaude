@@ -117,7 +117,7 @@ export interface PlannedShare {
 }
 
 /** How long a new purchase may wait for its category before it is divided without one. */
-const CATEGORY_WAIT_DAYS = 2;
+export const CATEGORY_WAIT_DAYS = 2;
 /** A refund from longer ago has been settled between you, one way or another. */
 const REFUND_DAYS = 30;
 

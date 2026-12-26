@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   AI_PROVIDERS,
+  ASK_ABOUT,
   BILLED_BY,
   FILTER_FLAGS,
   FILTER_PERIODS,
@@ -149,6 +150,7 @@ export const personalSettings = {
     })
     .strict(),
   giftCardsInNetWorth: z.boolean(),
+  askAbout: z.enum(ASK_ABOUT),
   sharing: z
     .object({
       rules: z

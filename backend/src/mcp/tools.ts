@@ -34,11 +34,12 @@ import { listAccounts } from '../services/accounts';
 import { loadCounting } from '../services/counting';
 import { countedGiftCards } from '../services/gift-cards';
 import { forecastItems, recurringForecast } from '../services/recurring-forecast';
+import { toReview } from '../services/review';
 import { currentPlan } from '../services/spending-plan';
 import { getSettings } from '../services/settings';
 import { listTransactions } from '../services/transactions';
 import { amount, answer, error, month, READ, result, said, ymd } from './answers';
-import { moneyBackFor, openNames } from './names';
+import { moneyBackFor, openNames, type Names } from './names';
 import { planTools } from './plans';
 import { transactionTools } from './write';
 
@@ -172,13 +173,14 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     {
       title: 'Search transactions',
       description:
-        "Find transactions by text, date range, account or category. Newest first. A split purchase comes as its parts: partOf is the whole's id, and onAccountOf says whose part it is when it is not the user's. cost is what a purchase came to after offers and refunds (cameBack), and moneyBackFor is the purchase that a credit belongs to.",
+        "Find transactions by text, date range, account or category. Newest first. A split purchase comes as its parts: partOf is the whole's id, and onAccountOf says whose part it is when it is not the user's. cost is what a purchase came to after offers and refunds (cameBack), and moneyBackFor is the purchase that a credit belongs to. With toReview only what the app still asks the user about, each with whyAsked; edit_transaction with reviewed settles one.",
       inputSchema: {
         query: z.string().max(100).optional(),
         from: ymd.optional(),
         to: ymd.optional(),
         accountId: said('The account').optional(),
         categoryId: said('The category').optional(),
+        toReview: z.boolean().optional(),
         limit: z.number().int().min(1).max(200).optional(),
       },
       annotations: READ,
@@ -186,6 +188,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
     (args) =>
       answer(async () => {
         const names = await openNames(db);
+        if (args.toReview) return waitingFor(names, args);
         const txns = await listTransactions(db, {
           search: args.query,
           from: args.from,
@@ -198,6 +201,53 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
         return { transactions: txns.map((t) => names.transaction(t, moneyBack(t))) };
       }),
   );
+
+  /** Only what the app still asks about, with why. */
+  async function waitingFor(
+    names: Names,
+    args: {
+      query?: string;
+      from?: string;
+      to?: string;
+      accountId?: string;
+      categoryId?: string;
+      limit?: number;
+    },
+  ) {
+    const account = args.accountId && names.account(args.accountId).id;
+    const category = args.categoryId && names.category(args.categoryId, { archived: true }).id;
+    const text = args.query?.toLowerCase();
+    const waiting = (
+      await toReview(db, {
+        settings,
+        accounts: names.accounts,
+        categories: names.categories,
+        tags: [...names.people, ...names.tags],
+        links: await selectAll(db, transferLinksTable),
+        today: todayLocal(),
+      })
+    ).filter(
+      ({ txn: t }) =>
+        (!args.from || t.date >= args.from) &&
+        (!args.to || t.date <= args.to) &&
+        (!account || t.accountId === account) &&
+        (!category || t.categoryId === category) &&
+        (!text || `${t.name} ${t.rawName} ${t.notes ?? ''}`.toLowerCase().includes(text)),
+    );
+    const shown = waiting.slice(0, args.limit ?? 50);
+    const moneyBack = await moneyBackFor(
+      db,
+      shown.map((w) => w.txn),
+    );
+    return {
+      waiting: waiting.length,
+      transactions: shown.map(({ txn, question }) => ({
+        ...names.transaction(txn, moneyBack(txn)),
+        whyAsked: question?.text ?? 'It is new.',
+        ...(question?.purchaseIds ? { couldBeFor: question.purchaseIds } : {}),
+      })),
+    };
+  }
 
   async function spendingFor(from: string, to: string) {
     const [txns, categories, links, rates] = await Promise.all([

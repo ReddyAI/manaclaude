@@ -143,7 +143,7 @@ const isWholePurchase = (t: Transaction, categories: ReadonlyMap<Id, Category>):
   (t.categoryId === null || categories.get(t.categoryId)?.kind !== 'transfer');
 
 /** Money that came in and could be for a purchase. */
-function couldBeBack(t: Transaction, categories: ReadonlyMap<Id, Category>): boolean {
+export function couldBeBack(t: Transaction, categories: ReadonlyMap<Id, Category>): boolean {
   if (t.amount <= 0 || t.splitParentId !== null || t.kind !== 'regular') return false;
   if (t.pending || t.excluded || t.transferLinkId !== null) return false;
   if (PAYMENT_WORDS.test(textOf(t))) return false;

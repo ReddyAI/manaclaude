@@ -66,6 +66,16 @@ The card takes the whole price, and the offer, the refund or the cash back comes
 - `planMoneyBack` in `policy/moneyBack.ts` does the matching: the same card, up to 120 days after the purchase, all credits together not above it, and the shop's name in the text or money you said would come. One clear match is linked, several become `suggested`. The Worker runs it after the transfer matcher (`backend/src/services/money-back.ts`).
 - `Settings.cardRewards` holds what a card pays back, typed in on its page. `estimateCashBack` works out about what each purchase earns from the day the rates were set. It is only shown, unless `moneyPolicies.cashBack` is `reduce_category`.
 
+## What needs a look
+
+`reviewer(books).of(transaction)` in `packages/shared/src/policy/review.ts` says where an entry stands: `ask` with the reason and one line of text, `waiting`, `filed` or `done`. The list to review, its count on Home, the dot on a row, the filters "To review" and "Filed by the app", the assistant and the Claude connector (`backend/src/services/review.ts`) all ask there. It changes no total.
+
+- Nothing is stored for an entry that the app files by itself. `reviewed` is only ever set by you, or by a rule or an answer that does it for you. So another choice under "What to ask me about" (`Settings.askAbout`) brings entries back.
+- Filed: a category from a rule, the bank, a file or you; from an AI that is at least 90% sure; or from one that is at least 60% sure where you kept the same category for the last entry with that name.
+- Asked, in this order: which purchase money that came in is for, someone paying you back, a pair that may be a transfer, a purchase like one you shared, the same amount at the same shop on one account within two days, an amount more than three times the usual there (and at least $20 or ₹1,000 above it), money on a card that fits no purchase, no category, a doubtful one.
+- An odd amount, a second charge and money that fits no purchase are only asked about for 60 days. A pair of equal charges is no question any more at a shop where you let one pass.
+- Waiting: pending entries, and new ones without a category while the AI still has a night or two to sort them (`CATEGORY_WAIT_DAYS`). With the AI off they are asked about at once.
+
 ## Shop orders
 
 One `Order` stands for one card charge (`packages/shared/src/orders/match.ts`).

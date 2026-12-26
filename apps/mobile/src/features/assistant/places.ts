@@ -50,7 +50,7 @@ export const PLACES: readonly Place[] = [
     'review',
     '/transactions/review',
     ['Review', 'transactions to review'],
-    'transactions whose category still needs a look',
+    'transactions the app has a question about, and what to answer',
   ),
   page(
     'transfers',
@@ -191,6 +191,11 @@ export const PLACES: readonly Place[] = [
   setting('display', ['currency'], 'currency shown, and what Home shows'),
   setting('budgets', ['budget settings'], 'flex groups, rollover, retirement'),
   setting('money', ['money rules'], 'what stays out of spending'),
+  setting(
+    'review',
+    ['review settings'],
+    'whether new transactions wait to be looked at: only unclear ones, all or none',
+  ),
   setting('rates', ['rates'], 'the exchange rate used'),
   setting(
     'export',

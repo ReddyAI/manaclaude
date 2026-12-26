@@ -43,6 +43,8 @@ export interface TransactionListRow {
   person?: Tag;
   /** Not your spending or income, so the amount has no colour. */
   neutral?: boolean;
+  /** Waits for you to look at it. */
+  toReview?: boolean;
   /** Of a neutral row that is about no other person. */
   icon?: 'undo-2' | 'hand-coins';
 }
@@ -226,6 +228,7 @@ export function describeTransaction(
     subtitle: '',
     transfer: null,
     part,
+    toReview: lookups.review.of(txn).state === 'ask',
   };
   const personId = personOn(txn);
   const person = personId ? lookups.shared.people.get(personId) : undefined;
@@ -298,6 +301,7 @@ export function sameRow(a: TransactionListRow, b: TransactionListRow): boolean {
     a.part?.categoryId === b.part?.categoryId &&
     a.about === b.about &&
     a.icon === b.icon &&
+    a.toReview === b.toReview &&
     a.person === b.person
   );
 }

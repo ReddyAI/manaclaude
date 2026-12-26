@@ -53,6 +53,7 @@ import {
   type Tag,
   type Transaction,
   type TransactionFilter,
+  type TransferLink,
   type TreatmentContext,
   type TreatmentReason,
   type YearMonth,
@@ -82,6 +83,7 @@ import { countedGiftCards, giftCardsTotal } from '../services/gift-cards';
 import { listAccounts } from '../services/accounts';
 import { loadCounting } from '../services/counting';
 import { recurringForecast } from '../services/recurring-forecast';
+import { toReview } from '../services/review';
 import { currentPlan } from '../services/spending-plan';
 import type { JsonSchema } from './types';
 
@@ -96,6 +98,8 @@ import type { JsonSchema } from './types';
 export const LOOKUPS = {
   transactions:
     'single purchases, payments and income, with how many there are and what they add up to. Takes text (words in the name, notes, category, account or tags), from, to, account, category, tag, only ("spending" or "income"), order ("newest", "oldest" or "largest").',
+  review:
+    'new transactions the app has a question about, and why each one is asked: no category or a doubtful one, a possible second charge, an unusual amount, money that fits no purchase.',
   spending:
     'what was spent from "from" to "to", grouped by "by": "category", "shop", "account", "month" or "tag". By month it has income too. Also takes text, account, category and tag.',
   budgets: 'each budget for the month of "from": planned, spent and left.',
@@ -202,6 +206,7 @@ export interface Books {
   cameBack: ReadonlyMap<Id, MinorUnits>;
   /** Linked and expected. */
   moneyBack: MoneyBack[];
+  links: TransferLink[];
 }
 
 export async function openBooks(
@@ -238,6 +243,7 @@ export async function openBooks(
     purchases,
     cameBack: moneyBackByLine(credits, ctx),
     moneyBack,
+    links,
   };
 }
 
@@ -508,6 +514,29 @@ async function transactions(b: Books, q: Lookup): Promise<Found> {
       ...atMost(rows.map((t) => transactionLine(b, t))),
     ],
     filter,
+  };
+}
+
+async function review(b: Books): Promise<Found> {
+  const waiting = await toReview(b.db, b);
+  if (waiting.length === 0)
+    return {
+      lines: [
+        b.settings.askAbout === 'nothing'
+          ? 'Nothing. They chose to be asked about nothing, in Settings, What to ask me about.'
+          : 'Nothing needs a look.',
+      ],
+    };
+  return {
+    lines: [
+      `${waiting.length} to look at. They count in every total already. Each is: date | name | amount, minus is money out | category | account | why it is asked. Newest first:`,
+      ...atMost(
+        waiting.map(
+          ({ txn, question }) => `${transactionLine(b, txn)} | ${question?.text ?? 'new'}`,
+        ),
+      ),
+    ],
+    filter: { flags: ['unreviewed'] },
   };
 }
 
@@ -1185,6 +1214,8 @@ export function lookupLabel(b: Books, asked: Lookup): string {
         q.only === 'spending' ? 'Purchases' : q.only === 'income' ? 'Income' : 'Transactions';
       return `${what}${which}, ${range}${q.order === 'largest' ? ', largest first' : ''}`;
     }
+    case 'review':
+      return 'Transactions to review';
     case 'spending':
       return `Spending by ${q.by ?? 'category'}${which}, ${range}`;
     case 'budgets':
@@ -1214,6 +1245,7 @@ export function lookupLabel(b: Books, asked: Lookup): string {
 
 const RUN: Record<LookupKind, (b: Books, q: Lookup) => Promise<Found>> = {
   transactions,
+  review,
   spending,
   budgets,
   bills,

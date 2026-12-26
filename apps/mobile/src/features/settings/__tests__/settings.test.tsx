@@ -52,10 +52,31 @@ describe('Settings', () => {
 
   it('opens each page from the list', async () => {
     await render(<SettingsScreen />);
-    for (const page of ['display', 'budgets', 'money', 'rates', 'backend', 'ai']) {
+    for (const page of ['display', 'budgets', 'money', 'review', 'rates', 'backend', 'ai']) {
       await fireEvent.press(screen.getByTestId(`settings-${page}`));
       expect(goTo).toHaveBeenLastCalledWith(`/settings/${page}`);
     }
+  });
+
+  it('asks about what is unclear until you choose otherwise', async () => {
+    const { unmount } = await render(<SettingsScreen page="review" />);
+    expect(screen.getByRole('button', { selected: true })).toHaveTextContent(/^What's unclear/);
+    await fireEvent.press(screen.getByTestId('ask-about-everything'));
+    expect(getSettings().askAbout).toBe('everything');
+    await fireEvent.press(screen.getByTestId('ask-about-filed'));
+    expect(jest.mocked(goTo).mock.lastCall![0]).toMatch(/^\/transactions\/list\?/);
+    await unmount();
+    await render(<SettingsScreen />);
+    expect(screen.getByText('Everything new')).toBeTruthy();
+  });
+
+  it('takes cash back off spending only when it is switched on', async () => {
+    await render(<SettingsScreen page="money" />);
+    expect(screen.queryByTestId('reset-money-policies')).toBeNull();
+    await fireEvent(screen.getByLabelText('Take cash back off spending'), 'valueChange', true);
+    expect(getSettings().moneyPolicies.cashBack).toBe('reduce_category');
+    await fireEvent.press(screen.getByTestId('reset-money-policies'));
+    expect(getSettings().moneyPolicies.cashBack).toBe('leave_out');
   });
 
   it('has a page for every address, and says no to others', () => {

@@ -126,6 +126,16 @@ export async function dismiss(id: string): Promise<boolean> {
   }
 }
 
+/** The kinds that ask the same as the review list: is this second charge, this amount, right? */
+const ASKED_IN_REVIEW: readonly Alert['type'][] = ['duplicate', 'unusual'];
+
+/** You looked at the transaction, which answers its alert too. */
+export function dismissFor(transactionId: string): void {
+  follow();
+  for (const a of state.alerts ?? [])
+    if (a.transactionId === transactionId && ASKED_IN_REVIEW.includes(a.type)) void dismiss(a.id);
+}
+
 /**
  * An alert brought back from the dismissed list: the next load may show it
  * again. Loads it at once.

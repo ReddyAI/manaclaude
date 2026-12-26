@@ -2211,3 +2211,29 @@ On the same branch. Sankar wants one release and one install with all twelve par
 ### What isn't known
 
 - How each card company words an offer's credit. When the shop's name isn't in it, the question catches it.
+
+## 2026-12-26: Part 12, asking only about what is unclear
+
+On the same branch, in commits of its own after part 11. All twelve parts of [next-steps.md](next-steps.md) are built now.
+
+### What there is
+
+- One function says whether an entry needs a look, and why (`packages/shared/src/policy/review.ts`). The list to review, the count on Home, the dot on a row, two filters, the assistant (a new look-up, `review`) and Claude (`search_transactions` with `toReview`) all use it. Nothing is written for an entry that is filed.
+- Each entry in the list says in one line why it is there: "Charged twice? $5.75 went here the same day too.", "Far above the usual $20.00 here.", "The AI is only 62% sure of the category." The transaction's page says the same.
+- Money on a card that fits no purchase has "It's cash back" and "For no purchase" under it. A tap on the row opens it to pick the purchase.
+- Settings, "What to ask me about": what's unclear (the start), everything new, or nothing. The same page opens what the app filed by itself.
+- An alert about a second charge or an unusual amount and the question in the list are one: letting one go settles the other.
+
+### Defaults picked
+
+- You keep a category once for a shop, and the next time a guess of 60% or more is enough for the same category there. Without that, a shop the AI is 80% sure of would be asked about every week.
+- A category from the bank or from a file isn't doubted, because it comes without a number to go by.
+- An amount is odd when it is more than three times the usual at that shop (the middle one of at least three others in 400 days) and at least $20 or ₹1,000 above it. The nightly alerts keep their own limit of 20 units in every currency.
+- Two equal charges within two days are asked about once for a shop. After you let such a pair pass, equal pairs there are taken as usual, like two bus tickets a day.
+- Odd amounts, second charges and money that fits no purchase are asked about for 60 days. A missing category has no such limit.
+- A pending entry waits until the bank has settled it. An entry left out of reports isn't asked about.
+- The filter "Not reviewed" is "To review" now and finds what is asked. Saved views with it follow.
+
+### What isn't known
+
+- How sure the AI really is of Sankar's entries. The sample's numbers are invented. If too much is still asked after a week, `FAIR` and `SURE` in that file are the two numbers to change.

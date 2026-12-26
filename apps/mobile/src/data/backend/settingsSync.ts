@@ -48,6 +48,7 @@ export const SERVER_SETTINGS = [
   'debtPlan',
   'giftCardsInNetWorth',
   'cardRewards',
+  'askAbout',
   'sharing',
   'aiChoices',
   'palette',
@@ -80,6 +81,7 @@ const NEWER_SETTINGS: readonly ServerKey[] = [
   'aiChoices',
   'palette',
   'cardRewards',
+  'askAbout',
 ];
 /** The same for the money policies: each is sent by itself, so the others still arrive. */
 const NEWER_POLICIES: readonly (keyof MoneyPolicies)[] = ['cashBack'];

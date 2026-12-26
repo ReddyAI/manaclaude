@@ -1,31 +1,20 @@
 import {
   formatMoney,
   formatShortDate,
-  NO_SHARING,
-  paybackFrom,
   personOn,
-  ruleFor,
-  shopKey,
-  shopsShared,
-  whyNotShared,
   type CreditAnswer,
   type Id,
+  type ReviewQuestion,
   type ShareSplit,
-  type Sharing,
   type Transaction,
 } from '@manaclaude/shared';
-import { memoOn } from '../../data/memo';
 import type { Lookups } from '../../data/selectors';
-import {
-  activeLink,
-  describeTransaction,
-  isListed,
-  peopleText,
-  type TransactionListRow,
-} from './display';
+import { activeLink, describeTransaction, type TransactionListRow } from './display';
 
 /**
- * The review queue: unreviewed transactions, least certain first.
+ * The review queue: what the app asks you about, questions first and then the
+ * least certain. Which entries those are, and why, is decided in shared
+ * (`policy/review.ts`); this puts the words and the buttons to it.
  *
  * Confidence is what the AI reported for the category. A transaction without a
  * category is the least certain thing there is (0). A category that came from
@@ -49,7 +38,11 @@ export interface MoneyBackAsk {
 export type ReviewAsk = ShareAsk | MoneyBackAsk;
 
 export interface ReviewItem extends TransactionListRow {
-  /** Asked under the row, with a button for each answer. The check mark says no, and nothing changes. */
+  /** One line under the row that says why it is asked. None on an entry that is only new. */
+  why?: string;
+  /** It is about the money, not about the category. */
+  odd?: boolean;
+  /** The same with a button for each answer. The check mark says no, and nothing changes. */
   ask?: ReviewAsk;
   /** 0 to 1. */
   confidence: number;
@@ -66,71 +59,28 @@ export function reviewConfidence(txn: Transaction, lookups: Lookups): number {
   return txn.categoryId ? 1 : 0;
 }
 
-/**
- * True for a transaction that belongs in the queue. You split a purchase by
- * hand, so that one is settled; one the app shared by itself is not.
- */
-export function needsReview(txn: Transaction, lookups: Lookups): boolean {
-  return (
-    !txn.reviewed &&
-    (!txn.isSplitParent || lookups.shared.purchases.has(txn.id)) &&
-    isListed(txn, lookups)
-  );
+/** What the app wants to know about an entry; null for a new one without a question. */
+export function questionOf(txn: Transaction, lookups: Lookups): ReviewQuestion | null {
+  const state = lookups.review.of(txn);
+  return state.state === 'ask' ? state.question : null;
 }
 
-/**
- * What to ask about a transaction: whether to share it, only at a shop where
- * you shared something lately, or whether it is a friend paying you back.
- */
-export function shareAsk(
-  txn: Transaction,
-  /** All of them, newest first: the shops are read from it. */
-  transactions: readonly Transaction[],
-  lookups: Lookups,
-  sharing: Sharing = NO_SHARING,
-): ShareAsk | undefined {
-  const { shared } = lookups;
-  if (shared.people.size === 0 || txn.reviewed || whyNotShared(txn) !== null) return undefined;
-  if (txn.amount > 0) {
-    const payback = paybackFrom(txn, shared, sharing);
-    return payback
-      ? {
-          kind: 'payback',
-          person: payback.person,
-          text: `Is this ${peopleText([payback.person], lookups)} paying you back?`,
-        }
-      : undefined;
-  }
-  if (sharing.leftAlone.includes(txn.id)) return undefined;
-  // It is divided already, as soon as it can be.
-  if (sharing.waiting.some((w) => w.transactionId === txn.id) || ruleFor(txn, sharing.rules))
-    return undefined;
-  const shops = memoOn(transactions, 'shopsShared', shared.purchases, () =>
-    shopsShared(transactions, shared),
-  );
-  const split = shops.get(shopKey(txn.name));
-  if (!split || !split.others.every((o) => shared.people.has(o.person))) return undefined;
-  const names = peopleText(
-    split.others.map((o) => o.person),
-    lookups,
-  );
-  return { kind: 'share', split, text: `Shared with ${names} last time.` };
-}
+export const needsReview = (txn: Transaction, lookups: Lookups): boolean =>
+  lookups.review.of(txn).state === 'ask';
 
 /** Purchases a question offers; the others are behind the transaction itself. */
 const CHOICES = 3;
 
-/** Which purchase money that came in is for, when the matcher found several or wasn't sure. */
-export function moneyBackAsk(txn: Transaction, lookups: Lookups): MoneyBackAsk | undefined {
-  if (txn.reviewed) return undefined;
-  const likely = (lookups.moneyBack.suggestions.get(txn.id) ?? []).flatMap((m) => {
-    const purchase = m.purchaseId && lookups.transactionsById.get(m.purchaseId);
-    return purchase ? [purchase] : [];
-  });
-  if (likely.length === 0) return undefined;
+/** The question with its buttons. The others are answered on the transaction, or with the check mark. */
+function askOf(q: ReviewQuestion, txn: Transaction, lookups: Lookups): ReviewAsk | undefined {
+  if (q.reason === 'shared' && q.split) return { kind: 'share', split: q.split, text: q.text };
+  if (q.reason === 'payback' && q.person)
+    return { kind: 'payback', person: q.person, text: q.text };
+  if (q.reason !== 'money_back' && q.reason !== 'credit') return undefined;
+  const likely = (q.purchaseIds ?? []).flatMap((id) => lookups.transactionsById.get(id) ?? []);
   return {
     kind: 'money_back',
-    text: `Which purchase is this ${formatMoney(txn.amount, txn.currency)} for?`,
+    text: q.text,
     choices: [
       ...likely.slice(0, CHOICES).map((p) => ({
         key: p.id,
@@ -138,9 +88,19 @@ export function moneyBackAsk(txn: Transaction, lookups: Lookups): MoneyBackAsk |
         answer: { purchaseId: p.id },
       })),
       { key: 'cash-back', label: "It's cash back", answer: { as: 'cash_back' as const } },
-      { key: 'none', label: 'None of these', answer: { as: 'none' as const } },
+      {
+        key: 'none',
+        label: likely.length > 0 ? 'None of these' : 'For no purchase',
+        answer: { as: 'none' as const },
+      },
     ],
   };
+}
+
+/** Questions with a button, then the other ones about the money, then the least certain categories. */
+function rank(i: ReviewItem): number {
+  if (i.ask) return -2;
+  return i.why !== undefined && i.odd ? -1 : i.confidence;
 }
 
 /**
@@ -152,20 +112,25 @@ export function buildReviewQueue(
   transactions: readonly Transaction[],
   lookups: Lookups,
   skippedIds: readonly string[] = [],
-  sharing?: Sharing,
 ): ReviewItem[] {
   const skippedOrder = new Map(skippedIds.map((id, i) => [id, i]));
   const items: ReviewItem[] = [];
   for (const txn of transactions) {
     if (!needsReview(txn, lookups)) continue;
+    const question = questionOf(txn, lookups);
     items.push({
       ...describeTransaction(txn, lookups),
       confidence: reviewConfidence(txn, lookups),
       skipped: skippedOrder.has(txn.id),
-      ask: shareAsk(txn, transactions, lookups, sharing) ?? moneyBackAsk(txn, lookups),
+      ...(question
+        ? {
+            why: question.text,
+            odd: question.reason !== 'no_category' && question.reason !== 'doubtful',
+            ask: askOf(question, txn, lookups),
+          }
+        : {}),
     });
   }
-  const rank = (i: ReviewItem) => (i.ask ? -1 : i.confidence);
   return items.sort((a, b) => {
     if (a.skipped !== b.skipped) return a.skipped ? 1 : -1;
     if (a.skipped && b.skipped) {

@@ -110,7 +110,7 @@ The switch in Settings turns them all off. Compact skips the ticks on charts.
 
 ## Motion and lists
 
-Reanimated drives press feedback, switches, progress bars and sheets; Gesture Handler (v3 hook API, `usePanGesture`) drives chart scrubbing, sheet dragging and column resizing. In the review queue a swipe right marks a transaction reviewed and a swipe left skips it. Use `List` (`components/List.tsx`, FlashList with one of its errors caught) for any list that can grow.
+Reanimated drives press feedback, switches, progress bars and sheets; Gesture Handler (v3 hook API, `usePanGesture`) drives chart scrubbing, sheet dragging and column resizing. In the review queue a swipe right marks a transaction reviewed and a swipe left skips it. One line under the row says why it is asked, with a button for each answer where there are some. Use `List` (`components/List.tsx`, FlashList with one of its errors caught) for any list that can grow.
 
 What keeps it smooth:
 

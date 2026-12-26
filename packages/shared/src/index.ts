@@ -16,6 +16,7 @@ export * from './fx/providers';
 export * from './policy/treatment';
 export * from './policy/cashBack';
 export * from './policy/moneyBack';
+export * from './policy/review';
 export * from './policy/summary';
 export * from './policy/split';
 export * from './policy/rules';

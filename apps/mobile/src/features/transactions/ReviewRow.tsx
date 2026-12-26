@@ -14,8 +14,8 @@ export const ASK_LABEL = { share: 'Share again', payback: 'Yes' } as const;
 
 /**
  * A transaction waiting for review, on Home and in the queue: tap the row to
- * change something, tap the check to say it is right. A question is under it,
- * with a button for each answer.
+ * change something, tap the check to say it is right. Under it stands why it is
+ * asked, with a button for each answer where there are some.
  */
 export function ReviewRow({
   item,
@@ -34,7 +34,7 @@ export function ReviewRow({
   /** Of the check button. */
   testID: string;
 }) {
-  const { ask } = item;
+  const { ask, why } = item;
   const row = (
     <View style={styles.row}>
       <View style={styles.txn}>
@@ -42,7 +42,7 @@ export function ReviewRow({
           row={item}
           lookups={lookups}
           onOpen={onOpen}
-          caption={<ConfidencePill item={item} />}
+          caption={why ? undefined : <ConfidencePill item={item} />}
         />
       </View>
       <View style={styles.check}>
@@ -57,7 +57,18 @@ export function ReviewRow({
       </View>
     </View>
   );
-  if (!ask) return row;
+  if (!ask && !why) return row;
+  if (!ask)
+    return (
+      <View>
+        {row}
+        <View style={styles.ask}>
+          <Text variant="caption" tone="muted" testID={`${testID}-why`}>
+            {why}
+          </Text>
+        </View>
+      </View>
+    );
   if (ask.kind === 'money_back')
     return (
       <View>
