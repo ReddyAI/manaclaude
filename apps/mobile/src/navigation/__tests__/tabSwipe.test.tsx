@@ -26,10 +26,11 @@ jest.mock('react-native-gesture-handler', () => ({
   },
   GestureDetector: ({ children }: { children: unknown }) => children,
 }));
-// Shared values that last from one drawing to the next, and animations that end at once.
+// Shared values that last from one drawing to the next, and animations that are over in no time.
 jest.mock('react-native-reanimated', () => {
   const { useState: keep } = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
+  let ends: ReturnType<typeof setTimeout> | undefined;
   const make = (first: unknown) => {
     let value = first;
     return { get: () => value, set: (v: unknown) => void (value = v) };
@@ -40,9 +41,9 @@ jest.mock('react-native-reanimated', () => {
     useSharedValue: (first: unknown) => keep(() => make(first))[0],
     useDerivedValue: (work: () => unknown) => keep(() => ({ get: work }))[0],
     useAnimatedStyle: (work: () => object) => work(),
-    cancelAnimation: () => {},
+    cancelAnimation: () => clearTimeout(ends),
     withTiming: (to: unknown, _: object, then?: (finished: boolean) => void) => {
-      if (then) setTimeout(() => then(true), 0);
+      if (then) ends = setTimeout(() => then(true), 0);
       return to;
     },
     Easing: { out: () => null, cubic: null },
@@ -50,6 +51,7 @@ jest.mock('react-native-reanimated', () => {
 });
 jest.mock('react-native-worklets', () => ({
   scheduleOnRN: (work: (...a: unknown[]) => void, ...a: unknown[]) => work(...a),
+  scheduleOnUI: (work: (...a: unknown[]) => void, ...a: unknown[]) => work(...a),
 }));
 
 interface Pan {
@@ -62,11 +64,12 @@ const pan = () => (globalThis as unknown as { pan: Pan }).pan;
 /** The window is this wide in Jest. */
 const WIDTH = 750;
 
-const finger = (...moves: number[]) =>
-  act(async () => {
-    pan().onActivate({ translationX: moves[0]! });
-    for (const translationX of moves.slice(1)) pan().onUpdate({ translationX });
-  });
+/** On Android the way is counted from where it became a swipe, so it starts at 0. */
+const down = (...moves: number[]) => {
+  pan().onActivate({ translationX: 0 });
+  for (const translationX of moves) pan().onUpdate({ translationX });
+};
+const finger = (...moves: number[]) => act(async () => down(...moves));
 const lift = (velocityX = 0, canceled = false) =>
   act(async () => {
     pan().onDeactivate({ velocityX, canceled });
@@ -178,6 +181,28 @@ describe('swiping between the tabs', () => {
     expect(TABS.map((t) => state(t.name)).filter((s) => s === 1)).toEqual([]);
   });
 
+  it('can be caught on its way back, or let go of for the other side', async () => {
+    await render(<Tabs first="transactions" />);
+    await act(async () => {
+      down(-200);
+      pan().onDeactivate({ velocityX: 0, canceled: false });
+      down(-5);
+    });
+    expect(state('budgets')).toBe(1);
+    await act(async () => down(300));
+    expect([state('index'), state('budgets')]).toEqual([1, 0]);
+    await lift(1200);
+    expect(shown.mock.calls).toEqual([['key-index']]);
+    // Home is the first one: what was pulled in is put away again.
+    await act(async () => {
+      down(-200);
+      pan().onDeactivate({ velocityX: 0, canceled: false });
+      down(300);
+    });
+    await lift();
+    expect(TABS.map((t) => state(t.name)).filter((s) => s !== 0)).toEqual([2]);
+  });
+
   it('is off on the pages that are not in the bar, and where something holds it', async () => {
     const { unmount } = await render(<Tabs first="settings" />);
     expect(pan().enabled).toBe(false);
@@ -199,12 +224,10 @@ describe('swiping between the tabs', () => {
   it('goes on to the page after the next when it is swiped twice in a row', async () => {
     await render(<Tabs />);
     await act(async () => {
-      pan().onActivate({ translationX: -20 });
-      pan().onUpdate({ translationX: -600 });
+      down(-5, -600);
       pan().onDeactivate({ velocityX: -900, canceled: false });
       // Before the first page has landed.
-      pan().onActivate({ translationX: -20 });
-      pan().onUpdate({ translationX: -600 });
+      down(-5, -600);
     });
     expect(shown).toHaveBeenLastCalledWith('key-transactions');
     await lift(-900);
