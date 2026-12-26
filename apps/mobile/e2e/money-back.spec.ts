@@ -31,8 +31,11 @@ test('a refund is tied to its purchase, which then says what it cost', async ({ 
   expect((await put).status()).toBe(200);
   await expect(sheet).toHaveCount(0);
 
+  // The Worker may have found the sample's other refund by itself by now.
   const linked = ((await api.dataset()) as WithMoneyBack).moneyBack;
-  expect(linked).toMatchObject([{ purchaseId: id, creditId: refund.id, status: 'confirmed' }]);
+  expect(linked.filter((m) => m.creditId === refund.id)).toMatchObject([
+    { purchaseId: id, status: 'confirmed' },
+  ]);
   await expect(page.getByText('Came back for')).toBeVisible();
   await page.getByTestId(`money-back-purchase-${id}`).click();
   await expect(page.getByTestId('real-cost')).toContainText('It cost you $');
