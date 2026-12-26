@@ -32,6 +32,7 @@ apps/mobile/                 Expo app (Android, web, iOS)
   src/data/                  data store, settings store, shared metrics
   src/navigation/            tab bar (phone) and sidebar (wide screens)
   src/features/<area>/       one folder per screen area
+  modules/                   native Android code of our own
 packages/shared/             @manaclaude/shared: data model, money, policies, FX, lots, sample data
 backend/                     @manaclaude/backend: Cloudflare Worker + D1
 connectors/                  @manaclaude/connectors: registry and one adapter per provider
@@ -58,7 +59,7 @@ New screens: add a route file under `src/app/<area>/` (for example `src/app/tran
 - **Spending and income** always go through `reportTreatment` / `summarizeSpending` in `packages/shared/src/policy`. Never re-implement which transactions count; that is how transfers and card payments stay out of spending.
 - **Currency display** goes through `useMoneyDisplay` / `Amount`. Balances use the latest rate; transactions pass their `date` so reports use that day's rate.
 - **Styles** use Unistyles: `StyleSheet.create((theme, rt) => ({ ... }))`. Screens never hard-code colours or sizes; ESLint blocks hex/rgb literals and numeric spacing, size, radius and font values in `src/features/` and `src/app/`. Use `theme.colors`, `theme.space`, `theme.size`, `theme.radius`, `theme.type`, `theme.motion`.
-- **Components:** import from `src/design/components/<File>` by path (no barrel file). Icons through `Icon` (Lucide set, never another app's icons), haptics through `haptic()`, long lists through FlashList.
+- **Components:** import from `src/design/components/<File>` by path (no barrel file). Icons through `Icon` (Lucide set, never another app's icons), haptics through `haptic()`, long lists through FlashList. Pages outside the app open with `openOutside()` (`src/navigation/outside.ts`), which gives them a tab of their own on the web.
 - **Data in the app:** read with `useFinance()` / `useFinanceSelector()`, write with `updateFinance()` from your feature's own `actions.ts`. Settings through `useSettings()` / `updateSettings()`.
 - TypeScript strict with `noUncheckedIndexedAccess`. Prettier (single quotes, width 100) and ESLint run in CI.
 - Tests: Vitest in `packages/shared`, `connectors`, `backend` and `extensions/orders` (`test/*.test.ts`); Jest (jest-expo) in the app (`src/**/__tests__/*.test.tsx`). Testing Library v14: `render`, `act` and `fireEvent` are async, so `await` them.

@@ -3,6 +3,10 @@ import { z } from 'zod';
 import {
   AI_PROVIDERS,
   type AiKeyRequest,
+  type AiPlanEndResponse,
+  type AiPlanFinishRequest,
+  type AiPlanStartRequest,
+  type AiPlanStartResponse,
   type AiStatusResponse,
   type AiTryRequest,
 } from '@manaclaude/shared';
@@ -17,15 +21,17 @@ import {
   withKey,
   withSavedKey,
 } from '../ai/keys';
+import { endPlanLink, finishPlanLink, planStatus, startPlanLink } from '../ai/plan';
 import { aiUsageDay, brainFor, listModels, workersAiDailyLimit } from '../ai/provider';
 import { getSettings } from '../services/settings';
 import { badRequest } from '../util/errors';
 import { aiChoice } from './personal-settings';
 
 /**
- * Which AI answers: its key, its model and a try-out (Settings, AI). Which
- * service, which model and how hard it thinks are settings like any other
- * (PATCH /v1/settings). A key goes in here and never comes out again.
+ * Which AI answers: its key or its linked plan, its model and a try-out
+ * (Settings, AI). Which service, which model and how hard it thinks are
+ * settings like any other (PATCH /v1/settings). A key or a sign-in goes in
+ * here and never comes out again.
  */
 
 type AppEnv = { Bindings: Env; Variables: { deps: AppDeps } };
@@ -51,6 +57,10 @@ const address = z
 
 const keySchema = z.object({ key, address: address.optional() }).strict();
 
+/** A port an app may listen on, for the browser to come back to. */
+const planStartSchema = z.object({ port: z.number().int().min(1024).max(65_535).optional() });
+const planFinishSchema = z.object({ address: z.string().max(4_000) }).strict();
+
 const trySchema = z.object({ provider: z.enum(AI_PROVIDERS), ...aiChoice.shape }).strict();
 
 async function parse<T extends z.ZodTypeAny>(value: unknown, schema: T): Promise<z.infer<T>> {
@@ -62,18 +72,22 @@ async function parse<T extends z.ZodTypeAny>(value: unknown, schema: T): Promise
 }
 
 async function status(c: C): Promise<AiStatusResponse> {
-  const [settings, usage, kept] = await Promise.all([
+  const [settings, usage, kept, { plan, usual }] = await Promise.all([
     getSettings(c.env.DB),
     c.env.DB.prepare("SELECT calls FROM ai_usage WHERE day = ? AND provider = 'workers_ai'")
       .bind(aiUsageDay(c.get('deps')))
       .first<{ calls: number }>(),
     keyStatus(c.env),
+    planStatus(c.env),
   ]);
+  const linked = plan !== null && !plan.ended;
   return {
     enabled: settings.aiEnabled,
     provider: settings.aiProvider,
-    ...kept,
-    ...brainFor(c.env, settings),
+    configured: { ...kept.configured, chatgpt_plan: linked },
+    keys: { ...kept.keys, ...(linked ? { chatgpt_plan: 'app' as const } : {}) },
+    plan,
+    ...brainFor({ ...c.env, CHATGPT_PLAN_MODEL: usual }, settings),
     workersAiCallsToday: usage?.calls ?? 0,
     workersAiDailyLimit: workersAiDailyLimit(c.env),
   };
@@ -86,7 +100,8 @@ export function registerAiRoutes<E extends AppEnv>(hono: Hono<E>): void {
 
   app.get('/v1/ai/models', async (c) => {
     const provider = await parse(c.req.query('provider'), z.enum(AI_PROVIDERS));
-    return c.json(await listModels(await withSavedKey(c.env, provider), provider, c.get('deps')));
+    const deps = c.get('deps');
+    return c.json(await listModels(await withSavedKey(c.env, provider, deps), provider, deps));
   });
 
   app.put('/v1/ai/keys/:provider', async (c) => {
@@ -104,6 +119,30 @@ export function registerAiRoutes<E extends AppEnv>(hono: Hono<E>): void {
   app.delete('/v1/ai/keys/:provider', async (c) => {
     await forgetAiKey(c.env, await parse(c.req.param('provider'), z.enum(KEYED_PROVIDERS)));
     return c.json(await status(c));
+  });
+
+  app.post('/v1/ai/plan/start', async (c) => {
+    const { port }: AiPlanStartRequest = await parse(
+      await c.req.json().catch(() => ({})),
+      planStartSchema,
+    );
+    const started: AiPlanStartResponse = await startPlanLink(c.env, c.get('deps'), port);
+    return c.json(started);
+  });
+
+  app.post('/v1/ai/plan/finish', async (c) => {
+    const { address }: AiPlanFinishRequest = await parse(
+      await c.req.json().catch(() => null),
+      planFinishSchema,
+    );
+    await finishPlanLink(c.env, c.get('deps'), address);
+    return c.json(await status(c));
+  });
+
+  app.delete('/v1/ai/plan', async (c) => {
+    const told = await endPlanLink(c.env, c.get('deps'));
+    const ended: AiPlanEndResponse = { status: await status(c), told };
+    return c.json(ended);
   });
 
   app.post('/v1/ai/try', async (c) => {

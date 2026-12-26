@@ -4,11 +4,13 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Button, IconButton } from '../../design/components/Button';
 import { ChipRow } from '../../design/components/ChipRow';
-import { Chip, TextField } from '../../design/components/Controls';
+import { Chip } from '../../design/components/Controls';
 import { Icon, type IconName } from '../../design/components/Icon';
 import { HStack } from '../../design/components/Layout';
 import { Text, type TextTone } from '../../design/components/Text';
 import { useFrontLayer, type PageNode } from '../../design/reach';
+import { SpokenField } from '../speech/SpokenField';
+import { stopSpeaking } from '../speech/speaking';
 import { answerAssistant, pauseAssistant, resumeAssistant, stopAssistant } from './assistant';
 import { rectOf } from './page';
 import { isAtWork, useAssistant, type AssistantPhase, type PointerState } from './state';
@@ -79,7 +81,10 @@ function Bar({
   const { icon, tone } = LOOK[phase];
   const over = phase === 'done' || phase === 'stuck';
   const waits = phase === 'paused' || phase === 'yours';
-  const send = () => answerAssistant(answer);
+  const send = () => {
+    stopSpeaking();
+    answerAssistant(answer);
+  };
   return (
     <View style={styles.bar} testID={`assistant-${phase}`}>
       <HStack gap="md">
@@ -143,15 +148,18 @@ function Bar({
           ) : null}
           <HStack gap="sm">
             <View style={styles.words}>
-              <TextField
+              <SpokenField
                 accessibilityLabel="Your answer"
                 placeholder={choices.length > 0 ? 'Or type an answer' : 'Your answer'}
                 value={answer}
                 onChangeText={setAnswer}
                 onSubmitEditing={send}
                 autoFocus={choices.length === 0}
+                multiline
                 returnKeyType="send"
                 submitBehavior="submit"
+                // The browser's own way to say that Enter sends it.
+                blurOnSubmit
                 testID="assistant-answer"
               />
             </View>

@@ -2,6 +2,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import {
+  addPayer,
+  dropPayer,
   formatMoney,
   formatShortDate,
   NO_SHARING,
@@ -35,7 +37,6 @@ import { askText, entryTitle } from './overview';
 import { PersonSheet } from './PersonSheet';
 import { SettleSheet } from './SettleSheet';
 import { shareMessage } from './shareMessage';
-import { addPayer, dropPayer } from './sharing';
 import { TheyPaidSheet } from './TheyPaidSheet';
 
 /** The latest entries; Transactions has all of them. */

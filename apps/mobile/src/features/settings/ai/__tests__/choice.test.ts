@@ -1,5 +1,10 @@
-import { DEFAULT_SETTINGS, type AiModelsResponse, type Settings } from '@manaclaude/shared';
-import { aiInUse, levelFor, pickedFor, tryText, withChoice } from '../choice';
+import {
+  DEFAULT_SETTINGS,
+  type AiModelsResponse,
+  type AiStatusResponse,
+  type Settings,
+} from '@manaclaude/shared';
+import { aiInUse, chatGptWay, levelFor, pickedFor, tryText, withChoice } from '../choice';
 
 const settings = (patch: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, ...patch });
 const offer = (patch: Partial<AiModelsResponse> = {}): AiModelsResponse => ({
@@ -14,6 +19,22 @@ const offer = (patch: Partial<AiModelsResponse> = {}): AiModelsResponse => ({
     { id: 'claude-older', name: 'Claude Older', thinking: ['low', 'medium', 'high'] },
   ],
   ...patch,
+});
+
+describe('ChatGPT, by plan or by key', () => {
+  const way = (openai: boolean, chatgpt_plan: boolean, plan: AiStatusResponse['plan'] = null) =>
+    chatGptWay({ plan, configured: { openai, chatgpt_plan } } as AiStatusResponse);
+
+  it('goes with the plan, unless only a key is there', () => {
+    expect(way(false, false)).toBe('chatgpt_plan');
+    expect(way(true, true)).toBe('chatgpt_plan');
+    expect(way(true, false)).toBe('openai');
+  });
+
+  it('never picks a plan on a backend that cannot link one', () => {
+    expect(chatGptWay(null)).toBe('openai');
+    expect(chatGptWay({ configured: {} } as AiStatusResponse)).toBe('openai');
+  });
 });
 
 describe('what is picked for a service', () => {

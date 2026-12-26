@@ -23,9 +23,11 @@ import {
   quickAddCurrency,
   type PadKey,
 } from '../transactions/cash';
+import { takeAmount, takeEither } from './amount';
 import { categoryNamed, paidByCard, readCash, withAnswer, type CashCommand } from './cashCommand';
 import { act, settle, type Step } from './hands';
 import { findById, readPage, type Change, type Page, type PageControl } from './page';
+import { Said } from './said';
 import { done, stuck, unlessTouched, type Ending, type Talk } from './talk';
 
 /**
@@ -55,23 +57,32 @@ export interface Wanted {
 type Filled = CashCommand & { amount: string; categoryId: Id };
 const isFilled = (c: CashCommand): c is Filled => c.amount !== null && c.categoryId !== null;
 
+/** The two amounts the words could mean when they leave it open, and the words without them. */
+function whichAmount(text: string) {
+  const said = new Said(text);
+  const either = takeAmount(new Said(text)).amount ? null : takeEither(said);
+  return { either, rest: said.text };
+}
+
 /** Asks until the amount, the day and the category are known. Null when you call it off. */
-async function complete(first: CashCommand, talk: Talk, today: LocalDate): Promise<Filled | null> {
+async function complete(goal: string, talk: Talk, today: LocalDate): Promise<Filled | null> {
   const data = getFinance();
-  let known = first;
+  let { either, rest } = whichAmount(goal);
+  let known = readCash(rest, data, today);
   let again = '';
   for (let asked = 0; asked < QUESTIONS; asked += 1) {
     if (!known.amount) {
       const about = known.name ?? known.what;
-      const answer = await talk.ask(
-        about
-          ? `${again}How much was it?`
-          : known.categoryId || again
-            ? `${again}How much was it?`
-            : 'How much was it, and what was it for?',
-      );
+      const answer = either
+        ? await talk.ask(`Was it ${either[0]} or ${either[1]}?`, either)
+        : await talk.ask(
+            about || known.categoryId || again
+              ? `${again}How much was it?`
+              : 'How much was it, and what was it for?',
+          );
       if (CANCEL.test(answer)) return null;
-      known = withAnswer(known, answer, data, today);
+      ({ either, rest } = whichAmount(answer));
+      known = withAnswer(known, rest, data, today);
       again = known.amount ? '' : "I didn't see an amount in that. ";
     } else if (known.later) {
       const answer = await talk.ask(
@@ -196,7 +207,6 @@ const cashDetails = (want: Wanted, today: LocalDate): string =>
 
 export async function addCash(goal: string, talk: Talk): Promise<Ending> {
   const today = todayLocal();
-  const first = readCash(goal, getFinance(), today);
   if (paidByCard(goal)) {
     const answer = await talk.ask(
       'Card and app payments come in from your bank by themselves, so adding this could count it twice. Add it as cash anyway?',
@@ -204,7 +214,7 @@ export async function addCash(goal: string, talk: Talk): Promise<Ending> {
     );
     if (CANCEL.test(answer)) return done('Nothing was added.');
   }
-  const command = await complete(first, talk, today);
+  const command = await complete(goal, talk, today);
   if (!command) return done('Nothing was added.');
 
   const { displayCurrencyMode, primaryCurrency } = getSettings();

@@ -318,7 +318,7 @@ export function createApp(deps: AppDeps = {}) {
   const app = new Hono<AppEnv>();
 
   app.use('*', async (c, next) => {
-    c.set('deps', deps);
+    c.set('deps', { ...deps, waitUntil: (work) => c.executionCtx.waitUntil(work) });
     await next();
   });
   app.use('/v1/*', async (c, next) => {

@@ -1,7 +1,6 @@
-import type { Category, CategoryGroup } from '@manaclaude/shared';
+import { freeColor, type Category, type CategoryGroup } from '@manaclaude/shared';
 import {
   categoryReorder,
-  freeColor,
   groupNameProblem,
   moveId,
   nameProblem,

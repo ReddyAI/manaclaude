@@ -42,7 +42,7 @@ export function AssistantsSection() {
     <SettingsGroup title="AI assistants">
       <SettingsRow
         label="MCP server address"
-        description="Paste this into the assistant's custom connector. It signs in with your owner password."
+        description="Paste this into the assistant's custom connector. It signs in with your owner password. Connected to Claude, it answers on your Claude plan, and Ask Claude opens it from here."
         below
         control={
           <VStack gap="xxs">
@@ -86,7 +86,7 @@ export function AssistantsSection() {
       />
       <SettingsRow
         label="Let them make changes"
-        description="Categorize, add cash, tag, link transfers. They can always read. Your assistant asks before each change."
+        description="Share and split costs, categorize, add cash, and set budgets, bills, goals and rules. They can always read, and can never delete a transaction, bill or goal. Your assistant asks before each change."
         control={
           <Switch
             value={mcpWriteToolsEnabled}

@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { DEFAULT_SETTINGS, type Goal } from '@manaclaude/shared';
+import { DEFAULT_SETTINGS, freeColor, type Goal } from '@manaclaude/shared';
 import { createSampleData } from '@manaclaude/shared/sample';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { held, json, settle } from '../../../data/backend/__tests__/helpers';
@@ -7,7 +7,7 @@ import { resetBackendForTests } from '../../../data/backend/sync';
 import { updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
 import { goLive } from '../../transactions/__tests__/live';
-import { checkGoal, draftFromGoal, goalAccounts, newGoalDraft, pickColor } from '../goalEdit';
+import { checkGoal, draftFromGoal, goalAccounts, newGoalDraft } from '../goalEdit';
 import { PlanningScreen } from '../PlanningScreen';
 import { renderScreen } from './helpers';
 import { pickDate } from '../../../design/components/__tests__/pickDate';
@@ -133,7 +133,7 @@ describe('the goal form', () => {
   });
 
   it('picks an unused colour, makes ids the backend accepts, and lists assets before debts', () => {
-    expect(pickColor([{ color: 'c1' }, { color: 'c2' }])).toBe('c3');
+    expect(freeColor([{ color: 'c1' }, { color: 'c2' }])).toBe('c3');
     const real = jest.requireActual<typeof import('../goalEdit')>('../goalEdit').newGoalId;
     expect(real()).toMatch(/^goal_[a-z0-9]{24}$/);
     expect(real(() => 0)).toBe(`goal_${'a'.repeat(24)}`);

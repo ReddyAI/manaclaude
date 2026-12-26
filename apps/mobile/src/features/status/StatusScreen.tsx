@@ -1,6 +1,5 @@
 import { formatShortDate, type WorkerStatusResponse } from '@manaclaude/shared';
 import Constants from 'expo-constants';
-import * as Linking from 'expo-linking';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform } from 'react-native';
 import { Button } from '../../design/components/Button';
@@ -13,6 +12,7 @@ import { NeedsBackend } from '../backend/NeedsBackend';
 import { api, errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useFinance } from '../../data/store';
+import { openOutside } from '../../navigation/outside';
 import { connectionsLine, nightlyLine, ratesLine, type StatusLine } from './statusText';
 import { BUILD_COMMIT, checkUpdates, shortSha, type Unknown, type UpdateCheck } from './updates';
 
@@ -29,8 +29,6 @@ function Line({ line, testID }: { line: StatusLine; testID: string }) {
   );
 }
 
-const open = (url: string) => void Linking.openURL(url).catch(() => {});
-
 /** Why the app can't tell, and the page that says it once you are signed in to GitHub. */
 function NotKnown({ answer, link, testID }: { answer: Unknown; link: string; testID: string }) {
   const { reason, url } = answer;
@@ -45,7 +43,7 @@ function NotKnown({ answer, link, testID }: { answer: Unknown; link: string; tes
             label={link}
             size="sm"
             variant="secondary"
-            onPress={() => open(url)}
+            onPress={() => void openOutside(url)}
             yours
             testID={`${testID}-open`}
           />
@@ -149,7 +147,9 @@ export function StatusScreen() {
                         label="Open the build"
                         size="sm"
                         variant="secondary"
-                        onPress={() => check.app.kind === 'newer' && open(check.app.url)}
+                        onPress={() => {
+                          if (check.app.kind === 'newer') void openOutside(check.app.url);
+                        }}
                         yours
                         testID="status-open-build"
                       />
@@ -173,16 +173,18 @@ export function StatusScreen() {
                       {`main has ${check.worker.commits} ${check.worker.commits === 1 ? 'commit' : 'commits'} your backend does not run yet`}
                     </Text>
                     <Text variant="body">
-                      To release them: on GitHub open Actions, then Deploy, then Run workflow, and
-                      approve it (docs/setup.md, step 6). Back up first if the release has a
-                      database change.
+                      To release them: on GitHub open Actions, then Deploy to Cloudflare, then Run
+                      workflow, and approve it when it asks (docs/setup.md, step 6). It makes a
+                      backup first.
                     </Text>
                     <HStack>
                       <Button
                         label="See the changes"
                         size="sm"
                         variant="secondary"
-                        onPress={() => check.worker.kind === 'behind' && open(check.worker.url)}
+                        onPress={() => {
+                          if (check.worker.kind === 'behind') void openOutside(check.worker.url);
+                        }}
                         yours
                         testID="status-open-changes"
                       />

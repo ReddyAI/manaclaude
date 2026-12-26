@@ -1,4 +1,4 @@
-import type { Category, CategoryIcon, ColorSlot } from '@manaclaude/shared';
+import { freeColor, type Category, type CategoryIcon, type ColorSlot } from '@manaclaude/shared';
 import { useRef, useState } from 'react';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
@@ -14,7 +14,6 @@ import { LookPicker } from './LookPicker';
 import {
   CATEGORY_NAME_MAX,
   KIND_LABEL,
-  freeColor,
   nameProblem,
   orderAtEnd,
   type CategorySection,

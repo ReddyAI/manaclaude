@@ -419,7 +419,7 @@ export function TextField({
           setFocused(false);
           onBlur?.(e);
         }}
-        style={styles.input}
+        style={[styles.input, rest.multiline && styles.lines]}
       />
       {trailing ? <View style={styles.fieldEnd}>{trailing}</View> : null}
     </FieldFrame>
@@ -553,6 +553,8 @@ const styles = StyleSheet.create((theme) => ({
     outlineStyle: 'solid',
     outlineWidth: 0,
   },
+  // Grows with its text, as it does by itself on a phone.
+  lines: { _web: { fieldSizing: 'content', maxHeight: '40vh' } },
   // As far from the end of the box as from its top and bottom.
   fieldEnd: { marginRight: -theme.space.xs },
 }));

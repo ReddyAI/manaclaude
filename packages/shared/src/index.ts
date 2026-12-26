@@ -20,6 +20,7 @@ export * from './policy/rules';
 export * from './sharing/divide';
 export * from './sharing/ledger';
 export * from './sharing/auto';
+export * from './sharing/choices';
 export * from './investments/lots';
 export * from './import';
 export * from './api';

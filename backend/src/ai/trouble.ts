@@ -1,5 +1,5 @@
 import { AI_SERVICE_NAMES, type AiProvider } from '@manaclaude/shared';
-import { AiGarbledError, AiUnavailableError } from './types';
+import { AiGarbledError, AiNotAllowedError, AiUnavailableError } from './types';
 
 /**
  * Why an AI service gave no answer, in words that say what to do about it.
@@ -37,6 +37,52 @@ export function refused(
     );
   return new AiUnavailableError(`${who} could not answer (HTTP ${status}).`);
 }
+
+/** The same for a question paid by a ChatGPT plan. OpenAI has codes of its own for those. */
+export function planRefused(status: number, code: string): AiUnavailableError {
+  if (code.endsWith('individual_usage_limit_exceeded'))
+    return new AiUnavailableError(
+      'The limit your ChatGPT workspace gives each person is used up for now.',
+    );
+  if (code.endsWith('usage_limit_exceeded'))
+    return new AiUnavailableError(
+      "Your ChatGPT plan's limit is used up for now. ChatGPT's settings, Usage, show when there is more.",
+    );
+  if (code.endsWith('not_eligible'))
+    return new AiNotAllowedError(
+      'This ChatGPT account has no plan that other apps may use. Plus and Pro have it.',
+    );
+  if (code.includes('scope') || code.endsWith('route_not_supported'))
+    return new AiNotAllowedError(
+      "OpenAI doesn't let this link use your plan. Link it again in Settings, AI, and allow it.",
+    );
+  if (code.endsWith('_unavailable'))
+    return new AiUnavailableError(
+      "ChatGPT couldn't look up your plan just now. Try again in a minute.",
+    );
+  if (status === 401)
+    return new AiUnavailableError(
+      'ChatGPT no longer takes this link. Link it again in Settings, AI.',
+    );
+  if (status === 404 || code.includes('model'))
+    return new AiUnavailableError(
+      "Your plan doesn't offer the picked model. Pick another in Settings, AI.",
+    );
+  if (status === 429)
+    return new AiUnavailableError(
+      'ChatGPT limits how often it may be asked, and that was reached. Try again in a minute.',
+    );
+  if (status === 403) return new AiUnavailableError("ChatGPT doesn't let this link do that.");
+  return refused('chatgpt_plan', status);
+}
+
+export const planNotLinked = () =>
+  new AiUnavailableError("Your ChatGPT plan isn't linked. Link it in Settings, AI.");
+
+export const planEnded = () =>
+  new AiUnavailableError(
+    'The link with your ChatGPT plan has ended. Link it again in Settings, AI.',
+  );
 
 export const declined = (provider: AiProvider) =>
   new AiUnavailableError(`${name(provider)} declined this request.`);

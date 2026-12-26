@@ -2,6 +2,7 @@ import {
   personOn,
   ruleFor,
   shopKey,
+  smallestWeights,
   splitOf,
   type CurrencyCode,
   type Id,
@@ -45,16 +46,6 @@ export const shareParts = (draft: ShareDraft): string[] => [
   ...draft.people,
 ];
 
-function divisor(a: number, b: number): number {
-  return b === 0 ? a : divisor(b, a % b);
-}
-
-/** 7000 and 3000 become 7 and 3, so a kept choice reads the same however it was typed. */
-function smallest(weights: readonly number[]): number[] {
-  const by = weights.reduce(divisor, 0);
-  return by > 1 ? weights.map((w) => w / by) : [...weights];
-}
-
 export function resolveShare(
   amount: MinorUnits,
   currency: CurrencyCode,
@@ -73,7 +64,7 @@ export function resolveShare(
   );
   const byPart = new Map(parts.map((p, i) => [p, sizes[i] ?? null]));
   if (!weights) return { split: null, sizes: byPart, problem };
-  const w = draft.by === 'equal' ? parts.map(() => 1) : smallest(weights);
+  const w = draft.by === 'equal' ? parts.map(() => 1) : smallestWeights(weights);
   return {
     split: {
       mine: draft.me ? (w[0] ?? 0) : 0,

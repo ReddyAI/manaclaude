@@ -9,6 +9,7 @@ const status = (patch: Partial<AiStatusResponse> = {}): AiStatusResponse => ({
     workers_ai: true,
     anthropic: false,
     openai: false,
+    chatgpt_plan: false,
     openai_compatible: false,
     gemini_paid: false,
   },
@@ -42,6 +43,17 @@ describe('statusLines', () => {
     expect(s.lines).toEqual([
       'Each question is billed to your key, by its length and how much it thinks.',
     ]);
+  });
+
+  it('says what a ChatGPT plan pays for, and when none is linked', () => {
+    const configured = { ...status().configured, chatgpt_plan: true };
+    expect(statusLines(status({ provider: 'chatgpt_plan', configured }))).toEqual({
+      headline: 'Answered by ChatGPT',
+      lines: [
+        "Each question counts toward your ChatGPT plan's limits, by its length and how much it thinks.",
+      ],
+    });
+    expect(statusLines(status({ provider: 'chatgpt_plan' })).lines[0]).toMatch(/plan isn't linked/);
   });
 
   it('says when AI is off and nothing is sent', () => {

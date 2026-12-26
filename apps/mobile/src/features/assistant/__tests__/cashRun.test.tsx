@@ -95,6 +95,22 @@ it('asks for what is missing, one thing at a time', async () => {
   ]);
 });
 
+it('asks which amount was meant when the words could be two', async () => {
+  // Said out loud. The first is what a phone may write for it.
+  expect(await tell('Add an expense at Shell for gas', 'asking')).toBe('How much was it?');
+  expect(await reply('12:50', 'asking')).toBe('Was it 12.50 or 1250?');
+  await fireEvent.press(screen.getByText('12.50'));
+  await until('done');
+  await tell('twelve fifty at Shell for gas', 'asking');
+  expect(getAssistant()!.line).toBe('Was it 12.50 or 1250?');
+  await reply('Twelve hundred and fifty.', 'done');
+  // The newest comes first.
+  expect(added().map((t) => [t.amount, t.name, t.notes])).toEqual([
+    [-125_000, 'Shell', null],
+    [-1_250, 'Shell', null],
+  ]);
+});
+
 it('asks about a day that has not come yet', async () => {
   expect(await tell('spent $5 on coffee tomorrow', 'asking')).toBe(
     "Nov 6 hasn't come yet. Which day was it?",

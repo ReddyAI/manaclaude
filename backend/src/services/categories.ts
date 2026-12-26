@@ -13,7 +13,7 @@ import { newId } from '../util/ids';
 import { writeLink as guardedBatch, LinkWriteChanged } from '../link/writes';
 
 // The shared CategoryIcon union has no runtime list.
-const icons = [
+export const CATEGORY_ICONS = [
   'home',
   'utensils',
   'shopping-cart',
@@ -65,7 +65,7 @@ const fields = z
     kind,
     groupId: id,
     order,
-    icon: z.enum(icons),
+    icon: z.enum(CATEGORY_ICONS),
     color: z.enum(COLOR_SLOTS as [ColorSlot, ...ColorSlot[]]),
     excludeFromBudget: z.boolean(),
     archived: z.boolean(),

@@ -8,6 +8,7 @@ import {
   type AiModel,
   type AiModelsResponse,
   type AiProvider,
+  type AiStatusResponse,
   type AiTryRequest,
   type AiTryResponse,
   type Settings,
@@ -36,6 +37,17 @@ export function levelFor(
 ): ThinkingLevel | undefined {
   const upTo = THINKING_LEVELS.slice(0, THINKING_LEVELS.indexOf(picked) + 1);
   return upTo.reverse().find((l) => levels.includes(l)) ?? levels[0];
+}
+
+/** The two ways to use ChatGPT, and which one answers when you pick it. */
+export type ChatGptWay = Extract<AiProvider, 'openai' | 'chatgpt_plan'>;
+export const isChatGpt = (provider: AiProvider): provider is ChatGptWay =>
+  provider === 'openai' || provider === 'chatgpt_plan';
+
+/** A plan costs nothing on top, so it goes first, unless only a key is there. Undefined `plan`: a backend that can't link one. */
+export function chatGptWay(status: AiStatusResponse | null): ChatGptWay {
+  if (!status || status.plan === undefined) return 'openai';
+  return status.configured.chatgpt_plan || !status.configured.openai ? 'chatgpt_plan' : 'openai';
 }
 
 export interface Picked {

@@ -27,6 +27,7 @@ const status = (patch: Partial<AiStatusResponse> = {}): AiStatusResponse => ({
     workers_ai: true,
     anthropic: false,
     openai: false,
+    chatgpt_plan: false,
     openai_compatible: false,
     gemini_paid: false,
   },
@@ -109,6 +110,8 @@ it('takes a key, tries it on the backend and then offers its models', async () =
   await see('Add yours');
   // No model to pick before there is a key to ask with.
   expect(screen.queryByTestId('ai-model')).toBeNull();
+  // A Claude plan pays for no answers here, and it says where it does.
+  expect(screen.getByTestId('ai-claude-plan')).toHaveTextContent(/then use Ask Claude/);
 
   await press('ai-key');
   await press('ai-key-page');
@@ -231,6 +234,121 @@ it('needs an address for another service', async () => {
     address: 'https://ai.example.test/v1',
   });
   await see('Up to the service');
+});
+
+describe('a ChatGPT plan', () => {
+  const PLAN = {
+    account: 'made.up@example.test',
+    linkedAt: '2026-11-04T18:00:00.000Z',
+    ended: false,
+  };
+  const linked = (patch: Partial<AiStatusResponse> = {}): AiStatusResponse => ({
+    ...withKey('chatgpt_plan'),
+    plan: PLAN,
+    ...patch,
+  });
+  const offers = {
+    chatgpt_plan: {
+      provider: 'chatgpt_plan' as const,
+      usual: 'gpt-6.2-sol',
+      models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', thinking: ['low' as const] }],
+    },
+  };
+  const PAGE = 'https://auth.openai.com/api/accounts/authorize?state=made-up';
+  const LAST = 'http://127.0.0.1:1455/auth/callback?code=made-up&state=made-up';
+
+  it('is linked with the address its sign-in ends on, and shares a row with the key', async () => {
+    let tries = 0;
+    worker(
+      status({ plan: null }),
+      {
+        'POST /v1/ai/plan/start': () => json(200, { url: PAGE, returnsTo: LAST.split('?')[0] }),
+        'POST /v1/ai/plan/finish': () =>
+          (tries += 1) === 1
+            ? json(400, { error: 'plan_address', message: "That isn't the address." })
+            : json(200, linked()),
+      },
+      offers,
+    );
+    await render(<AiSection />);
+    await see('By OpenAI, needs your plan or a key');
+    expect(screen.queryByTestId('ai-service-chatgpt_plan')).toBeNull();
+    await press('ai-service-openai');
+    expect(getSettings().aiProvider).toBe('chatgpt_plan');
+    await see('Link yours');
+    expect(screen.queryByTestId('ai-model')).toBeNull();
+
+    await press('ai-plan');
+    await press('ai-plan-data-controls');
+    expect(Linking.openURL).toHaveBeenLastCalledWith('https://chatgpt.com/#settings/DataControls');
+    await press('ai-plan-sign-in');
+    await waitFor(() => expect(Linking.openURL).toHaveBeenLastCalledWith(PAGE));
+    await waitFor(() => expect(screen.getByTestId('ai-plan-address')).toBeTruthy());
+    await press('ai-plan-link');
+    await see('Paste the address first.');
+    await fireEvent.changeText(screen.getByTestId('ai-plan-address'), ` ${LAST}\n`);
+    await press('ai-plan-link');
+    await see("That isn't the address.");
+    await press('ai-plan-link');
+    await see('By OpenAI, your plan is linked');
+    expect(backend.sent('POST /v1/ai/plan/finish').map((c) => c.body)).toEqual([
+      { address: LAST },
+      { address: LAST },
+    ]);
+    // What the sheet says now, and what can be picked behind it.
+    await see('Wed, Nov 4, 2026');
+    await see('GPT-6.2 Sol');
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'API key' }));
+    expect(getSettings().aiProvider).toBe('openai');
+    await see('Add yours');
+    // A linked plan is what ChatGPT means the next time.
+    await press('ai-service-anthropic');
+    await press('ai-service-openai');
+    expect(getSettings().aiProvider).toBe('chatgpt_plan');
+  });
+
+  it('is unlinked after asking once more, and says when ChatGPT was not told', async () => {
+    await act(() => updateSettings({ aiProvider: 'chatgpt_plan' }));
+    worker(
+      linked(),
+      {
+        'DELETE /v1/ai/plan': () => json(200, { status: status({ plan: null }), told: false }),
+      },
+      offers,
+    );
+    await render(<AiSection />);
+    await see(PLAN.account);
+    await press('ai-plan');
+    await press('ai-plan-usage');
+    expect(Linking.openURL).toHaveBeenLastCalledWith('https://chatgpt.com/settings/usage');
+    await press('ai-plan-unlink');
+    expect(backend.sent('DELETE /v1/ai/plan')).toHaveLength(0);
+    await press('ai-plan-unlink-confirm');
+    await see(/Unlinked here, but ChatGPT couldn't be told/);
+    await see('Link yours');
+    expect(screen.getByTestId('ai-plan-sign-in')).toBeTruthy();
+  });
+
+  it('says when ChatGPT ended the link', async () => {
+    await act(() => updateSettings({ aiProvider: 'chatgpt_plan' }));
+    worker(status({ plan: { ...PLAN, ended: true } }));
+    await render(<AiSection />);
+    await see('Ended. Link it again');
+    await press('ai-plan');
+    await see(/The link has ended/);
+    expect(screen.getByTestId('ai-plan-sign-in')).toBeTruthy();
+  });
+
+  it('is not offered on a backend that cannot link one', async () => {
+    worker(status());
+    await render(<AiSection />);
+    await see('By OpenAI, needs your key');
+    await press('ai-service-openai');
+    expect(getSettings().aiProvider).toBe('openai');
+    await see('Add yours');
+    expect(screen.queryByRole('radio', { name: 'Your plan' })).toBeNull();
+  });
 });
 
 it('says what a backend from before this needs, and still lets you switch', async () => {

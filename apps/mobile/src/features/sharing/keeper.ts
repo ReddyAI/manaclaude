@@ -3,6 +3,7 @@ import {
   NO_SHARING,
   paybackFrom,
   sharesToMake,
+  stopWaiting,
   todayLocal,
   type Id,
 } from '@manaclaude/shared';
@@ -13,7 +14,6 @@ import { buildLookups } from '../../data/selectors';
 import { getSettings } from '../../data/settingsStore';
 import { getFinance } from '../../data/store';
 import { changeSharing, putOnAccount, sharePurchase } from './actions';
-import { stopWaiting } from './sharing';
 
 /**
  * Does what you already decided: divides new purchases that are always

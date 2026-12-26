@@ -4,6 +4,8 @@ import {
   USUAL_THINKING,
   type AiKeyRequest,
   type AiModelsResponse,
+  type AiPlanEndResponse,
+  type AiPlanStartResponse,
   type AiProvider,
   type AiStatusResponse,
   type AiTryRequest,
@@ -37,6 +39,28 @@ export async function removeAiKey(provider: AiProvider): Promise<void> {
     () => api<AiStatusResponse>('DELETE', keyPath(provider)),
     (_, status) => status,
   );
+}
+
+/** ChatGPT's page to sign in on with a plan. `port`: where this device waits for it to come back. */
+export const startPlan = (port?: number): Promise<AiPlanStartResponse> =>
+  api('POST', '/v1/ai/plan/start', port ? { port } : {});
+
+/** Hands over the address that page ended on. Throws what was wrong with it. */
+export async function linkPlan(address: string): Promise<void> {
+  await aiStatusStore.mutate(
+    () => api<AiStatusResponse>('POST', '/v1/ai/plan/finish', { address }, { timeoutMs: 60_000 }),
+    (_, status) => status,
+  );
+  void aiModelStores.chatgpt_plan.load();
+}
+
+/** False when OpenAI could not be told, so its settings still list Passbook. */
+export async function unlinkPlan(): Promise<boolean> {
+  const { told } = await aiStatusStore.mutate(
+    () => api<AiPlanEndResponse>('DELETE', '/v1/ai/plan', undefined, { timeoutMs: 60_000 }),
+    (_, ended) => ended.status,
+  );
+  return told;
 }
 
 export const tryAi = (body: AiTryRequest): Promise<AiTryResponse> =>

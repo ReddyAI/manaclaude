@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
 import {
   BILLED_BY,
   formatFullDate,
@@ -22,6 +22,7 @@ import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { useOpened } from '../../design/useOpened';
 import { useSettings } from '../../data/settingsStore';
+import { openOutside } from '../../navigation/outside';
 import { DetailRow } from '../transactions/DetailRow';
 import { noteBilling } from './actions';
 import { BILLED_BY_LABEL, billedByOf, cancelSteps } from './billing';
@@ -74,7 +75,7 @@ export function BillingSection({
                 icon="external-link"
                 variant="secondary"
                 size="sm"
-                onPress={() => void Linking.openURL(link).catch(() => {})}
+                onPress={() => void openOutside(link)}
                 testID="bill-open-link"
               />
             </HStack>

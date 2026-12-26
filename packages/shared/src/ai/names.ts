@@ -5,6 +5,7 @@ export const AI_SERVICE_NAMES: Record<AiProvider, string> = {
   workers_ai: 'Cloudflare',
   anthropic: 'Claude',
   openai: 'ChatGPT',
+  chatgpt_plan: 'ChatGPT',
   gemini_paid: 'Gemini',
   openai_compatible: 'Another service',
 };

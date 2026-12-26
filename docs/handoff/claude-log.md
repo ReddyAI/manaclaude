@@ -2001,3 +2001,64 @@ Sankar wants the best model as the brain, at the thinking level he picks, for Cl
 - A release of the backend. Until then these don't work: the assistant's AI part, the choice of model, look-ups in Ask, edits of bills, daily prices, card due dates from the bank, new barcode kinds, the extension's code with Target orders, and Venmo statements. The release adds migrations 0023 to 0026.
 - That release can't run while the repository is private: `deploy-worker.yml` asks for Sankar's approval through a GitHub environment with a required reviewer, and GitHub's Free, Pro and Team plans offer that only to public repositories. He decides: make the repository public again, or have the release ask for his approval another way.
 - Never tried for real: a real AI service, his real Amazon and Target accounts, a real Venmo file, prices from Yahoo, and "Save to this phone" on a phone.
+
+## 2026-12-26: Your ChatGPT and Claude plans
+
+Sankar pays for ChatGPT and for Claude, and doesn't want to pay for an API on top. The request was both ways for both: a key, or linking the apps.
+
+### ChatGPT answers on the plan
+
+- Settings, AI, ChatGPT has a choice between "Your plan" and "API key". The plan is linked through OpenAI's Sign in with ChatGPT, which OpenAI opened to open-source and personal apps. What Passbook asks counts toward the plan's limits.
+- The backend holds the sign-in, encrypted, and renews it. The app never has it. How it works is in `docs/backend-plan.md`, and Sankar's own steps are in `docs/setup.md`, step 9.
+- OpenAI sends the browser back only to an address on the device it runs on. The Android app has a small module of its own that listens there during the sign-in (`apps/mobile/modules/sign-in-return`). In a browser the address is pasted by hand.
+- When the plan's limit is reached, the app says so and when it opens again. A link that ended says that too, and signing in again keeps the same entry in ChatGPT's settings, with the limit set there.
+- OpenAI may train on what is sent on a personal plan while "Improve the model for everyone" is on, so the sheet asks to turn that off first.
+
+### Claude answers in Claude
+
+- Anthropic doesn't let other apps use a Claude plan, so there is nothing to link. "Ask Claude" hands the question to Claude itself, which looks things up through the Passbook connector and answers on the Claude plan. It is on the Ask page and in the assistant's sheet, and hidden while the AI is off.
+- The connector had four tools that change something. It has 18 now: share and split a purchase, paybacks, what somebody else paid, budgets, bills, goals, categories, rules, and edits of a transaction (`docs/mcp.md`). They take names as well as ids and delete nothing. "Let them make changes" in Settings, AI turns them on.
+- The app loads its data again when you come back to it, so what Claude saved is there.
+
+### Fixed on the way
+
+- In a browser, links to other sites opened in Passbook's own tab. They get a tab of their own now (`navigation/outside.ts`).
+- When something was changed while the data was loading, the answer could take the change off the screen until the next load. Such an answer is dropped now, and the load starts again once the change is saved.
+- The settings are one stored value, so of two changes at the same moment one was lost. The second is now made on top of the first.
+- A screen reader in a browser wasn't told whether a switch, tab or option is on. It is now (`Press.tsx`).
+
+### Defaults picked
+
+- With both a key and a plan there, the one chosen in Settings answers. They have their own model and thinking level.
+- Ask Claude adds "Use my Passbook connector for this." to the question. On the phone it copies the text too, because Anthropic describes no link that fills in a chat in its phone app.
+- Coming back loads the data after ten seconds away and at most once a minute, and says nothing when it fails.
+- The connector can change the amount of cash entered by hand, and of nothing a bank sent.
+- A rule made from Claude changes past transactions only when Sankar agrees; its answer says how many it fits.
+
+### What waits
+
+- The release of the backend, now with the ChatGPT link and the new tools. Sankar made the repository public on 2026-12-26, so the release can wait for an approval on GitHub.
+- Sankar's first real link of a ChatGPT plan. Everything here ran against a stand-in, because there is no ChatGPT account to sign in with from the build computer.
+
+## 2026-12-26: Speaking in place of typing
+
+Sankar would rather speak to the AI than type, and asked for the phone's own speech recognition, without the internet, because a service on the internet takes too long.
+
+### What there is
+
+- A microphone button in "Ask or tell", on the Ask page and where the assistant asks something (`features/speech/SpokenField.tsx`). The words appear while they are said, after what was typed already, and can be changed. Nothing is sent until "Do it" or "Ask" is pressed. Listening ends with a tap or after three seconds without a new word.
+- On the phone it is Android's recognition with the offline pack (`features/speech/recognizer.ts`, with the `expo-speech-recognition` package). No sound and no words leave the phone for it. It needs Android 13. When the pack for the language isn't there, the button offers to have the phone download it.
+- In a browser it is there where the browser can do it on the computer itself: Chrome and Edge from version 139, Firefox from 160. Other browsers would send the voice to a server, so they get no button.
+- The assistant understands prices the way they are said. "Twelve." answers "How much was it?", "two fifty rupees" are 250, and for "twelve fifty" it asks whether that was 12.50 or 1250.
+
+### Defaults picked
+
+- Phones differ in which way of listening works. The app first records and passes the sound on, which has no beep and goes on through a pause. When that fails or gives no words, it lets the phone's recognizer do all of it. The way that gave words is remembered on the phone.
+- When the phone names no offline recognizer of its own, Google's are asked, and only one that says it has the pack is used.
+- The names of your accounts, people and usual shops are given to the phone's own recognizer to expect. They go nowhere else.
+- English is used when there is no pack for the phone's language.
+
+### What waits
+
+- The first try on Sankar's phone. The tests play the part of the recognizer, so nothing here has heard a real voice. When it fails on the phone, the message under the box has Android's code for the reason.
+- Recognition over the internet when there is no offline pack. Sankar will say after trying the offline one whether that is wanted.

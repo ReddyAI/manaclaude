@@ -1,4 +1,3 @@
-import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import { AI_SERVICE_NAMES, type AiKeySource, type AiProvider } from '@manaclaude/shared';
 import { BottomSheet } from '../../../design/components/BottomSheet';
@@ -11,6 +10,7 @@ import { SheetActions, SheetConfirm } from '../../../design/components/SheetActi
 import { Text } from '../../../design/components/Text';
 import { haptic } from '../../../design/haptics';
 import { errorText, isSuperseded } from '../../../data/backend/client';
+import { openOutside } from '../../../navigation/outside';
 import { removeAiKey, saveAiKey } from './aiApi';
 
 /** Where a key comes from. A subscription to the chat app doesn't pay for it. */
@@ -21,7 +21,7 @@ const HELP: Partial<Record<AiProvider, { how: string; page?: string; url?: strin
     url: 'https://platform.claude.com/keys/api-keys',
   },
   openai: {
-    how: "Make a key on OpenAI's platform page and paste it here. What it's used for is billed there, apart from a ChatGPT subscription.",
+    how: "Make a key on OpenAI's platform page and paste it here. What it's used for is billed there, apart from a ChatGPT subscription. To use that in its place, close this and pick Your plan.",
     page: "Open OpenAI's platform page",
     url: 'https://platform.openai.com/api-keys',
   },
@@ -145,7 +145,7 @@ export function KeySheet({
                 label={help.page!}
                 size="sm"
                 variant="secondary"
-                onPress={() => void Linking.openURL(url).catch(() => {})}
+                onPress={() => void openOutside(url)}
                 yours
                 testID="ai-key-page"
               />

@@ -1,5 +1,7 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as Linking from 'expo-linking';
 import { setBackendConfigForTests } from '../../../data/backend/config';
+import { updateSettings } from '../../../data/settingsStore';
 import { goToScreen } from '../../../navigation/navigate';
 import { setPendingQuestion, usePendingQuestion } from '../../ask/pending';
 import { startAssistant } from '../assistant';
@@ -14,6 +16,8 @@ jest.mock('../../../navigation/navigate', () => ({
   goBack: jest.fn(),
   goReplace: jest.fn(),
 }));
+jest.mock('expo-linking', () => ({ openURL: jest.fn(async () => true) }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('../assistant', () => ({
   startAssistant: jest.fn(async () => {}),
   stopAssistant: jest.fn(),
@@ -94,4 +98,29 @@ it('puts an example in the field, and says what works without a backend', async 
   await fireEvent.press(screen.getByTestId('assistant-example-0'));
   expect(screen.getByTestId('assistant-text').props.value).toBe('Add $12 for lunch today');
   expect(startAssistant).not.toHaveBeenCalled();
+});
+
+it('hands it to Claude instead, and closes', async () => {
+  await open(true);
+  expect(screen.queryByTestId('assistant-claude')).toBeNull();
+  await write('Split the last Costco run with my roommates');
+  await fireEvent.press(screen.getByTestId('assistant-claude'));
+  await waitFor(() => expect(Linking.openURL).toHaveBeenCalledTimes(1));
+  expect(jest.mocked(Linking.openURL).mock.calls[0]![0]).toContain('Split%20the%20last%20Costco');
+  expect(startAssistant).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByTestId('ask-entry'));
+  expect(screen.getByTestId('assistant-text').props.value).toBe('');
+});
+
+it('offers Claude only with a backend it can look in, and while the AI is on', async () => {
+  await open(false);
+  await write('What did I spend at Costco');
+  expect(screen.queryByTestId('assistant-claude')).toBeNull();
+  await act(() => {
+    setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' });
+    updateSettings({ aiEnabled: false });
+  });
+  expect(screen.queryByTestId('assistant-claude')).toBeNull();
+  await act(() => updateSettings({ aiEnabled: true }));
+  expect(screen.getByTestId('assistant-claude')).toBeTruthy();
 });

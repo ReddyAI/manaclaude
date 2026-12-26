@@ -1,6 +1,6 @@
 # MCP server: connect Claude and Perplexity
 
-The Worker runs a remote MCP server at `/mcp` so your own Claude and Perplexity accounts can read your finance data. It speaks Streamable HTTP and signs in with OAuth 2.1 (dynamic client registration, PKCE), using Cloudflare's `workers-oauth-provider`. There is one user, you, so the sign-in page asks for one thing: the owner password you set as the `MCP_OWNER_PASSWORD` Worker secret.
+The Worker runs a remote MCP server at `/mcp` so your own Claude and Perplexity accounts can read your finance data and, when you allow it, make changes in it. It speaks Streamable HTTP and signs in with OAuth 2.1 (dynamic client registration, PKCE), using Cloudflare's `workers-oauth-provider`. There is one user, you, so the sign-in page asks for one thing: the owner password you set as the `MCP_OWNER_PASSWORD` Worker secret.
 
 The server URL is `https://manaclaude-api.<your-subdomain>.workers.dev/mcp` (the `PUBLIC_URL` variable plus `/mcp`).
 
@@ -11,6 +11,7 @@ Read tools are always on:
 | Tool                  | What it returns                                                                        |
 | --------------------- | -------------------------------------------------------------------------------------- |
 | `list_accounts`       | Accounts with type, currency, balance and when the balance was read                    |
+| `list_categories`     | The categories by group, the tags, and the people costs are shared with                |
 | `search_transactions` | Transactions by text, dates, account or category, newest first                         |
 | `spending_summary`    | Spending and income for a date range by category, in one currency, using your policies |
 | `budget_status`       | Each category budget for a month: budgeted, spent, left                                |
@@ -29,14 +30,43 @@ Read tools are always on:
 
 Write tools are a separate group and are off by default:
 
-| Tool                     | What it does                                                      |
-| ------------------------ | ----------------------------------------------------------------- |
-| `categorize_transaction` | Sets a category (counts as your edit and teaches the categorizer) |
-| `add_cash_transaction`   | Adds cash spending to the default cash account for that currency  |
-| `tag_transaction`        | Adds a tag                                                        |
-| `link_transfer`          | Links two transactions as a transfer between your accounts        |
+| Tool                     | What it does                                                                                                                                  |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `categorize_transaction` | Sets a category (counts as your edit and teaches the categorizer)                                                                             |
+| `edit_transaction`       | Changes a name, category, note, date or kind, checks it off, or leaves it out of reports; the amount only of cash you entered                 |
+| `add_cash_transaction`   | Adds cash spending to the default cash account for that currency                                                                              |
+| `tag_transaction`        | Puts a tag on, or takes it off                                                                                                                |
+| `link_transfer`          | Links two transactions as a transfer between your accounts                                                                                    |
+| `split_transaction`      | Divides a purchase into 2 to 20 parts with a category each; one part can take what is left                                                    |
+| `undo_split`             | Puts a split or shared purchase back together                                                                                                 |
+| `add_person`             | Adds someone to share costs with                                                                                                              |
+| `share_purchase`         | Divides something you paid for with others: evenly, by percent or by amount, once or always for that shop                                     |
+| `record_payback`         | Puts a payment from or to someone on their account, from a bank transaction or as cash                                                        |
+| `add_their_purchase`     | Adds your part of something somebody else paid for                                                                                            |
+| `set_budget`             | Sets a category's budget for a month, for later months too if you say so                                                                      |
+| `add_bill`, `edit_bill`  | Adds or changes a bill, subscription or income: name, amount, dates, account, category, paused or cancelled                                   |
+| `add_goal`, `edit_goal`  | Adds or changes a savings goal or a debt to pay off                                                                                           |
+| `add_category`           | Adds a category to a group                                                                                                                    |
+| `add_rule`               | Does something by itself with new transactions whose name has a text in it. The answer says how many past ones fit; those change if you agree |
 
-An assistant only sees the write tools when both of these are true: Settings > AI > "Let AI assistants make changes" is on, and the connection was approved with the `write` scope (the default when the assistant doesn't ask for a narrower scope). Write tools are marked as not read-only, so Claude asks you before each call. Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents. The last six read tools answer in short lines, the same ones the app's own Ask page gives its AI.
+An assistant only sees the write tools when both of these are true: "Let them make changes" is on in the app (Settings, AI), and the connection was approved with the `write` scope (the default when the assistant doesn't ask for a narrower scope). Write tools are marked as not read-only, so Claude asks you before each call.
+
+What to expect of them:
+
+- Where a tool takes an account, category, person, tag, bill or goal, its name works as well as its id. When a name fits two of them, the tool names both and changes nothing.
+- None of them deletes a transaction, bill, goal, category, person or rule. That happens in the app.
+- They follow the same rules as the app's own screens, so a purchase shared from Claude counts the way one shared in the app does. What they change counts as your own edit: no bank sync undoes it.
+- The tools that add cash or somebody else's purchase take a key. A request that is sent twice with the same key adds one entry.
+- Every amount comes back as minor units, a currency and a formatted string (`{"minor": 20000, "currency": "USD", "formatted": "$200.00"}`), so an assistant can't misread cents.
+- The last six read tools answer in short lines, the same ones the app's own Ask page gives its AI.
+
+## Ask Claude, from the app
+
+Anthropic doesn't let other apps use a Claude plan ([its terms](https://code.claude.com/docs/en/legal-and-compliance)), so an answer inside Passbook needs an API key. Claude itself, with Passbook connected, answers on the plan you pay for. That is what the "Ask Claude" button is for. It is on the Ask page, and in the assistant's sheet once you have typed something.
+
+It opens Claude with your words and the line "Use my Passbook connector for this." In a browser the chat has them filled in. Anthropic describes no link that fills in a chat in the phone's app, so on the phone the text is copied too: paste it when Claude opens empty.
+
+When you come back, the app loads your data again, so what Claude saved is there. It does that after ten seconds away, at most once a minute.
 
 ## Before you connect
 
@@ -57,7 +87,9 @@ These steps follow Anthropic's help article on [custom connectors with remote MC
 3. Name it "Passbook" and paste the server URL ending in `/mcp`. Leave "Advanced settings" empty; Claude registers itself.
 4. Click "Add", then "Connect". A Passbook page opens: type your owner password and press Allow.
 5. In a chat, open the tools menu and turn Passbook on. Ask something only your data can answer, like "What did I spend on restaurants last month?"
-6. If you turn on write tools later, open the connector's settings in Claude to choose which tools need approval. Leave them on "needs approval".
+6. To have Claude make changes, turn on "Let them make changes" in Passbook (Settings, AI). Then open the connector's settings in Claude to choose which tools need approval, and leave them on "needs approval". If Claude doesn't show the new tools, remove the connector there and add it again.
+
+Say what you want the way you would to a person: "Split yesterday's Costco run with my roommates", "Put $400 a month on groceries from January", "Tom paid me back $30 in cash".
 
 Claude Desktop only adds remote servers through Settings > Connectors, not through `claude_desktop_config.json`.
 
@@ -101,4 +133,4 @@ OpenAI lists custom connectors for Business and Enterprise/Edu plans. The server
 cd backend && npm run smoke:mcp -- http://localhost:8787 <password from .dev.vars>
 ```
 
-`backend/test/mcp.test.ts` runs the full flow in CI: client registration, the consent page with a wrong and a right password, PKCE token exchange, then the official MCP SDK client lists and calls tools and checks that write tools appear only when allowed.
+`backend/test/mcp.test.ts` runs the full flow in CI: client registration, the consent page with a wrong and a right password, PKCE token exchange, then the official MCP SDK client lists and calls tools and checks that write tools appear only when allowed. `backend/test/mcp-write.test.ts` calls every write tool the same way, reads back what was saved, and checks that no call needs more than the 50 database queries Cloudflare's free plan allows.

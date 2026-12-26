@@ -4,6 +4,7 @@ import {
   formatMoney,
   NO_SHARING,
   ruleForBill,
+  splitText,
   type MinorUnits,
   type RecurringItem,
 } from '@manaclaude/shared';
@@ -14,7 +15,6 @@ import { useLookups, useToday } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { RuleSheet } from './RuleSheet';
-import { splitText } from './sharing';
 
 /** On a bill or subscription: how it is shared, or a way to start sharing it. */
 export function BillSharing({

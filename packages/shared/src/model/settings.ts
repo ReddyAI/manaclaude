@@ -17,6 +17,8 @@ export const AI_PROVIDERS = [
   'workers_ai',
   'anthropic',
   'openai',
+  /** ChatGPT too, paid by the owner's own plan in place of a key. */
+  'chatgpt_plan',
   'gemini_paid',
   'openai_compatible',
 ] as const;

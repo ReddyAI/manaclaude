@@ -1,22 +1,15 @@
-import {
-  isEqualSplit,
-  payerName,
-  ruleFor,
-  SETTINGS_LIMITS,
-  shopKey,
-  type Category,
-  type Id,
-  type LocalDate,
-  type ShareSplit,
-  type Sharing,
-  type SharingRule,
-  type Tag,
-  type Transaction,
-} from '@manaclaude/shared';
+import type { Category, Tag } from '../model/category';
+import type { Id, LocalDate } from '../model/common';
+import { SETTINGS_LIMITS } from '../model/settings';
+import type { ShareSplit, Sharing, SharingRule } from '../model/sharing';
+import type { Transaction } from '../model/transaction';
+import { payerName, ruleFor, shopKey } from './auto';
+import { isEqualSplit } from './divide';
 
 /**
  * Changes to what you chose about shared costs (`Settings.sharing`), as plain
- * functions of the old choice. actions.ts stores them.
+ * functions of the old choice. The app stores them when you tap, the backend
+ * when an assistant you connected does it for you.
  */
 
 /** The category other people's parts go in: the first one for transfers, so no report counts them. */
@@ -61,7 +54,7 @@ export function stopWaiting(s: Sharing, ids: readonly Id[]): Sharing {
 }
 
 /** The standing choice for one shop or account, in place of the one it had. */
-export function putRule(s: Sharing, rule: SharingRule): Sharing {
+export function putSharingRule(s: Sharing, rule: SharingRule): Sharing {
   const same = (r: SharingRule) =>
     r.on === rule.on &&
     (rule.on === 'shop' ? shopKey(r.match) === shopKey(rule.match) : r.match === rule.match);
@@ -70,7 +63,7 @@ export function putRule(s: Sharing, rule: SharingRule): Sharing {
   return { ...s, rules: [...s.rules, rule].slice(-SETTINGS_LIMITS.sharingRules) };
 }
 
-export function dropRule(s: Sharing, ruleId: Id): Sharing {
+export function dropSharingRule(s: Sharing, ruleId: Id): Sharing {
   return { ...s, rules: s.rules.filter((r) => r.id !== ruleId) };
 }
 
