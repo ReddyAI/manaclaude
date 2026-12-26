@@ -52,7 +52,7 @@ export interface ColorTokens {
   tabBar: string;
   tabActive: string;
   tabInactive: string;
-  /** Behind the tab you are on, in the bar and the sidebar. */
+  /** Behind the tab or page you are on, and behind rows that are picked. */
   tabPill: string;
   skeleton: string;
   /** Shadow colour including its opacity; transparent for flat looks. */

@@ -463,9 +463,9 @@ const styles = StyleSheet.create((theme) => ({
     height: theme.size.tableRowHeight + (both ? theme.space.md : theme.space.none),
     borderBottomWidth: theme.size.hairline,
     borderColor: theme.colors.border,
-    backgroundColor: selected ? theme.colors.accentMuted : 'transparent',
+    backgroundColor: selected ? theme.colors.tabPill : 'transparent',
     _web: {
-      _hover: { backgroundColor: selected ? theme.colors.accentMuted : theme.colors.pressed },
+      _hover: { backgroundColor: selected ? theme.colors.tabPill : theme.colors.pressed },
       // As in PressableRow: scrolling doesn't paint the other rows again.
       contain: 'paint',
     },

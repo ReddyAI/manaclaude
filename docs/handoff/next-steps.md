@@ -1,6 +1,6 @@
 # What is left of the December 26 update
 
-Sankar asked on December 26 to finish what was started, stop, and go on in the morning. This is the list to go on from. Everything here is agreed; nothing on it has code yet. The order is the one planned. "The plan stays as usual": build, run every check, open the pull request, merge once every test passes, wait for the Android build, then ask before the backend release and send the install steps.
+Sankar asked on December 26 to finish what was started, stop, and go on in the morning. This is the list to go on from. Parts 1 to 10 are agreed. Parts 11 and 12 answer a question Sankar asked that night and wait for their yes. Nothing on the list has code yet. The order is the one planned. "The plan stays as usual": build, run every check, open the pull request, merge once every test passes, wait for the Android build, then ask before the backend release and send the install steps.
 
 ## Built on the branch, not merged yet
 
@@ -54,7 +54,37 @@ The AI answered "added" and the app believed it.
 
 - A tap goes USD, INR, USD + INR. The mode stays in Settings, Display as "Each account's own currency".
 
-## 11. Everything together
+## 11. What a purchase really cost
+
+Asked for the same night, to build after the ten above. A $60.00 purchase with a clipped card offer ($10 back from $50) and 3% cash back costs $48.20, and the app should know.
+
+How the money moves:
+
+- The card is charged in full. The offer's credit comes later as an entry of its own (American Express: within 30 days as a rule, up to 90 days after the offer ends). Cash back becomes an entry only when it is redeemed.
+- The bank links send an amount, a date and a description for each entry, and nothing about offers. So the app can't see a clipped offer, but it does see the credit.
+- Today that credit counts as income, unless it has an expense category. Then it lowers that category in the month it arrives. Nothing ties it to the purchase.
+
+To build:
+
+- A link between a purchase and the money that came back for it, made like `TransferLink`: an offer, a refund or cash back, found by the app (`auto`), waiting for an answer (`suggested`), confirmed or rejected. A purchase can have several, a credit belongs to one purchase.
+- The backend looks for it after each sync: same card, the shop's name in the credit's description, not more than the purchase, up to 120 days after it. One clear match is linked. With several or none there is one question in the review list, "Which purchase is this $10.00 for?", with the likely ones to tap and "None of these".
+- `reportTreatment` counts linked money back against the purchase's category in the purchase's month, never as income. The balance and the account's own list keep both entries the way the bank has them.
+- The list shows what it cost, $50.00, with "$60.00, $10.00 back" under it. The purchase's page shows the credit.
+- "Money back expected" on a purchase, by hand or through the assistant ("I have a $10 offer on this"). It is shown as expected and counts once it has arrived. When it isn't there after 30 days, an alert says so.
+- Cash back: each card's page gets its rates (by category, one for the rest, a yearly limit). A purchase shows "about $1.80 cash back" and the card shows what has gathered. Redeeming it counts against that, not as income. A switch under "How money counts" takes cash back off spending. It starts switched off, because the rate is a guess: American Express leaves services and entertainment out of its 3% for online shopping.
+- On a purchase shared with friends a refund is shared too, while offers and cash back stay with the owner of the card, as `sharing/auto.ts` has it for cash back already.
+- Perhaps later: our Chrome extension reads the clipped offers when the card's offers page is open. Read the card company's terms first.
+
+## 12. Asking only about what is unclear
+
+Every new entry from a bank lands in "To review" today. It counts at once and the review changes no total, so most of those looks are for nothing.
+
+- An entry is filed by itself when the app is sure: a rule or Sankar's own earlier choice for that shop gave the category, or the AI is at least 90% sure, and nothing else about it is odd.
+- It asks about: no category or a doubtful one, an amount far above the usual at that shop, the same amount at the same shop twice within two days, a credit that fits no purchase, and a purchase like one that was shared before. Each question says in one line why it is asked.
+- Settings gets "What to ask me about": what's unclear (the start), everything new, or nothing.
+- A filter in Transactions shows what the app filed by itself, to look it through any time.
+
+## 13. Everything together
 
 - All nine parts of the check, the browser tests at both widths, pictures of the new screens, the docs, no build on a push in `android-emulator.yml` any more, a last look for anything private, the pull request, the merge and the Android build. Then ask Sankar for the backend release, and send the install steps with turning on the lock and trying the vibrations in them.
 
@@ -65,5 +95,6 @@ The AI answered "added" and the app believed it.
 ## Waiting for Sankar
 
 - The backend release, which also brings the ChatGPT fix that is merged already.
+- A yes to parts 11 and 12, or what to change about them.
 - Which vibrations they like best.
 - Whether speech may go over the internet when the phone has no offline pack.
