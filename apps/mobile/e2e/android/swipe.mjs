@@ -22,20 +22,14 @@ async function stands(name, after) {
   for (let i = 0; i < 8; i += 1) {
     await wait(400);
     const there = pages().map((n) => n.id);
-    if (there.length === 1 && there[0] === `screen-${name}`) return void say(`right ${after}: ${name}`);
+    if (there.length === 1 && there[0] === `screen-${name}`) return;
   }
   // What the finger was on may have taken the swipe for itself.
   const y = size()[1] * height;
   const touched = page().filter((n) => Math.abs(n.y - y) < 60);
   say(`Where the finger was: ${touched.map((n) => n.id || n.name || n.text).join(' | ')}`);
   const there = pages().map((n) => n.id);
-  say(`WRONG ${after}: ${there.join(' and ') || 'nothing'} in place of screen-${name}.`);
-  say(shell('logcat -d -v time ReactNativeJS:V AndroidRuntime:E *:S').split('\n').filter((l) => !l.includes('onUpdate')).join('\n'));
-  // Go on from where it should be.
-  const tab = name === 'dashboard' ? 'index' : name;
-  if (page().some((n) => n.id === `tab-${tab}`)) await tap(`tab-${tab}`);
-  else shell('input keyevent BACK');
-  await wait(1000);
+  throw new Error(`${after}: ${there.join(' and ') || 'nothing'} in place of screen-${name}.`);
 }
 
 export async function trySwipes() {
@@ -77,7 +71,7 @@ export async function trySwipes() {
     held.find((n) => n.id === id),
   );
   if (!left || !right || left.right > width * 0.8 || Math.abs(left.right - right.left) > 2)
-    say('WRONG The two pages are not side by side under the finger.');
+    throw new Error('The two pages are not side by side under the finger.');
   await stands('transactions', 'Slid back');
   say('The page follows the finger with the next one beside it, and can be slid back');
 

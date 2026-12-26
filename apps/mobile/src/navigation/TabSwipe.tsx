@@ -142,10 +142,7 @@ function SwipeArea({ children }: { children: ReactNode }) {
       scheduleOnUI(rest, near === null ? -1 : ROW.indexOf(near), front ? ROW.indexOf(front) : -1);
       setNear(null);
     };
-    const permit = () => {
-      console.log('SWIPE permit', front, Boolean(front) && ROW.includes(front!), front && isHeld(front));
-      setOn(Boolean(front) && ROW.includes(front!) && !isHeld(front!));
-    };
+    const permit = () => setOn(Boolean(front) && ROW.includes(front!) && !isHeld(front!));
     return {
       where,
       width,
@@ -158,11 +155,9 @@ function SwipeArea({ children }: { children: ReactNode }) {
       },
       built: (name: string) => void pages.add(name),
       drawn(name: string) {
-        console.log('SWIPE drawn', name, near);
         if (near === name) ready.set(withTiming(1, { duration: CATCH_UP_MS }));
       },
       follow(name: string | null, how: (name: string) => void) {
-        console.log('SWIPE follow', name, 'was', front, 'near', near);
         open = how;
         if (front === name) return;
         front = name;
@@ -177,20 +172,17 @@ function SwipeArea({ children }: { children: ReactNode }) {
       },
       permit,
       begins(i: number) {
-        console.log('SWIPE begins', i);
         const name = ROW[i]!;
         if (!pages.has(name)) router.prefetch(`/${name === 'index' ? '' : name}` as Href);
         setNear(name);
       },
       lands(i: number) {
-        console.log('SWIPE lands', i, front);
         const name = ROW[i]!;
         if (front === name) return;
         haptic('selection');
         open?.(name);
       },
       goesBack(i: number) {
-        console.log('SWIPE goesBack', i, near);
         if (near === ROW[i]) over();
       },
     };
@@ -227,16 +219,7 @@ function SwipeArea({ children }: { children: ReactNode }) {
     if (to.get() < 0) return;
     part.set(pulled(gone - start.get(), width.get(), to.get() - from.get()));
   };
-  console.log('SWIPE drawn with on', on, screen.width);
   const pan = usePanGesture({
-    onBegin: (e) => {
-      'worklet';
-      console.log('SWIPE onBegin', e.x, e.y, from.get(), to.get());
-    },
-    onFinalize: (e) => {
-      'worklet';
-      console.log('SWIPE onFinalize', e.canceled, from.get(), to.get());
-    },
     enabled: on,
     maxPointers: 1,
     activeOffsetX: [-START, START],
@@ -245,7 +228,6 @@ function SwipeArea({ children }: { children: ReactNode }) {
     onActivate: (e) => {
       'worklet';
       cancelAnimation(part);
-      console.log('SWIPE onActivate', e.translationX, from.get(), to.get());
       // Here the way it has gone reads 0, on Android at least.
       start.set(e.translationX);
       undecided.set(true);
@@ -258,13 +240,11 @@ function SwipeArea({ children }: { children: ReactNode }) {
     },
     onUpdate: (e) => {
       'worklet';
-      console.log('SWIPE onUpdate', e.translationX, start.get(), undecided.get(), to.get(), part.get());
       pull(e.translationX);
     },
     onDeactivate: (e) => {
       'worklet';
       // A quick one can be over before it was ever told of a move.
-      console.log('SWIPE onDeactivate', e.translationX, e.velocityX, e.canceled, to.get());
       pull(e.translationX);
       const next = to.get();
       if (next < 0) return;
