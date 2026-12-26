@@ -22,7 +22,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { InnerScreen, ScreenContext, type ScreenProps } from 'react-native-screens';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { haptic } from '../design/haptics';
 import { breakpoints } from '../design/themes';
 import { isHeld, onHolds, useHoldTabs } from './holdTabs';
@@ -99,13 +99,16 @@ function SwipeArea({ children }: { children: ReactNode }) {
     return () => watch.forEach((w) => w.remove());
   }, []);
 
-  const on = useSharedValue(false);
+  // Not a shared value: the gesture would miss a change made before it listens.
+  const [on, setOn] = useState(false);
   const width = useSharedValue(screen.width);
   /** The page in front, and the one the finger goes to; -1 for none. */
   const from = useSharedValue(-1);
   const to = useSharedValue(-1);
-  /** How far the finger had moved when it became a swipe, so nothing jumps. */
+  /** Where the finger's way is counted from, so nothing jumps. */
   const start = useSharedValue(0);
+  /** The finger has become a swipe, and the next move says which way. */
+  const undecided = useSharedValue(false);
   /** The part of the page that is pulled in. */
   const part = useSharedValue(0);
   /** The finger has let go, and the page is on its way in. */
@@ -127,13 +130,19 @@ function SwipeArea({ children }: { children: ReactNode }) {
       near = name;
       for (const l of listeners) l();
     };
+    const rest = (was: number, at: number) => {
+      'worklet';
+      // The next swipe may have begun already, on the screen's own thread.
+      if (to.get() !== was) return;
+      from.set(at);
+      to.set(-1);
+    };
     /** Nothing moves any more. */
     const over = () => {
-      from.set(front ? ROW.indexOf(front) : -1);
-      to.set(-1);
+      scheduleOnUI(rest, near === null ? -1 : ROW.indexOf(near), front ? ROW.indexOf(front) : -1);
       setNear(null);
     };
-    const permit = () => on.set(Boolean(front) && ROW.includes(front!) && !isHeld(front!));
+    const permit = () => setOn(Boolean(front) && ROW.includes(front!) && !isHeld(front!));
     return {
       where,
       width,
@@ -186,6 +195,30 @@ function SwipeArea({ children }: { children: ReactNode }) {
 
   const last = ROW.length - 1;
   const { begins, lands, goesBack } = swipe;
+  /** The page goes where the finger is. `gone` is its way since the swipe began. */
+  const pull = (gone: number) => {
+    'worklet';
+    const moved = gone - start.get();
+    if (undecided.get()) {
+      if (moved === 0) return;
+      undecided.set(false);
+      const at = from.get();
+      const next = at + (moved < 0 ? 1 : -1);
+      const before = to.get();
+      // Caught again on its way back: it goes on from there.
+      if (next === before) start.set(start.get() + (next - at) * part.get() * width.get());
+      else {
+        const some = at >= 0 && next >= 0 && next <= last;
+        part.set(0);
+        ready.set(0);
+        to.set(some ? next : -1);
+        if (some) scheduleOnRN(begins, next);
+        else if (before >= 0 && before !== at) scheduleOnRN(goesBack, before);
+      }
+    }
+    if (to.get() < 0) return;
+    part.set(pulled(gone - start.get(), width.get(), to.get() - from.get()));
+  };
   const pan = usePanGesture({
     enabled: on,
     maxPointers: 1,
@@ -194,38 +227,25 @@ function SwipeArea({ children }: { children: ReactNode }) {
     hitSlop: { left: -EDGE, right: -EDGE },
     onActivate: (e) => {
       'worklet';
-      const step = e.translationX < 0 ? 1 : -1;
-      const before = to.get();
-      // Swiped again while the last page was still on its way in: it is there now.
-      const there = before >= 0 && landing.get();
-      const at = there ? before : from.get();
-      const next = at + step;
       cancelAnimation(part);
-      landing.set(false);
-      if (there) {
-        part.set(1);
-        scheduleOnRN(lands, at);
-      }
-      if (at < 0 || next < 0 || next > last) return;
-      if (next === before) {
-        // Caught again on its way back.
-        start.set(e.translationX + step * part.get() * width.get());
-        return;
-      }
-      from.set(at);
-      to.set(next);
+      // Here the way it has gone reads 0, on Android at least.
       start.set(e.translationX);
-      part.set(0);
-      ready.set(0);
-      scheduleOnRN(begins, next);
+      undecided.set(true);
+      if (to.get() < 0 || !landing.get()) return;
+      // Swiped again while the last page was still on its way in: it is there now.
+      landing.set(false);
+      part.set(1);
+      from.set(to.get());
+      scheduleOnRN(lands, to.get());
     },
     onUpdate: (e) => {
       'worklet';
-      if (to.get() < 0) return;
-      part.set(pulled(e.translationX - start.get(), width.get(), to.get() - from.get()));
+      pull(e.translationX);
     },
     onDeactivate: (e) => {
       'worklet';
+      // A quick one can be over before it was ever told of a move.
+      pull(e.translationX);
       const next = to.get();
       if (next < 0) return;
       const speed = (-e.velocityX * (next - from.get())) / Math.max(1, width.get());

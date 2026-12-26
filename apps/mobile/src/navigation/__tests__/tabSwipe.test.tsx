@@ -26,10 +26,11 @@ jest.mock('react-native-gesture-handler', () => ({
   },
   GestureDetector: ({ children }: { children: unknown }) => children,
 }));
-// Shared values that last from one drawing to the next, and animations that end at once.
+// Shared values that last from one drawing to the next, and animations that are over in no time.
 jest.mock('react-native-reanimated', () => {
   const { useState: keep } = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
+  let ends: ReturnType<typeof setTimeout> | undefined;
   const make = (first: unknown) => {
     let value = first;
     return { get: () => value, set: (v: unknown) => void (value = v) };
@@ -40,9 +41,9 @@ jest.mock('react-native-reanimated', () => {
     useSharedValue: (first: unknown) => keep(() => make(first))[0],
     useDerivedValue: (work: () => unknown) => keep(() => ({ get: work }))[0],
     useAnimatedStyle: (work: () => object) => work(),
-    cancelAnimation: () => {},
+    cancelAnimation: () => clearTimeout(ends),
     withTiming: (to: unknown, _: object, then?: (finished: boolean) => void) => {
-      if (then) setTimeout(() => then(true), 0);
+      if (then) ends = setTimeout(() => then(true), 0);
       return to;
     },
     Easing: { out: () => null, cubic: null },
@@ -50,26 +51,32 @@ jest.mock('react-native-reanimated', () => {
 });
 jest.mock('react-native-worklets', () => ({
   scheduleOnRN: (work: (...a: unknown[]) => void, ...a: unknown[]) => work(...a),
+  scheduleOnUI: (work: (...a: unknown[]) => void, ...a: unknown[]) => work(...a),
 }));
 
 interface Pan {
-  enabled: { get: () => boolean };
+  enabled: boolean;
   onActivate: (e: { translationX: number }) => void;
   onUpdate: (e: { translationX: number }) => void;
-  onDeactivate: (e: { velocityX: number; canceled: boolean }) => void;
+  onDeactivate: (e: { translationX: number; velocityX: number; canceled: boolean }) => void;
 }
 const pan = () => (globalThis as unknown as { pan: Pan }).pan;
 /** The window is this wide in Jest. */
 const WIDTH = 750;
 
-const finger = (...moves: number[]) =>
-  act(async () => {
-    pan().onActivate({ translationX: moves[0]! });
-    for (const translationX of moves.slice(1)) pan().onUpdate({ translationX });
-  });
+let gone = 0;
+/** On Android the way is counted from where it became a swipe, so it starts at 0. */
+const down = (...moves: number[]) => {
+  gone = 0;
+  pan().onActivate({ translationX: 0 });
+  for (gone of moves) pan().onUpdate({ translationX: gone });
+};
+const up = (velocityX = 0, canceled = false) =>
+  pan().onDeactivate({ translationX: gone, velocityX, canceled });
+const finger = (...moves: number[]) => act(async () => down(...moves));
 const lift = (velocityX = 0, canceled = false) =>
   act(async () => {
-    pan().onDeactivate({ velocityX, canceled });
+    up(velocityX, canceled);
     await new Promise((resolve) => setTimeout(resolve, 60));
   });
 
@@ -137,7 +144,7 @@ describe('the numbers of a swipe', () => {
 describe('swiping between the tabs', () => {
   it('puts the next page on the window, turns to it and vibrates once', async () => {
     await render(<Tabs />);
-    expect(pan().enabled.get()).toBe(true);
+    expect(pan().enabled).toBe(true);
     await finger(-20, -300);
     expect(screen.getByText('transactions comes')).toBeTruthy();
     expect([state('index'), state('transactions'), state('budgets')]).toEqual([2, 1, 0]);
@@ -178,16 +185,50 @@ describe('swiping between the tabs', () => {
     expect(TABS.map((t) => state(t.name)).filter((s) => s === 1)).toEqual([]);
   });
 
+  it('can be caught on its way back, or let go of for the other side', async () => {
+    await render(<Tabs first="transactions" />);
+    await act(async () => {
+      down(-200);
+      up();
+      down(-5);
+    });
+    expect(state('budgets')).toBe(1);
+    await act(async () => down(300));
+    expect([state('index'), state('budgets')]).toEqual([1, 0]);
+    await lift(1200);
+    expect(shown.mock.calls).toEqual([['key-index']]);
+    // Home is the first one: what was pulled in is put away again.
+    await act(async () => {
+      down(-200);
+      up();
+      down(300);
+    });
+    await lift();
+    expect(TABS.map((t) => state(t.name)).filter((s) => s !== 0)).toEqual([2]);
+  });
+
+  it('counts a swipe so quick that the finger was up before it was told of a move', async () => {
+    await render(<Tabs />);
+    await finger();
+    gone = -120;
+    await lift(-2000);
+    expect(shown.mock.calls).toEqual([['key-transactions']]);
+    // One that never went anywhere is none.
+    await finger();
+    await lift();
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
   it('is off on the pages that are not in the bar, and where something holds it', async () => {
     const { unmount } = await render(<Tabs first="settings" />);
-    expect(pan().enabled.get()).toBe(false);
+    expect(pan().enabled).toBe(false);
     await unmount();
     await render(<Tabs first="transactions" />);
-    expect(pan().enabled.get()).toBe(true);
+    expect(pan().enabled).toBe(true);
     await act(async () => holder.hold(true));
-    expect(pan().enabled.get()).toBe(false);
+    expect(pan().enabled).toBe(false);
     await act(async () => holder.hold(false));
-    expect(pan().enabled.get()).toBe(true);
+    expect(pan().enabled).toBe(true);
   });
 
   it('has a page built that was not there yet', async () => {
@@ -199,12 +240,10 @@ describe('swiping between the tabs', () => {
   it('goes on to the page after the next when it is swiped twice in a row', async () => {
     await render(<Tabs />);
     await act(async () => {
-      pan().onActivate({ translationX: -20 });
-      pan().onUpdate({ translationX: -600 });
-      pan().onDeactivate({ velocityX: -900, canceled: false });
+      down(-5, -600);
+      up(-900);
       // Before the first page has landed.
-      pan().onActivate({ translationX: -20 });
-      pan().onUpdate({ translationX: -600 });
+      down(-5, -600);
     });
     expect(shown).toHaveBeenLastCalledWith('key-transactions');
     await lift(-900);

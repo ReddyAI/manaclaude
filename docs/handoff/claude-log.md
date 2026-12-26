@@ -2150,3 +2150,31 @@ The first half of [next-steps.md](next-steps.md), on the branch `claude/assistan
 - The backend release, for Try's new answers, for the "Manage usage" button (the backend that is out doesn't say yet that a plan is used up) and for one more line in the assistant's instructions. The rest works with the backend that is out now. Until the release Try words its result as before.
 - Why Llama 3.3 fails the practice page. Try says what it did once the backend is released, and that decides which models part 7 should offer.
 - A real voice saying "add $12". The tests play the part of the recognizer.
+
+## 2026-12-26: Parts 7 to 10 of what was left
+
+The next round on the same branch, `claude/assistant-honest-and-usd-first`. Sankar asked for parts 7 to 10 and decides about 11 and 12 after looking at these.
+
+### What there is
+
+- Settings, AI, Cloudflare has a list of models (`backend/src/ai/cloudflare.ts`): gpt-oss-120b, Qwen 3.8 27B, Gemma 4 26B, GLM 4.7 Flash, gpt-oss-20b, Llama 3.3 70B (the usual one) and Llama 4 Scout. The list is made by hand, and a model that Cloudflare's own list no longer has is left out. Three of them have levels of thinking. Another model can be typed in by its id.
+- The answers are read in all three forms Cloudflare's models have. A model that turns down the form for JSON is asked in words.
+- Cloudflare's own reasons are sentences now: the model is for the paid plan, it has ended, today's free amount is used up, there is no such model, too much to do right now.
+- Ask Claude looks first whether the backend let Claude in (`assistants/connected.ts`). If not, a sheet has the steps and the server address, looks again when you come back from Claude, and has a way to open Claude anyway. Under the button stands on which day Claude was allowed in.
+- A swipe turns from tab to tab in the phone's app (`navigation/TabSwipe.tsx`). The page follows the finger with the next one beside it and can be slid back. It stops at both ends, vibrates once when the page has turned, and the marker in the bar moves along. Charts, sideways lists and the rows to review keep their own swipe. It is off on Settings and Net worth, while rows are picked, while the keyboard is up and while the assistant works.
+- A tap on the currency button goes USD, INR, USD + INR. "Each account's own currency" is in Settings, Display, where the four are rows now with a line each on what they do.
+
+### What was looked up
+
+- The earlier note on which Cloudflare models need the paid plan was partly wrong. Cloudflare's changelog of July 28 names Kimi K2.6, Kimi K2.7 Code and GLM 5.2 as paid, and GLM 4.7 Flash, Gemma 4 26B and Nemotron 3 120B as staying free. Its price list adds GLM 5.3, DeepSeek V4 and Inkling 2 to the paid ones. Nemotron ended on November 20. None of this was tried on Sankar's account.
+- Clef judges and Clairic fills in fields. Neither can hold a conversation, so they aren't in the list.
+- Free accounts have reported error 4006 for a used-up day where Cloudflare's own list says 3036. Both give the same sentence.
+- Claude's connectors are under Customize, Connectors now. The guides and the app say so.
+
+### Defaults picked
+
+- Photos of receipts keep going to Llama 4 Scout, whichever model is picked, because it is the one that reads them today.
+- The usual model stays Llama 3.3 until a try on the real service shows that another one is better.
+- When it isn't known whether Claude is connected (no answer within 3 seconds), Claude opens as before.
+- When accounts are shown in their own currency, the button says "Per account", and a tap goes to USD.
+- A page turns past the middle or with a flick. A page that isn't built yet is built when the swipe begins.

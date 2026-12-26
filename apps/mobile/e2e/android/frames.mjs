@@ -8,6 +8,7 @@ import {
   running,
   say,
   shell,
+  size,
   slide,
   start,
   tap,
@@ -104,11 +105,13 @@ async function scrolled(times, { app = APP, pause = 900, hard = false } = {}) {
 async function swiped(times) {
   await tap('tab-index');
   await wait(1500);
+  // Beside the title. Further down on Home a chart keeps the finger.
+  const title = (await find('screen-dashboard-title')).y / size()[1];
   frames();
   const looks = [];
   for (let i = 0; i < times; i += 1) {
     const [from, to] = i % 8 < 4 ? [0.8, 0.25] : [0.25, 0.8];
-    slide(from, to, 180, 0.8);
+    slide(from, to, 180, title);
     await wait(900);
     looks.push(frames());
     if (i === 0 && !page().some((n) => n.id === 'screen-transactions')) return null;
