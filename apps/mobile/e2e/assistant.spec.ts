@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { Transaction } from '@manaclaude/shared';
-import { expect, open, test, type WorkerApi } from './fixtures';
+import { expect, open, picture, test, type WorkerApi } from './fixtures';
 import { openPage, startFakeAi } from './harness/fakeAi';
 import { AI_PORT } from './harness/worker';
 
@@ -18,12 +18,14 @@ async function tell(page: Page, words: string): Promise<void> {
 }
 
 /** Waits until it is done, asks, or hands a button over. Fails at once if it gave up. */
-async function reaches(page: Page, phase: 'done' | 'asking' | 'yours'): Promise<void> {
+async function reaches(page: Page, phase: 'done' | 'told' | 'asking' | 'yours'): Promise<void> {
   const there = page.getByTestId(`assistant-${phase}`).last();
   const gaveUp = page.getByTestId('assistant-stuck').last();
   await expect(there.or(gaveUp).first()).toBeVisible({ timeout: 40_000 });
   if (await gaveUp.isVisible())
     throw new Error(await page.getByTestId('assistant-line').last().innerText());
+  // The closing message goes by itself. Touched, it stays.
+  if (phase === 'done' || phase === 'told') await line(page).click();
 }
 
 const line = (page: Page) => page.getByTestId('assistant-line').last();
@@ -51,7 +53,9 @@ test('adds cash, and leaves the new entry open for review', async ({ page, api }
     categoryId: 'cat_coffee',
   });
 
+  await picture(page, 'assistant-added', page.getByTestId('assistant-done').last());
   await page.getByTestId('assistant-close').last().click();
+  await expect(page.getByTestId('assistant-layer')).toHaveCount(0);
   const sheet = page.getByTestId('transaction-detail');
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText('E2E Bean Bar');
@@ -132,11 +136,82 @@ test('leaves a delete to you', async ({ page, api }) => {
 
     // Going on without pressing it leaves the entry alone.
     await page.getByTestId('assistant-continue').last().click();
-    await reaches(page, 'done');
+    await reaches(page, 'told');
+    await expect(line(page)).toHaveText('You kept it. Nothing was saved.');
     expect(await saved()).toBe(1);
   } finally {
     await ai.close();
   }
+});
+
+test('does not take the word of an AI that saved nothing', async ({ page, api }) => {
+  await useStandIn(api);
+  const before = (await api.dataset()).budgets;
+  const ai = await startFakeAi((_look, turn) =>
+    turn === 1
+      ? { say: 'Opening Budget', steps: [openPage('budgets')] }
+      : { status: 'done', say: 'Added. Coffee has $70 now.' },
+  );
+  try {
+    await open(page, '/', 'screen-dashboard');
+    await tell(page, 'Set my coffee budget to 70 dollars');
+    await expect(page.getByTestId('assistant-stuck').last()).toBeVisible({ timeout: 40_000 });
+    await expect(line(page)).toHaveText(
+      'Nothing was saved. The AI said: "Added. Coffee has $70 now."',
+    );
+    await line(page).click();
+    await picture(page, 'assistant-nothing-saved', page.getByTestId('assistant-stuck').last());
+    // It was told, and asked once more.
+    expect(ai.looks).toHaveLength(3);
+    expect(ai.looks.at(-1)!.prompt).toContain('nothing was saved');
+    expect((await api.dataset()).budgets).toEqual(before);
+  } finally {
+    await ai.close();
+  }
+});
+
+test('makes the cash account that is missing, and goes on', async ({ page, api }) => {
+  const wallets = async () =>
+    (await api.dataset()).accounts.filter((a) => a.type === 'cash' && a.currency === 'EUR');
+  expect(await wallets()).toEqual([]);
+  await open(page, '/', 'screen-dashboard');
+  // The way a phone writes down "add".
+  await tell(page, 'At 12 euros at E2E Crepe Cart for lunch');
+  await reaches(page, 'asking');
+  await expect(line(page)).toContainText("You don't have a EUR cash account yet.");
+  await picture(page, 'assistant-no-cash-account', page.getByTestId('assistant-asking').last());
+  await page.getByTestId('assistant-answer').fill('50 euros');
+  await page.getByTestId('assistant-send').click();
+  await reaches(page, 'done');
+  await expect(line(page)).toContainText('I made the cash account "Wallet"');
+  await picture(page, 'assistant-made-cash-account', page.getByTestId('assistant-done').last());
+  const [wallet, ...more] = await wallets();
+  expect(more).toEqual([]);
+  expect(wallet).toMatchObject({ balance: 3_800, isDefaultCash: true });
+  expect(await savedAt(api, 'E2E Crepe Cart')).toMatchObject([
+    { amount: -1_200, currency: 'EUR', accountId: wallet!.id, categoryId: 'cat_dining' },
+  ]);
+
+  // The tests after this one know nothing of it.
+  const [entry] = await savedAt(api, 'E2E Crepe Cart');
+  await api.send('DELETE', `/v1/transactions/${entry!.id}`);
+  const route = `/v1/accounts/${wallet!.id}`;
+  const { previewToken } = await api.get<{ previewToken: string }>(`${route}/deletion-preview`);
+  await api.send('DELETE', route, { previewToken });
+});
+
+test('the closing message goes by itself', async ({ page }) => {
+  await open(page, '/', 'screen-dashboard');
+  await tell(page, 'Add $5 for coffee with my credit card');
+  await expect(page.getByTestId('assistant-asking').last()).toBeVisible();
+  await page.getByText("Don't add it").last().click();
+  await expect(page.getByTestId('assistant-told').last()).toBeVisible();
+  await expect(line(page)).toHaveText('Nothing was added.');
+  await picture(page, 'assistant-nothing-added', page.getByTestId('assistant-told').last());
+  // Five seconds, and the time to fade.
+  await page.waitForTimeout(4_000);
+  await expect(page.getByTestId('assistant-told').last()).toBeVisible();
+  await expect(page.getByTestId('assistant-layer')).toHaveCount(0, { timeout: 5_000 });
 });
 
 test('looks up what a question needs, answers it, and opens what it found', async ({
@@ -169,7 +244,10 @@ test('looks up what a question needs, answers it, and opens what it found', asyn
 
 test('uses the key, the model and the thinking picked in Settings', async ({ page, api }) => {
   await useStandIn(api);
-  const ai = await startFakeAi((look) => ({ say: 'Saving', steps: [look.tap('Save')] }));
+  const ai = await startFakeAi(
+    (look) => ({ say: 'Saving', steps: [look.tap('Save')] }),
+    () => 'You spent $412.35.',
+  );
   const row = (id: string) => page.getByTestId(id).last();
   try {
     await open(page, '/settings/ai', 'screen-settings-ai');
@@ -188,8 +266,10 @@ test('uses the key, the model and the thinking picked in Settings', async ({ pag
     await row('ai-thinking-max').click();
     await expect(row('ai-thinking')).toContainText('Max');
     await row('ai-try').click();
-    await expect(row('ai-try-result')).toContainText('and pressed the right button');
-    await expect(row('ai-try-result')).toContainText('demo-large');
+    await expect(row('ai-try-result')).toContainText(
+      'demo-large answers questions and can press buttons.',
+    );
+    await picture(page, 'ai-try');
     expect(ai.problems).toEqual([]);
     expect(ai.looks.at(-1)!.asked).toEqual({
       model: 'demo-large',

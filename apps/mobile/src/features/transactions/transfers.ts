@@ -11,6 +11,7 @@ import {
   type TransferLink,
   type TransferLinkKind,
 } from '@manaclaude/shared';
+import { applyEndLinks } from './moneyBack';
 
 /**
  * Manual link and unlink of transfers (session A). The automatic matcher is
@@ -160,7 +161,7 @@ export function applyLinkTransfer(
     updatedAt: now,
   });
   return {
-    ...data,
+    ...applyEndLinks(data, [out.id, into.id], now),
     transferLinks: [...data.transferLinks, link],
     transactions: data.transactions.map((t) => (t.id === out.id || t.id === into.id ? mark(t) : t)),
   };
@@ -226,7 +227,7 @@ export function applyConfirmTransfer(
   const kind = KIND_OF_LINK[link.kind];
   const sides = [link.outTransactionId, link.inTransactionId];
   return {
-    ...data,
+    ...applyEndLinks(data, sides, now),
     transferLinks: data.transferLinks
       .filter(
         (l) =>

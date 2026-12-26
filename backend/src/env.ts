@@ -2,7 +2,16 @@ import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 
 /** Minimal shape of the Workers AI binding that this Worker uses. */
 export interface AiBinding {
-  run(model: string, inputs: Record<string, unknown>): Promise<unknown>;
+  run(
+    model: string,
+    inputs: Record<string, unknown>,
+    options?: { signal?: AbortSignal },
+  ): Promise<unknown>;
+  /** Cloudflare's catalog. */
+  models?(params?: {
+    task?: string;
+    per_page?: number;
+  }): Promise<{ name: string; properties?: { property_id: string; value: unknown }[] }[]>;
   toMarkdown?(
     files: { name: string; blob: Blob }[],
   ): Promise<{ name: string; mimeType: string; format: string; data?: string; error?: string }[]>;
@@ -75,7 +84,7 @@ export interface Env {
   OPENAI_BASE_URL?: string;
   AI_TEXT_MODEL?: string;
   AI_VISION_MODEL?: string;
-  /** Models to use when none is picked in Settings, in place of the ones in ai/provider.ts. */
+  /** Models to use when none is picked in Settings, in place of the ones in ai/provider.ts and ai/cloudflare.ts. */
   ANTHROPIC_MODEL?: string;
   OPENAI_MODEL?: string;
   /** Daily cap on Workers AI calls, to stay inside the free allowance. */

@@ -1,4 +1,5 @@
 import {
+  dividedLike,
   dropSharingRule,
   isPersonTag,
   leaveAlone,
@@ -20,6 +21,7 @@ import {
   type Id,
   type LocalDate,
   type MinorUnits,
+  type SharedPurchase,
   type ShareSplit,
   type Sharing,
   type Tag,
@@ -178,6 +180,41 @@ export async function alwaysShare(
   });
 }
 
+/** One entry again, with what you set on your own part of it. */
+async function putTogether(
+  db: D1Database,
+  whole: Transaction,
+  shared: SharedPurchase | undefined,
+): Promise<Transaction> {
+  const back = await undoSplit(db, whole.id);
+  const [own, ...more] = shared?.mine ?? [];
+  if (!own || more.length > 0) return back;
+  return editTransaction(db, whole.id, {
+    ...(own.categoryId === whole.categoryId ? {} : { categoryId: own.categoryId }),
+    ...(own.tagIds.join() === whole.tagIds.join() ? {} : { tagIds: own.tagIds }),
+  });
+}
+
+/**
+ * A refund that isn't for this purchase after all is no longer divided like it.
+ * False when it wasn't. It may be divided again for the purchase it is really for.
+ */
+export async function undoRefundShare(
+  db: D1Database,
+  refundId: Id,
+  purchaseId: Id,
+): Promise<boolean> {
+  const [refund, purchase, people] = await Promise.all([
+    wholeOf(db, refundId),
+    wholeOf(db, purchaseId),
+    selectAll(db, tagsTable),
+  ]);
+  const shared = purchaseOf(refund.whole, refund.parts, people);
+  if (!dividedLike(shared, purchaseOf(purchase.whole, purchase.parts, people))) return false;
+  await putTogether(db, refund.whole, shared);
+  return true;
+}
+
 /**
  * Puts a split or shared purchase back together, or takes a whole transaction
  * off someone's account. A shared one stays yours after that, whatever is
@@ -189,14 +226,7 @@ export async function undoShareOrSplit(db: D1Database, id: Id): Promise<Transact
   if (whole.isSplitParent) {
     const purchase = purchaseOf(whole, parts, people);
     if (purchase) await mineAgain();
-    const back = await undoSplit(db, whole.id);
-    const [own, ...more] = purchase?.mine ?? [];
-    if (!own || more.length > 0) return back;
-    // What you set on your part is what the purchase says now.
-    return editTransaction(db, whole.id, {
-      ...(own.categoryId === whole.categoryId ? {} : { categoryId: own.categoryId }),
-      ...(own.tagIds.join() === whole.tagIds.join() ? {} : { tagIds: own.tagIds }),
-    });
+    return putTogether(db, whole, purchase);
   }
   if (personOn(whole)) {
     await mineAgain();

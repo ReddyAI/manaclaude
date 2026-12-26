@@ -43,14 +43,14 @@ export const PLACES: readonly Place[] = [
     'transactions',
     '/transactions',
     ['Transactions', 'purchases', 'spending list'],
-    'every transaction, with search, filters and changes to many at once',
+    'every transaction, with search, filters and changes to many at once; a purchase opens with money back expected, sharing and splitting',
     { via: 'tab-transactions' },
   ),
   page(
     'review',
     '/transactions/review',
     ['Review', 'transactions to review'],
-    'transactions whose category still needs a look',
+    'transactions the app has a question about, and what to answer',
   ),
   page(
     'transfers',
@@ -103,7 +103,7 @@ export const PLACES: readonly Place[] = [
     'accounts',
     '/accounts',
     ['Accounts', 'balances'],
-    'accounts and balances; the plus connects or adds one',
+    "accounts and balances; the plus connects or adds one, and a credit card's page has its cash back rates",
     { via: 'tab-accounts' },
   ),
   page('networth', '/networth', ['Net worth'], 'what is owned and owed, over time', {
@@ -191,6 +191,11 @@ export const PLACES: readonly Place[] = [
   setting('display', ['currency'], 'currency shown, and what Home shows'),
   setting('budgets', ['budget settings'], 'flex groups, rollover, retirement'),
   setting('money', ['money rules'], 'what stays out of spending'),
+  setting(
+    'review',
+    ['review settings'],
+    'whether new transactions wait to be looked at: only unclear ones, all or none',
+  ),
   setting('rates', ['rates'], 'the exchange rate used'),
   setting(
     'export',

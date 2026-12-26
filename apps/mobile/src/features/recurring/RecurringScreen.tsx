@@ -13,6 +13,7 @@ import {
   monthOf,
   priceIncrease,
   summarizeSpending,
+  withMoneyBack,
   type RecurringItem,
   type SubscriptionDecision,
 } from '@manaclaude/shared';
@@ -117,8 +118,12 @@ export function RecurringScreen() {
         .flatMap((r) => (charges.get(r.id) ?? []).filter((t) => t.date >= start).map((t) => t.id)),
     );
     const paid = summarizeSpending(
-      data.transactions.filter(
-        (t) => taken.has(t.id) || (t.splitParentId !== null && taken.has(t.splitParentId)),
+      withMoneyBack(
+        data.transactions.filter(
+          (t) => taken.has(t.id) || (t.splitParentId !== null && taken.has(t.splitParentId)),
+        ),
+        lookups.moneyBack.credits,
+        lookups.treatment,
       ),
       lookups.treatment,
       { from: start, to: today, currency: display.reportCurrency, rates: data.fxRates },

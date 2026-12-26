@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ScrollView } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { Sideways } from './Sideways';
 
 /**
  * Choices on one line. When they don't fit, the row scrolls sideways and runs
@@ -19,17 +20,19 @@ export function ChipRow({
   testID?: string;
 }) {
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.row(inset)}
-      contentContainerStyle={styles.content(inset)}
-      keyboardShouldPersistTaps="handled"
-      accessibilityLabel={accessibilityLabel}
-      testID={testID}
-    >
-      {children}
-    </ScrollView>
+    <Sideways>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.row(inset)}
+        contentContainerStyle={styles.content(inset)}
+        keyboardShouldPersistTaps="handled"
+        accessibilityLabel={accessibilityLabel}
+        testID={testID}
+      >
+        {children}
+      </ScrollView>
+    </Sideways>
   );
 }
 

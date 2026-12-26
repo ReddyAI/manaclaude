@@ -44,7 +44,8 @@ describe('currency chip', () => {
   it('lets the sheet pick a mode directly', async () => {
     await render(<CurrencyChip />);
     await fireEvent(screen.getByTestId('currency-chip'), 'longPress');
-    await fireEvent.press(screen.getByLabelText('Native'));
-    expect(getSettings().displayCurrencyMode).toBe('NATIVE');
+    expect(screen.queryByLabelText('Native')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('INR'));
+    expect(getSettings().displayCurrencyMode).toBe('INR');
   });
 });

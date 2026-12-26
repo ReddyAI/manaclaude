@@ -26,17 +26,8 @@ export function AssistantsSection() {
   const url = mcpServerUrl(config.url);
   const note = copied && copied.scope === config.scope ? copied : null;
 
-  if (!ready) {
-    return (
-      <SettingsGroup title="AI assistants">
-        <SettingsRow
-          label="Needs the backend"
-          description="Claude and Perplexity connect to your backend. Enter its address and token in Settings, Backend."
-          control={null}
-        />
-      </SettingsGroup>
-    );
-  }
+  // The page says at its top that a backend is needed first (AiSection).
+  if (!ready) return null;
 
   return (
     <SettingsGroup title="AI assistants">

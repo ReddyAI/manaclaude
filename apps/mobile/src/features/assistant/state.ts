@@ -1,3 +1,4 @@
+import type { AiTrouble } from '@manaclaude/shared';
 import { useSyncExternalStore } from 'react';
 
 /** What the assistant is up to, for the bar and the pointer that stay in front of the app. */
@@ -13,6 +14,8 @@ export type AssistantPhase =
   /** The next press is one only you make: a delete, or something that leaves the app. */
   | 'yours'
   | 'done'
+  /** It is over and nothing was saved: an answer, or something you called off. */
+  | 'told'
   | 'stuck';
 
 export interface PointerState {
@@ -34,7 +37,14 @@ export interface AssistantState {
   /** The bar moves to the bottom while it presses something at the top. */
   low: boolean;
   pointer: PointerState | null;
+  /** The closing message is fading away. */
+  leaving: boolean;
+  /** The AI could not answer, and there is a button for why. */
+  trouble?: AiTrouble;
 }
+
+/** How long the closing message takes to fade away, in milliseconds. */
+export const LEAVING_MS = 400;
 
 let state: AssistantState | null = null;
 const listeners = new Set<() => void>();
@@ -59,6 +69,10 @@ function subscribe(listener: () => void): () => void {
 
 export const useAssistant = (): AssistantState | null =>
   useSyncExternalStore(subscribe, getAssistant, getAssistant);
+
+/** It has ended, and only its closing message is left. */
+export const isOver = (phase: AssistantPhase): boolean =>
+  phase === 'done' || phase === 'told' || phase === 'stuck';
 
 /** It presses and types by itself right now, so a touch means "wait". */
 export const isAtWork = (phase: AssistantPhase): boolean =>

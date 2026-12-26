@@ -11,7 +11,7 @@ import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendConfig } from '../../data/backend/config';
-import { useFinance } from '../../data/store';
+import { useSettings } from '../../data/settingsStore';
 import {
   checkPass,
   draftFromPass,
@@ -46,9 +46,8 @@ export function PassSheet({
   visible: boolean;
   onClose: () => void;
 }) {
-  const data = useFinance();
   const config = useBackendConfig();
-  const fallbackCurrency = data.settings.displayCurrencyMode === 'INR' ? 'INR' : 'USD';
+  const { primaryCurrency } = useSettings();
   const [shownKey, setShownKey] = useState('');
   const [id, setId] = useState('');
   const [draft, setDraft] = useState<PassDraft>(() => newPassDraft('USD'));
@@ -67,7 +66,7 @@ export function PassSheet({
     setShownKey(key);
     if (key) {
       setId(pass?.id ?? newId('pass'));
-      setDraft(pass ? draftFromPass(pass, fallbackCurrency) : newPassDraft(fallbackCurrency));
+      setDraft(pass ? draftFromPass(pass, primaryCurrency) : newPassDraft(primaryCurrency));
       setTried(false);
       setBusy(false);
       setProblem(null);

@@ -3,13 +3,16 @@ import {
   THINKING_NAMES,
   type AiProvider,
   type AiStatusResponse,
+  type AiTrouble,
   type AiTryRequest,
 } from '@manaclaude/shared';
 import { Button } from '../../../design/components/Button';
+import { VStack } from '../../../design/components/Layout';
 import { useOpened } from '../../../design/useOpened';
 import { haptic } from '../../../design/haptics';
 import { errorText, isSuperseded } from '../../../data/backend/client';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
+import { ManageUsage, troubleOf } from '../../ask/ManageUsage';
 import { DetailRow } from '../../transactions/DetailRow';
 import { SettingsRow } from '../SettingsRow';
 import { aiModelStores, tryAi } from './aiApi';
@@ -33,7 +36,7 @@ export function ServiceSettings({
   const offers = aiModelStores[provider];
   const { value: offer, error } = offers.use();
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [result, setResult] = useState<{ text: string; failed: boolean } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
   const accessSeen = useOpened(sheet === 'access');
   const modelSeen = useOpened(sheet === 'model');
   const thinkingSeen = useOpened(sheet === 'thinking');
@@ -42,9 +45,13 @@ export function ServiceSettings({
   const onPlan = provider === 'chatgpt_plan';
   const plan = status.plan ?? null;
 
+  const canList = ours ? Boolean(source) : status.configured[provider];
+  // A backend from before Cloudflare's models could be picked has an empty list of them.
+  const canPick = canList && (ours || Boolean(offer?.models.length));
+
   useEffect(() => {
-    if (ours && source) void offers.load();
-  }, [ours, source, offers]);
+    if (canList) void offers.load();
+  }, [canList, offers]);
 
   const { model, levels, thinking } = pickedFor(settings, provider, offer);
   const choice = settings.aiChoices?.[provider];
@@ -74,7 +81,7 @@ export function ServiceSettings({
           testID="ai-key"
         />
       ) : null}
-      {ours && source ? (
+      {canPick ? (
         <>
           <DetailRow
             label="Model"
@@ -83,17 +90,24 @@ export function ServiceSettings({
             onPress={() => setSheet('model')}
             testID="ai-model"
           />
-          <DetailRow
-            label="Thinking"
-            value={thinking ? THINKING_NAMES[thinking] : 'Up to the service'}
-            onPress={() => setSheet('thinking')}
-            testID="ai-thinking"
-          />
+          {ours || levels.length ? (
+            <DetailRow
+              label="Thinking"
+              value={thinking ? THINKING_NAMES[thinking] : 'Up to the service'}
+              onPress={() => setSheet('thinking')}
+              testID="ai-thinking"
+            />
+          ) : null}
         </>
       ) : null}
       {status.configured[provider] ? (
         <TryOut
-          ask={{ provider, ...choice, ...(ours && thinking ? { thinking } : {}) }}
+          ask={{
+            provider,
+            ...choice,
+            // One that was picked for another model says nothing about this one.
+            ...(thinking || offer ? { thinking: thinking ?? undefined } : {}),
+          }}
           result={result}
           onResult={setResult}
         />
@@ -141,7 +155,7 @@ export function ServiceSettings({
   );
 }
 
-type Result = { text: string; failed: boolean };
+type Result = { text: string; failed: boolean; trouble?: AiTrouble };
 
 /** Shows how long the picked model takes, and whether it can work a page, before you rely on it. */
 function TryOut({
@@ -163,12 +177,13 @@ function TryOut({
     onResult(null);
     try {
       const got = await tryAi(ask);
-      haptic(got.passed ? 'confirm' : 'reject');
-      onResult({ text: tryText(ask, got), failed: !got.passed });
+      const failed = !got.passed || got.answers === false;
+      haptic(failed ? 'reject' : 'confirm');
+      onResult({ text: tryText(ask, got), failed });
     } catch (e) {
       if (!isSuperseded(e)) {
         haptic('reject');
-        onResult({ text: errorText(e), failed: true });
+        onResult({ text: errorText(e), failed: true, trouble: troubleOf(e) });
       }
     } finally {
       sending.current = false;
@@ -184,18 +199,21 @@ function TryOut({
             ? 'Asking it now. With this much thinking it can take minutes.'
             : 'Asking it now.'
           : (result?.text ??
-            'Gives it a practice page, and shows how fast it answers and whether it presses the right button.')
+            'Asks it a question and gives it a practice page, to see how fast it is, whether it answers and whether it can press buttons.')
       }
       tone={result?.failed && !busy ? 'danger' : 'muted'}
       control={
-        <Button
-          label="Try"
-          size="sm"
-          variant="secondary"
-          loading={busy}
-          onPress={() => void run()}
-          testID="ai-try"
-        />
+        <VStack gap="sm" align="flex-end">
+          {result?.trouble === 'plan_limit' && !busy ? <ManageUsage /> : null}
+          <Button
+            label="Try"
+            size="sm"
+            variant="secondary"
+            loading={busy}
+            onPress={() => void run()}
+            testID="ai-try"
+          />
+        </VStack>
       }
       testID="ai-try-result"
     />

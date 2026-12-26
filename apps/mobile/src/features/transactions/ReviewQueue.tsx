@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import type { Transaction } from '@manaclaude/shared';
+import type { AskAbout, Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { ChipRow } from '../../design/components/ChipRow';
@@ -14,13 +14,22 @@ import { haptic } from '../../design/haptics';
 import { useLookups } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
+import { goTo } from '../../navigation/navigate';
+import { settingsPath } from '../../navigation/settingsPages';
 import { CurrencyChip } from '../currency/CurrencyChip';
-import { answerAsk } from '../sharing/actions';
 import { markAllReviewed, setReviewed } from './actions';
+import { answerReview } from './answerReview';
+import { FILED_PATH } from './filters';
 import { buildReviewQueue, reviewGroups, type ReviewItem } from './reviewQueue';
 import { skipReview, useSkippedReviews } from './reviewSkips';
 import { SwipeableReviewRow } from './SwipeableReviewRow';
 import { TransactionDetailSheet } from './TransactionDetailSheet';
+
+const NOTHING_LEFT: Record<AskAbout, string> = {
+  unclear: 'Nothing needs a look. The app files what it is sure of by itself.',
+  everything: "Nothing left to review. New transactions show up here with the AI's confidence.",
+  nothing: 'You chose so in Settings, under "What to ask me about".',
+};
 
 /**
  * The review queue list: lowest AI confidence first, the check or a swipe
@@ -31,12 +40,12 @@ export function ReviewQueueList() {
   const data = useFinance();
   const lookups = useLookups();
   const skipped = useSkippedReviews();
-  const { sharing } = useSettings();
+  const { askAbout = 'unclear' } = useSettings();
   const [open, setOpen] = useState<Transaction | null>(null);
   const [group, setGroup] = useState<string | null>(null);
   const queue = useMemo(
-    () => buildReviewQueue(data.transactions, lookups, skipped, sharing),
-    [data.transactions, lookups, skipped, sharing],
+    () => buildReviewQueue(data.transactions, lookups, skipped),
+    [data.transactions, lookups, skipped],
   );
   const skippedCount = queue.filter((i) => i.skipped).length;
   const groups = useMemo(() => reviewGroups(queue), [queue]);
@@ -51,8 +60,12 @@ export function ReviewQueueList() {
     return (
       <EmptyState
         icon="check"
-        title="All caught up"
-        message="Nothing left to review. New transactions show up here with the AI's confidence."
+        title={askAbout === 'nothing' ? 'Nothing is asked' : 'All caught up'}
+        message={NOTHING_LEFT[askAbout]}
+        {...(askAbout === 'everything'
+          ? {}
+          : { actionLabel: 'What the app filed by itself', onAction: () => goTo(FILED_PATH) })}
+        actionTestID="review-filed"
       />
     );
   }
@@ -92,10 +105,18 @@ export function ReviewQueueList() {
           ListHeaderComponent={
             <View style={styles.intro}>
               <Text variant="label" tone="muted" style={styles.hint}>
-                Least certain first. Swipe right to mark reviewed, left to skip.
+                Questions first. Swipe right when it is right as it is, left to skip.
                 {skippedCount > 0 ? ` ${skippedCount} skipped, shown last.` : ''}
               </Text>
               <MarkAllReviewed key={active ?? ''} ids={shown.map((i) => i.txn.id)} from={active} />
+              <Button
+                label="What to ask me about"
+                icon="settings"
+                variant="ghost"
+                size="sm"
+                onPress={() => goTo(settingsPath('review'))}
+                testID="review-settings"
+              />
             </View>
           }
           renderItem={({ item }) => (
@@ -105,9 +126,7 @@ export function ReviewQueueList() {
               onReviewed={(i) => setReviewed(i.txn.id, true)}
               onSkip={(i) => skipReview(i.txn.id)}
               onOpen={(i) => setOpen(i.txn)}
-              onAnswer={(i) => {
-                if (i.ask) answerAsk(i.txn.id, i.ask);
-              }}
+              onAnswer={(i, choice) => answerReview(i.txn.id, i.ask, choice)}
             />
           )}
         />

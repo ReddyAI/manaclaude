@@ -1,3 +1,4 @@
+import type { AiTrouble } from '@manaclaude/shared';
 import { useRef, useState } from 'react';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
@@ -18,6 +19,7 @@ import {
   runAiJob,
   type AiJobName,
 } from './aiJobs';
+import { ManageUsage, troubleOf } from './ManageUsage';
 
 /**
  * The Worker's AI jobs, run now instead of waiting for the nightly run
@@ -30,7 +32,7 @@ export function AiJobsSheet({ visible, onClose }: { visible: boolean; onClose: (
   const { aiEnabled } = useSettings();
   const [running, setRunning] = useState<AiJobName | null>(null);
   const [results, setResults] = useState<
-    Partial<Record<AiJobName, { text: string; failed: boolean }>>
+    Partial<Record<AiJobName, { text: string; failed: boolean; trouble?: AiTrouble }>>
   >({});
   const busy = useRef(false);
 
@@ -60,7 +62,10 @@ export function AiJobsSheet({ visible, onClose }: { visible: boolean; onClose: (
         return;
       }
       haptic('reject');
-      setResults((prev) => ({ ...prev, [job]: { text: errorText(e), failed: true } }));
+      setResults((prev) => ({
+        ...prev,
+        [job]: { text: errorText(e), failed: true, trouble: troubleOf(e) },
+      }));
     } finally {
       busy.current = false;
       setRunning(null);
@@ -106,6 +111,11 @@ export function AiJobsSheet({ visible, onClose }: { visible: boolean; onClose: (
                   >
                     {result.text}
                   </Text>
+                ) : null}
+                {result?.trouble === 'plan_limit' ? (
+                  <HStack>
+                    <ManageUsage />
+                  </HStack>
                 ) : null}
               </VStack>
             );

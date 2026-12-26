@@ -31,10 +31,18 @@ import { isHandEnteredCash } from './cashDelete';
 import { CategoryPicker } from './CategoryPicker';
 import { DetailRow } from './DetailRow';
 import { ListRow } from '../../design/components/ListRow';
-import { activeLink, categoryTarget, ownPart, suggestedLink, transferTitle } from './display';
+import {
+  activeLink,
+  categoryTarget,
+  costOf,
+  ownPart,
+  suggestedLink,
+  transferTitle,
+} from './display';
 import { editedText, kindLabel } from './edit';
 import { EditTransactionSheet, type EditPart } from './EditTransactionSheet';
 import { whyNoSplit } from './handSplit';
+import { MoneyBackButton, MoneyBackSection } from './MoneyBackSection';
 import { LOW_CONFIDENCE } from './reviewQueue';
 import { ReceiptSection } from './ReceiptSection';
 import { SplitSheet } from './SplitSheet';
@@ -135,6 +143,13 @@ export function TransactionDetailSheet({
     ? data.receipts.find((r) => r.id === current.receiptId)
     : undefined;
   const shared = current ? lookups.shared.purchases.get(current.id) : undefined;
+  const looked = current ? lookups.review.of(current) : { state: 'done' as const };
+  // Which purchase it is for is asked further down, beside the purchases.
+  const why =
+    looked.state === 'ask' && looked.question?.reason !== 'money_back'
+      ? looked.question?.text
+      : undefined;
+  const cost = current && current.amount < 0 ? costOf(current, lookups) : null;
   const target = current ? categoryTarget(current, lookups) : null;
   const tagged = current ? (ownPart(current, lookups) ?? current) : null;
   const category = target?.categoryId ? lookups.categoriesById.get(target.categoryId) : undefined;
@@ -293,6 +308,11 @@ export function TransactionDetailSheet({
                   {`Your share is ${formatMoney(Math.abs(shared.myAmount), current.currency)}`}
                 </Text>
               ) : null}
+              {cost && cost.back > 0 ? (
+                <Text variant="bodyStrong" numeric testID="real-cost">
+                  {`It cost you ${formatMoney(Math.abs(cost.amount), current.currency)}`}
+                </Text>
+              ) : null}
               {current.originalCurrency !== current.currency ? (
                 <Text variant="caption" tone="muted" numeric>
                   Charged as{' '}
@@ -312,9 +332,11 @@ export function TransactionDetailSheet({
                 {current.excluded ? <Badge label="Left out of reports" tone="neutral" /> : null}
                 {current.reviewed ? (
                   <Badge label="Reviewed" tone="income" icon="check" />
-                ) : (
+                ) : looked.state === 'ask' ? (
                   <Badge label="To review" tone="accent" />
-                )}
+                ) : looked.state === 'filed' ? (
+                  <Badge label="Filed by the app" tone="neutral" />
+                ) : null}
                 {current.aiCategoryConfidence !== null ? (
                   <Badge
                     label={`AI ${Math.round(current.aiCategoryConfidence * 100)}%`}
@@ -324,6 +346,12 @@ export function TransactionDetailSheet({
                 ) : null}
               </HStack>
             </VStack>
+
+            {why ? (
+              <Text variant="body" tone="muted" align="center" testID="review-why">
+                {why}
+              </Text>
+            ) : null}
 
             <SheetRows>
               {target ? (
@@ -388,6 +416,8 @@ export function TransactionDetailSheet({
             </SheetRows>
 
             <TransferSection txn={current} link={link} suggestion={suggestion} lookups={lookups} />
+
+            <MoneyBackSection key={current.id} txn={current} lookups={lookups} onOpen={go} />
 
             <SharedSection
               txn={current}
@@ -514,6 +544,7 @@ export function TransactionDetailSheet({
                   />
                 ) : null}
                 <LinkTransferButton txn={current} link={link} suggestion={suggestion} />
+                <MoneyBackButton key={current.id} txn={current} lookups={lookups} />
                 {canRepeat ? (
                   <Button
                     label="Add again"

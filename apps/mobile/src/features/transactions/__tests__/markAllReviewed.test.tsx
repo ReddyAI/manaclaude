@@ -5,6 +5,7 @@ import { json } from '../../../data/backend/__tests__/helpers';
 import { getBackendStatus } from '../../../data/backend/status';
 import { resetBackendForTests } from '../../../data/backend/sync';
 import { buildLookups } from '../../../data/selectors';
+import { updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
 import { haptic } from '../../../design/haptics';
 import { markAllReviewed } from '../actions';
@@ -152,10 +153,18 @@ describe('markAllReviewed with a backend', () => {
 });
 
 describe('review by merchant', () => {
-  function firstGroup() {
+  // With everything new in the list a shop comes up often.
+  const everything = () => {
     const data = getFinance();
-    return reviewGroups(buildReviewQueue(data.transactions, buildLookups(data)))[0];
-  }
+    const { moneyPolicies, cardRewards } = data.settings;
+    const rules = { askAbout: 'everything' as const, aiEnabled: true };
+    return buildReviewQueue(
+      data.transactions,
+      buildLookups(data, moneyPolicies, cardRewards, rules),
+    );
+  };
+  beforeEach(() => updateSettings({ askAbout: 'everything' }));
+  afterEach(() => updateSettings({ askAbout: 'unclear' }));
 
   it('lists names that come up more than once, most first', () => {
     const items = [
@@ -173,11 +182,10 @@ describe('review by merchant', () => {
   });
 
   it('shows one merchant and marks only its transactions reviewed', async () => {
-    const group = firstGroup();
+    const group = reviewGroups(everything())[0];
     if (!group) throw new Error('the sample queue has no repeated merchant');
-    const all = queueIds();
-    const data = getFinance();
-    const mine = buildReviewQueue(data.transactions, buildLookups(data))
+    const all = everything().map((i) => i.txn.id);
+    const mine = everything()
       .filter((i) => i.title === group.title)
       .map((i) => i.txn.id);
     await render(<ReviewQueueList />);

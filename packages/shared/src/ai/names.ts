@@ -1,4 +1,4 @@
-import type { AiProvider, ThinkingLevel } from '../model/settings';
+import { THINKING_LEVELS, type AiProvider, type ThinkingLevel } from '../model/settings';
 
 /** The AI services by the names people know them by. */
 export const AI_SERVICE_NAMES: Record<AiProvider, string> = {
@@ -17,6 +17,15 @@ export const THINKING_NAMES: Record<ThinkingLevel, string> = {
   xhigh: 'Extra high',
   max: 'Max',
 };
+
+/** The wanted level, or the next lower one of those a model takes, or its lowest. Undefined when it takes none. */
+export function levelFor(
+  levels: readonly ThinkingLevel[],
+  wanted: ThinkingLevel,
+): ThinkingLevel | undefined {
+  const upTo = THINKING_LEVELS.slice(0, THINKING_LEVELS.indexOf(wanted) + 1);
+  return upTo.reverse().find((l) => levels.includes(l)) ?? levels[0];
+}
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -38,5 +47,14 @@ export function aiModelName(id: string): string {
   // Cloudflare's, which start with the maker.
   const llama = /^@cf\/meta\/llama-(\d+(?:\.\d+)?)-(\w+)/.exec(id);
   if (llama) return `Llama ${llama[1]} ${capital(llama[2]!).replace(/^(\d+)b$/i, '$1B')}`;
+  // OpenAI writes these the way their ids are.
+  const oss = /^@cf\/openai\/(gpt-oss-\d+b)$/.exec(id);
+  if (oss) return oss[1]!;
+  const other = /^@cf\/[\w-]+\/(qwen|gemma|glm|mistral)-?([\w.-]+)$/.exec(id);
+  if (other) {
+    const words = other[2]!.split('-').filter((w) => !/^(it|instruct|fp8|fast|a\d+b)$/.test(w));
+    const maker = other[1] === 'glm' ? 'GLM' : capital(other[1]!);
+    return [maker, ...words.map((w) => capital(w).replace(/^(\d+)b$/, '$1B'))].join(' ');
+  }
   return id;
 }

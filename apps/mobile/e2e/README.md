@@ -16,6 +16,7 @@ Options, all environment variables:
 - `E2E_WEB_DIR=<folder>`: use a web export you already made (`npx expo export --platform web --output-dir <folder>`) instead of exporting again.
 - `E2E_PORT_BASE=8790`: the static server uses this port, the 412 px Worker the next one and the 1280 px Worker the one after. The two after those are the stand-in AI and the made-up shops.
 - `E2E_OUT_DIR=<folder>`: where failure screenshots (and on CI the HTML report) go. Defaults to a folder in the system's temporary directory, never the repo.
+- `E2E_PICTURES_DIR=<folder>`: some tests put a picture of the window there (`picture()` in `fixtures.ts`), to look at a new screen at both widths. With or without it they check that nothing on it is cut off, covered, too faint or without a name.
 - `E2E_SLOW=3`: slows Chromium's processor this many times. GitHub's computers are slower than most, and what goes wrong only there shows up this way.
 - `E2E_KEEP_RUN_DIR=1`: keep the run folder (Worker logs, databases) instead of deleting it.
 
@@ -52,6 +53,7 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `handmade.spec.ts`: a subscription added by hand and deleted, and a tag made from a transaction and saved on it.
 - `transactions.spec.ts`: the transactions of a search get a category together and go out as a spreadsheet, and a purchase is split by hand and put back.
 - `sharing.spec.ts`: a purchase shared with someone new, the next one at that shop divided by the app itself, what the person owes, then all of it taken back.
+- `money-back.spec.ts`: a refund tied to its purchase and taken off again, a card's cash back rates, and the review list with why each entry is in it, before and after "What to ask me about" is changed.
 - `bills.spec.ts`: a bill's name and amount changed by hand, and an older charge put on a bill and taken off again.
 - `spending-plan.spec.ts`: an income and a planned cost change what is left to spend, and a card with its day, smallest payment and rate gets a payoff plan.
 - `export.spec.ts`: everything in one ZIP and the transactions as a spreadsheet, opened and added up again, with no key in either.
@@ -59,9 +61,10 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `layout.spec.ts`: in all three looks, light and dark, five screens have no text below WCAG AA contrast, nothing cut off or overlapping, no sideways scrolling and no control without a name (block U).
 - `looks.spec.ts`: a look's own text sizes are used when it was chosen on another device, and as soon as it is chosen in Settings, without leaving the page.
 - `tabs.spec.ts`: a page opened from a tab is there with no empty screen in between, and the long list in a tab under it doesn't grow. A tab you are not on is out of reach (no drawing, no Tab key, no screen reader), and is as you left it when you return.
-- `assistant.spec.ts`: the assistant adds cash and leaves the entry open, asks for a missing amount, sets a budget through the stand-in AI with a second look before it saves, leaves a delete to the person, answers a question after looking things up, and uses the key, model and thinking picked in Settings. Everything it saved is read back from the Worker.
+- `assistant.spec.ts`: the assistant adds cash and leaves the entry open, asks for a missing amount, makes a cash account that is missing, sets a budget through the stand-in AI with a second look before it saves, doesn't believe one that says "added" with nothing saved, leaves a delete to the person, takes its closing message away by itself, answers a question after looking things up, and uses the key, model and thinking picked in Settings. Everything it saved is read back from the Worker.
+- `set-up.spec.ts`: without a backend the AI page says so and leads to where it is set, and the cash form starts in dollars while the app is shown in rupees.
 - `speaking.spec.ts`: what is said is written down in the assistant's sheet, in its questions and on Ask, and done only after a press. A stand-in takes the place of the browser's speech recognition. Without an offline one there is no microphone.
-- `chatgpt-plan.spec.ts`: a ChatGPT plan is linked in Settings through a stand-in for its sign-in page (`harness/fakeChatGpt.ts`), answers a practice page, and is unlinked.
+- `chatgpt-plan.spec.ts`: a ChatGPT plan is linked in Settings through a stand-in for its sign-in page (`harness/fakeChatGpt.ts`), answers a question and a practice page, says when its limit is used up with a button to ChatGPT's usage page, and is unlinked.
 - `ask-claude.spec.ts`: Ask Claude opens a new tab with the question filled in (a blank page of our own stands in for claude.ai), and what something else saved meanwhile is there when you come back to the app.
 - `passes.spec.ts`: a barcode reader reads ten kinds of code off pictures of the screen, a gift card is added through the form, and gift cards count in net worth once switched on.
 - `orders.spec.ts`: the Chrome extension for Amazon and Target orders in a real Chromium, with made-up shops behind the shops' own addresses (`harness/fakeShops.ts`): a code made in the app connects it, orders of both shops come in and find their charges, a charge is split by item, undone and split again, the rest in one go, and a disconnected extension is told so. At 1280 px only.

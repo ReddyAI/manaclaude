@@ -1,4 +1,4 @@
 import { DashboardScreen } from '../../features/dashboard/DashboardScreen';
 import { tabScreen } from '../../navigation/tabScreen';
 
-export default tabScreen(DashboardScreen);
+export default tabScreen('index', DashboardScreen);

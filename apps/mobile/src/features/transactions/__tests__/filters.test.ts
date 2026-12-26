@@ -190,9 +190,11 @@ describe('what a filter finds', () => {
       userEditedFields: ['name'],
       reviewed: false,
     });
-    expect(
-      ids(find({ flags: ['excluded', 'receipt', 'edited', 'unreviewed'] }, data).rows),
-    ).toEqual([t.id]);
+    expect(ids(find({ flags: ['excluded', 'receipt', 'edited', 'filed'] }, data).rows)).toEqual([
+      t.id,
+    ]);
+    // Left out of reports, it is nothing to look at.
+    expect(ids(find({ flags: ['excluded', 'unreviewed'] }, data).rows)).toEqual([]);
     const pending = find({ flags: ['pending'] }, data).rows;
     expect(pending.length).toBeGreaterThan(0);
     expect(pending.every((p) => p.pending)).toBe(true);

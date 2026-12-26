@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Rule } from '@manaclaude/shared';
 import { insertStatement, selectAll, selectOne } from '../src/db/table';
 import { categoriesTable, rulesTable, tagsTable, transactionsTable } from '../src/db/tables';
+import { getSettings } from '../src/services/settings';
 import { addAccount, addTxn, db, freshDb } from './helpers';
 import { client } from './worker';
 
@@ -40,6 +41,30 @@ const budgets = async () =>
   ).results;
 
 describe('merging a category', () => {
+  it('keeps what a card gives back on it', async () => {
+    const rates = (...list: [string, string][]) => ({
+      rates: list.map(([categoryId, percent]) => ({ categoryId, percent })),
+      rest: '1',
+      since: '2026-01-01',
+    });
+    const { api } = client();
+    await api('PATCH', '/v1/settings', {
+      cardRewards: {
+        one: rates(['cat_coffee', '4']),
+        both: rates(['cat_coffee', '4'], ['cat_dining', '2']),
+        neither: rates(['cat_groceries', '3']),
+      },
+    });
+    expect(
+      (await api('POST', '/v1/categories/cat_coffee/merge', { into: 'cat_dining' })).status,
+    ).toBe(200);
+    expect((await getSettings(db)).cardRewards).toEqual({
+      one: rates(['cat_dining', '4']),
+      both: rates(['cat_dining', '2']),
+      neither: rates(['cat_groceries', '3']),
+    });
+  });
+
   it('moves everything that points at it, adds up budgets, then deletes it', async () => {
     const card = await addAccount({ type: 'credit_card' });
     const t1 = await addTxn(card, { date: '2026-10-02', amount: -450, categoryId: 'cat_coffee' });

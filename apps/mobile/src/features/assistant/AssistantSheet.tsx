@@ -10,6 +10,7 @@ import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { PAGE_LAYER } from '../../design/reach';
 import { useSettings } from '../../data/settingsStore';
+import { useHoldTabs } from '../../navigation/holdTabs';
 import { goToScreen } from '../../navigation/navigate';
 import { setPendingQuestion } from '../ask/pending';
 import { AskClaude } from '../assistants/AskClaude';
@@ -19,6 +20,7 @@ import { startAssistant } from './assistant';
 import { AssistantLayer } from './AssistantLayer';
 import { isQuestion } from './cashCommand';
 import { setComposer, useComposer } from './composer';
+import { isOver, useAssistant } from './state';
 
 const EXAMPLES = [
   'Add $12 for lunch today',
@@ -156,10 +158,18 @@ function AssistantSheet() {
   );
 }
 
+/** While it works, the page it works on stays in front. */
+function HeldTabs() {
+  const phase = useAssistant()?.phase;
+  useHoldTabs(phase !== undefined && phase !== 'paused' && !isOver(phase));
+  return null;
+}
+
 /** The sheet, and the bar and pointer in front of the pages. Drawn once, over everything. */
 export function AssistantHost() {
   return (
     <>
+      <HeldTabs />
       <AssistantSheet />
       <AssistantLayer layer={PAGE_LAYER} />
     </>

@@ -317,7 +317,7 @@ A login that stops working shows on the Accounts screen with a Repair button. Re
 
 The server address is the MCP line from the run summary. The full click-by-click steps are in docs/mcp.md. In short:
 
-1. Claude (Pro): open Settings, then Connectors, press Add custom connector, name it Passbook, paste the MCP address, press Add, then Connect. A Passbook page opens. Type MCP_OWNER_PASSWORD and press Allow.
+1. Claude (Pro): open Customize, then Connectors, press Add custom connector, name it Passbook, paste the MCP address, press Add, then Connect. A Passbook page opens. Type MCP_OWNER_PASSWORD and press Allow.
 2. Perplexity (Pro): on the website open Settings, then Connectors, press Add custom connector, choose Remote, paste the MCP address, pick OAuth, save, and sign in with the same password. If Perplexity asks for a client ID and secret, docs/mcp.md shows how to create them.
 
 They can only read until you turn on "Let them make changes" in the app (Settings, AI). Then they can also share and split costs, set categories, add cash, and set budgets, bills, goals and rules. They can't delete a transaction, bill, goal, category or rule.
@@ -331,7 +331,7 @@ Passbook's AI runs on Cloudflare's free allowance until you pick another service
 1. In ChatGPT open Settings, Data controls, and turn off "Improve the model for everyone". It is on by default for personal plans, and OpenAI doesn't say outright whether questions from other apps are left out.
 2. In Passbook open Settings, AI, pick ChatGPT and "Your plan", tap the row under it and press Sign in with ChatGPT. Sign in on OpenAI's page and allow it.
 3. On the phone you come back to the app and it is linked. In a browser the last page can't load, which is fine: copy its whole address, paste it in Passbook and press Link.
-4. Press Try. The model you picked answers a practice page, and Passbook shows how long it took.
+4. Press Try. The model you picked answers a question and works a practice page. Passbook shows whether it can do both, what it did instead if not, and how long it took.
 
 What Passbook asks counts toward your plan's limits. Nothing is billed on top, unless you turned on extra credits in ChatGPT. ChatGPT's settings show under Usage how much Passbook used, and you can set a weekly limit for it there.
 

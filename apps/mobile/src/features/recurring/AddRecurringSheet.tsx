@@ -8,7 +8,7 @@ import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendConfig } from '../../data/backend/config';
 import { canSaveToBackend } from '../../data/backend/sync';
-import { useFinance } from '../../data/store';
+import { useSettings } from '../../data/settingsStore';
 import { createRecurring, putRecurringInData } from './actions';
 import { BillForm } from './BillForm';
 import {
@@ -38,7 +38,7 @@ export function AddRecurringSheet({
   start?: () => RecurringDraft;
   onAdded?: (item: RecurringItem) => void;
 }) {
-  const data = useFinance();
+  const { primaryCurrency } = useSettings();
   const config = useBackendConfig();
   const [shownKey, setShownKey] = useState('');
   const [id, setId] = useState('');
@@ -54,9 +54,7 @@ export function AddRecurringSheet({
     setShownKey(key);
     if (key) {
       setId(newRecurringId());
-      setDraft(
-        start?.() ?? newRecurringDraft(data.settings.displayCurrencyMode === 'INR' ? 'INR' : 'USD'),
-      );
+      setDraft(start?.() ?? newRecurringDraft(primaryCurrency));
       setTried(false);
       setBusy(false);
       setUnsure(null);

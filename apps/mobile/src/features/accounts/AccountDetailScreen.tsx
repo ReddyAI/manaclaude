@@ -25,6 +25,7 @@ import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { goBack } from '../../navigation/navigate';
 import { CurrencyChip } from '../currency/CurrencyChip';
+import { CashBackSection } from '../cashback/CashBackSection';
 import { DebtSection } from '../debts/DebtSection';
 import { DayHeader } from '../transactions/DayHeader';
 import { groupByDay } from '../transactions/display';
@@ -207,6 +208,7 @@ export function AccountDetailScreen() {
               {classifyAccountType(account.type) === 'liability' ? (
                 <DebtSection accountId={account.id} />
               ) : null}
+              {account.type === 'credit_card' ? <CashBackSection account={account} /> : null}
             </View>
           }
           ListEmptyComponent={

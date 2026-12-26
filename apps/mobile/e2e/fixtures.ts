@@ -1,5 +1,7 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import path from 'node:path';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import type { FinanceDataset } from '@manaclaude/shared';
+import { auditPage } from './harness/audit';
 
 export interface E2eOptions {
   /** Port of the local Worker this project (screen width) uses. */
@@ -143,6 +145,18 @@ export async function open(page: Page, route: string, screenTestId: string): Pro
   await expect(page.getByTestId(screenTestId).first()).toBeVisible();
   // Let the store take the answer before the test reads the screen.
   await page.waitForTimeout(300);
+}
+
+/**
+ * Looks at a new screen, or at one part of it: every text can be read, and
+ * nothing is cut off, covered or without a name. When E2E_PICTURES_DIR names a
+ * folder, a picture of the window goes there as well.
+ */
+export async function picture(page: Page, name: string, part?: Locator): Promise<void> {
+  const width = page.viewportSize()?.width ?? 0;
+  const dir = process.env.E2E_PICTURES_DIR;
+  if (dir) await page.screenshot({ path: path.join(dir, `${name}-${width}.png`) });
+  expect(await auditPage(page, part), `${name} at ${width} px`).toEqual([]);
 }
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;

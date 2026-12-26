@@ -993,6 +993,8 @@ export interface AiModel {
   name: string;
   /** The levels it takes; null when its service doesn't say. */
   thinking: ThinkingLevel[] | null;
+  /** What sets it apart, in a few words. */
+  note?: string;
 }
 
 /** GET /v1/ai/models?provider= */
@@ -1022,13 +1024,19 @@ export interface AiTryRequest extends AiChoice {
  */
 export type AiTrouble = 'plan_limit';
 
-/** POST /v1/ai/try: one practice page, to see that the model answers, how fast, and whether it presses the right button. */
+/** POST /v1/ai/try: a plain question and a practice page, to see whether the model answers, how fast, and whether it can press buttons. */
 export interface AiTryResponse {
   model: string;
   /** The level it really used: a model that doesn't take the one you picked gets the next lower one. */
   thinking: ThinkingLevel | null;
+  /** How long one look at the practice page took. */
   seconds: number;
+  /** It pressed the right button. */
   passed: boolean;
+  /** It answered a plain question right. Not there from a backend released before it was asked one. */
+  answers?: boolean;
+  /** What it did in place of pressing the button, to follow "it": 'closed the form'. */
+  did?: string | null;
 }
 
 /** POST /v1/ai/jobs/:job (categorize, merchants, recurring, alerts, recap) */
@@ -1117,7 +1125,8 @@ export interface AssistantStepResponse {
   steps: AssistantStep[];
 }
 
-export type AlertType = 'duplicate' | 'unusual' | 'price_increase';
+/** `money_back`: money you said would come back for a purchase isn't there after 30 days. */
+export type AlertType = 'duplicate' | 'unusual' | 'price_increase' | 'money_back';
 
 export interface Alert {
   id: Id;

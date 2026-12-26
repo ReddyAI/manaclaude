@@ -2122,3 +2122,146 @@ Sankar asked for both corrections. Only `CLAUDE.md`, `AGENTS.md` and this log ch
 - `AGENTS.md` said in two places that Codex owns `backend/` and `connectors/`. It now says that Claude works on both, as well as on `apps/mobile/`. Sankar had lifted that split on 2026-12-25.
 - The sentence about adding types from Codex's contract stays, for routes that Codex writes.
 - Left as they were in `AGENTS.md`, because Sankar didn't name them: "Screens are built only on merged routes", the requests under "For Codex", and the explicit authorization for `packages/shared/`, root configuration and workflows. The first two were written for the old split.
+
+## 2026-12-26: The assistant tells the truth, and parts 1 to 6 of what was left
+
+The first half of [next-steps.md](next-steps.md), on the branch `claude/assistant-honest-and-usd-first`. Sankar wants the parts in rounds of about three, looks at each round, and then says whether to go on or to open a pull request. Merging and the backend release are Sankar's.
+
+### What there is
+
+- The assistant's word is checked. When the AI says it is done, the app looks whether anything was kept since the request began (`data/kept.ts`: every call that saves counts itself in `api()`, and what stays on the phone calls `noteKept()`). With nothing kept, the AI is told so and looks once more, and after that the bar says "Nothing was saved. The AI said: ...". A question, "show me", a button left to you and a "no" from you end without a tick (`features/assistant/ended.ts`).
+- A missing cash account is made on the way. Without one in that currency the assistant asks how much cash there was, makes "Wallet" (or "Wallet USD") and goes on with the same request.
+- "At $12 for lunch" is "add $12 for lunch", and so are ad, and, edit, had, a and an straight before an amount, unless another amount follows. The AI gets the corrected sentence too. The phone's recognizer is told to expect words of money.
+- The closing message goes by itself after 5 seconds, or 0.3 seconds a word when that is longer. A touch keeps it.
+- Every form starts in the main currency, USD, whatever the app is shown in: cash, cash account, account by hand, goal, bill and gift card.
+- Without a backend the AI page and the exchange rates page say so at the top, with a button to where it is set. The AI services can't be ticked until then.
+- A used-up ChatGPT limit has a "Manage usage" button to ChatGPT's usage page, in Try, Ask, the assistant and the AI jobs. OpenAI's guidelines want that name and that page.
+- Try asks a plain question and gives the practice page at the same time, with the second look the app gives a model as well. It says whether the model answers, whether it can press buttons, and what it did in place of pressing Save.
+
+### Defaults picked
+
+- A request in words the app doesn't know as a change ("Groceries for May") ends with the AI's answer and "Nothing was saved."
+- A closing message with a button on it stays until it is closed.
+- The practice question has one right figure. A model that gives another one is said to get it wrong.
+- An account from a file without a currency starts in USD now as well, where it had to be picked before.
+
+### What waits
+
+- The backend release, for Try's new answers, for the "Manage usage" button (the backend that is out doesn't say yet that a plan is used up) and for one more line in the assistant's instructions. The rest works with the backend that is out now. Until the release Try words its result as before.
+- Why Llama 3.3 fails the practice page. Try says what it did once the backend is released, and that decides which models part 7 should offer.
+- A real voice saying "add $12". The tests play the part of the recognizer.
+
+## 2026-12-26: Parts 7 to 10 of what was left
+
+The next round on the same branch, `claude/assistant-honest-and-usd-first`. Sankar asked for parts 7 to 10 and decides about 11 and 12 after looking at these.
+
+### What there is
+
+- Settings, AI, Cloudflare has a list of models (`backend/src/ai/cloudflare.ts`): gpt-oss-120b, Qwen 3.8 27B, Gemma 4 26B, GLM 4.7 Flash, gpt-oss-20b, Llama 3.3 70B (the usual one) and Llama 4 Scout. The list is made by hand, and a model that Cloudflare's own list no longer has is left out. Three of them have levels of thinking. Another model can be typed in by its id.
+- The answers are read in all three forms Cloudflare's models have. A model that turns down the form for JSON is asked in words.
+- Cloudflare's own reasons are sentences now: the model is for the paid plan, it has ended, today's free amount is used up, there is no such model, too much to do right now.
+- Ask Claude looks first whether the backend let Claude in (`assistants/connected.ts`). If not, a sheet has the steps and the server address, looks again when you come back from Claude, and has a way to open Claude anyway. Under the button stands on which day Claude was allowed in.
+- A swipe turns from tab to tab in the phone's app (`navigation/TabSwipe.tsx`). The page follows the finger with the next one beside it and can be slid back. It stops at both ends, vibrates once when the page has turned, and the marker in the bar moves along. Charts, sideways lists and the rows to review keep their own swipe. It is off on Settings and Net worth, while rows are picked, while the keyboard is up and while the assistant works.
+- A tap on the currency button goes USD, INR, USD + INR. "Each account's own currency" is in Settings, Display, where the four are rows now with a line each on what they do.
+
+### What was looked up
+
+- The earlier note on which Cloudflare models need the paid plan was partly wrong. Cloudflare's changelog of July 28 names Kimi K2.6, Kimi K2.7 Code and GLM 5.2 as paid, and GLM 4.7 Flash, Gemma 4 26B and Nemotron 3 120B as staying free. Its price list adds GLM 5.3, DeepSeek V4 and Inkling 2 to the paid ones. Nemotron ended on November 20. None of this was tried on Sankar's account.
+- Clef judges and Clairic fills in fields. Neither can hold a conversation, so they aren't in the list.
+- Free accounts have reported error 4006 for a used-up day where Cloudflare's own list says 3036. Both give the same sentence.
+- Claude's connectors are under Customize, Connectors now. The guides and the app say so.
+- On Android a pan's way is counted from where it was accepted, so `translationX` is 0 in `onActivate`, and a quick finger can be up before the first `onUpdate`. A swipe takes its side from the first move after that, or from where the finger lifted. The emulated phone found this. The tests in Jest had not.
+- A sideways list that starts sooner than the page doesn't always win: a quick finger passes both marks between two reports of where it is, and then the page took it. The filters and the row of coming bills are Gesture Handler's now while they are on a tab (`design/components/Sideways.tsx`), and what is further in goes first. The phone flicks the filters and the chart at four speeds to check.
+
+### Defaults picked
+
+- Photos of receipts keep going to Llama 4 Scout, whichever model is picked, because it is the one that reads them today.
+- The usual model stays Llama 3.3 until a try on the real service shows that another one is better.
+- When it isn't known whether Claude is connected (no answer within 3 seconds), Claude opens as before.
+- When accounts are shown in their own currency, the button says "Per account", and a tap goes to USD.
+- A page turns past the middle or with a flick. A page that isn't built yet is built when the swipe begins.
+
+## 2026-12-26: Part 11, what a purchase really cost
+
+On the same branch. Sankar wants one release and one install with all twelve parts, so parts 11 and 12 were built one after the other, each in commits of its own. A total that looks wrong can then be traced to one of them.
+
+### What there is
+
+- Money that came in is tied to the purchase it is for (`MoneyBack`, migration 0027): a card offer, a refund or cash back. The purchase then counts for what it cost, under its own category in its own month, and the money is no income. The list shows $50.00 with "$60.00, $10.00 back" under it. The account's own list keeps both amounts, so it still adds up to the balance.
+- The Worker looks for pairs after each sync and import. One clear match is linked by itself. With several, the review list and Home ask "Which purchase is this $10.00 for?" with the likely ones, "It's cash back" and "None of these". Any entry that came in can be tied by hand too, with a search.
+- "Money back" on a purchase notes an offer that will come. It counts once it is there. After 30 days without it there is an alert, "Money still to come".
+- A credit card's page has its cash back: a rate by category with a yearly limit, and one for the rest. A purchase shows "About $1.80 cash back", and the card shows about how much has gathered and what was taken out.
+- "Take cash back off spending" under Settings, "How money counts", is off.
+- Claude can do the same through the connector: `link_money_back` and `expect_money_back`.
+
+### How the totals are kept right
+
+`countsUnder` in `packages/shared/src/policy/treatment.ts` says which day, category and amount an entry counts under. Reports, budgets, recaps, the plan for the month, day totals, list totals, the category page, the assistant's lookups and the connector all use it. `moneyBackTotals.test.ts` in the app and `money-back.test.ts` on the Worker compare all of those places for two sets of data: $10.00 back on a $60.00 purchase of the month before, and a purchase that simply cost $50.00. They have to be the same, also for a split purchase and with the zero floor on.
+
+### Defaults picked
+
+- A match is clear when the shop's name is in the credit's text, when you said the money would come, or when a refund is exactly the price of one purchase. Everything else is a question, and only for entries of the last 60 days that weren't reviewed.
+- Money back on a split purchase comes off your biggest line. A refund that is split itself comes off the lines of the same category.
+- A refund of a purchase you shared is divided like the purchase when it is at most 30 days old. Offers and cash back stay with the owner of the card.
+- Cash back is worked out from the day the rates were typed in, so the past doesn't change. A refund lowers it, an offer doesn't. The yearly limit counts from January 1.
+- "None of these" lets an entry count as it does today. A purchase left out of reports takes its money back along.
+- By hand, money can be tied to a purchase on another account in the same currency.
+- After a sync the matching runs only while the free plan's query budget allows it. The next sync catches up.
+
+### What isn't known
+
+- How each card company words an offer's credit. When the shop's name isn't in it, the question catches it.
+
+## 2026-12-26: Part 12, asking only about what is unclear
+
+On the same branch, in commits of its own after part 11. All twelve parts of [next-steps.md](next-steps.md) are built now.
+
+### What there is
+
+- One function says whether an entry needs a look, and why (`packages/shared/src/policy/review.ts`). The list to review, the count on Home, the dot on a row, two filters, the assistant (a new look-up, `review`) and Claude (`search_transactions` with `toReview`) all use it. Nothing is written for an entry that is filed.
+- Each entry in the list says in one line why it is there: "Charged twice? $5.75 went here the same day too.", "Far above the usual $20.00 here.", "The AI is only 62% sure of the category." The transaction's page says the same.
+- Money on a card that fits no purchase has "It's cash back" and "For no purchase" under it. A tap on the row opens it to pick the purchase.
+- Settings, "What to ask me about": what's unclear (the start), everything new, or nothing. The same page opens what the app filed by itself.
+- An alert about a second charge or an unusual amount and the question in the list are one: letting one go settles the other.
+
+### Defaults picked
+
+- You keep a category once for a shop, and the next time a guess of 60% or more is enough for the same category there. Without that, a shop the AI is 80% sure of would be asked about every week.
+- A category from the bank or from a file isn't doubted, because it comes without a number to go by.
+- An amount is odd when it is more than three times the usual at that shop (the middle one of at least three others in 400 days) and at least $20 or ₹1,000 above it. The nightly alerts keep their own limit of 20 units in every currency.
+- Two equal charges within two days are asked about once for a shop. After you let such a pair pass, equal pairs there are taken as usual, like two bus tickets a day.
+- Odd amounts, second charges and money that fits no purchase are asked about for 60 days. A missing category has no such limit.
+- A pending entry waits until the bank has settled it. An entry left out of reports isn't asked about.
+- The filter "Not reviewed" is "To review" now and finds what is asked. Saved views with it follow.
+
+### What isn't known
+
+- How sure the AI really is of Sankar's entries. The sample's numbers are invented. If too much is still asked after a week, `FAIR` and `SURE` in that file are the two numbers to change.
+
+## 2026-12-26: Nine bugs from a review of the pull request
+
+Sankar asked for a check of [pull request 97](https://github.com/ReddyAI/manaclaude/pull/97) before merging it, and then to fix the nine bugs it found. All are on the same branch, `claude/assistant-honest-and-usd-first`, each with a test.
+
+### What was wrong and is fixed
+
+- A refund of another amount used up an offer you were waiting for. Expected money is now matched by its exact amount, by the app itself and by hand.
+- Undoing a wrong match lost the note that money would come. It is expected again, counted from its first day.
+- A purchase showed a lower cost than the totals counted when its credit was left out of reports or became a transfer. The shown cost now counts the way the totals do, and a transfer ends the link.
+- After a "no" the assistant could still say "Added $12" with nothing saved. "Nothing was saved." now follows the AI's sentence.
+- "Edit $12 coffee to travel" was heard as "Add". "Edit" stays when the sentence says where the entry should go.
+- Merging a category lost the cash back rate a card had for it.
+- A refund that was unlinked stayed divided with the other person.
+- Two late amounts on one purchase gave one alert for only one of them.
+- Folding a budget group, the bills' grid or another display currency counted as "saved" for the assistant.
+
+### Defaults picked
+
+- An amount that differs from the expected one never settles it. If the card pays $9.50 for an offer noted as $10.00, press "Not coming" on the old one.
+- After you press a button the assistant left to you, such as "Delete", it also says "Nothing was saved." when no change reached the app.
+- When both merged categories have a rate, the one you keep stays.
+- A refund is made whole again only when it was divided exactly like the purchase. A category or tag you gave your own part stays.
+- A late alert you put away comes back only when another amount on that purchase becomes late.
+
+### For the release
+
+- Migration 0027 has one more column, `expected_amount`. It was changed in place because no backend has run it yet.

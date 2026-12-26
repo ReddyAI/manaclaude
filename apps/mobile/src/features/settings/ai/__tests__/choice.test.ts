@@ -4,7 +4,7 @@ import {
   type AiStatusResponse,
   type Settings,
 } from '@manaclaude/shared';
-import { aiInUse, chatGptWay, levelFor, pickedFor, tryText, withChoice } from '../choice';
+import { aiInUse, chatGptWay, pickedFor, tryText, withChoice } from '../choice';
 
 const settings = (patch: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, ...patch });
 const offer = (patch: Partial<AiModelsResponse> = {}): AiModelsResponse => ({
@@ -52,8 +52,6 @@ describe('what is picked for a service', () => {
   });
 
   it('shows the level the model really takes', () => {
-    expect(levelFor(['low', 'medium', 'high'], 'max')).toBe('high');
-    expect(levelFor(['high'], 'low')).toBe('high');
     const picked = settings({
       aiChoices: { anthropic: { model: 'claude-older', thinking: 'max' } },
     });
@@ -92,7 +90,38 @@ describe('what is picked for a service', () => {
 describe('how a try-out went', () => {
   const got = { model: 'gpt-6.2-sol', thinking: 'medium' as const, seconds: 3.2, passed: true };
 
-  it('is a sentence', () => {
+  it('says whether it answers, and whether it can press buttons', () => {
+    const asked = { provider: 'openai', thinking: 'medium' } as const;
+    expect(tryText(asked, { ...got, answers: true, did: null })).toBe(
+      'GPT-6.2 Sol answers questions and can press buttons. It took 3.2 seconds for the practice page with medium thinking.',
+    );
+    expect(
+      tryText(
+        { provider: 'workers_ai' },
+        {
+          ...got,
+          thinking: null,
+          seconds: 0.4,
+          passed: false,
+          answers: true,
+          did: 'said it was done, with nothing saved',
+        },
+      ),
+    ).toBe(
+      "GPT-6.2 Sol answers questions, but it can't press buttons. In place of pressing Save on a practice page, it said it was done, with nothing saved. A stronger model or more thinking helps. It took under a second for the practice page.",
+    );
+    expect(
+      tryText(asked, { ...got, passed: false, answers: true, did: 'asked "Which?"' }),
+    ).toContain('it asked "Which?" A stronger model');
+    expect(tryText(asked, { ...got, answers: false, did: null })).toContain(
+      'can press buttons, but it got a plain question about money wrong',
+    );
+    expect(tryText(asked, { ...got, passed: false, answers: false, did: 'waited' })).toContain(
+      "got a plain question about money wrong, and it can't press buttons either.",
+    );
+  });
+
+  it('is a sentence for a backend that has not asked a question yet', () => {
     expect(tryText({ provider: 'openai', thinking: 'medium' }, got)).toBe(
       'GPT-6.2 Sol answered a practice page in 3.2 seconds with medium thinking, and pressed the right button.',
     );

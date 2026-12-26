@@ -2,6 +2,7 @@ import {
   convertAmount,
   firstDayOfMonth,
   lastDayOfMonth,
+  moneyBackLine,
   reportTreatment,
   summarizeSpending,
   UNCATEGORIZED,
@@ -265,6 +266,7 @@ export function flowData(
 /**
  * The transactions behind one category's amount in the report: the same
  * treatment, date range and currency rule as buildCashFlow. Newest first.
+ * What came back for a purchase is on the row of that purchase.
  */
 export function transactionsForCategory(
   data: Pick<FinanceDataset, 'transactions' | 'fxRates'>,
@@ -282,6 +284,7 @@ export function transactionsForCategory(
       (t) =>
         t.date >= options.from &&
         t.date <= options.to &&
+        !moneyBackLine(t, ctx) &&
         (t.categoryId ?? UNCATEGORIZED) === options.categoryId &&
         reportTreatment(t, ctx).kind === options.side &&
         convertAmount(t.amount, t.currency, options.currency, data.fxRates, {

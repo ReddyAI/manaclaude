@@ -28,6 +28,7 @@ import {
 import { aiStatusStore } from './aiStatus';
 import { askQuestion, type Answer } from './askApi';
 import { ExchangeCard } from './ExchangeCard';
+import { ManageUsage } from './ManageUsage';
 import { setPendingQuestion, usePendingQuestion } from './pending';
 
 interface Exchange extends Answer {
@@ -219,9 +220,12 @@ export function AskScreen() {
       {asking ? <ExchangeCard {...asking} onStop={stop} testID="ask-waiting" /> : null}
       {failure ? (
         <Banner tone={failure.kind === 'disabled' ? 'pending' : 'danger'} icon="triangle-alert">
-          <Text variant="caption" testID={`ask-failure-${failure.kind}`}>
-            {failure.text}
-          </Text>
+          <VStack gap="sm" align="flex-start">
+            <Text variant="caption" testID={`ask-failure-${failure.kind}`}>
+              {failure.text}
+            </Text>
+            {failure.trouble === 'plan_limit' ? <ManageUsage /> : null}
+          </VStack>
         </Banner>
       ) : null}
 

@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { addDays, DEFAULT_SETTINGS, todayLocal } from '@manaclaude/shared';
+import {
+  addDays,
+  DEFAULT_SETTINGS,
+  todayLocal,
+  type Account,
+  type Transaction,
+} from '@manaclaude/shared';
 import { resetBackendForTests } from '../../../data/backend/sync';
 import { updateSettings } from '../../../data/settingsStore';
 import { getFinance } from '../../../data/store';
@@ -173,7 +179,7 @@ it('asks which day it was when only the week or the month was said', async () =>
 it('warns before it adds something the bank will report', async () => {
   expect(await tell('paid $30 at Kroger with my credit card', 'asking')).toMatch(/count it twice/);
   await fireEvent.press(screen.getByText("Don't add it"));
-  expect(await until('done')).toBe('Nothing was added.');
+  expect(await until('told')).toBe('Nothing was added.');
   expect(added()).toHaveLength(0);
   await tell('paid $30 at Kroger with my credit card', 'asking');
   await fireEvent.press(screen.getByText('Add it as cash'));
@@ -229,6 +235,90 @@ it('waits when the screen is touched, and keeps what was corrected by hand', asy
   expect(added()).toEqual([
     expect.objectContaining({ amount: -4_700, name: 'Shell on Main', categoryId: 'cat_gas' }),
   ]);
+});
+
+describe('without a cash account in that currency', () => {
+  const noDollars = () => ({
+    ...getFinance(),
+    accounts: getFinance().accounts.filter((a) => !(a.type === 'cash' && a.currency === 'USD')),
+  });
+  let like: Account;
+  const made = (body: unknown): Account => ({
+    ...like,
+    ...(body as Partial<Account>),
+    id: 'acc_made',
+    isDefaultCash: true,
+  });
+  let backend: Awaited<ReturnType<typeof goLive>>;
+  let entries: Transaction[];
+  const start = async (data = noDollars()) => {
+    entries = [];
+    like = getFinance().accounts.find((a) => a.type === 'cash')!;
+    let now = data;
+    backend = await goLive(data, {
+      'GET /v1/dataset': () => json(200, now),
+      'POST /v1/accounts/cash': ({ body }) => {
+        const account = made(body);
+        now = { ...now, accounts: [...now.accounts, account] };
+        return json(201, { account });
+      },
+      'POST /v1/cash': () => {
+        entries = added();
+        return json(500, { error: 'stop', message: 'That is far enough.' });
+      },
+    });
+  };
+  afterEach(() => backend.restore());
+  const ASKS =
+    "You don't have a USD cash account yet. I can make one and put this in it. How much cash did you have before this?";
+
+  it('offers to make one, and goes on with the same request', async () => {
+    const data = noDollars();
+    const rupees = data.accounts.map((a) => (a.type === 'cash' ? { ...a, name: 'Wallet' } : a));
+    await start({ ...data, accounts: rupees });
+    expect(await tell('Add $12 for lunch', 'asking')).toBe(ASKS);
+    expect(await reply('not sure', 'asking')).toBe(
+      "I didn't see an amount in that. How much cash did you have before this?",
+    );
+    expect(await reply('80 dollars', 'stuck')).toContain(
+      'I made the cash account "Wallet USD" for it, with $80.00 in it before this.',
+    );
+    expect(backend.sent('POST /v1/accounts/cash')[0]!.body).toMatchObject({
+      name: 'Wallet USD',
+      currency: 'USD',
+      balance: 8_000,
+      isDefault: true,
+    });
+    expect(entries).toEqual([
+      expect.objectContaining({ amount: -1_200, accountId: 'acc_made', currency: 'USD' }),
+    ]);
+  });
+
+  it('starts at nothing with a tap', async () => {
+    const data = noDollars();
+    await start({ ...data, accounts: data.accounts.filter((a) => a.type !== 'cash') });
+    await tell('Add $12 for lunch', 'asking');
+    await fireEvent.press(screen.getByText('Start at $0'));
+    expect(await until('stuck')).toContain('I made the cash account "Wallet" for it.');
+    expect(backend.sent('POST /v1/accounts/cash')[0]!.body).toMatchObject({
+      name: 'Wallet',
+      balance: 0,
+    });
+  });
+
+  it('makes nothing when you say no', async () => {
+    await start();
+    await tell('Add $12 for lunch', 'asking');
+    await fireEvent.press(screen.getByText("Don't add it"));
+    expect(await until('told')).toBe('Nothing was added.');
+    expect(backend.sent('POST /v1/accounts/cash')).toHaveLength(0);
+    expect(added()).toHaveLength(0);
+  });
+});
+
+it('hears "add" where the phone wrote "at"', async () => {
+  await tell('At $12 for lunch', 'done');
+  expect(added()).toEqual([expect.objectContaining({ amount: -1_200, categoryId: 'cat_dining' })]);
 });
 
 it('says so when the backend did not take it', async () => {

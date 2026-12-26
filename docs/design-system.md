@@ -110,7 +110,7 @@ The switch in Settings turns them all off. Compact skips the ticks on charts.
 
 ## Motion and lists
 
-Reanimated drives press feedback, switches, progress bars and sheets; Gesture Handler (v3 hook API, `usePanGesture`) drives chart scrubbing, sheet dragging and column resizing. In the review queue a swipe right marks a transaction reviewed and a swipe left skips it. Use `List` (`components/List.tsx`, FlashList with one of its errors caught) for any list that can grow.
+Reanimated drives press feedback, switches, progress bars and sheets; Gesture Handler (v3 hook API, `usePanGesture`) drives chart scrubbing, sheet dragging and column resizing. In the review queue a swipe right marks a transaction reviewed and a swipe left skips it. One line under the row says why it is asked, with a button for each answer where there are some. Use `List` (`components/List.tsx`, FlashList with one of its errors caught) for any list that can grow.
 
 What keeps it smooth:
 
@@ -139,10 +139,12 @@ You can tell the app to do something, and it presses its own buttons in front of
 - `DateField` takes a typed `YYYY-MM-DD` from the assistant, though a person only sees the calendar. `recent` makes it say Today and Yesterday.
 - A page has one `Screen`. On a phone a sheet is a window of its own, so what must stay in front of one, such as the assistant's bar, is drawn inside it through `LayerOverlay`.
 
-`page.ts` writes the page in front as text with numbered controls, and `hands.ts` presses and types. Adding cash (`cashCommand.ts`, `cashRun.ts`) and opening a page need no AI. For the rest, `aiRun.ts` sends that text to the AI chosen in Settings through the backend (`POST /v1/assistant/step`) and carries out what it answers, one look at a time.
+`page.ts` writes the page in front as text with numbered controls, and `hands.ts` presses and types. Adding cash (`cashCommand.ts`, `cashRun.ts`) and opening a page need no AI. For the rest, `aiRun.ts` sends that text to the AI chosen in Settings through the backend (`POST /v1/assistant/step`) and carries out what it answers, one look at a time. When the AI says it is done, `ended.ts` checks that something was kept (`data/kept.ts`) before the bar shows a tick; a choice that stays on the phone calls `noteKept()` for that. Settings that only say how a page is shown (`VIEW_ONLY` in `data/settingsStore.ts`) are noted apart and count only when the request was about them.
 
 ## Navigation
 
 Phones show a bottom bar with Home, Transactions, Budgets, Recurring and Accounts. There is no More menu: Settings opens from the gear on Home, and Net worth from the number at the top of Accounts. The plus for cash floats on Home and Transactions, and is gone while you review, so it never covers a check button there. At 900 px and wider a left sidebar lists all of these plus Net worth, Cash flow, Investments, Planning and Settings, on every screen. Change the order in `navigation/tabs.ts`.
+
+In the phone's app a swipe turns to the tab beside this one (`navigation/TabSwipe.tsx`). What scrolls sideways itself takes the finger first, because it starts sooner: a chart after 4 dp, a sideways list after 8, a row to review after 10, a page after 18. Something new that moves sideways has to start before 18 as well, and it has to be a gesture of Gesture Handler's, or a quick finger passes both marks at once and the page wins. A sideways `ScrollView` gets that from `Sideways` around it, as in `ChipRow` and `TileStrip`. Where a swipe must not turn the page, call `useHoldTabs(true)` from `navigation/holdTabs.ts`, as picking rows and the assistant do. The router keeps tabs out of sight off the window; a swipe puts the next one back, and the pages move once it is drawn. Browsers and wide screens have no swipe.
 
 Settings is a short list that opens one page each (`navigation/settingsPages.ts`). Go to another screen with `goTo` and back with `goBack` from `navigation/navigate.ts`: `goBack` takes the address to use when there is nothing to go back to.

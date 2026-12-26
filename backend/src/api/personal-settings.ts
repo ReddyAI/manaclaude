@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   AI_PROVIDERS,
+  ASK_ABOUT,
   BILLED_BY,
   FILTER_FLAGS,
   FILTER_PERIODS,
@@ -128,6 +129,20 @@ export const personalSettings = {
       .partial()
       .strict(),
   ),
+  cardRewards: byItem(
+    id,
+    z
+      .object({
+        rates: z
+          .array(
+            z.object({ categoryId: id, percent, yearlyLimit: amount.min(1).optional() }).strict(),
+          )
+          .max(SETTINGS_LIMITS.cardRates),
+        rest: percent.optional(),
+        since: isoDate,
+      })
+      .strict(),
+  ),
   debtPlan: z
     .object({
       extra: z.object({ amount: positive, currency }).strict(),
@@ -135,6 +150,7 @@ export const personalSettings = {
     })
     .strict(),
   giftCardsInNetWorth: z.boolean(),
+  askAbout: z.enum(ASK_ABOUT),
   sharing: z
     .object({
       rules: z

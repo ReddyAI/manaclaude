@@ -5,6 +5,7 @@ import { ApiError, badRequest, conflict, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
 import { linkFromCandidate } from './matcher';
 import { guardedWrite } from './account-writes';
+import { endMoneyBack } from './money-back-links';
 import { getTransaction } from './transactions';
 
 export function getLink(db: D1Database, id: Id): Promise<TransferLink | null> {
@@ -57,6 +58,8 @@ async function activate(
       id: link.id,
       state: previous.status,
     });
+  // Money between your own accounts came back for no purchase.
+  const ended = await endMoneyBack(db, [out, into], now);
   try {
     await guardedWrite(db, checks, [
       previous
@@ -75,6 +78,7 @@ async function activate(
         AND (out_transaction_id IN (?1, ?2) OR in_transaction_id IN (?1, ?2))`,
         )
         .bind(out, into),
+      ...ended,
     ]);
   } catch (error) {
     if (

@@ -170,6 +170,8 @@ export function inspectDatabase(sql: string, schemaMigrations?: string[]): Datab
       ['receipts', 'matched_transaction_id', 'transactions'],
       ['transfer_links', 'out_transaction_id', 'transactions'],
       ['transfer_links', 'in_transaction_id', 'transactions'],
+      ['money_back', 'purchase_id', 'transactions'],
+      ['money_back', 'credit_id', 'transactions'],
       ['balance_snapshots', 'account_id', 'accounts'],
     ] as const) {
       const orphan = db

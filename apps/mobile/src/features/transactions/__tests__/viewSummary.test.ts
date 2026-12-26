@@ -4,7 +4,7 @@ import { buildLookups } from '../../../data/selectors';
 import { summarizeView } from '../viewSummary';
 
 const base = createSampleData();
-const ctx = buildLookups(base).treatment;
+const lookups = buildLookups(base);
 
 const purchase = base.transactions.find(
   (t) =>
@@ -33,7 +33,7 @@ describe('what a list adds up to', () => {
   ];
 
   it('keeps money out and in apart, with the average, the largest and the dates', () => {
-    const s = summarizeView(list, base, ctx, 'USD');
+    const s = summarizeView(list, base, lookups, 'USD');
     expect(s).toMatchObject({
       out: 50_00,
       in: 500_00,
@@ -48,7 +48,7 @@ describe('what a list adds up to', () => {
   });
 
   it('says what counts by the money policies: a transfer is no income', () => {
-    const s = summarizeView(list, base, ctx, 'USD');
+    const s = summarizeView(list, base, lookups, 'USD');
     expect(s.spending).toBe(50_00);
     expect(s.income).toBe(0);
   });
@@ -61,7 +61,7 @@ describe('what a list adds up to', () => {
         make('chf', { amount: -5_00, currency: 'CHF', originalCurrency: 'CHF' }),
       ],
       base,
-      ctx,
+      lookups,
       'USD',
     );
     expect(s.missingRate).toBe(1);
@@ -71,7 +71,7 @@ describe('what a list adds up to', () => {
   });
 
   it('is empty for an empty list', () => {
-    expect(summarizeView([], base, ctx, 'USD')).toMatchObject({
+    expect(summarizeView([], base, lookups, 'USD')).toMatchObject({
       out: 0,
       in: 0,
       count: 0,

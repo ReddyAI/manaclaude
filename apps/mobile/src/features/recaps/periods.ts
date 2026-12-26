@@ -7,6 +7,7 @@ import {
   lastDayOfMonth,
   monthlyPeriod,
   monthOf,
+  countsUnder,
   summarizeSpending,
   weeklyPeriod,
   type CurrencyCode,
@@ -73,7 +74,10 @@ export function spendingBars(
   // Look only at the days the bars cover, once.
   const from = periods[0]!.start;
   const to = periods[BARS - 1]!.end;
-  const recent = data.transactions.filter((t) => t.date >= from && t.date <= to);
+  const recent = data.transactions.filter((t) => {
+    const { date } = countsUnder(t, ctx);
+    return date >= from && date <= to;
+  });
   return periods.map((p, i) => ({
     back: steps[i]!,
     label: kind === 'weekly' ? formatShortDate(p.start, today) : formatMonthShort(monthOf(p.start)),

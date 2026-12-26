@@ -172,7 +172,7 @@ describe('listening', () => {
       requiresOnDeviceRecognition: true,
       interimResults: true,
       continuous: true,
-      contextualStrings: ['Zerodha'],
+      contextualStrings: [...recognizer.MONEY_WORDS, 'Zerodha'],
     });
     phone.send('start');
     phone.send('volumechange', { value: 5 });

@@ -4,6 +4,7 @@ import { Platform, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { HoldWhileHidden } from '../data/HoldWhileHidden';
 import { ScreenShown } from '../design/reach';
+import { useNear, useTabPlace } from './TabSwipe';
 
 /** Longer than the router's fade between tabs. */
 const FADED_MS = 400;
@@ -12,16 +13,19 @@ const FADED_MS = 400;
  * A tab's screen, kept as drawn. The router hands a tab new props the moment it
  * is opened; the screens read everything from the stores, so drawing the whole
  * screen again for that would only make the tap slower. While another screen is
- * in front it doesn't follow every change either.
+ * in front it doesn't follow every change either, unless a swipe is bringing
+ * it in. `name` is its file under src/app/(tabs)/.
  */
-export function tabScreen(Screen: ComponentType): ComponentType {
+export function tabScreen(name: string, Screen: ComponentType): ComponentType {
   const Kept = memo(Screen);
   return function TabRoute() {
     const shown = useIsFocused();
+    const near = useNear(name);
+    useTabPlace(name);
     return (
       <ScreenShown value={shown}>
         <SkipWhileHidden shown={shown}>
-          <HoldWhileHidden shown={shown}>
+          <HoldWhileHidden shown={shown || near}>
             <Kept />
           </HoldWhileHidden>
         </SkipWhileHidden>

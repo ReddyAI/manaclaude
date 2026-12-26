@@ -9,6 +9,7 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { useSettings } from '../../data/settingsStore';
 import { Button } from '../../design/components/Button';
 import { Chip, TextField } from '../../design/components/Controls';
 import { DateField } from '../../design/components/DateField';
@@ -75,7 +76,7 @@ interface Draft {
   name: string;
   type: ManualAccountType;
   subtype: string | null;
-  currency: CurrencyCode | null;
+  currency: CurrencyCode;
   known: boolean | null;
   balance: string;
   balanceDate: string;
@@ -103,11 +104,12 @@ export function useNewAccountForm({
   fixedCurrency = null,
   types = TYPES,
 }: NewAccountOptions = {}) {
+  const { primaryCurrency } = useSettings();
   const fresh = (): Draft => ({
     name: initialName,
     type: types[0] ?? 'savings',
     subtype: null,
-    currency: fixedCurrency,
+    currency: fixedCurrency ?? primaryCurrency,
     known: null,
     balance: '',
     balanceDate: todayLocal(),
@@ -124,13 +126,12 @@ export function useNewAccountForm({
   // Property and vehicles have a value rather than a balance.
   const valued = type === 'property' || type === 'vehicle';
   const amountLabel = liability ? 'Amount owed' : valued ? 'Value' : 'Balance';
-  const parse = (text: string) => (currency ? parseAmountText(text, currency) : null);
+  const parse = (text: string) => parseAmountText(text, currency);
   const balanceAmount = parse(balance);
   const openingAmount = parse(opening);
 
   const problems: string[] = [];
   if (!name.trim()) problems.push('Give the account a name.');
-  if (!currency) problems.push('Choose the currency.');
   if (known === null) problems.push('Say whether you know the balance today.');
   if (known) {
     if (balanceAmount === null)
@@ -148,7 +149,7 @@ export function useNewAccountForm({
 
   /** The account as typed, or null while something is missing. */
   const details = (): ManualAccountDetails | null => {
-    if (problems.length > 0 || !currency || known === null) return null;
+    if (problems.length > 0 || known === null) return null;
     const result: ManualAccountDetails = {
       name: name.trim(),
       type,

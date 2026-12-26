@@ -3,9 +3,9 @@ import type { RecurringItem } from '../model/recurring';
 import type { ShareSplit, Sharing, SharingRule } from '../model/sharing';
 import type { Transaction } from '../model/transaction';
 import { addDays, daysBetween } from '../dates/dates';
-import { reportTreatment, type TreatmentContext } from '../policy/treatment';
+import { moneyBackPlace, reportTreatment, type TreatmentContext } from '../policy/treatment';
 import { divide, whyNotShared } from './divide';
-import { splitOf, type PersonAccount, type SharedCosts } from './ledger';
+import { splitOf, type PersonAccount, type SharedCosts, type SharedPurchase } from './ledger';
 
 /**
  * What the app does by itself about shared costs: dividing new purchases that
@@ -117,16 +117,49 @@ export interface PlannedShare {
 }
 
 /** How long a new purchase may wait for its category before it is divided without one. */
-const CATEGORY_WAIT_DAYS = 2;
+export const CATEGORY_WAIT_DAYS = 2;
+/** A refund from longer ago has been settled between you, one way or another. */
+const REFUND_DAYS = 30;
+
+/** Divided as the purchase was; by its amounts where these make no even split. */
+const asDivided = (purchase: SharedPurchase): ShareSplit =>
+  splitOf(purchase) ?? {
+    mine: Math.abs(purchase.myAmount),
+    others: purchase.others.map((o) => ({ person: o.person, weight: Math.abs(o.part.amount) })),
+  };
+
+/**
+ * Whether a refund is divided the way its purchase is, as sharesToMake does by
+ * itself. Once it turns out to be for something else, that goes too. One you
+ * divided in another way stays as it is.
+ */
+export function dividedLike(
+  refund: SharedPurchase | undefined,
+  purchase: SharedPurchase | undefined,
+): boolean {
+  if (!refund || !purchase || refund.whole.amount <= 0 || refund.mine.length > 1) return false;
+  const { mine, others } = divide(refund.whole.amount, asDivided(purchase));
+  const theirs = new Map<Id, MinorUnits>();
+  for (const { person, part } of refund.others)
+    theirs.set(person, (theirs.get(person) ?? 0) + part.amount);
+  const parts = others.filter((o) => o.amount !== 0);
+  return (
+    mine === refund.myAmount &&
+    parts.length === theirs.size &&
+    parts.every((o) => theirs.get(o.person) === o.amount)
+  );
+}
 
 /**
  * The purchases to divide now, and the waiting ones that need nothing more
- * (they are gone, or were split another way meanwhile).
+ * (they are gone, or were split another way meanwhile). A refund goes back to
+ * everyone who paid for the purchase. An offer and cash back stay with you,
+ * whose card it is.
  */
 export function sharesToMake(
   transactions: readonly Transaction[],
   sharing: Sharing,
-  costs: Pick<SharedCosts, 'people'>,
+  costs: Pick<SharedCosts, 'people'> & Partial<Pick<SharedCosts, 'purchases'>>,
   treatment: TreatmentContext,
   today: LocalDate,
 ): { shares: PlannedShare[]; done: Id[] } {
@@ -135,7 +168,8 @@ export function sharesToMake(
   const known = (split: ShareSplit) => split.others.every((o) => costs.people.has(o.person));
 
   const waiting = new Map(sharing.waiting.map((w) => [w.transactionId, w.split]));
-  if (waiting.size === 0 && sharing.rules.length === 0) return { shares, done };
+  const backs = costs.purchases?.size ? (treatment.moneyBackById?.size ?? 0) : 0;
+  if (waiting.size === 0 && sharing.rules.length === 0 && backs === 0) return { shares, done };
   const leftAlone = new Set(sharing.leftAlone);
   const found = new Set<Id>();
   for (const txn of transactions) {
@@ -149,6 +183,15 @@ export function sharesToMake(
       continue;
     }
     if (txn.pending || leftAlone.has(txn.id)) continue;
+    const place = moneyBackPlace(txn, treatment);
+    if (place) {
+      const purchase = place.purchaseId && costs.purchases?.get(place.purchaseId);
+      if (!purchase || place.kind !== 'refund' || whyNotShared(txn) !== null) continue;
+      if (daysBetween(txn.date, today) > REFUND_DAYS) continue;
+      const split = asDivided(purchase);
+      if (known(split)) shares.push({ txn, split, waited: false });
+      continue;
+    }
     const rule = ruleFor(txn, sharing.rules);
     if (!rule || !known(rule.split) || whyNotShared(txn) !== null) continue;
     // Paychecks and cashback on a shared card stay yours; its refunds are shared.

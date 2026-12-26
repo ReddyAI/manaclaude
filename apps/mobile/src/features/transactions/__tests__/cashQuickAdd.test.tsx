@@ -8,7 +8,6 @@ import {
   padReduce,
   pickCashAccount,
   quickAddCategories,
-  quickAddCurrency,
   type PadKey,
 } from '../cash';
 import { CashQuickAddSheet } from '../CashQuickAdd';
@@ -52,13 +51,6 @@ describe('number pad', () => {
 });
 
 describe('cash accounts', () => {
-  it('uses the header currency, and the main currency for Both and Native', () => {
-    expect(quickAddCurrency('USD', 'USD')).toBe('USD');
-    expect(quickAddCurrency('INR', 'USD')).toBe('INR');
-    expect(quickAddCurrency('BOTH', 'USD')).toBe('USD');
-    expect(quickAddCurrency('NATIVE', 'INR')).toBe('INR');
-  });
-
   it('picks the default cash account for the currency', () => {
     const { accounts } = resetFinance();
     expect(pickCashAccount(accounts, 'USD')?.id).toBe('acc_cash_usd');
@@ -119,10 +111,12 @@ describe('cash quick-add sheet', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('goes to the INR cash account when the display currency is INR', async () => {
+  it('starts in dollars when the app is shown in rupees, and goes to the wallet you pick', async () => {
     await act(() => updateSettings({ displayCurrencyMode: 'INR' }));
     const before = getFinance();
     await render(<CashQuickAddSheet visible onClose={() => {}} />);
+    expect(screen.getByTestId('cash-amount').props.children).toBe('$0');
+    await fireEvent.press(screen.getByLabelText('INR'));
     expect(screen.getByTestId('cash-amount').props.children).toBe('₹0');
     await pressKeys('4', '5', '0');
     await fireEvent.press(screen.getByTestId('cash-next'));

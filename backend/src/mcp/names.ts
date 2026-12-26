@@ -1,4 +1,8 @@
 import {
+  buildTreatmentContext,
+  cameBack,
+  indexMoneyBack,
+  moneyBackByPurchase,
   peopleIn,
   personOn,
   plainTags,
@@ -10,6 +14,8 @@ import {
 import { selectAll } from '../db/table';
 import { categoriesTable, tagsTable } from '../db/tables';
 import { listAccounts } from '../services/accounts';
+import { moneyBackAround } from '../services/counting';
+import { getSettings } from '../services/settings';
 import { badRequest } from '../util/errors';
 import { amount } from './answers';
 
@@ -115,7 +121,7 @@ export class Names {
   }
 
   /** A transaction as every tool shows it. */
-  transaction(t: Transaction) {
+  transaction(t: Transaction, moneyBack?: MoneyBackShown) {
     return {
       id: t.id,
       date: t.date,
@@ -135,8 +141,60 @@ export class Names {
       onAccountOf: this.of(personOn(t)),
       partOf: t.splitParentId,
       notes: t.notes,
+      ...moneyBack,
     };
   }
+}
+
+/** What came back for a purchase, or the purchase that an entry came back for. */
+export interface MoneyBackShown {
+  /** After what came back. */
+  cost?: ReturnType<typeof amount>;
+  cameBack?: ReturnType<typeof amount>;
+  stillExpected?: ReturnType<typeof amount>;
+  moneyBackFor?: { id: string; name: string; date: string };
+  /** Cash back that was taken out of a card. */
+  isCashBack?: true;
+}
+
+/** For a page of transactions; whole entries and their parts alike. */
+export async function moneyBackFor(
+  db: D1Database,
+  txns: readonly Transaction[],
+): Promise<(t: Transaction) => MoneyBackShown | undefined> {
+  const { moneyBack, related } = await moneyBackAround(
+    db,
+    txns.map((t) => t.splitParentId ?? t.id),
+    { expected: true },
+  );
+  if (moneyBack.length === 0) return () => undefined;
+  const byId = new Map(related.map((t) => [t.id, t]));
+  const index = indexMoneyBack(moneyBack);
+  // As the totals count it: without a credit that was left out of reports, for one.
+  const { moneyPolicies } = await getSettings(db);
+  const came = moneyBackByPurchase(
+    related,
+    buildTreatmentContext(moneyPolicies, [], [], { moneyBack, transactions: related }),
+  );
+  return (t) => {
+    const whole = t.splitParentId ?? t.id;
+    const settled = index.byCredit.get(whole);
+    if (settled) {
+      const purchase = settled.purchaseId === null ? undefined : byId.get(settled.purchaseId);
+      if (!purchase) return settled.purchaseId === null ? { isCashBack: true } : undefined;
+      return { moneyBackFor: { id: purchase.id, name: purchase.name, date: purchase.date } };
+    }
+    // What a part of a purchase cost is in the whole.
+    if (t.splitParentId !== null) return undefined;
+    const { expected } = cameBack(whole, index);
+    const back = came.get(whole) ?? 0;
+    return {
+      ...(back > 0
+        ? { cost: amount(t.amount + back, t.currency), cameBack: amount(back, t.currency) }
+        : {}),
+      ...(expected > 0 ? { stillExpected: amount(expected, t.currency) } : {}),
+    };
+  };
 }
 
 export async function openNames(db: D1Database): Promise<Names> {

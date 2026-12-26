@@ -1,3 +1,4 @@
+import type { CurrencyCode } from '@manaclaude/shared';
 import { useRef, useState } from 'react';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
@@ -10,6 +11,7 @@ import { BackendError, errorText, isSuperseded } from '../../data/backend/client
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
+import { useSettings } from '../../data/settingsStore';
 import { useFinanceSelector } from '../../data/store';
 import { newRetryKey } from '../../data/backend/retryKey';
 import { createCashAccount } from './actions';
@@ -21,15 +23,21 @@ import {
   type CashAccountDraft,
 } from './cashAccount';
 
-const EMPTY: CashAccountDraft = { name: '', currency: 'INR', balance: '', isDefault: true };
+const empty = (currency: CurrencyCode): CashAccountDraft => ({
+  name: '',
+  currency,
+  balance: '',
+  isDefault: true,
+});
 
 /** A new cash account on the Worker (POST /v1/accounts/cash). */
 export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const ready = isBackendReady(useBackendConfig());
   useBackendStatus();
   const accounts = useFinanceSelector((d) => d.accounts);
+  const { primaryCurrency } = useSettings();
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<CashAccountDraft>(EMPTY);
+  const [draft, setDraft] = useState<CashAccountDraft>(() => empty(primaryCurrency));
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -42,7 +50,7 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
   if (visible !== open) {
     setOpen(visible);
     if (visible) {
-      setDraft(EMPTY);
+      setDraft(empty(primaryCurrency));
       setTried(false);
       setProblem(null);
       setMade(null);

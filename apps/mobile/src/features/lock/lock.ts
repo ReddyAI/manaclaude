@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { AppState, BackHandler } from 'react-native';
+import { noteKept } from '../../data/kept';
 import { coverApp } from '../../design/reach';
 import { askFinger, hasFinger, lockPhone, readKept, writeKept, type FingerAnswer } from './phone';
 import { onTrip, subscribeTrip, tripOver } from './trip';
@@ -233,13 +234,19 @@ export async function setPin(pin: string): Promise<void> {
     wait: 0,
     until: 0,
   });
+  noteKept();
 }
 
 export async function changeLock(next: { finger?: boolean; after?: After }): Promise<void> {
-  if (kept) await keep({ ...kept, ...next });
+  if (!kept) return;
+  await keep({ ...kept, ...next });
+  noteKept();
 }
 
-export const turnLockOff = (): Promise<void> => keep(null);
+export async function turnLockOff(): Promise<void> {
+  await keep(null);
+  noteKept();
+}
 
 /** Tests: as if the app had just been started. */
 export function resetLockForTests(): void {

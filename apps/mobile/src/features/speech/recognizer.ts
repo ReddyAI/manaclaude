@@ -120,6 +120,9 @@ export async function prepare(): Promise<Target | Problem> {
   return found ?? find(p);
 }
 
+/** Asked for in nearly every request, so the dollar sign and "add" have a better chance to be heard. */
+export const MONEY_WORDS = ['add $12', 'add $45', 'spent $20', 'dollars', 'rupees', 'spent'];
+
 const options = (
   way: Way,
   { lang, service }: Target,
@@ -139,7 +142,7 @@ const options = (
     continuous: true,
     addsPunctuation: true,
     androidAudioFocus: true,
-    contextualStrings: service ? undefined : names,
+    contextualStrings: service ? undefined : [...MONEY_WORDS, ...names],
   }),
 });
 

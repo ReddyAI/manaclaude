@@ -71,13 +71,11 @@ export const TransactionRow = memo(function TransactionRow({
           <Avatar label={person.name} color={person.color} />
         ) : (
           <IconBadge
-            icon={row.neutral ? 'users' : (category?.icon ?? 'circle')}
+            icon={row.neutral ? (row.icon ?? 'users') : (category?.icon ?? 'circle')}
             color={(row.neutral ? undefined : category?.color) ?? 'c12'}
           />
         )}
-        {!txn.reviewed ? (
-          <View style={styles.unreviewed} accessibilityLabel="Not reviewed" />
-        ) : null}
+        {row.toReview ? <View style={styles.unreviewed} accessibilityLabel="To review" /> : null}
       </View>
     );
   return (

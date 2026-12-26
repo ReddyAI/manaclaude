@@ -1,10 +1,11 @@
 import { NO_SHARING, type SharingRule } from '@manaclaude/shared';
-import { json, settle } from '../../../data/backend/__tests__/helpers';
+import { held, json, settle } from '../../../data/backend/__tests__/helpers';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { resetBackendForTests } from '../../../data/backend/sync';
 import { updateSettings } from '../../../data/settingsStore';
 import { getFinance, setFinance } from '../../../data/store';
 import { goLive } from '../../transactions/__tests__/live';
+import { answerCredit, releaseCredit } from '../../transactions/actions';
 import { getSharing, sharePurchase, stopSharing } from '../actions';
 import { keepSharing, resetKeeperForTests } from '../keeper';
 import {
@@ -99,6 +100,75 @@ it('takes a payment off their account when the name is theirs, and only asks whe
   expect(now(sure.id)).toMatchObject({ kind: 'transfer', tagIds: [SAM.id], reviewed: false });
   expect(now(maybe.id).kind).toBe('regular');
   expect(owes(SAM)).toEqual({ USD: 100 });
+});
+
+it('divides a refund like its purchase, and makes it whole again when it was for another', async () => {
+  const [first, second, third] = getFinance().transactions.filter(
+    (t) =>
+      t.amount < -1000 &&
+      t.currency === 'USD' &&
+      t.kind === 'regular' &&
+      !t.pending &&
+      !t.isSplitParent &&
+      !t.splitParentId,
+  );
+  sharePurchase(first!.id, equally(SAM));
+  sharePurchase(second!.id, equally(SAM));
+  const owed = owes(SAM).USD!;
+  const refund = incoming('in_refund', 'REFUND', 900);
+  const isFor = async (purchaseId: string) => {
+    answerCredit(refund.id, { purchaseId });
+    // The answer is saved first.
+    await settle();
+    return run();
+  };
+  expect(await isFor(first!.id)).toBe(1);
+  expect(partsOf(refund.id)).toHaveLength(2);
+  expect(owes(SAM).USD).toBe(owed - 450);
+  // Your own part's category stays with it.
+  const mine = partsOf(refund.id).find((t) => t.kind === 'regular')!;
+  change(mine.id, { categoryId: 'cat_travel' });
+
+  releaseCredit(refund.id);
+  await settle();
+  expect(run()).toBe(0);
+  expect(partsOf(refund.id)).toEqual([]);
+  expect(now(refund.id)).toMatchObject({ isSplitParent: false, categoryId: 'cat_travel' });
+  expect(owes(SAM).USD).toBe(owed);
+
+  // Linked again, to another shared one, and to one that is yours alone.
+  expect(await isFor(first!.id)).toBe(1);
+  expect(await isFor(second!.id)).toBe(1);
+  expect(owes(SAM).USD).toBe(owed - 450);
+  expect(await isFor(third!.id)).toBe(0);
+  expect(partsOf(refund.id)).toEqual([]);
+  expect(owes(SAM).USD).toBe(owed);
+});
+
+it('divides a refund only once it is saved what the refund is for', async () => {
+  const bought = purchase();
+  sharePurchase(bought.id, equally(SAM));
+  const refund = incoming('in_refund', 'REFUND', 900);
+  let stored = getFinance();
+  const path = `/v1/transactions/${refund.id}`;
+  const answer = held();
+  const backend = await goLive(stored, {
+    'GET /v1/dataset': () => json(200, stored),
+    [`PUT ${path}/money-back`]: () => answer.promise,
+    [`POST ${path}/split`]: () => json(500, { error: 'server_error', message: 'Out of order' }),
+  });
+  const splits = () => backend.sent(`POST ${path}/split`).length;
+  answerCredit(refund.id, { purchaseId: bought.id });
+  expect(keepSharing()).toBe(false);
+  expect(splits()).toBe(0);
+  // The Worker answers, and the books it sends now have the link.
+  stored = getFinance();
+  answer.release(200, {});
+  await settle(20);
+  expect(keepSharing()).toBe(true);
+  await settle(20);
+  expect(splits()).toBe(1);
+  backend.restore();
 });
 
 it('waits for your own data and does not try a failed one again', async () => {

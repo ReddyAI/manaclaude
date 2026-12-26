@@ -3,6 +3,7 @@ import { createContext } from 'react';
 import { DEFAULT_SETTINGS, type Settings } from '@manaclaude/shared';
 import { setHapticsEnabled } from '../design/haptics';
 import { useStoreOrHeld } from './held';
+import { noteKept, noteView } from './kept';
 
 /**
  * App settings, saved on the device (AsyncStorage; localStorage on web).
@@ -78,12 +79,30 @@ function save(): void {
   });
 }
 
+/**
+ * Settings that are changed on a page itself and only say how it is shown. All
+ * others are something you set.
+ */
+const VIEW_ONLY = [
+  'displayCurrencyMode',
+  'collapsedBudgetGroups',
+  'recurringView',
+  'dismissedInsights',
+  'welcomeSurveyDone',
+] as const satisfies readonly (keyof Settings)[];
+export type ViewSetting = (typeof VIEW_ONLY)[number];
+const isViewOnly = (key: string): key is ViewSetting =>
+  (VIEW_ONLY as readonly string[]).includes(key);
+
 /** A change made by the person using the app. */
 export function updateSettings(patch: Partial<Settings>): void {
   const prev = settings;
   settings = merge({ ...settings, ...patch });
   emit();
   save();
+  const changed = Object.keys(patch);
+  if (changed.length > 0 && changed.every(isViewOnly)) noteView(changed);
+  else noteKept();
   for (const l of changeListeners) l(prev, settings);
 }
 

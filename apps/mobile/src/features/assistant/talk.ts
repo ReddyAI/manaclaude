@@ -1,3 +1,4 @@
+import type { AiTrouble } from '@manaclaude/shared';
 import type { Checkpoint } from './hands';
 import type { Change } from './page';
 
@@ -15,10 +16,22 @@ export interface Talk {
 }
 
 /** How a request ended. Null when there is nothing left to say. */
-export type Ending = { phase: 'done' | 'stuck'; line: string } | null;
+export type Ending = {
+  phase: 'done' | 'told' | 'stuck';
+  line: string;
+  /** What the bar has a button for. */
+  trouble?: AiTrouble;
+} | null;
 
+/** Something was saved. */
 export const done = (line: string): Ending => ({ phase: 'done', line });
-export const stuck = (line: string): Ending => ({ phase: 'stuck', line });
+/** Nothing was, and that is fine: an answer, or something you called off. */
+export const told = (line: string): Ending => ({ phase: 'told', line });
+export const stuck = (line: string, trouble?: AiTrouble): Ending => ({
+  phase: 'stuck',
+  line,
+  trouble,
+});
 
 /** The app was yours for a moment, so what was read before may no longer be there. */
 export class LookAgain extends Error {

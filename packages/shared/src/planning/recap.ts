@@ -1,4 +1,4 @@
-import type { CurrencyCode, Id, LocalDate, MinorUnits } from '../model/common';
+import type { CurrencyCode, Id, LocalDate } from '../model/common';
 import type { Recap, RecapCategoryLine } from '../model/recap';
 import type { FinanceDataset } from '../model/dataset';
 import { classifyAccountType } from '../model/account';
@@ -12,8 +12,8 @@ import {
 } from '../dates/dates';
 import { convertAmount } from '../fx/convert';
 import { formatMoney } from '../money/format';
-import { reportTreatment, type TreatmentContext } from '../policy/treatment';
-import { summarizeSpending } from '../policy/summary';
+import type { TreatmentContext } from '../policy/treatment';
+import { biggestPurchases, summarizeSpending } from '../policy/summary';
 
 /**
  * Recaps built from the transactions on the device. Session B's recap job
@@ -107,19 +107,12 @@ export function buildRecap(data: FinanceDataset, options: BuildRecapOptions): Re
       previous: before.byCategory[categoryId] ?? 0,
     }));
 
-  const biggest: { transactionId: Id; amount: MinorUnits }[] = [];
-  for (const t of data.transactions) {
-    if (t.date < period.start || t.date > period.end) continue;
-    if (reportTreatment(t, ctx).kind !== 'spending') continue;
-    const converted = convertAmount(t.amount, t.currency, currency, rates, {
-      mode: 'on',
-      date: t.date,
-    });
-    if (converted !== null && converted < 0) {
-      biggest.push({ transactionId: t.id, amount: -converted });
-    }
-  }
-  biggest.sort((a, b) => b.amount - a.amount);
+  const biggest = biggestPurchases(data.transactions, ctx, {
+    from: period.start,
+    to: period.end,
+    currency,
+    rates,
+  }).map(({ txn, amount }) => ({ transactionId: txn.id, amount }));
 
   const startNw = netWorthOn(data, currency, addDays(period.start, -1));
   const endNw = netWorthOn(data, currency, period.end);
@@ -196,7 +189,7 @@ export function buildRecap(data: FinanceDataset, options: BuildRecapOptions): Re
     income: current.income,
     previousSpending: before.spending,
     topCategories,
-    biggestTransactions: biggest.slice(0, 3),
+    biggestTransactions: biggest,
     netWorthChange,
     headline,
     highlights,

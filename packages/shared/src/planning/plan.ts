@@ -6,7 +6,13 @@ import type { Transaction } from '../model/transaction';
 import { daysBetween, firstDayOfMonth, lastDayOfMonth, monthOf } from '../dates/dates';
 import { convertAmount, type RateQuery } from '../fx/convert';
 import { summarizeSpending, type SpendingSummary } from '../policy/summary';
-import { reportTreatment, type TreatmentContext } from '../policy/treatment';
+import {
+  countsUnder,
+  moneyBackPlace,
+  reportTreatment,
+  withMoneyBack,
+  type TreatmentContext,
+} from '../policy/treatment';
 import { shopKey } from '../sharing/auto';
 import type { SharedCosts } from '../sharing/ledger';
 import type { BillCharges } from './bills';
@@ -177,6 +183,18 @@ export function monthPlan(input: MonthPlanInput): MonthPlan {
   const from = firstDayOfMonth(month);
   const end = lastDayOfMonth(month);
   const to = end < today ? end : today;
+  const back = new Map<Id, MinorUnits>();
+  for (const t of input.transactions) {
+    const purchaseId = moneyBackPlace(t, input.treatment)?.purchaseId;
+    if (purchaseId && reportTreatment(t, input.treatment).reason === 'money_back')
+      back.set(purchaseId, (back.get(purchaseId) ?? 0) + t.amount);
+  }
+  /** Your part of a bill's charge, less what came back for it. */
+  const costOf = (t: Transaction): MinorUnits =>
+    (input.shared.purchases.get(t.id)?.mine ?? [t]).reduce(
+      (sum, own) => sum + countsUnder(own, input.treatment).amount,
+      back.get(t.id) ?? 0,
+    );
 
   let billsPaid = 0;
   let billsToCome = 0;
@@ -210,7 +228,7 @@ export function monthPlan(input: MonthPlanInput): MonthPlan {
     const out = -paid.reduce(
       (sum, t) =>
         sum +
-        convert(input.shared.purchases.get(t.id)?.myAmount ?? t.amount, t.currency, {
+        convert(costOf(t), t.currency, {
           mode: 'on',
           date: t.date,
         }),
@@ -237,7 +255,10 @@ export function monthPlan(input: MonthPlanInput): MonthPlan {
   const summary = (list: readonly Transaction[]): SpendingSummary =>
     summarizeSpending(list, input.treatment, options);
   const everything = summary(input.transactions);
-  const other = summary(withoutBills(input.transactions, items, charges));
+  // What came back for a bill came off that bill above.
+  const other = summary(
+    withMoneyBack(withoutBills(input.transactions, items, charges), [], input.treatment),
+  );
 
   const incomeSetIn = incomeSetFor(month, input.incomes, hasPay);
   const set = incomeSetIn === null ? null : input.incomes![incomeSetIn]!;

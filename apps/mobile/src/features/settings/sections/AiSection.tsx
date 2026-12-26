@@ -6,6 +6,7 @@ import { SegmentedControl, Switch } from '../../../design/components/Controls';
 import { haptic } from '../../../design/haptics';
 import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { AiJobsSheet } from '../../ask/AiJobsSheet';
+import { NeedsBackend } from '../../backend/NeedsBackend';
 import { aiStatusStore } from '../../ask/aiStatus';
 import { goTo } from '../../../navigation/navigate';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
@@ -55,6 +56,12 @@ export function AiSection() {
 
   return (
     <>
+      {backendReady ? null : (
+        <NeedsBackend
+          why="Every AI here answers through your backend, and Passbook isn't connected to one on this device. Enter its address and token first. Then you can pick an AI, and connect Claude or another assistant."
+          testID="ai-no-backend"
+        />
+      )}
       <SettingsGroup title="AI">
         <SettingsRow
           label="AI features"
@@ -97,13 +104,19 @@ export function AiSection() {
       {settings.aiEnabled ? (
         <SettingsGroup title="Which AI">
           {SERVICES.map((p) => {
-            const chosen = provider === p || (p === 'openai' && isChatGpt(provider));
+            const chosen =
+              backendReady && (provider === p || (p === 'openai' && isChatGpt(provider)));
             return (
               <ListRow
                 key={p}
                 title={AI_SERVICE_NAMES[p]}
                 subtitle={about(p)}
-                onPress={() => use(chosen ? provider : p === 'openai' ? chatGptWay(status) : p)}
+                onPress={
+                  backendReady
+                    ? () => use(chosen ? provider : p === 'openai' ? chatGptWay(status) : p)
+                    : undefined
+                }
+                dimmed={!backendReady}
                 chosen={chosen}
                 testID={`ai-service-${p}`}
               />

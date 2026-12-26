@@ -20,15 +20,23 @@ describe('display currency', () => {
     await act(() => updateSettings({ ...DEFAULT_SETTINGS }));
   });
 
-  it('cycles USD, INR, Both, Native when the chip is tapped', async () => {
+  it('goes USD, INR, both when the chip is tapped, and back to USD', async () => {
     await render(<CurrencyChip />);
     const chip = screen.getByTestId('currency-chip');
     const seen = [getSettings().displayCurrencyMode];
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       await fireEvent.press(chip);
       seen.push(getSettings().displayCurrencyMode);
     }
-    expect(seen).toEqual(['USD', 'INR', 'BOTH', 'NATIVE', 'USD']);
+    expect(seen).toEqual(['USD', 'INR', 'BOTH', 'USD']);
+  });
+
+  it("shows each account's own currency where Settings says so, until the chip is tapped", async () => {
+    await act(() => updateSettings({ displayCurrencyMode: 'NATIVE' }));
+    await render(<CurrencyChip />);
+    expect(screen.getByText('Per account')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('currency-chip'));
+    expect(getSettings().displayCurrencyMode).toBe('USD');
   });
 
   it('converts an INR balance to USD with the latest rate', async () => {
@@ -44,7 +52,7 @@ describe('display currency', () => {
     expect(screen.getByText(formatMoney(-Math.round(10_000 * latestUsdInr()), 'INR'))).toBeTruthy();
   });
 
-  it('keeps each amount in its own currency in Native mode', async () => {
+  it('keeps each amount in its own currency when that is picked', async () => {
     await act(() => updateSettings({ displayCurrencyMode: 'NATIVE' }));
     await render(<Amount amount={12_345_678} currency="INR" />);
     expect(screen.getByText('₹1,23,456.78')).toBeTruthy();

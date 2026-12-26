@@ -4,6 +4,7 @@ import {
   THINKING_NAMES,
   USUAL_THINKING,
   aiModelName,
+  levelFor,
   type AiChoice,
   type AiModel,
   type AiModelsResponse,
@@ -28,15 +29,6 @@ export function withChoice(
       [provider]: { ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) },
     },
   };
-}
-
-/** The picked level, or the next lower one the model takes: what the backend does with it too. */
-export function levelFor(
-  levels: readonly ThinkingLevel[],
-  picked: ThinkingLevel,
-): ThinkingLevel | undefined {
-  const upTo = THINKING_LEVELS.slice(0, THINKING_LEVELS.indexOf(picked) + 1);
-  return upTo.reverse().find((l) => levels.includes(l)) ?? levels[0];
 }
 
 /** The two ways to use ChatGPT, and which one answers when you pick it. */
@@ -70,7 +62,8 @@ export function pickedFor(
   const usual = offer && (provider !== 'openai_compatible' || known(offer.usual)) && offer.usual;
   const id = choice?.model ?? (usual || null);
   const model = id === null ? undefined : known(id);
-  const levels = model?.thinking ?? THINKING_LEVELS;
+  // Of Cloudflare's many models only the ones the backend knows get a level.
+  const levels = model?.thinking ?? (provider === 'workers_ai' ? [] : THINKING_LEVELS);
   const wanted = choice?.thinking ?? (provider === 'openai_compatible' ? null : USUAL_THINKING);
   return {
     model: id === null ? null : { id, name: model?.name ?? aiModelName(id) },
@@ -90,19 +83,37 @@ export function aiInUse(settings: Settings): string {
 
 const seconds = (n: number) => (n < 1 ? 'under a second' : n === 1 ? '1 second' : `${n} seconds`);
 
-/** How a try-out went, in a sentence or two. */
+const sentence = (words: string) => (/[.!?]"?$/.test(words) ? words : `${words}.`);
+
+/** How a try-out went: whether it answers, whether it can press buttons, and what it did if not. */
 export function tryText(asked: AiTryRequest, got: AiTryResponse): string {
   const how = got.thinking ? ` with ${THINKING_NAMES[got.thinking].toLowerCase()} thinking` : '';
-  const result = got.passed
-    ? 'and pressed the right button'
-    : "but didn't press the right button. A stronger model or more thinking helps";
   const less =
     asked.thinking && got.thinking !== asked.thinking
       ? ` It doesn't take ${THINKING_NAMES[asked.thinking].toLowerCase()} thinking, so it used ${
           got.thinking ? 'the most it takes' : 'none'
         }.`
       : '';
-  return `${aiModelName(got.model)} answered a practice page in ${seconds(got.seconds)}${how}, ${result}.${less}`;
+  const name = aiModelName(got.model);
+  // A backend from before it asked a question as well.
+  if (got.answers === undefined)
+    return `${name} answered a practice page in ${seconds(got.seconds)}${how}, ${
+      got.passed
+        ? 'and pressed the right button'
+        : "but didn't press the right button. A stronger model or more thinking helps"
+    }.${less}`;
+  const took = ` It took ${seconds(got.seconds)} for the practice page${how}.`;
+  if (got.passed)
+    return got.answers
+      ? `${name} answers questions and can press buttons.${took}${less}`
+      : `${name} can press buttons, but it got a plain question about money wrong. Pick a stronger model for Ask.${took}${less}`;
+  const did = got.did
+    ? ` In place of pressing Save on a practice page, it ${sentence(got.did)}`
+    : '';
+  const can = got.answers
+    ? `${name} answers questions, but it can't press buttons.`
+    : `${name} got a plain question about money wrong, and it can't press buttons either.`;
+  return `${can}${did} A stronger model or more thinking helps.${took}${less}`;
 }
 
 /** What a level is good for, under its name. */

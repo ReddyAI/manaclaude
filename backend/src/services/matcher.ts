@@ -209,18 +209,25 @@ export interface MatchRunResult {
  * number of times: the unique indexes on transfer_links stop a second active
  * link for a transaction and a second row for the same pair.
  */
-export async function runTransferMatcher(
-  db: D1Database,
-  options: { from?: string; to?: string } = {},
-): Promise<MatchRunResult> {
-  const where = options.from && options.to ? 'date >= ? AND date <= ?' : '';
-  const params = options.from && options.to ? [options.from, options.to] : [];
+export async function runTransferMatcher(db: D1Database): Promise<MatchRunResult> {
+  const { linked, suggested } = await matchTransfers(db);
+  return { linked, suggested };
+}
+
+/** The same, with what was read for it. */
+export async function matchTransfers(db: D1Database): Promise<
+  MatchRunResult & {
+    /** What it went through, without what it linked, for the next one to look at. */
+    loaded: { transactions: Transaction[]; accounts: Account[]; categories: Category[] };
+  }
+> {
   const [transactions, accounts, categories, rates, existingLinks] = await Promise.all([
     selectAll(
       db,
       transactionsTable,
-      where ? `${where} AND transfer_link_id IS NULL` : 'transfer_link_id IS NULL',
-      params,
+      // Money that came back for a purchase is no transfer.
+      `transfer_link_id IS NULL AND id NOT IN (SELECT credit_id FROM money_back
+        WHERE status IN ('auto', 'confirmed') AND credit_id IS NOT NULL)`,
     ),
     selectAll(db, accountsTable),
     selectAll(db, categoriesTable),
@@ -249,7 +256,16 @@ export async function runTransferMatcher(
     const results = await runSpecs(db, existingLinkSpecs(suggestedLinks));
     suggested = results.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
   }
-  return { linked, suggested };
+  const paired = new Set(autoLinks.flatMap((l) => [l.outTransactionId, l.inTransactionId]));
+  return {
+    linked,
+    suggested,
+    loaded: {
+      transactions: transactions.filter((t) => !paired.has(t.id)),
+      accounts,
+      categories,
+    },
+  };
 }
 
 /** Do not recreate links whose endpoints were deleted after the matching read. */

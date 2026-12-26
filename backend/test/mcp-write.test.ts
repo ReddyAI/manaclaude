@@ -92,6 +92,7 @@ describe('the write tools', () => {
       write.filter((t) => t.annotations?.destructiveHint === false).map((t) => t.name),
     ).toEqual([
       'add_cash_transaction',
+      'expect_money_back',
       'add_person',
       'add_their_purchase',
       'add_bill',

@@ -8,6 +8,8 @@ import {
   running,
   say,
   shell,
+  size,
+  slide,
   start,
   tap,
   wait,
@@ -99,6 +101,24 @@ async function scrolled(times, { app = APP, pause = 900, hard = false } = {}) {
   return looks;
 }
 
+/** From tab to tab and back, where the build can do that: null where the page stays. */
+async function swiped(times) {
+  await tap('tab-index');
+  await wait(1500);
+  // Beside the title. Further down on Home a chart keeps the finger.
+  const title = (await find('screen-dashboard-title')).y / size()[1];
+  frames();
+  const looks = [];
+  for (let i = 0; i < times; i += 1) {
+    const [from, to] = i % 8 < 4 ? [0.88, 0.12] : [0.12, 0.88];
+    slide(from, to, 180, title);
+    await wait(900);
+    looks.push(frames());
+    if (i === 0 && !page().some((n) => n.id === 'screen-transactions')) return null;
+  }
+  return looks;
+}
+
 /**
  * Up and down never cancel out exactly, and the button for Settings scrolls away with Home. Where a
  * flick was taken for a tap, another page may be open: then the app starts again.
@@ -175,6 +195,9 @@ async function measure(round) {
     await wait(1000);
     note(name, 'Transactions', await scrolled(12));
     note(name, 'Transactions, flying', await scrolled(12, { hard: true, pause: 800 }));
+    const turned = await swiped(16);
+    if (turned) note(name, 'Swiping from tab to tab', turned);
+    else if (round === 0) say(`${name}: a swipe doesn't turn the page`);
     if (!running()) throw new Error(`${name} stopped.`);
   }
   shell(`am force-stop ${PHONE}`);

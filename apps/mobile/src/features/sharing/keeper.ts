@@ -5,7 +5,6 @@ import {
   sharesToMake,
   stopWaiting,
   todayLocal,
-  type Id,
 } from '@manaclaude/shared';
 import { isBackendReady } from '../../data/backend/config';
 import { getBackendStatus } from '../../data/backend/status';
@@ -14,6 +13,7 @@ import { buildLookups } from '../../data/selectors';
 import { getSettings } from '../../data/settingsStore';
 import { getFinance } from '../../data/store';
 import { changeSharing, putOnAccount, sharePurchase } from './actions';
+import { tried } from './tried';
 
 /**
  * Does what you already decided: divides new purchases that are always
@@ -23,10 +23,9 @@ import { changeSharing, putOnAccount, sharePurchase } from './actions';
  *
  * It takes one step at a time and is asked again after each change to the
  * data, so every step sees what the one before it left. A step that did not
- * work is not tried again until the app is opened anew.
+ * work is not tried again until the app is opened anew, or until you say what
+ * the entry is for.
  */
-
-const tried = new Set<Id>();
 
 /** Your own data has arrived in this session; on a saved copy it would act on old news. */
 function isFresh(): boolean {
@@ -37,10 +36,10 @@ function isFresh(): boolean {
 
 /** The next thing to do, done. False when there is nothing left. */
 export function keepSharing(): boolean {
-  const { sharing = NO_SHARING, moneyPolicies } = getSettings();
+  const { sharing = NO_SHARING, moneyPolicies, cardRewards } = getSettings();
   const data = getFinance();
   if (!data.tags.some((t) => isPersonTag(t.id)) || !isFresh()) return false;
-  const lookups = buildLookups(data, moneyPolicies);
+  const lookups = buildLookups(data, moneyPolicies, cardRewards);
 
   const { shares, done } = sharesToMake(
     data.transactions,

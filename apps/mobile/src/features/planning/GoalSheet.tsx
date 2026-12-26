@@ -11,6 +11,7 @@ import { haptic } from '../../design/haptics';
 import { BackendError, errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendConfig } from '../../data/backend/config';
 import { canSaveToBackend } from '../../data/backend/sync';
+import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
 import { dropGoalFromData, putGoal, putGoalInData, removeGoal } from './actions';
 import {
@@ -56,6 +57,7 @@ export function GoalSheet({
   onClose: () => void;
 }) {
   const data = useFinance();
+  const { primaryCurrency } = useSettings();
   const config = useBackendConfig();
   const [shownKey, setShownKey] = useState('');
   const [id, setId] = useState('');
@@ -73,9 +75,8 @@ export function GoalSheet({
   if (key !== shownKey) {
     setShownKey(key);
     if (key) {
-      const currency = data.settings.displayCurrencyMode === 'INR' ? 'INR' : 'USD';
       setId(goal?.id ?? newGoalId());
-      setDraft(goal ? draftFromGoal(goal) : newGoalDraft(currency, data.goals));
+      setDraft(goal ? draftFromGoal(goal) : newGoalDraft(primaryCurrency, data.goals));
       setTried(false);
       setBusy(null);
       setConfirmDelete(false);

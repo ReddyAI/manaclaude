@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import type { AiTrouble } from '@manaclaude/shared';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View, type ViewInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -9,11 +10,26 @@ import { Icon, type IconName } from '../../design/components/Icon';
 import { HStack } from '../../design/components/Layout';
 import { Text, type TextTone } from '../../design/components/Text';
 import { useFrontLayer, type PageNode } from '../../design/reach';
+import { ManageUsage } from '../ask/ManageUsage';
 import { SpokenField } from '../speech/SpokenField';
 import { stopSpeaking } from '../speech/speaking';
-import { answerAssistant, pauseAssistant, resumeAssistant, stopAssistant } from './assistant';
+import {
+  answerAssistant,
+  closeAssistant,
+  keepAssistant,
+  pauseAssistant,
+  resumeAssistant,
+  stopAssistant,
+} from './assistant';
 import { rectOf } from './page';
-import { isAtWork, useAssistant, type AssistantPhase, type PointerState } from './state';
+import {
+  isAtWork,
+  isOver,
+  LEAVING_MS,
+  useAssistant,
+  type AssistantPhase,
+  type PointerState,
+} from './state';
 
 /**
  * What stays in front while the assistant works: what it is doing, with Stop,
@@ -43,16 +59,46 @@ export function AssistantLayer({
         />
       ) : null}
       {state.pointer ? <Pointer at={state.pointer} /> : null}
-      <View style={styles.place(state.low, drawer)} pointerEvents="box-none">
+      <Place low={state.low} drawer={drawer} leaving={state.leaving}>
         <Bar
           phase={state.phase}
           goal={state.goal}
           line={state.line}
           choices={state.choices}
+          trouble={state.trouble}
           key={state.phase === 'asking' ? state.line : 'bar'}
         />
-      </View>
+      </Place>
     </View>
+  );
+}
+
+/** Where the bar is. The closing message fades and slides out of it. */
+function Place({
+  low,
+  drawer,
+  leaving,
+  children,
+}: {
+  low: boolean;
+  drawer: boolean;
+  leaving: boolean;
+  children: ReactNode;
+}) {
+  const { theme } = useUnistyles();
+  const gone = useSharedValue(0);
+  useEffect(() => {
+    gone.set(withTiming(leaving ? 1 : 0, { duration: LEAVING_MS }));
+  }, [leaving, gone]);
+  const away = low ? theme.space.xxl : -theme.space.xxl;
+  const fade = useAnimatedStyle(() => ({
+    opacity: 1 - gone.get(),
+    transform: [{ translateY: gone.get() * away }],
+  }));
+  return (
+    <Animated.View style={[styles.place(low, drawer), fade]} pointerEvents="box-none">
+      {children}
+    </Animated.View>
   );
 }
 
@@ -63,6 +109,7 @@ const LOOK: Record<AssistantPhase, { icon: IconName; tone: TextTone }> = {
   paused: { icon: 'bot', tone: 'muted' },
   yours: { icon: 'bot', tone: 'pending' },
   done: { icon: 'check', tone: 'income' },
+  told: { icon: 'bot', tone: 'accent' },
   stuck: { icon: 'triangle-alert', tone: 'pending' },
 };
 
@@ -71,22 +118,32 @@ function Bar({
   goal,
   line,
   choices,
+  trouble,
 }: {
   phase: AssistantPhase;
   goal: string;
   line: string;
   choices: readonly string[];
+  trouble?: AiTrouble;
 }) {
   const [answer, setAnswer] = useState('');
   const { icon, tone } = LOOK[phase];
-  const over = phase === 'done' || phase === 'stuck';
+  const over = isOver(phase);
   const waits = phase === 'paused' || phase === 'yours';
   const send = () => {
     stopSpeaking();
     answerAssistant(answer);
   };
   return (
-    <View style={styles.bar} testID={`assistant-${phase}`}>
+    <View
+      style={styles.bar}
+      // Any touch on it, before a button in it gets the touch.
+      onStartShouldSetResponderCapture={() => {
+        keepAssistant();
+        return false;
+      }}
+      testID={`assistant-${phase}`}
+    >
       <HStack gap="md">
         <Icon name={icon} size="md" tone={tone} />
         <View style={styles.words} accessibilityLiveRegion="polite">
@@ -104,7 +161,7 @@ function Bar({
           </Text>
         </View>
         {over ? (
-          <Button label="Close" size="sm" onPress={stopAssistant} testID="assistant-close" />
+          <Button label="Close" size="sm" onPress={closeAssistant} testID="assistant-close" />
         ) : waits ? null : (
           <Button
             label="Stop"
@@ -115,6 +172,11 @@ function Bar({
           />
         )}
       </HStack>
+      {trouble === 'plan_limit' ? (
+        <HStack justify="flex-end">
+          <ManageUsage testID="assistant-manage-usage" />
+        </HStack>
+      ) : null}
       {waits ? (
         <HStack gap="sm" justify="flex-end">
           <Button

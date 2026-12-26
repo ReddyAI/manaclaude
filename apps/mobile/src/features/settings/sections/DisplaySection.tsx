@@ -1,46 +1,57 @@
+import { DISPLAY_CURRENCY_MODES, type DisplayCurrencyMode } from '@manaclaude/shared';
 import { SegmentedControl } from '../../../design/components/Controls';
+import { ListRow } from '../../../design/components/ListRow';
+import { haptic } from '../../../design/haptics';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
+import { MODE_HELP } from '../../currency/CurrencyChip';
+import { useMoneyDisplay } from '../../currency/useMoneyDisplay';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 /** Display currency and dashboard layout (session A owns this section). */
 export function DisplaySection() {
   const settings = useSettings();
+  const { primaryCurrency, secondaryCurrency } = useMoneyDisplay();
+  const names: Record<DisplayCurrencyMode, string> = {
+    USD: 'USD',
+    INR: 'INR',
+    BOTH: `${primaryCurrency} + ${secondaryCurrency}`,
+    NATIVE: "Each account's own currency",
+  };
   return (
-    <SettingsGroup title="Currency and layout">
-      <SettingsRow
-        label="Display currency"
-        description="Same as tapping the currency chip in any header"
-        below
-        control={
-          <SegmentedControl
-            accessibilityLabel="Display currency"
-            value={settings.displayCurrencyMode}
-            onChange={(displayCurrencyMode) => updateSettings({ displayCurrencyMode })}
-            options={[
-              { value: 'USD', label: 'USD' },
-              { value: 'INR', label: 'INR' },
-              { value: 'BOTH', label: 'Both' },
-              { value: 'NATIVE', label: 'Native' },
-            ]}
+    <>
+      <SettingsGroup title="Display currency">
+        {DISPLAY_CURRENCY_MODES.map((mode) => (
+          <ListRow
+            key={mode}
+            title={names[mode]}
+            subtitle={MODE_HELP[mode]}
+            chosen={settings.displayCurrencyMode === mode}
+            onPress={() => {
+              haptic('selection');
+              updateSettings({ displayCurrencyMode: mode });
+            }}
+            testID={`display-currency-${mode}`}
           />
-        }
-      />
-      <SettingsRow
-        label="Home"
-        description="Widgets led by what is left to spend, or one safe-to-spend number"
-        below
-        control={
-          <SegmentedControl
-            accessibilityLabel="Dashboard layout"
-            value={settings.dashboardLayout}
-            onChange={(dashboardLayout) => updateSettings({ dashboardLayout })}
-            options={[
-              { value: 'widgets', label: 'Widgets' },
-              { value: 'safe_to_spend', label: 'Safe to spend' },
-            ]}
-          />
-        }
-      />
-    </SettingsGroup>
+        ))}
+      </SettingsGroup>
+      <SettingsGroup title="Layout">
+        <SettingsRow
+          label="Home"
+          description="Widgets led by what is left to spend, or one safe-to-spend number"
+          below
+          control={
+            <SegmentedControl
+              accessibilityLabel="Dashboard layout"
+              value={settings.dashboardLayout}
+              onChange={(dashboardLayout) => updateSettings({ dashboardLayout })}
+              options={[
+                { value: 'widgets', label: 'Widgets' },
+                { value: 'safe_to_spend', label: 'Safe to spend' },
+              ]}
+            />
+          }
+        />
+      </SettingsGroup>
+    </>
   );
 }

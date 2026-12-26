@@ -1,13 +1,21 @@
-import type { ReceiptLineItem, Rule, RuleAction, RuleCondition } from '@manaclaude/shared';
+import {
+  mergeCashBackRates,
+  type ReceiptLineItem,
+  type Rule,
+  type RuleAction,
+  type RuleCondition,
+} from '@manaclaude/shared';
 import { selectAll, selectOne } from '../db/table';
 import { categoriesTable, rulesTable, tagsTable } from '../db/tables';
 import { badRequest, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
+import { changeSettings } from './settings';
 
 /**
  * Merging one category into another, and deleting or merging tags. Every
  * write of one call goes in one D1 batch, so it happens completely or not at
- * all. Counts are read before the batch and describe what it changed.
+ * all. Only a card's cash back rates, which are a setting, are saved just
+ * before it. Counts are read before the batch and describe what it changed.
  */
 
 const count = async (db: D1Database, sql: string, ...params: unknown[]) =>
@@ -50,8 +58,9 @@ export interface CategoryMergeResult {
  * Moves everything that points at `fromId` to `intoId`: transactions (split
  * parts too), budgets (a month both have, in one currency, is added up),
  * rule conditions and actions, bills and subscriptions, merchants' default
- * category, the AI's learned examples and receipt line items. Then deletes
- * `fromId`. Both must exist, differ and be of the same kind.
+ * category, the AI's learned examples, receipt line items and the cash back
+ * rates of cards. Then deletes `fromId`. Both must exist, differ and be of the
+ * same kind.
  */
 export async function mergeCategory(
   db: D1Database,
@@ -112,6 +121,12 @@ export async function mergeCategory(
     })
     .filter((r): r is { id: string; lineItems: string } => r !== null);
 
+  // Settings are one stored value, saved with a check of its own. They go first: a rate for
+  // the target alone does nothing until its transactions are there, and a retry finds it done.
+  await changeSettings(db, (settings) => {
+    const cardRewards = mergeCashBackRates(settings.cardRewards, fromId, intoId);
+    return cardRewards === settings.cardRewards ? settings : { ...settings, cardRewards };
+  });
   await db.batch([
     db
       .prepare('UPDATE transactions SET category_id = ? WHERE category_id = ?')

@@ -16,6 +16,7 @@ export type FilterPeriod = (typeof FILTER_PERIODS)[number];
 export const FILTER_FLAGS = [
   'pending',
   'unreviewed',
+  'filed',
   'receipt',
   'excluded',
   'edited',
@@ -24,9 +25,10 @@ export const FILTER_FLAGS = [
 ] as const;
 
 /**
- * Only transactions that are still pending, not reviewed yet, have a receipt,
- * are left out of reports, or were changed by hand. The last two are what
- * reports count as spending or as income; with both set, either will do.
+ * Only transactions that are still pending, need a look (`unreviewed`), were
+ * filed by the app without one, have a receipt, are left out of reports, or
+ * were changed by hand. The last two are what reports count as spending or as
+ * income; with both set, either will do.
  */
 export type FilterFlag = (typeof FILTER_FLAGS)[number];
 
