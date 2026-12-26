@@ -525,11 +525,6 @@ describe('the models to pick from', () => {
     );
     expect(any.body.models.map((m) => m.id)).toEqual(['a/one', 'b/two']);
     expect((await client().api('GET', '/v1/ai/models?provider=someone')).status).toBe(400);
-    expect((await client().api('GET', '/v1/ai/models?provider=workers_ai')).body).toEqual({
-      provider: 'workers_ai',
-      usual: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-      models: [],
-    });
   });
 });
 

@@ -993,6 +993,8 @@ export interface AiModel {
   name: string;
   /** The levels it takes; null when its service doesn't say. */
   thinking: ThinkingLevel[] | null;
+  /** What sets it apart, in a few words. */
+  note?: string;
 }
 
 /** GET /v1/ai/models?provider= */

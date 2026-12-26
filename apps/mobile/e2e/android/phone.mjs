@@ -41,6 +41,8 @@ export function page() {
         text: value('text'),
         x: Math.round((x1 + x2) / 2),
         y: Math.round((y1 + y2) / 2),
+        left: x1,
+        right: x2,
       };
     });
     if (nodes.length || tries === 4) return nodes;
@@ -73,6 +75,13 @@ export function drag(from, to, ms) {
   const [width, height] = size();
   const [y1, y2] = [from, to].map((y) => Math.round(height * y));
   shell(`input swipe ${Math.round(width / 2)} ${y1} ${Math.round(width / 2)} ${y2} ${ms}`);
+}
+
+/** The same sideways, at a height that is given as a part of the screen too. */
+export function slide(from, to, ms, at = 0.6) {
+  const [width, height] = size();
+  const y = Math.round(height * at);
+  shell(`input swipe ${Math.round(width * from)} ${y} ${Math.round(width * to)} ${y} ${ms}`);
 }
 
 export function picture(file) {

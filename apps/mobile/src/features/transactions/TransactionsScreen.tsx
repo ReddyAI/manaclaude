@@ -29,6 +29,7 @@ import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { useLookups, useToday } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
+import { useHoldTabs } from '../../navigation/holdTabs';
 import { goTo } from '../../navigation/navigate';
 import { useTabReselect } from '../../navigation/tabReselect';
 import { CurrencyChip } from '../currency/CurrencyChip';
@@ -154,6 +155,7 @@ export function TransactionsScreen({
 
   // Back ends the selection before it leaves the screen.
   const selecting = picked !== null && !table && !reviewing;
+  useHoldTabs(selecting, 'transactions');
   useEffect(() => {
     if (!selecting || Platform.OS !== 'android') return undefined;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {

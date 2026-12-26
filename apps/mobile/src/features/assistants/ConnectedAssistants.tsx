@@ -1,4 +1,4 @@
-import type { McpClientsResponse, McpClientSummary } from '@manaclaude/shared';
+import type { McpClientSummary } from '@manaclaude/shared';
 import { formatShortDate } from '@manaclaude/shared';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -8,18 +8,9 @@ import { Badge } from '../../design/components/Controls';
 import { Divided, HStack, VStack } from '../../design/components/Layout';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
-import { api, errorText, isSuperseded } from '../../data/backend/client';
+import { errorText, isSuperseded } from '../../data/backend/client';
 import { useBackendConfig } from '../../data/backend/config';
-
-/** GET /v1/mcp/clients */
-export async function listAssistants(): Promise<McpClientSummary[]> {
-  return (await api<McpClientsResponse>('GET', '/v1/mcp/clients')).clients;
-}
-
-/** DELETE /v1/mcp/clients/:id: removes it and revokes its grants. */
-export async function removeAssistant(id: string): Promise<void> {
-  await api<{ deleted: boolean }>('DELETE', `/v1/mcp/clients/${encodeURIComponent(id)}`);
-}
+import { assistantsStore, removeAssistant } from './connected';
 
 /** "Allowed Dec 3 · read, write" or "Registered, never allowed". */
 export function assistantStatus(a: McpClientSummary): string {
@@ -35,32 +26,14 @@ export function assistantStatus(a: McpClientSummary): string {
  */
 export function ConnectedAssistants() {
   const { scope } = useBackendConfig();
-  const [round, setRound] = useState(0);
-  const request = `${scope}:${round}`;
-  const [result, setResult] = useState<{
-    request: string;
-    list?: McpClientSummary[];
-    error?: string;
-  } | null>(null);
+  const { value: list, error } = assistantsStore.use();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    let live = true;
-    listAssistants().then(
-      (list) => live && setResult({ request, list }),
-      (e: unknown) => {
-        if (live && !isSuperseded(e)) setResult({ request, error: errorText(e) });
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [request]);
-
-  const current = result?.request === request ? result : null;
-  const list = current?.list ?? null;
+    void assistantsStore.load();
+  }, [scope]);
 
   const remove = async (id: string) => {
     if (busy) return;
@@ -73,7 +46,7 @@ export function ConnectedAssistants() {
     try {
       await removeAssistant(id);
       setConfirm(null);
-      setRound((r) => r + 1);
+      await assistantsStore.load();
     } catch (e) {
       if (!isSuperseded(e)) setProblem(errorText(e));
     } finally {
@@ -87,9 +60,9 @@ export function ConnectedAssistants() {
       foot="Removing one here also means connecting it again in that assistant to use it."
       testID="assistants-connected"
     >
-      {current?.error ? (
+      {error ? (
         <Text variant="body" tone="danger" style={styles.note} testID="assistants-error">
-          {current.error}
+          {error}
         </Text>
       ) : list === null ? (
         <Text variant="body" tone="muted" style={styles.note}>

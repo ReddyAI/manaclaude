@@ -132,6 +132,71 @@ it('says what is missing without a backend, and opens where to set it up', async
   expect(getSettings().aiProvider).toBe('anthropic');
 });
 
+const FREE: AiModelsResponse = {
+  provider: 'workers_ai',
+  usual: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  models: [
+    {
+      id: '@cf/openai/gpt-oss-120b',
+      name: 'gpt-oss-120b',
+      thinking: ['low', 'medium', 'high'],
+      note: 'By OpenAI. Thinks before it answers',
+    },
+    {
+      id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      name: 'Llama 3.3 70B',
+      thinking: [],
+      note: 'By Meta. Answers without thinking first',
+    },
+  ],
+};
+
+it('offers the free models of Cloudflare, and thinking for the ones that think', async () => {
+  const tried: unknown[] = [];
+  worker(
+    status(),
+    {
+      'POST /v1/ai/try': () => {
+        tried.push(backend.calls.at(-1)?.body);
+        return json(200, { model: 'm', thinking: null, seconds: 1, passed: true, answers: true });
+      },
+    },
+    { workers_ai: FREE },
+  );
+  await render(<AiSection />);
+  await see('Llama 3.3 70B');
+  expect(screen.queryByTestId('ai-thinking')).toBeNull();
+  await press('ai-model');
+  await see(/These cost nothing/);
+  await see('By OpenAI. Thinks before it answers');
+  await press('ai-model-@cf/openai/gpt-oss-120b');
+  expect(getSettings().aiChoices?.workers_ai).toEqual({ model: '@cf/openai/gpt-oss-120b' });
+  await waitFor(() => expect(screen.getByTestId('ai-thinking')).toHaveTextContent(/Medium/));
+  await press('ai-thinking');
+  await press('ai-thinking-high');
+  await press('ai-try');
+  await waitFor(() => expect(tried).toHaveLength(1));
+  expect(tried[0]).toEqual({
+    provider: 'workers_ai',
+    model: '@cf/openai/gpt-oss-120b',
+    thinking: 'high',
+  });
+  // Back to one that doesn't think: the level picked for the other isn't sent along.
+  await press('ai-model');
+  await press('ai-model-@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  await press('ai-try');
+  await waitFor(() => expect(tried).toHaveLength(2));
+  expect(tried[1]).toEqual({ provider: 'workers_ai' });
+});
+
+it('offers no list for Cloudflare on a backend from before it had one', async () => {
+  worker(status(), {}, { workers_ai: { ...FREE, models: [] } });
+  await render(<AiSection />);
+  await waitFor(() => expect(backend.calls.some((r) => /models/.test(r.path))).toBe(true));
+  await waitFor(() => expect(screen.getByTestId('ai-try')).toBeTruthy());
+  expect(screen.queryByTestId('ai-model')).toBeNull();
+});
+
 it('takes a key, tries it on the backend and then offers its models', async () => {
   let saved = false;
   worker(status(), {

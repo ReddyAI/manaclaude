@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { DISPLAY_CURRENCY_MODES, formatRate, type DisplayCurrencyMode } from '@manaclaude/shared';
+import { formatRate, type DisplayCurrencyMode } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Chip, SegmentedControl } from '../../design/components/Controls';
@@ -18,11 +18,14 @@ const SOURCE_LABEL: Record<string, string> = {
 /** The hourly rate fetch should never be older than this before we call it stale. */
 const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
 
+/** What a tap goes through. Each account's own currency is for Settings, Display. */
+const TAPPED: readonly DisplayCurrencyMode[] = ['USD', 'INR', 'BOTH'];
+
 function chipLabel(mode: DisplayCurrencyMode, primary: string, secondary: string): string {
-  return mode === 'BOTH' ? `${primary} + ${secondary}` : mode === 'NATIVE' ? 'Native' : mode;
+  return mode === 'BOTH' ? `${primary} + ${secondary}` : mode === 'NATIVE' ? 'Per account' : mode;
 }
 
-const MODE_HELP: Record<DisplayCurrencyMode, string> = {
+export const MODE_HELP: Record<DisplayCurrencyMode, string> = {
   USD: 'Everything converted to US dollars.',
   INR: 'Everything converted to Indian rupees.',
   BOTH: 'Main currency large, the other underneath.',
@@ -30,7 +33,7 @@ const MODE_HELP: Record<DisplayCurrencyMode, string> = {
 };
 
 /**
- * Header chip (session A owns this file): tap cycles USD, INR, Both, Native;
+ * Header chip (session A owns this file): tap cycles USD, INR and both;
  * long-press shows the current rate and when it was fetched.
  */
 export function CurrencyChip() {
@@ -38,10 +41,8 @@ export function CurrencyChip() {
   const [open, setOpen] = useState(false);
   const [stale, setStale] = useState(false);
   const next = () => {
-    const i = DISPLAY_CURRENCY_MODES.indexOf(display.mode);
-    updateSettings({
-      displayCurrencyMode: DISPLAY_CURRENCY_MODES[(i + 1) % DISPLAY_CURRENCY_MODES.length],
-    });
+    const i = TAPPED.indexOf(display.mode);
+    updateSettings({ displayCurrencyMode: TAPPED[(i + 1) % TAPPED.length] });
   };
   const rate = display.latestRate;
   const showRate = () => {
@@ -98,10 +99,7 @@ export function CurrencyChip() {
             accessibilityLabel="Display currency"
             value={display.mode}
             onChange={(displayCurrencyMode) => updateSettings({ displayCurrencyMode })}
-            options={DISPLAY_CURRENCY_MODES.map((m) => ({
-              value: m,
-              label: m === 'BOTH' ? 'Both' : m === 'NATIVE' ? 'Native' : m,
-            }))}
+            options={TAPPED.map((m) => ({ value: m, label: m === 'BOTH' ? 'Both' : m }))}
           />
           <Text variant="caption" tone="muted" align="center">
             {MODE_HELP[display.mode]}

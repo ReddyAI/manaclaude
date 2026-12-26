@@ -114,7 +114,7 @@ export function ConnectAssistantScreen() {
           <VStack gap="sm">
             <Text variant="caption" tone="muted">
               {
-                "Paste this into the assistant's custom connector (in Claude: Settings, Connectors, Add custom connector). Most assistants then sign in by themselves with your owner password, and you need nothing else on this screen."
+                "Paste this into the assistant's custom connector (in Claude: Customize, Connectors, Add custom connector). Most assistants then sign in by themselves with your owner password, and you need nothing else on this screen."
               }
             </Text>
             <CopyRow label="Server address" value={serverUrl} titled testID="mcp-server-url" />

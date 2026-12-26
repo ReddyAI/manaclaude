@@ -98,10 +98,8 @@ export function SegmentedControl<T extends string>({
 }: SegmentedControlProps<T>) {
   const { theme } = useUnistyles();
   const [width, setWidth] = useState(0);
-  const index = Math.max(
-    0,
-    options.findIndex((o) => o.value === value),
-  );
+  const found = options.findIndex((o) => o.value === value);
+  const index = Math.max(0, found);
   const gap = theme.space.xxs;
   const thumbWidth = (width - gap * (options.length + 1)) / Math.max(1, options.length);
   const x = useSharedValue(0);
@@ -121,7 +119,7 @@ export function SegmentedControl<T extends string>({
       accessibilityLabel={accessibilityLabel}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
-      {width > 0 ? (
+      {width > 0 && found >= 0 ? (
         <Animated.View style={[styles.thumbSlot, slide]} pointerEvents="none">
           <View style={styles.thumb(thumbWidth)} />
         </Animated.View>
