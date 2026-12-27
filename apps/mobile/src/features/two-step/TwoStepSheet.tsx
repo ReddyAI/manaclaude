@@ -45,19 +45,11 @@ export function TwoStepSheet({
   asked: TwoStepAsk | null;
   onClose: () => void;
 }) {
-  // The sheet keeps its content while it slides away.
-  const [last, setLast] = useState<TwoStepAsk | null>(asked);
-  if (asked && asked !== last) setLast(asked);
-  const shown = asked ?? last;
+  // The sheet keeps its content while it slides away, and starts afresh for the next question.
+  const [shown, setShown] = useState<{ ask: TwoStepAsk; nth: number } | null>(null);
+  if (asked && asked !== shown?.ask) setShown({ ask: asked, nth: (shown?.nth ?? 0) + 1 });
   if (!shown) return null;
-  return (
-    <Content
-      key={shown.kind === 'setup' ? shown.setup.key : shown.kind}
-      visible={asked !== null}
-      ask={shown}
-      onClose={onClose}
-    />
-  );
+  return <Content key={shown.nth} visible={asked !== null} ask={shown.ask} onClose={onClose} />;
 }
 
 function Content({
@@ -77,13 +69,6 @@ function Content({
   const [codes, setCodes] = useState<string[] | null>(null);
   useNoPictures(visible && (ask.kind === 'setup' || codes !== null || typed !== ''));
 
-  const close = () => {
-    onClose();
-    setTyped('');
-    setBackup(false);
-    setProblem(null);
-    setCodes(null);
-  };
   const run = async (work: () => Promise<string[] | void>) => {
     if (busy) return;
     setBusy(true);
@@ -91,12 +76,11 @@ function Content({
     try {
       const made = await work();
       haptic('confirm');
-      setTyped('');
       if (made) setCodes(made);
-      else close();
+      else onClose();
     } catch (e) {
       haptic('reject');
-      if (isSuperseded(e)) close();
+      if (isSuperseded(e)) onClose();
       else setProblem(errorText(e));
     } finally {
       setBusy(false);
@@ -113,7 +97,7 @@ function Content({
     return (
       <BottomSheet
         visible={visible}
-        onClose={close}
+        onClose={onClose}
         title={`Sign out ${ask.device.name}`}
         footer={
           <SheetActions
@@ -162,11 +146,11 @@ function Content({
   return (
     <BottomSheet
       visible={visible}
-      onClose={close}
+      onClose={onClose}
       title={codes ? BACKUP_CODES_TITLE : TITLE[ask.kind]}
       footer={
         codes ? (
-          <BackupCodesActions codes={codes} onDone={close} />
+          <BackupCodesActions codes={codes} onDone={onClose} />
         ) : (
           <SheetActions>
             <Button
