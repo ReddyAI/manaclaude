@@ -351,6 +351,38 @@ After four wrong PINs it makes you wait: 30 seconds, then longer each time, up t
 
 The lock belongs to that phone. The PIN isn't sent anywhere.
 
+Every finger set up on the phone opens Passbook, because Android doesn't tell an app which finger it was. After a finger is added to the phone, Passbook wants the PIN once before fingers work again.
+
+### The PINs of gift cards
+
+With the lock on, a gift card can keep its PIN (Gift cards and passes, a card, Change). The phone encrypts it, and your backend can't read it.
+
+Before the first PIN is saved, Passbook shows a recovery code of 28 letters, once. Write it down or put it in your password manager. If you lose the phone, clear the app's data or uninstall the app, you type that code once to read the PINs again. Without the phone and without the code they are gone.
+
+## 11. Sign the app with your own key
+
+Today the APK is signed with a key that comes with Expo and that everybody has. Somebody who got you to install their APK could put it over Passbook and read what the phone keeps for it. With a key of your own, Android refuses every APK that isn't yours. Nothing changes until you do this, and builds go on as before.
+
+The change takes one uninstall, and that deletes what the app keeps on the phone. Do it before you save gift card PINs or turn on two-step sign-in, or have the recovery code and the authenticator app at hand.
+
+1. On a Windows computer open PowerShell from the Start menu, paste these lines and press Enter. It asks for a password: take one from your password manager's generator and save it there.
+
+   ```powershell
+   $password = Read-Host "A password for the key"
+   $key = New-SelfSignedCertificate -Type Custom -Subject "CN=Passbook" -KeyAlgorithm RSA -KeyLength 4096 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -NotAfter (Get-Date).AddYears(50) -CertStoreLocation Cert:\CurrentUser\My
+   $bytes = $key.Export("Pfx", $password)
+   [IO.File]::WriteAllBytes("$HOME\passbook-key.pfx", $bytes)
+   [Convert]::ToBase64String($bytes) | Set-Clipboard
+   Remove-Item $key.PSPath
+   ```
+
+2. The key is on the clipboard now, as one long text. In GitHub open the repository, Settings, Secrets and variables, Actions, and add it as the secret `ANDROID_SIGNING_KEY`. Add the password as `ANDROID_SIGNING_PASSWORD`.
+3. Put the file `passbook-key.pfx` from your user folder into your password manager, then delete it from the folder and empty the recycle bin. If the key is lost, the next APK needs an uninstall again. Never put it into the repository.
+4. In GitHub open Actions, "Android APK", and press Run workflow on main. The step "Sign the APK with our own key" says "Signed with your own key".
+5. On the phone, have your backend's address and APP_API_TOKEN at hand. Uninstall Passbook, then install the new APK and connect the backend again (step 7). Turn on the lock again, and type the recovery code when you first open a gift card's PIN.
+
+From then on every APK installs over the one before, as today.
+
 ## What can go wrong
 
 - "R2 is not turned on": do step 1.

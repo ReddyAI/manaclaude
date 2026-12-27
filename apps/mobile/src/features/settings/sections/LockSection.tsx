@@ -76,7 +76,7 @@ export function LockSection() {
               id="finger"
               description={
                 fingerThere
-                  ? "The PIN stays, for when the finger doesn't read"
+                  ? "Every finger set up on this phone opens Passbook, because Android doesn't say which one it was. After one is added, it asks for the PIN once."
                   : "None is set up on this phone. Add one in the phone's settings first."
               }
               control={

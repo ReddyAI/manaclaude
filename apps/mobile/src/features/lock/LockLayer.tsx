@@ -96,6 +96,9 @@ function LockScreen() {
     const got = await tryFinger();
     if (got === 'tired') setNote('Too many tries with the finger. Use your PIN.');
     if (got === 'missing') setNote("The phone can't read a finger right now. Use your PIN.");
+    if (got === 'added')
+      setNote('A finger was added to this phone. Type your PIN once, then fingers open it again.');
+    if (got === 'first') setNote('Type your PIN once. After that your finger opens it again.');
   }, []);
 
   useEffect(() => {

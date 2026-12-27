@@ -87,6 +87,8 @@ const phone = {
   uncover: jest.fn(async () => {}),
   newSalt: () => 'salt',
   scramble: jest.fn(async (pin: string, salt: string) => `${salt}:${[...pin].reverse().join('')}`),
+  sameFingers: async () => true,
+  trustFingers: async () => true,
   hideFromPictures: jest.fn(async (_on: boolean) => {}),
   clearClipboard: jest.fn(async (_ms: number) => {}),
 };

@@ -12,8 +12,12 @@ export interface LockPhone {
   guard(limit: number, color: string): Promise<void>;
   uncover(): Promise<void>;
   newSalt(): string;
-  /** What is kept in place of the PIN. */
-  scramble(pin: string, salt: string): Promise<string>;
+  /** What is kept in place of the PIN. More rounds take longer, for whoever tries them all as well. */
+  scramble(pin: string, salt: string, rounds: number): Promise<string>;
+  /** False once a finger was added to the phone, until `trustFingers`. */
+  sameFingers(): Promise<boolean>;
+  /** Takes the fingers of the phone as they are now. False where it can't tell them apart from later ones. */
+  trustFingers(): Promise<boolean>;
   /** While on, no window of the app can be photographed or recorded, or is seen among the recent apps. */
   hideFromPictures(on: boolean): Promise<void>;
   /** Empties the clipboard after `ms`, also when the app is out of sight by then. */
@@ -51,8 +55,12 @@ export async function hasFinger(): Promise<boolean> {
   }
 }
 
-/** 'pin': closed, or "Use PIN". 'tired': too many wrong fingers, the phone takes none for a while. */
-export type FingerAnswer = 'yes' | 'pin' | 'tired' | 'missing';
+/**
+ * 'pin': closed, or "Use PIN". 'tired': too many wrong fingers, the phone takes
+ * none for a while. 'added': one was added, so the PIN comes first. 'first':
+ * the same after an update of the app, which has to get to know the fingers.
+ */
+export type FingerAnswer = 'yes' | 'pin' | 'tired' | 'missing' | 'added' | 'first';
 
 /** How long Android's window takes to be gone, in ms. */
 const CLOSING = 300;

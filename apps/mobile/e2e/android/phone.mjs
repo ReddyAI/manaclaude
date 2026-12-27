@@ -107,3 +107,58 @@ export function slide(from, to, ms, at = 0.6) {
 export function picture(file) {
   writeFileSync(file, adb('exec-out', 'screencap', '-p'));
 }
+
+export const there = (what) => page().some((n) => [n.id, n.name, n.text].includes(what));
+
+export async function comes(what, seconds) {
+  const until = Date.now() + seconds * 1000;
+  while (!there(what)) {
+    if (Date.now() > until) return false;
+    await wait(300);
+  }
+  return true;
+}
+
+export async function gone(what, seconds = 20) {
+  const until = Date.now() + seconds * 1000;
+  while (there(what)) {
+    if (Date.now() > until) throw new Error(`"${what}" is still on the screen.`);
+    await wait(300);
+  }
+}
+
+/** Further down the page. */
+export async function scrollTo(what) {
+  for (let i = 0; i < 12 && !there(what); i += 1) {
+    drag(0.67, 0.37, 300);
+    await wait(500);
+  }
+  return find(what, 2);
+}
+
+/** A PIN on the keys of the lock. */
+export async function type(pin) {
+  for (const digit of pin) {
+    await tap(`pin-${digit}`);
+    await wait(150);
+  }
+}
+
+/** Turns the lock on, on its page in Settings. */
+export async function turnOnLock(pin, shot = () => {}) {
+  await tap('switch-lock');
+  await find('pin-sheet');
+  await type(pin);
+  shot('lock-choose');
+  await tap('pin-next');
+  await wait(600);
+  await type(pin);
+  await gone('pin-sheet');
+}
+
+/** What is on the screen, for the log. */
+export const names = () =>
+  page()
+    .map((n) => [n.id, n.name, n.text].filter(Boolean).join(' | '))
+    .filter(Boolean)
+    .join('\n');
