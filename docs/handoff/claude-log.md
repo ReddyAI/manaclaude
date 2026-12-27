@@ -2362,3 +2362,54 @@ Then with the first look over Settings counted by itself (run 52132119601). The 
 ### For the release
 
 - The backend's part is 1.4 only. It has no migration.
+
+## 2026-12-27: Chunk 3, PINs, the lock and two-step sign-in
+
+Chunk 3 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/update-chunk-3`. Sankar asked for it before chunk 2, and for its pull request to be opened and merged once every check was green. The backend is released once, by Sankar, when all chunks are built and tested. Until then the app has to work with the older backend, and does: what needs the newer one says so.
+
+### What there is
+
+- 3.1, A gift card's PIN (`features/passes/pin/`). Typed on a phone with the lock on, sealed there with AES-256-GCM, shown for 30 seconds after the finger or the app's PIN. The Worker keeps `passes.sealed_pin` and can't read it (migration 0028). The key comes from a recovery code of 28 letters that is shown once. A browser says "Open this on your phone".
+- 3.2, The lock. After a finger is added to the phone, fingers wait until the PIN was typed once (`modules/lock/.../Fingers.kt`). A PIN is hashed 600,000 times, an older one anew the next time it is typed right. "Android APK" signs with Sankar's own key once the secrets `ANDROID_SIGNING_KEY` and `ANDROID_SIGNING_PASSWORD` exist, and does what it did until then (`apps/mobile/sign-apk.sh`, setup.md section 11).
+- 3.3, Two-step sign-in (`backend/src/services/two-step.ts`, `features/two-step/`, Settings, "Two-step sign-in", migration 0029). Once it is on, `APP_API_TOKEN` opens one thing: `POST /v1/two-step/connect` with a code. Every device gets a token of its own, kept as a hash. Ten backup codes, a list of devices with "Sign out", and a code on the owner password page for Claude and Perplexity. Five wrong codes stop every further one for 15 minutes, counted in the database.
+- The way out is the workflow "Turn off two-step sign-in" (`two-step-off.yml`, `operations.ts two-step-off`), with the approval a release needs. It was written and tested against a local database and has never been run. setup.md section 12 has the steps.
+
+### Where the code differed from the plan
+
+- The plan calls the ten codes of two-step sign-in recovery codes. In the app they are "backup codes", because the recovery code is already the one that opens the gift card PINs, and mixing the two up would cost somebody their PINs.
+- "Two-step sign-in" is a page of its own under "Security" in Settings, beside "Lock". A browser has it too, where the lock isn't.
+- `backend/recovery/cli.ts` reads files with `APP_API_TOKEN` only when it is started by hand. The release and the backup use a token of their own and go on as before. Started by hand while two-step sign-in is on, it now says to use the workflow.
+- `POST /v1/mcp/clients` from a terminal (mcp.md) doesn't work with two-step sign-in on. The app's own "Connect an assistant" does.
+- The page for the owner password asked for the password even when you pressed Cancel. It doesn't any more.
+
+### Defaults picked
+
+- This phone is in the list of devices without "Sign out". "Forget token" on the Backend page takes it off the list.
+- A device that was signed out drops its copy of the data the next time it opens with a connection. The address and the API token stay on it, so a code is all it takes to connect it again.
+- When two-step sign-in is turned off, on any device or by the workflow, every device goes back to the API token by itself. That includes a signed-out one that still has the token.
+- Assistants that are connected when it is turned on stay connected. mcp.md says how to cut them all off.
+- A right code from the step before or after the present one counts, and each step's code counts once. A code that was used already gets its own sentence.
+- Turning it on asks for the finger or the PIN when the lock is on. Turning it off and making new backup codes ask for a code.
+- "Last used" is right to about ten minutes, so that not every request writes.
+- Each request costs one more database query, which tells whether two-step sign-in is on. A sync leaves six of its fifty free, so nothing comes near the limit.
+
+### What chunk 2 has to connect to
+
+- Migrations go on at 0030.
+- The record of changes: note each sign-in, each refused code and each removed device. The places are `connectDevice`, `turnOn`, `turnOff`, `replaceBackupCodes`, `signOutDevice` and `checkCode` in `backend/src/services/two-step.ts`. The way out empties the tables with SQL from outside the Worker, so it would have to write its own row.
+- "Who" in that record can name the device: `c.get('device')` has its id, and `devices` its name.
+- Never in the record or in a crash report: `sealedPin`, a recovery or backup code, the key of the authenticator app, a device's token (`pbd_`), what is typed into `two-step-code`, `pass-pin` and `recovery-typed`. In the database's own row the sealed PIN is called `sealed_pin`, so leaving out one of the two names isn't enough.
+- Turning Android's own backup off (`allowBackup`) matters more now: the keys are in the Keystore and don't travel, but the copy of the data does.
+- A backup holds the tables `two_step`, `two_step_codes` and `devices`. Putting an older one back signs out devices that connected after it, and brings back backup codes that were used since.
+
+### What isn't known
+
+- Whether a real authenticator app on Sankar's phone opens from "Open my authenticator app". The emulated phone has none.
+- The PowerShell lines for the signing key were never run on Windows.
+- With the lock turned off the PINs don't show, but their key stays on the phone. While a phone still has its key, a new recovery code can only be made through "I lost it", which leaves the old PINs unreadable.
+- A copied PIN or code is taken off the clipboard after a minute, also when something else was copied meanwhile with Passbook out of sight.
+- After the update a finger opens Passbook again only once the PIN was typed.
+
+### For the release
+
+- Migrations 0028 and 0029. Nothing else has to be set.
