@@ -2288,3 +2288,76 @@ Sankar tried the update of December 26 and sent twelve points. [plan-2026-12-27.
 - The comparison on the emulated phone compiled the app first. An APK installed by hand isn't compiled that way.
 - The backup and the restore workflows have never been run on their own. The only backups are those that releases make, kept for 7 days, and nothing can put one back into production.
 - `scanFromURLAsync` in expo-camera 58 looks for QR codes only, unless it is given the kinds.
+
+## 2026-12-27: Chunk 1, everyday screens and smooth scrolling
+
+Chunk 1 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/update-chunk-1`, with a commit for each step. No database change. Step 1.4 needs a backend release, the rest only a new APK. Sankar looks at it, opens the pull request and merges it.
+
+### What there is
+
+- 1.1, Codes from a screenshot. "Use a screenshot" beside "Scan code" reads a gift card's or a pass's code from one picture, on the device (`features/passes/codePicture.ts`). Several codes show as a list to pick from. The copy in the cache is deleted.
+- 1.2, Two corners. On a phone Settings is at the top right of every page and the AI at the bottom right, smaller and quieter than the cash "+" (`design/corner.ts`, `design/pageTrail.ts`). A wide screen is as it was.
+- 1.3, Search in Settings. One index names every single setting (`features/settings/find/settingsIndex.ts`), and the pages and the assistant take their names from it. A test fails when a control on a settings page isn't in it, or when an entry isn't on any page.
+- 1.4, Exchange rates. One row in Settings, Display, with Refresh. Status says so when a past rate is missing for money there really is. New rates are fetched for INR and for the currency of every account and entry (`backend/src/fx/service.ts`).
+- 1.5, Retirement. Settings no longer has it, "Budgets and planning" is "Budgets", and Net worth lost its row. The way there is Accounts on a phone, the sidebar on a wide screen, and the search in Settings. Planning has the goals first.
+- 1.6, Connections. The part under Accounts has the ways to add an account and your logins. A login says how many free ones are left, and that a Plaid login is used up for good. "Link a bank, card or broker" shows what works now, with "Needs a key first" and "Other countries" folded away.
+- 1.7, Scrolling. The counter in Status is honest now: it counts the screen's refreshes that brought no new picture while something moved, and says on which page (`design/frames.ts`, also used by `e2e/android/frames.mjs`). Android gets a list of what to compile ahead (`modules/smoothness/android/src/main/baseline-prof.txt`), and Status says whether it has. What was measured is below.
+
+The addendum asked for every connector on the Accounts screen, with those that can't be used greyed out. Sankar changed that on December 27. The registry keeps its entries, and an old login to a service that ended still shows with its name and why.
+
+### Where the code differed from the plan
+
+- The barcode reader for browsers (`barcode-detector`) loads its WebAssembly file from another site by itself. It ships with the app now, and a test compares it with the package's own.
+- The cash "+" doesn't hide while the keyboard is up, and never did. The AI button does.
+- Back in Settings always went to Home. Now that the gear is everywhere, it returns to the page it was pressed on.
+- "Refresh" for rates looked only at the currencies of accounts, not at those of entries. It looks at both now.
+- Plaid is switched off by a setting on the backend, not by a missing key. It is under "Needs a key first" all the same, since it needs something from you before it works.
+- In a browser the long lists had no room below their last row: FlashList doesn't understand a style from Unistyles there. `List` has a `room` for that now.
+
+### Defaults picked
+
+- The scheduled fetch takes INR and one other currency in turn, as before. With three currencies or more, the newest rate of one can be a few runs old.
+- "Other" in a form's currency choice offers every currency the app knows.
+- A service with no free login left doesn't show under "Link a bank, card or broker".
+
+### What the emulated phone showed
+
+Android 16 at 120 Hz on GitHub's machines, three rounds with the builds taking turns. "Skipped" is the share of refreshes without a new picture. The two runs were on machines of different speed, so compare only within one.
+
+First the same build, compiled in three ways (run 52126208600). Settings includes the first look over it here.
+
+| Skipped while something scrolls | Not compiled | With a profile | Fully compiled |
+| ------------------------------- | ------------ | -------------- | -------------- |
+| Home, in the first seconds      | 14.3%        | 17.3%          | 10.7%          |
+| Home                            | 1.4%         | 1.5%           | 1.4%           |
+| Settings                        | 9.1%         | 7.9%           | 7.9%           |
+| Transactions                    | 2.6%         | 2.1%           | 2.1%           |
+| Turning tabs                    | 18.3%        | 17.0%          | 18.1%          |
+
+Then the finished code with the first look over Settings counted by itself (run 52132119601):
+
+| Skipped while something scrolls | Not compiled | With our own profile |
+| ------------------------------- | ------------ | -------------------- |
+| Home, in the first seconds      | 9.2%         | 4.9%                 |
+| Settings, the first look        | 11.3%        | 10.5%                |
+| Settings                        | 0.3%         | 0.6%                 |
+| Transactions                    | 0.6%         | 0.3%                 |
+| Turning tabs                    | 10.5%        | 10.3%                |
+
+- The goal of fewer than 2 in 100 is met on Settings and Transactions, in the state a new install is in, except for the first look over Settings.
+- That the app isn't compiled, the likely cause in the plan, is not the reason. It costs something only in the first seconds after a start, which is what the profile is for.
+- What stands in the way on that first look is one stop of about 0.3 seconds. `e2e/android/trace.mjs` shows what it waits for: the graphics driver translates about ten drawing programs it hasn't met before (1.4 of 1.9 seconds with tracing on). The app's own part of a picture takes 0.3 ms. Android keeps the programs once they are translated.
+- Nearly every late picture waits for the graphics, not for the app (0 to 1 against 30 to 60 on Settings). The processor plays the graphics chip there, so a real phone may show none of it, or a shorter stop.
+- Tried and taken out again: cards that don't clip their rows at the rounded corners, which each need a program of their own. It changed nothing that could be told from chance (first look 9.4% before, 11.3% after).
+- React Native's change 61220 ("Redraw scroll views in the same frame as their clipped children") could not be opened from here, only its title. It is about lists that take rows off the screen out of the page (`removeClippedSubviews`). Nothing in the app does that, and FlashList switches it off.
+- Another glide behind a switch wasn't built. The plan wants it only when every picture is in time and it still feels different, and only Sankar's phone can say that.
+
+### What isn't known
+
+- Nobody has looked at the pictures of the new screens. The browser tests take them at 412 and 1280 px and check them for text that is cut off, covered or too faint, but the session that built this couldn't open them. They are in `passbook-pictures` on the page of the last "Browser tests" run.
+- How long the first stop on Settings is on the phone. Status says it now: "The longest gap was ... ms, on Settings".
+- Whether a real gift card's picture reads as well as the invented codes in the tests.
+
+### For the release
+
+- The backend's part is 1.4 only. It has no migration.

@@ -124,7 +124,7 @@ What keeps it smooth:
 - A sheet keeps its content while it slides away.
 - The Android app asks for the screen's fastest rate (`modules/smoothness`). Without that, Android draws a list 120 times a second only while it glides fast, then 80 and in the last stretch 60 times, which is where the eye follows the text. The emulated phone drew all of it 60 times. Battery saver and the phone's own setting for the screen still win.
 - Nothing big is built or redrawn while something scrolls: `whenStill` (`design/scrolling.ts`) holds the building of the other tabs and their redraws back until the page has stood still for a moment.
-- To see it on a phone, Settings, Status has "Count the frames". `e2e/android/frames.mjs` compares two builds of the app on an emulator (the "Android frames" workflow).
+- To see it on a phone, Settings, Status has "Count the frames": the refreshes without a new picture while something moved, and on which page. `e2e/android/frames.mjs` counts the same way on an emulator, for two builds or for one build compiled in different ways, and `trace.mjs` says what a stop waits for (the "Android frames" workflow runs both).
 
 ## What the assistant can read and press
 
