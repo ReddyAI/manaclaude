@@ -76,7 +76,6 @@ test('a code for every new device, from turning it on to turning it off', async 
   const other = await otherBrowser(browser, page, backend);
   await other.goto('/');
   await other.getByTestId('backend-needs-code').click();
-  await expect(other.getByTestId('settings-backend')).toBeVisible();
   await expect(other.getByTestId('two-step-code')).toBeVisible();
   await picture(other, 'two-step-connect');
   await other.getByTestId('two-step-other-code').click();

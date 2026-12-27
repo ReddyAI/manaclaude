@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../../design/components/Button';
@@ -14,7 +14,7 @@ import {
   saveBackendConfig,
   useBackendConfig,
 } from '../../../data/backend/config';
-import { refreshDataset, useBackendStatus } from '../../../data/backend/sync';
+import { dismissBackendError, refreshDataset, useBackendStatus } from '../../../data/backend/sync';
 import { CodeField } from '../../two-step/CodeField';
 import { connectWithCode, signOutHere } from '../../two-step/twoStepApi';
 import { SettingSpot } from '../find/SettingSpot';
@@ -48,6 +48,10 @@ export function BackendSection() {
   const [code, setCode] = useState('');
   const [backup, setBackup] = useState(false);
   const asksCode = wantsCode || status.needsCode;
+  // The strip over every page leads here, where the field says the same.
+  useEffect(() => {
+    if (status.needsCode) dismissBackendError();
+  }, [status.needsCode]);
   // Counts Save and Forget presses, so a check that finishes after a later
   // press does not save its (older) credentials.
   const attempt = useRef(0);
@@ -98,10 +102,7 @@ export function BackendSection() {
       if (attempt.current !== mine) return;
       if (e instanceof BackendError && e.code === 'code_needed') {
         setWantsCode(true);
-        setMessage({
-          tone: 'muted',
-          text: 'Two-step sign-in is on. Type the code your authenticator app shows for Passbook.',
-        });
+        if (asksCode) setMessage({ tone: 'danger', text: 'Type the code first.' });
         return;
       }
       // Turned off meanwhile: the token alone will do.
@@ -124,8 +125,10 @@ export function BackendSection() {
     <SettingSpot id="backend">
       <SettingsGroup title="Backend">
         <View style={styles.body} testID="settings-backend">
-          <Text variant="caption" tone={status.error ? 'danger' : 'muted'}>
-            {status.error ?? statusText}
+          <Text variant="caption" tone={status.error && !asksCode ? 'danger' : 'muted'}>
+            {asksCode
+              ? 'Two-step sign-in is on, so this device needs a code. It is asked once.'
+              : (status.error ?? statusText)}
           </Text>
           <TextField
             label="Backend address"
