@@ -1,50 +1,52 @@
-# Builds the web app (static single-page export) and uploads it as an artifact.
-# The Cloudflare Pages deploy lives in deploy-worker.yml, so one run deploys the
-# Worker and the web app together and prints all the addresses.
+# Scratch: makes a throwaway key with the lines of docs/setup.md and signs an APK with it.
 name: Web build
-
 on:
-  pull_request:
-    paths:
-      - 'apps/mobile/**'
-      - 'packages/**'
-      - 'connectors/**'
-      - 'extensions/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/web.yml'
-  push:
-    branches: [main]
   workflow_dispatch:
-
-concurrency:
-  group: web-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
-  contents: read
-
+  contents: write
+  actions: read
 jobs:
-  web:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  key:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - name: Export web build
-        working-directory: apps/mobile
-        env:
-          CI: '1'
-        run: npx expo export --platform web --output-dir dist
-      - name: Put the Chrome extension in it, to download there
-        run: node extensions/orders/build.mjs --into apps/mobile/dist
+      - name: The lines of the instructions, as somebody pastes them
+        shell: powershell
+        run: |
+          $doc = Get-Content -Raw -Encoding UTF8 docs/setup.md
+          $lines = [regex]::Match($doc, '(?s)```powershell\r?\n(.*?)```').Groups[1].Value
+          function Read-Host { 'invented-Throwaway-0001' }
+          Write-Output $PSVersionTable.PSVersion.ToString()
+          . ([scriptblock]::Create($lines))
+          Get-Clipboard -Raw | Out-File -Encoding ascii key.txt
+          if (Get-ChildItem Cert:\CurrentUser\My | Where-Object Subject -eq 'CN=Passbook') { throw 'The key is still in the store.' }
+          (Get-Item "$HOME\passbook-key.pfx").Length
       - uses: actions/upload-artifact@v4
         with:
-          name: passbook-web
-          path: apps/mobile/dist
-          if-no-files-found: error
-          retention-days: 30
+          name: throwaway
+          path: key.txt
+          retention-days: 1
+  sign:
+    needs: key
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: throwaway
+      - name: Sign an APK with it, twice
+        run: |
+          mkdir -p pictures/signing
+          {
+            gh run download 52153745271 -n passbook-android-apk -D apk
+            export ANDROID_SIGNING_KEY="$(cat key.txt)" ANDROID_SIGNING_PASSWORD=invented-Throwaway-0001
+            apk=$(find apk -name '*.apk' | head -1)
+            tool=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+            echo "before:"; "$tool" verify --print-certs "$apk" | grep -i "certificate DN\|SHA-256"
+            bash apps/mobile/sign-apk.sh "$apk"; echo "exit $?"
+            echo "after:"; "$tool" verify --print-certs "$apk" | grep -i "certificate DN\|SHA-256"
+          } > pictures/signing/log.txt 2>&1 || echo "stopped" >> pictures/signing/log.txt
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add -f pictures && git commit -qm "Signing with a throwaway key" && git pull -q --rebase && git push -q
