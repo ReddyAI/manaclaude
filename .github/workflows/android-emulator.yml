@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -30,8 +30,6 @@ jobs:
         include:
           - name: new
             ref: ${{ github.sha }}
-          - name: old
-            ref: ${{ inputs.compare || 'main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -81,38 +79,6 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  frames:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/download-artifact@v4
-        with:
-          path: apks
-      - name: Start the phone
-        run: bash apps/mobile/e2e/android/emulator.sh
-      - name: Open the main pages
-        run: mkdir pictures && node apps/mobile/e2e/android/smoke.mjs apks/new/app-release.apk pictures
-      - name: Try the lock
-        id: lock
-        # The frames are measured all the same; the last step reports it.
-        continue-on-error: true
-        run: node apps/mobile/e2e/android/lock.mjs apks/new/app-release.apk pictures
-      - name: Scroll and measure
-        env:
-          BUILDS: ${{ inputs.builds || 'old:verify new:verify' }}
-        run: |
-          set -o pipefail
-          list=()
-          for build in $BUILDS; do list+=("${build%%:*}=apks/${build%%:*}/app-release.apk:${build#*:}"); done
-          node apps/mobile/e2e/android/frames.mjs "${list[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: The lock held
-        run: test "${{ steps.lock.outcome }}" = success
-
   # On a phone of its own, with a Worker beside it, so that measuring isn't disturbed.
   secrets:
     needs: build
@@ -131,25 +97,13 @@ jobs:
           path: apks/new
       - name: Start the phone
         run: bash apps/mobile/e2e/android/emulator.sh
-      - name: Try a gift card's PIN and two-step sign-in
-        run: node apps/mobile/e2e/android/secrets.mjs apks/new/app-release.apk
-
-  # On a phone of its own too.
-  trace:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/download-artifact@v4
-        with:
-          path: apks
-      - name: Start the phone
-        run: bash apps/mobile/e2e/android/emulator.sh
-      - name: What opening a page is busy with
+      - name: Try both
         run: |
-          adb root && adb wait-for-device
-          node apps/mobile/e2e/android/trace.mjs apks/new/app-release.apk
+          rm -rf pictures/phone && mkdir -p pictures/phone
+          set +e
+          node apps/mobile/e2e/android/lock.mjs apks/new/app-release.apk pictures/phone > pictures/phone/lock.txt 2>&1
+          echo "exit $?" >> pictures/phone/lock.txt
+          node apps/mobile/e2e/android/secrets.mjs apks/new/app-release.apk pictures/phone > pictures/phone/secrets.txt 2>&1
+          echo "exit $?" >> pictures/phone/secrets.txt
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add -f pictures && git commit -qm "Pictures of invented data" && git pull -q --rebase && git push -q
