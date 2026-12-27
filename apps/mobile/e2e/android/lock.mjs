@@ -52,7 +52,10 @@ const enrolled = () => Number(/"count":\s*(\d+)/.exec(shell('dumpsys fingerprint
 async function enroll(finger) {
   const before = enrolled();
   if (before === 0) shell(`locksettings set-pin ${SCREEN_LOCK}`);
+  // The page that said the last finger was added would only come back to the front.
+  shell('am force-stop com.android.settings');
   shell('am start -a android.settings.FINGERPRINT_ENROLL > /dev/null');
+  const did = [];
   await wait(3000);
   for (let i = 0; i < 50 && enrolled() === before; i += 1) {
     const now = page();
@@ -62,13 +65,19 @@ async function enroll(finger) {
     if (now.some((n) => n.id.endsWith('password_entry'))) {
       shell(`input text ${SCREEN_LOCK}`);
       shell('input keyevent ENTER');
-    } else if (on) press(on);
-    else await touch(finger);
+      did.push('the PIN');
+    } else if (on) {
+      press(on);
+      did.push(on.text || on.name);
+    } else {
+      await touch(finger);
+      did.push('a touch');
+    }
     await wait(600);
   }
   const done = enrolled() > before;
   shot(`finger-${finger}-set-up`);
-  if (!done) say(names());
+  if (!done) say(`${did.join(', ')}\n${names()}`);
   shell('input keyevent HOME');
   return done;
 }
