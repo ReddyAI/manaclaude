@@ -97,6 +97,13 @@ const refreshes = (looks) => {
   return all === 0 ? 'none' : `${((100 * sum(each.map((c) => c.skipped))) / all).toFixed(1)}%`;
 };
 
+/** What the late pictures were waiting for: mostly the app itself, or mostly the graphics chip. */
+const lateFor = (looks) => {
+  const late = looks.flat().filter((f) => f.done - f.due > f.allowed);
+  const graphics = late.filter((f) => f.graphics > f.main + f.waited).length;
+  return `${late.length - graphics} / ${graphics}`;
+};
+
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 const part = (list, p) =>
   [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * p))] ?? NaN;
@@ -195,7 +202,9 @@ async function measure(round) {
     await opened(name, 'Settings, the first time', settings);
     await find('screen-settings');
     await wait(1500);
-    note(name, 'Settings', await scrolled(14));
+    // The first time down, some of its drawings are still new to the graphics chip.
+    note(name, 'Settings, the first look', await scrolled(4));
+    note(name, 'Settings', await scrolled(12));
     if (round === 0) {
       const views = /Total attached Views : (\d+)/.exec(shell(`dumpsys gfxinfo ${APP}`))?.[1];
       say(`${name}: ${views} views, ${page().length} of them named, on Settings`);
@@ -242,9 +251,9 @@ picture is ready, drawn by the processor here. Skipped: refreshes of the 120 Hz 
 new picture. A stop: nothing new for ${STOP} ms.
 `);
 say(
-  '| Page | Build | Frames | Given 120 | Skipped | Drawn a second | Stops in 10 s | Longest | Main, usual | 1 in 10 | 1 in 100 | Slowest | Main over 8.3 | Graphics, usual | 1 in 10 |',
+  '| Page | Build | Frames | Given 120 | Skipped | Late for app / graphics | Drawn a second | Stops in 10 s | Longest | Main, usual | 1 in 10 | 1 in 100 | Slowest | Main over 8.3 | Graphics, usual | 1 in 10 |',
 );
-say(`|${' --- |'.repeat(15)}`);
+say(`|${' --- |'.repeat(16)}`);
 const inOrder = [...results].sort(([a], [b]) => a.localeCompare(b));
 for (const [key, looks] of inOrder) {
   const all = looks.flat();
@@ -257,6 +266,7 @@ for (const [key, looks] of inOrder) {
     all.length,
     share(all, (f) => f.interval < FRAME * 1.2),
     refreshes(looks),
+    lateFor(looks),
     ms((1000 * between.length) / sum(between)),
     ms((10_000 * stops) / sum(between)),
     ms(Math.max(...between)),

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { SpaceTokens } from '../tokens';
 import { PressableScale } from './PressableScale';
@@ -56,8 +56,10 @@ const styles = StyleSheet.create((theme) => ({
           : theme.colors.surface,
     borderRadius: theme.radius.lg,
     padding: theme.space[padding],
-    // Rows reach the card's edges, so their pressed tint has to stop at its corners.
-    overflow: padding === 'none' ? 'hidden' : 'visible',
+    // Rows reach the card's edges, so their pressed tint has to stop at its corners. On Android
+    // everything inside a rounded clip is drawn on its own, with a program the graphics chip
+    // first has to compile. There the rows keep to the corners themselves (PressableRow).
+    overflow: padding === 'none' && Platform.OS !== 'android' ? 'hidden' : 'visible',
     borderWidth:
       theme.layout.card === 'outlined' && tone === 'surface' ? theme.size.borderWidth : 0,
     borderColor: theme.colors.border,

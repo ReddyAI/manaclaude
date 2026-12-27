@@ -1,4 +1,16 @@
-import { APP, compile, find, install, press, say, shell, start, tap, wait } from './phone.mjs';
+import {
+  APP,
+  compile,
+  drag,
+  find,
+  install,
+  press,
+  say,
+  shell,
+  start,
+  tap,
+  wait,
+} from './phone.mjs';
 
 /**
  * Says what the app does in the moments after a page is opened for the first time: the longest
@@ -34,6 +46,17 @@ function parts(text, pid) {
   return found.sort((a, b) => a.from - b.from);
 }
 
+/** Down and up again, as frames.mjs does it. */
+async function flick() {
+  for (const [from, to] of [
+    [0.65, 0.35],
+    [0.35, 0.65],
+  ]) {
+    drag(from, to, 150);
+    await wait(900);
+  }
+}
+
 async function look(what, where) {
   const pid = Number(shell(`pidof ${APP}`));
   shell(`atrace -a ${APP} -b 65536 --async_start gfx view am dalvik res`);
@@ -41,7 +64,8 @@ async function look(what, where) {
     `cd /data/local/tmp && (simpleperf record -p ${pid} -e cpu-clock -f 2000 -g --duration ${SECONDS} -o page.data > /dev/null 2>&1 &)`,
   );
   await wait(700);
-  press(where);
+  if (typeof where === 'function') await where();
+  else press(where);
   await wait(SECONDS * 1000 + 1500);
   const all = parts(shell(`atrace -a ${APP} --async_stop gfx view am dalvik res`), pid);
   say(`\n## ${what}\n`);
@@ -89,6 +113,8 @@ await tap('welcome-survey-skip', 90);
 await wait(12000);
 await look('Settings, the first time', await find('open-settings'));
 await wait(1000);
+await look('Scrolling Settings, the first time', flick);
+await look('Scrolling Settings, again', flick);
 shell('input keyevent BACK');
 await wait(1500);
 await look('Settings, again', await find('open-settings'));
