@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { fakeBackend, json, settle, type Call } from '../../../data/backend/__tests__/helpers';
 import { secrets } from '../../../data/backend/__tests__/mocks';
 import { getBackendConfig, setBackendConfigForTests } from '../../../data/backend/config';
-import { setBackendStatus } from '../../../data/backend/status';
+import { getBackendStatus, setBackendStatus } from '../../../data/backend/status';
 import { confirmOwner } from '../../lock/lock';
 import { BackendSection } from '../../settings/sections/BackendSection';
 import { TwoStepSection } from '../../settings/sections/TwoStepSection';
@@ -206,7 +206,9 @@ describe('connecting a device', () => {
 
   it('asks a new phone for a code, once the address and the token are right', async () => {
     await connect();
-    expect(screen.getByTestId('backend-message')).toHaveTextContent(/Two-step sign-in is on/);
+    expect(screen.getByText(/^Two-step sign-in is on/)).toBeTruthy();
+    await press('backend-save');
+    await waitFor(() => expect(screen.getByText('Type the code first.')).toBeTruthy());
     // Nothing is saved before the code.
     expect(getBackendConfig().url).toBe('https://a.demo.test');
     await type('000000');
@@ -233,8 +235,10 @@ describe('connecting a device', () => {
 
   it('shows the field at once where the backend already asked for a code', async () => {
     const { scope } = getBackendConfig();
-    setBackendStatus({ needsCode: true });
+    setBackendStatus({ needsCode: true, error: 'It needs a code.' });
     await render(<BackendSection />);
+    // This page says it, so the strip over it goes.
+    expect(getBackendStatus().error).toBeNull();
     await type('123456');
     await press('backend-save');
     await waitFor(() => expect(getBackendConfig().deviceToken).toBe('pbd_new'));

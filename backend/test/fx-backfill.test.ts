@@ -10,7 +10,7 @@ import { makeTransaction } from '../src/services/transactions';
 import { createWorker } from '../src/worker';
 import { updateSettings } from '../src/services/settings';
 import { addAccount, addTxn, addRate, freshDb, testEnv } from './helpers';
-import { client } from './worker';
+import { client, TOKEN_CHECK } from './worker';
 
 const db = testEnv.DB;
 const NOW = new Date('2026-11-05T06:30:00Z');
@@ -115,7 +115,7 @@ describe('read FX backfill progress', () => {
       const before = meter.used();
       const res = await app.api('GET', `${path}?quotes=USD,inr,EUR,INR`);
       expect(res.status).toBe(200);
-      expect(meter.used() - before).toBe(1);
+      expect(meter.used() - before).toBe(TOKEN_CHECK + 1);
       return res.body;
     };
     const target = { from: '2026-10-31', through: '2026-11-04' };
@@ -150,10 +150,10 @@ describe('read FX backfill progress', () => {
       expect(res.status).toBe(400);
       expect(res.body).toMatchObject({ error: 'invalid_fx_quotes' });
     }
-    expect(meter.used()).toBe(0);
+    expect(meter.used()).toBe(5 * TOKEN_CHECK);
 
     expect((await app.api('GET', `${path}?quotes=${limit}`)).status).toBe(200);
-    expect(meter.used()).toBe(1);
+    expect(meter.used()).toBe(6 * TOKEN_CHECK + 1);
   });
 });
 

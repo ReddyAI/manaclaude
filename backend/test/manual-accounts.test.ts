@@ -16,7 +16,7 @@ import {
   type CreateManualAccountResponse,
 } from '../src/services/accounts';
 import { allTxns, db, freshDb, testEnv } from './helpers';
-import { client, upload } from './worker';
+import { client, TOKEN_CHECK, upload } from './worker';
 
 beforeEach(freshDb);
 const now = '2026-11-12T12:00:00.000Z';
@@ -224,10 +224,10 @@ describe('manual account retry and atomicity', () => {
     const meter = meterDb(db);
     const { api } = client({ now: clock }, { ...testEnv, DB: meter.db });
     expect((await api('POST', path, request())).status).toBe(201);
-    expect(meter.used()).toBeLessThanOrEqual(5);
+    expect(meter.used()).toBeLessThanOrEqual(TOKEN_CHECK + 5);
     const before = meter.used();
     expect((await api('GET', '/v1/accounts')).status).toBe(200);
-    expect(meter.used() - before).toBe(1);
+    expect(meter.used() - before).toBe(TOKEN_CHECK + 1);
   });
 });
 
