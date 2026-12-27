@@ -15,7 +15,7 @@ import { haptic } from '../../design/haptics';
 import { backOnCover, PAGE_LAYER, useFrontLayer, usePassedBy } from '../../design/reach';
 import { pauseAssistant } from '../assistant/assistant';
 import {
-  dontChange,
+  notNow,
   takeRound,
   tryFinger,
   tryPin,
@@ -166,11 +166,13 @@ function LockScreen() {
         <Text variant="title" align="center" testID="lock-title">
           Enter your PIN
         </Text>
-        {asks === 'change' ? (
+        {asks === 'open' || !asks ? null : (
           <Text variant="body" tone="muted" align="center">
-            So nobody but you can change the lock
+            {asks === 'show'
+              ? "Passbook's own PIN, so nobody but you can see the card's"
+              : 'So nobody but you can change the lock'}
           </Text>
-        ) : null}
+        )}
       </VStack>
       <VStack gap="lg" align="center">
         <Animated.View style={shake}>
@@ -190,8 +192,8 @@ function LockScreen() {
         onFinger={finger ? () => void askFinger() : undefined}
         disabled={waits}
       />
-      {asks === 'change' ? (
-        <Button label="Cancel" variant="ghost" onPress={dontChange} testID="lock-cancel" />
+      {asks !== 'open' ? (
+        <Button label="Cancel" variant="ghost" onPress={notNow} testID="lock-cancel" />
       ) : forgot ? (
         <Text variant="caption" tone="muted" align="center" testID="lock-forgot-how">
           {finger ? 'Open it with your finger, then choose a new PIN under Settings, Lock. ' : ''}

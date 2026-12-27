@@ -14,6 +14,10 @@ export interface LockPhone {
   newSalt(): string;
   /** What is kept in place of the PIN. */
   scramble(pin: string, salt: string): Promise<string>;
+  /** While on, no window of the app can be photographed or recorded, or is seen among the recent apps. */
+  hideFromPictures(on: boolean): Promise<void>;
+  /** Empties the clipboard after `ms`, also when the app is out of sight by then. */
+  clearClipboard(ms: number): Promise<void>;
 }
 
 /** null where the app can't be locked: on the web, and on an iPhone for now. */

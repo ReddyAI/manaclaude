@@ -39,6 +39,9 @@ interface Kept {
   until: number;
 }
 
+/** Why the lock screen is up: to open the app, before the lock itself is changed, or before a PIN is shown. */
+export type Asks = 'open' | 'change' | 'show';
+
 export interface LockState {
   /** Has a PIN, so it locks. */
   on: boolean;
@@ -46,8 +49,7 @@ export interface LockState {
   finger: boolean;
   after: After;
   wrong: number;
-  /** Why the lock screen is up: to open the app, or before the lock itself is changed. */
-  asks: 'open' | 'change' | null;
+  asks: Asks | null;
   /** Goes up each time the finger should be asked for without a tap. */
   round: number;
 }
@@ -68,7 +70,11 @@ let state = OFF;
 let answer: ((yes: boolean) => void) | null = null;
 const listeners = new Set<() => void>();
 
-const BACK = { open: () => BackHandler.exitApp(), change: () => dontChange() };
+const BACK: Record<Asks, () => void> = {
+  open: () => BackHandler.exitApp(),
+  change: () => notNow(),
+  show: () => notNow(),
+};
 
 function set(next: Partial<LockState>): void {
   state = { ...state, ...next };
@@ -161,20 +167,23 @@ function open(): void {
   set({ asks: null });
 }
 
-/** Closes the lock screen that came up before a change. */
-export function dontChange(): void {
-  if (state.asks !== 'change') return;
+/** Closes a lock screen that came up over an open app. */
+export function notNow(): void {
+  if (state.asks === 'open') return;
   settle(false);
   set({ asks: null });
 }
 
-/** Asks for the finger or the PIN before the lock itself is changed. */
-export function confirmOwner(): Promise<boolean> {
+/**
+ * Asks for the finger or the PIN, each time. Says yes at once when there is no
+ * lock, so what may only be seen behind one has to look at `getLock().on` first.
+ */
+export function confirmOwner(why: Exclude<Asks, 'open'> = 'change'): Promise<boolean> {
   if (!state.on) return Promise.resolve(true);
   settle(false);
   return new Promise((resolve) => {
     answer = resolve;
-    set({ asks: 'change', round: state.round + 1 });
+    set({ asks: why, round: state.round + 1 });
   });
 }
 
@@ -209,9 +218,15 @@ export async function tryPin(pin: string): Promise<boolean> {
   return false;
 }
 
+const FINGER_FOR: Record<Asks, string> = {
+  open: 'Open Passbook',
+  change: 'Change the lock',
+  show: 'Show the PIN',
+};
+
 /** Opens it when the finger is right. */
 export async function tryFinger(): Promise<FingerAnswer> {
-  const got = await askFinger(state.asks === 'change' ? 'Change the lock' : 'Open Passbook');
+  const got = await askFinger(FINGER_FOR[state.asks ?? 'open']);
   // Too late, when the PIN was typed meanwhile.
   if (got !== 'yes' || !state.asks || !kept) return got;
   if (kept.wrong > 0) await keep({ ...kept, wrong: 0, wait: 0, until: 0 });

@@ -4,7 +4,8 @@
  * so sending the same request again after a lost answer changes nothing
  * twice. Passes are not part of GET /v1/dataset.
  *
- * No PIN or security code is kept: a gift card's PIN spends its money.
+ * A gift card's PIN spends its money, so it is kept only sealed: the phone
+ * encrypts it with a key the Worker never gets (`sealedPin`).
  */
 import type { CurrencyCode, Id, IsoDateTime, LocalDate, MinorUnits } from '../model/common';
 
@@ -28,6 +29,16 @@ export const PASS_CODE_KINDS = [
   'datamatrix',
 ] as const;
 export type PassCodeKind = (typeof PASS_CODE_KINDS)[number];
+
+/**
+ * A sealed PIN: a version, which recovery code its key came from, and 60 bytes
+ * of AES-256-GCM (nonce, 32 bytes of text, tag) in Base64. Every one is equally
+ * long, so not even the PIN's length can be seen.
+ */
+const SEALED_PIN = /^1\.[0-9a-f]{8}\.[A-Za-z0-9+/]{80}$/;
+
+/** True for a PIN the phone sealed, so that a readable one is never taken for it. */
+export const isSealedPin = (text: string): boolean => SEALED_PIN.test(text);
 
 /** One change to a gift card's balance. */
 export interface PassEntry {
@@ -55,6 +66,13 @@ export interface Pass {
   codeFormat: PassCodeFormat;
   /** The kind the card really carries. `codeFormat` is then the nearest one an older app can draw. */
   codeKind?: PassCodeKind | null;
+  /**
+   * A gift card's PIN, sealed on the phone. Only that phone, or one the
+   * recovery code was typed on, can read it. A save without this field keeps
+   * the PIN there is, so an app that doesn't know it can't lose it; null
+   * takes it off.
+   */
+  sealedPin?: string | null;
   expiresOn: LocalDate | null;
   notes: string | null;
   archived: boolean;
@@ -65,6 +83,8 @@ export interface Pass {
 /** GET /v1/passes: every pass, archived ones included, newest first. */
 export interface PassesResponse {
   passes: Pass[];
+  /** This Worker keeps a gift card's sealed PIN. One from before it leaves this out, and refuses one. */
+  keepsPins?: boolean;
 }
 
 /**

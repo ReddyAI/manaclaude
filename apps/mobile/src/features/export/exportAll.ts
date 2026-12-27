@@ -1,4 +1,10 @@
-import { todayLocal, type CurrencyCode, type FinanceDataset, type Order } from '@manaclaude/shared';
+import {
+  todayLocal,
+  type CurrencyCode,
+  type FinanceDataset,
+  type Order,
+  type Pass,
+} from '@manaclaude/shared';
 import { strToU8, zipSync } from 'fflate';
 import { BackendError, isSuperseded } from '../../data/backend/client';
 import { canSaveToBackend, refreshDataset } from '../../data/backend/sync';
@@ -40,6 +46,11 @@ async function read<T>(load: () => Promise<T[]>): Promise<T[] | null> {
   }
 }
 
+/** The PIN stays out, sealed as it is: without the recovery code nobody could read it anyway. */
+function withoutPin({ sealedPin: _pin, ...pass }: Pass): Pass {
+  return pass;
+}
+
 /** Everything, fetched again first, as one ZIP file. */
 export async function makeAllData(
   currency: CurrencyCode,
@@ -55,7 +66,7 @@ export async function makeAllData(
   // Let the button show that it's working before this takes the processor.
   await new Promise((done) => setTimeout(done, 50));
   const data: FinanceDataset = { ...getFinance(), settings: getSettings() };
-  const extras: Extras = { passes: passes ?? [], orders: orders ?? [] };
+  const extras: Extras = { passes: (passes ?? []).map(withoutPin), orders: orders ?? [] };
   const files = allDataFiles(
     data,
     extras,

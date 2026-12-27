@@ -115,6 +115,40 @@ function drawing(rows: boolean[][], unit: number, height: number, x: number, y: 
     .join('');
 }
 
+test("a gift card's PIN isn't shown or typed in a browser, and saving there keeps it", async ({
+  page,
+  api,
+}) => {
+  // Shaped like a sealed PIN. There is none in it.
+  const sealedPin = `1.0a1b2c3d.${'Qk9P'.repeat(20)}`;
+  const id = 'pass_e2e_pin';
+  await api.send('PUT', `/v1/passes/${id}`, {
+    ...card,
+    kind: 'gift_card',
+    name: 'Invented tea shop',
+    currency: 'USD',
+    startingBalance: 4_000,
+    code: '6006499900112233',
+    codeFormat: 'code128',
+    sealedPin,
+  });
+  await open(page, `/passes/${id}`, 'screen-pass');
+  await expect(page.getByTestId('pass-pin-text')).toHaveText('••••');
+  await expect(page.getByTestId('pass-pin-note')).toContainText('Open this on your phone');
+  await expect(page.getByTestId('pass-pin-show')).toHaveCount(0);
+  await page.getByTestId('pass-pin-note').scrollIntoViewIfNeeded();
+  await picture(page, 'pass-pin-in-browser');
+  await page.getByTestId('pass-edit').click();
+  const sheet = page.getByTestId('pass-sheet');
+  await sheet.getByTestId('pass-pin-blocked').scrollIntoViewIfNeeded();
+  await picture(page, 'pass-pin-form-in-browser', sheet);
+  await sheet.getByTestId('pass-name').fill('Invented tea house');
+  await sheet.getByTestId('pass-save').click();
+  await expect(sheet).toHaveCount(0);
+  const { passes } = await api.get<{ passes: Pass[] }>('/v1/passes');
+  expect(passes.find((p) => p.id === id)).toMatchObject({ name: 'Invented tea house', sealedPin });
+});
+
 /** What a screenshot of a card looks like, as a PNG drawn by the browser itself. */
 async function screenshotOf(page: Page, drawings: string): Promise<Buffer> {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="900"><rect width="800" height="900" fill="#fff"/>${drawings}</svg>`;

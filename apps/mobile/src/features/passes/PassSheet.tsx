@@ -25,10 +25,14 @@ import {
   newPassDraft,
   type PassDraft,
 } from './passEdit';
-import { savePass } from './passesStore';
+import { getPassesState, savePass } from './passesStore';
 import { CodeScanner, canScanCodes } from './CodeScanner';
 import { SHAPE_LABEL, type CodeShape } from './codeKinds';
 import { pickCodePicture, readCodePicture } from './codePicture';
+import { keyIdOf, sealPin, type PinKey } from './pin/cipher';
+import { PinField, usePinBlock } from './pin/PinField';
+import { currentKey } from './pin/pinKeys';
+import { useRecoveryCode } from './pin/useRecoveryCode';
 import { fromScan, type ScannedCode } from './scanCode';
 
 /** What most cards need. The others show once one of them is picked, scanned or asked for. */
@@ -67,6 +71,8 @@ export function PassSheet({
   /** The codes of a picture that has more than one. */
   const [found, setFound] = useState<ScannedCode[]>([]);
   const [allShapes, setAllShapes] = useState(false);
+  const recovery = useRecoveryCode();
+  const pinBlock = usePinBlock();
   // Set at the moment of a tap, so a fast second tap cannot send twice.
   const sending = useRef(false);
   /** Which opening of the sheet this is, for a picture that is read when it was closed. */
@@ -95,6 +101,7 @@ export function PassSheet({
     openings.current += 1;
   }, [key]);
 
+  const gift = draft.kind === 'gift_card';
   const check = checkPass(draft, pass);
   const show = (field: keyof typeof check.problems) => (tried ? check.problems[field] : undefined);
   const set = (patch: Partial<PassDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -141,6 +148,16 @@ export function PassSheet({
     }
   };
 
+  /** The key for a new PIN. The first one comes with a recovery code; null when that was closed. */
+  const pinKey = async (): Promise<PinKey | null> => {
+    const key = await currentKey();
+    if (key) return key;
+    const sealed = (getPassesState().passes ?? []).flatMap((p) => p.sealedPin ?? []);
+    return sealed.length > 0
+      ? recovery.type(sealed.map(keyIdOf), { canStartOver: true })
+      : recovery.make();
+  };
+
   const save = async () => {
     setTried(true);
     if (!check.body || sending.current) return;
@@ -148,7 +165,13 @@ export function PassSheet({
     setBusy(true);
     setProblem(null);
     try {
-      await savePass(id, check.body);
+      const pin = gift && !pinBlock ? draft.pin.trim() : '';
+      const key = pin ? await pinKey() : null;
+      if (pin && !key) return;
+      await savePass(id, {
+        ...check.body,
+        ...(key && { sealedPin: await sealPin(pin, id, key) }),
+      });
       haptic('confirm');
       onClose();
     } catch (e) {
@@ -161,7 +184,6 @@ export function PassSheet({
     }
   };
 
-  const gift = draft.kind === 'gift_card';
   const shapes = allShapes
     ? [...COMMON, ...PASS_CODE_KINDS]
     : COMMON.includes(draft.shape)
@@ -353,6 +375,21 @@ export function PassSheet({
             {show('startingBalance')}
           </Text>
         ) : null}
+        {gift ? (
+          <PinField
+            value={draft.pin}
+            onChangeText={(pin) => set({ pin, pinGone: false })}
+            saved={!!pass?.sealedPin}
+            gone={draft.pinGone}
+            onGone={(pinGone) => set({ pinGone, pin: '' })}
+            error={show('pin')}
+            disabled={busy}
+          />
+        ) : show('pin') ? (
+          <Text variant="caption" tone="danger" testID="pass-kind-problem">
+            {show('pin')}
+          </Text>
+        ) : null}
         <DateField
           label="Expires (optional)"
           value={draft.expiresOn}
@@ -363,22 +400,18 @@ export function PassSheet({
           disabled={busy}
           testID="pass-expires"
         />
-        <VStack gap="xs">
-          <TextField
-            label="Notes (optional)"
-            value={draft.notes}
-            onChangeText={(notes) => set({ notes })}
-            maxLength={LIMITS.notes}
-            multiline
-            error={show('notes')}
-            editable={!busy}
-            testID="pass-notes"
-          />
-          <Text variant="caption" tone="muted">
-            {"Keep a card's PIN or security code off this app: with it, anyone can spend the card."}
-          </Text>
-        </VStack>
+        <TextField
+          label="Notes (optional)"
+          value={draft.notes}
+          onChangeText={(notes) => set({ notes })}
+          maxLength={LIMITS.notes}
+          multiline
+          error={show('notes')}
+          editable={!busy}
+          testID="pass-notes"
+        />
       </Form>
+      {recovery.sheet}
     </BottomSheet>
   );
 }

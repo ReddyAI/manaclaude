@@ -12,10 +12,10 @@ import { api, BackendError } from '../../data/backend/client';
  * the app chose, so sending the same save again changes nothing twice.
  */
 
-/** GET /v1/passes: every pass, archived ones included. */
-export async function listPasses(): Promise<Pass[]> {
+/** GET /v1/passes: every pass, archived ones included, and whether a PIN can be kept with one. */
+export async function readPasses(): Promise<PassesResponse> {
   try {
-    return (await api<PassesResponse>('GET', '/v1/passes')).passes;
+    return await api<PassesResponse>('GET', '/v1/passes');
   } catch (e) {
     // A Worker from before passes answers this path with a plain 404.
     if (e instanceof BackendError && e.status === 404)
@@ -27,6 +27,8 @@ export async function listPasses(): Promise<Pass[]> {
     throw e;
   }
 }
+
+export const listPasses = async (): Promise<Pass[]> => (await readPasses()).passes;
 
 /** PUT /v1/passes/:id. 409 `pass_balance_negative` when the balance would go below 0. */
 export async function putPass(id: string, body: PassBody): Promise<Pass> {

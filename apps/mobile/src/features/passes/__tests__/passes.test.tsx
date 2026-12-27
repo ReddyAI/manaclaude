@@ -229,7 +229,7 @@ describe('the list of passes', () => {
     late.release(200, { passes: [card] });
     await load;
     await settle();
-    expect(getPassesState()).toEqual({ passes: null, loading: false, error: null });
+    expect(getPassesState()).toMatchObject({ passes: null, loading: false, error: null });
   });
 });
 

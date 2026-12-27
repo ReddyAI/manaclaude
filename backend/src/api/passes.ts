@@ -1,6 +1,6 @@
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import { PASS_CODE_KINDS, parseDateWithFormat, passBalance } from '@manaclaude/shared';
+import { isSealedPin, PASS_CODE_KINDS, parseDateWithFormat, passBalance } from '@manaclaude/shared';
 import type { Pass } from '@manaclaude/shared';
 import type { Env } from '../env';
 import type { AppDeps } from './app';
@@ -13,9 +13,10 @@ import { nowIso } from '../util/ids';
  * Gift cards and passes (Accounts, Passes). The app saves a pass whole with
  * PUT under an id it chose, so the same request sent again after a lost
  * answer changes nothing twice and the last save wins. A gift card's spends
- * and top-ups travel inside the pass as `entries`. No PIN or security code is
- * accepted: a gift card's PIN spends its money. Passes are not part of
- * GET /v1/dataset; the backup, a full export of D1, carries the table.
+ * and top-ups travel inside the pass as `entries`. Its PIN spends its money, so
+ * it is only taken sealed by the phone, whose key never comes here. Passes are
+ * not part of GET /v1/dataset; the backup, a full export of D1, carries the
+ * table, the PINs sealed as they are.
  */
 
 type AppEnv = { Bindings: Env; Variables: { deps: AppDeps } };
@@ -100,6 +101,11 @@ export const passBodySchema = z
       .nullable(),
     codeFormat: z.enum(['qr', 'code128', 'none']),
     codeKind: z.enum(PASS_CODE_KINDS).nullable().optional(),
+    sealedPin: z
+      .string()
+      .refine(isSealedPin, 'Send the PIN sealed by the phone, never as it is.')
+      .nullable()
+      .optional(),
     expiresOn: realDate.nullable(),
     notes: optionalText(PASS_LIMITS.notes),
     archived: z.boolean(),
@@ -118,6 +124,7 @@ export const passBodySchema = z
       issue('code', 'A barcode or QR code needs the code it holds.');
     if (b.codeKind && b.codeFormat === 'none')
       issue('codeKind', 'Say how an older app draws it: codeFormat qr or code128.');
+    if (b.sealedPin && b.kind !== 'gift_card') issue('sealedPin', 'Only a gift card has a PIN.');
     if (b.codeFormat === 'code128' && b.code !== null && !CODE128.test(b.code))
       issue('code', 'A Code 128 barcode holds only plain letters, digits and symbols.');
   });
@@ -127,7 +134,7 @@ export function registerPassRoutes<E extends AppEnv>(hono: Hono<E>): void {
 
   app.get('/v1/passes', async (c) => {
     const passes = await selectAll(c.env.DB, passesTable, '', [], 'created_at DESC, id');
-    return c.json({ passes });
+    return c.json({ passes, keepsPins: true });
   });
 
   app.put('/v1/passes/:id', async (c) => {
@@ -147,6 +154,13 @@ export function registerPassRoutes<E extends AppEnv>(hono: Hono<E>): void {
       id,
       ...b,
       codeKind: b.codeKind ?? null,
+      // An app that doesn't know the field leaves it out, and must not lose the PIN by that.
+      sealedPin:
+        b.kind !== 'gift_card'
+          ? null
+          : b.sealedPin === undefined
+            ? (before?.sealedPin ?? null)
+            : b.sealedPin,
       createdAt: before?.createdAt ?? now,
       updatedAt: now,
     };
