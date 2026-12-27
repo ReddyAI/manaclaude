@@ -198,7 +198,8 @@ async function call<T>(method: string, path: string, body: unknown, opts: ApiOpt
     setBackendStatus({ needsCode: false, error: null });
   if (!res.ok && !opts.acceptStatus?.includes(res.status)) {
     const err = (parsed ?? {}) as { error?: string; message?: string; trouble?: AiTrouble };
-    if (scoped && err.error === 'code_needed')
+    // Said once: the page where you type it takes the strip away, and a later request leaves it.
+    if (scoped && err.error === 'code_needed' && !getBackendStatus().needsCode)
       setBackendStatus({ needsCode: true, error: CODE_NEEDED });
     if (scoped && res.status === 401 && cfg.deviceToken) {
       if (err.error === 'signed_out') {

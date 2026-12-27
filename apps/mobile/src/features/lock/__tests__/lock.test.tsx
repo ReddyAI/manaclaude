@@ -226,7 +226,11 @@ describe('a locked app', () => {
     await press('pin-back');
     await type('123');
     expect(screen.getByLabelText('3 of 4 digits typed')).toBeTruthy();
+    let done!: (scrambled: string) => void;
+    phone.scramble.mockImplementationOnce(() => new Promise((resolve) => (done = resolve)));
     await press('pin-4');
+    expect(screen.getByTestId('lock-note')).toHaveTextContent('Checking');
+    await act(async () => done('salt:600k:4321'));
     await waitFor(() => expect(screen.queryByTestId('lock')).toBeNull());
   });
 

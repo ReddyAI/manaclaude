@@ -87,7 +87,8 @@ function LockScreen() {
   const [note, setNote] = useState<string | null>(null);
   const [left, setLeft] = useState(waitLeft);
   const [forgot, setForgot] = useState(false);
-  const checking = useRef(false);
+  const [checking, setChecking] = useState(false);
+  const busy = useRef(false);
   const shift = useSharedValue(0);
   const shake = useAnimatedStyle(() => ({ transform: [{ translateX: shift.get() }] }));
   const { theme } = useUnistyles();
@@ -135,10 +136,12 @@ function LockScreen() {
   }, [waits]);
 
   const check = async (pin: string) => {
-    checking.current = true;
+    busy.current = true;
+    setChecking(true);
     const right = await tryPin(pin);
-    checking.current = false;
+    busy.current = false;
     if (right) return;
+    setChecking(false);
     haptic('reject');
     const far = theme.space.md;
     const step = { duration: theme.motion.fast / 2 };
@@ -155,7 +158,7 @@ function LockScreen() {
     setLeft(waitLeft());
   };
   const type = (digit: string) => {
-    if (checking.current || typed.length >= digits) return;
+    if (busy.current || typed.length >= digits) return;
     const next = typed + digit;
     setTyped(next);
     setNote(null);
@@ -182,10 +185,17 @@ function LockScreen() {
           <PinDots typed={typed.length} of={digits} />
         </Animated.View>
         <View style={styles.note} accessibilityLiveRegion="polite">
-          <Text variant="label" tone="danger" align="center" testID="lock-note">
-            {waits
-              ? `Too many wrong PINs. Try again in ${clock(left)}.${finger ? ' Your finger still opens it.' : ''}`
-              : note}
+          <Text
+            variant="label"
+            tone={checking ? 'muted' : 'danger'}
+            align="center"
+            testID="lock-note"
+          >
+            {checking
+              ? 'Checking'
+              : waits
+                ? `Too many wrong PINs. Try again in ${clock(left)}.${finger ? ' Your finger still opens it.' : ''}`
+                : note}
           </Text>
         </View>
       </VStack>
