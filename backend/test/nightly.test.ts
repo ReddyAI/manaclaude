@@ -641,7 +641,8 @@ describe('bounded scheduled latest FX', () => {
         rates: { INR: 80, EUR: 0.9 },
       });
     }) as typeof fetch;
-    expect(await fetchScheduledLatest(testEnv, 'frankfurter_ecb', f)).toBe(2);
+    await addAccount({ type: 'savings', currency: 'AED' });
+    expect(await fetchScheduledLatest(testEnv, 'frankfurter_ecb', f)).toBe(1);
     expect(await db.prepare("SELECT rate FROM fx_rates WHERE quote='INR'").first('rate')).toBe(80);
     expect(
       await db.prepare("SELECT count(*) AS n FROM fx_rates WHERE quote='AED'").first('n'),

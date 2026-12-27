@@ -207,7 +207,11 @@ export const PLACES: readonly Place[] = [
     ['look', 'dark mode', 'theme', 'colours', 'colors'],
     'look, colours, light or dark, vibrations',
   ),
-  setting('display', ['currency'], 'currency shown, and what Home shows'),
+  setting(
+    'display',
+    ['currency', 'exchange rates', 'exchange rate', 'rates'],
+    'currency shown, the exchange rate used, and what Home shows',
+  ),
   setting('budgets', ['budget settings'], 'flex groups, rollover, retirement'),
   setting('money', ['money rules'], 'what stays out of spending'),
   setting(
@@ -215,7 +219,6 @@ export const PLACES: readonly Place[] = [
     ['review settings'],
     'whether new transactions wait to be looked at: only unclear ones, all or none',
   ),
-  setting('rates', ['rates'], 'the exchange rate used'),
   setting(
     'lock',
     ['app lock'],

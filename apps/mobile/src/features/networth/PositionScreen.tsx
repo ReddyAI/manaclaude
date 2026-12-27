@@ -153,7 +153,7 @@ function PositionPage({
       </Hero>
       {shown.unconverted ? (
         <Text variant="caption" tone="muted" testID="position-no-rate">
-          {`Shown in ${h.currency}: there is no ${h.currency} to ${reportCurrency} exchange rate yet. Refresh rates in Settings, Exchange rates.`}
+          {`Shown in ${h.currency}: there is no ${h.currency} to ${reportCurrency} exchange rate yet. Refresh rates in Settings, Display.`}
         </Text>
       ) : null}
 

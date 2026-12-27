@@ -54,6 +54,13 @@ export const SETTINGS = settings({
     help: "USD, INR, both, or each account's own",
     also: ['money', 'convert'],
   },
+  rate: {
+    page: 'display',
+    name: 'Exchange rate',
+    help: 'What a dollar is in rupees now, and Refresh',
+    also: ['fx', 'convert', 'update'],
+    under: 'currency',
+  },
   homeLayout: {
     page: 'display',
     name: 'Layout of Home',
@@ -147,24 +154,6 @@ export const SETTINGS = settings({
     name: 'What the app filed by itself',
     help: 'It counts like everything else. Look it through any time.',
     also: ['automatic', 'categorized', 'reviewed'],
-  },
-  rate: {
-    page: 'rates',
-    name: 'Exchange rate',
-    help: 'The USD to INR rate the backend has, and Refresh',
-    also: ['fx', 'convert', 'update'],
-  },
-  rateDays: {
-    page: 'rates',
-    name: 'How far back day rates go',
-    also: ['history', 'past', 'old'],
-    under: 'rate',
-  },
-  rateNights: {
-    page: 'rates',
-    name: 'Past rates checked each night',
-    help: 'Your backend fetches past day rates from the European Central Bank in small steps each night, back to your oldest transaction.',
-    under: 'rateDays',
   },
   exportTransactions: {
     page: 'export',

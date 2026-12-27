@@ -28,7 +28,6 @@ import { AssistantsSection } from './sections/AssistantsSection';
 import { BackendSection } from './sections/BackendSection';
 import { BudgetsSection } from './sections/BudgetsSection';
 import { DisplaySection } from './sections/DisplaySection';
-import { ExchangeRatesSection } from './sections/ExchangeRatesSection';
 import { ExportSection } from './sections/ExportSection';
 import { HistoryRows } from './sections/HistorySection';
 import { HomeGoalsSection } from './sections/HomeGoalsSection';
@@ -52,7 +51,6 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
   budgets: () => <BudgetsSection />,
   money: () => <MoneyPoliciesSection />,
   review: () => <ReviewSection />,
-  rates: () => <ExchangeRatesSection />,
   export: () => <ExportSection />,
   lock: () => (
     <Private>
@@ -166,7 +164,7 @@ function SettingsList({
       testID={`settings-${page}`}
     />
   );
-  const display = row('display', 'Currency, and what Home shows', 'monitor', 'c1');
+  const display = row('display', 'Currency and its rate, and what Home shows', 'monitor', 'c1');
   return (
     <>
       {/* On a phone the look is set right above this list. */}
@@ -184,7 +182,6 @@ function SettingsList({
         {row('budgets', 'Flex groups, rollover, retirement', 'chart-pie', 'c4')}
         {row('money', 'What stays out of spending', 'scale', 'c5')}
         {row('review', ASK_ABOUT_TITLE[settings.askAbout ?? 'unclear'], 'circle-check', 'c10')}
-        {row('rates', 'The rate used, and how far back', 'arrow-left-right', 'c7')}
       </Section>
       <Section title="Your data">
         <OrganizeRows />

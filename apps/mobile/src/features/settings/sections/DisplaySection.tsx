@@ -6,6 +6,7 @@ import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { MODE_HELP } from '../../currency/CurrencyChip';
 import { useMoneyDisplay } from '../../currency/useMoneyDisplay';
 import { SettingSpot } from '../find/SettingSpot';
+import { RateRow } from './RateRow';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 /** Display currency and dashboard layout (session A owns this section). */
@@ -35,6 +36,7 @@ export function DisplaySection() {
               testID={`display-currency-${mode}`}
             />
           ))}
+          <RateRow />
         </SettingsGroup>
       </SettingSpot>
       <SettingsGroup title="Layout">

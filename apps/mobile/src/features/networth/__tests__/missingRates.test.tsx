@@ -89,10 +89,10 @@ describe('accounts with no exchange rate', () => {
 
   it('are named in plain words', () => {
     expect(noRateText([chfWallet], 'USD')).toBe(
-      'Leaves out "Zurich wallet": there is no CHF to USD exchange rate yet, so it adds nothing. Refresh rates in Settings, Exchange rates.',
+      'Leaves out "Zurich wallet": there is no CHF to USD exchange rate yet, so it adds nothing. Refresh rates in Settings, Display.',
     );
     expect(noRateText([chfWallet, gbpIsa], 'USD')).toBe(
-      'Leaves out 2 accounts with no exchange rate to USD: "Zurich wallet" (CHF), "London ISA" (GBP). Refresh rates in Settings, Exchange rates.',
+      'Leaves out 2 accounts with no exchange rate to USD: "Zurich wallet" (CHF), "London ISA" (GBP). Refresh rates in Settings, Display.',
     );
     expect(noRateText([], 'USD')).toBeNull();
     expect(homeLeftOutText([], [chfWallet], 'USD')).toBe(

@@ -1,6 +1,6 @@
 import { formatShortDate, type WorkerStatusResponse } from '@manaclaude/shared';
 import Constants from 'expo-constants';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform } from 'react-native';
 import { Button } from '../../design/components/Button';
 import { Banner } from '../../design/components/Decor';
@@ -11,8 +11,11 @@ import { Text } from '../../design/components/Text';
 import { NeedsBackend } from '../backend/NeedsBackend';
 import { api, errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
+import { useBackendStatus } from '../../data/backend/status';
 import { useFinance } from '../../data/store';
 import { openOutside } from '../../navigation/outside';
+import { missingRatesText, rateRanges } from '../currency/rateRanges';
+import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { ScrollingSection } from './ScrollingSection';
 import { connectionsLine, nightlyLine, ratesLine, type StatusLine } from './statusText';
 import { BUILD_COMMIT, checkUpdates, shortSha, type Unknown, type UpdateCheck } from './updates';
@@ -94,6 +97,14 @@ export function StatusScreen() {
       live = false;
     };
   }, [ready, request]);
+
+  const { mode, primaryCurrency, secondaryCurrency, reportCurrency } = useMoneyDisplay();
+  const loaded = useBackendStatus().mode === 'live';
+  const missing = useMemo(() => {
+    if (!loaded) return null;
+    const reports = mode === 'BOTH' ? [primaryCurrency, secondaryCurrency] : [reportCurrency];
+    return missingRatesText(rateRanges(data, reports));
+  }, [loaded, mode, primaryCurrency, secondaryCurrency, reportCurrency, data]);
 
   const current = result?.request === request ? result : null;
   const status = current?.status;
@@ -210,6 +221,9 @@ export function StatusScreen() {
             <VStack gap="sm">
               <Line line={nightlyLine(status)} testID="status-nightly" />
               <Line line={ratesLine(status)} testID="status-rates" />
+              {missing ? (
+                <Line line={{ text: missing, tone: 'pending' }} testID="status-rates-missing" />
+              ) : null}
               <Line
                 line={connectionsLine(data.connections, Date.parse(status.now))}
                 testID="status-connections"

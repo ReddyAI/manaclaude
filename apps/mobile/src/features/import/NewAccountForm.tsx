@@ -9,6 +9,7 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { CurrencyChips } from '../currency/CurrencyChips';
 import { useSettings } from '../../data/settingsStore';
 import { Button } from '../../design/components/Button';
 import { Chip, TextField } from '../../design/components/Controls';
@@ -196,13 +197,11 @@ export function NewAccountProblem({ form }: { form: ReturnType<typeof useNewAcco
  * fields with their buttons under them.
  */
 export function NewAccountForm({
-  currencies,
   busy,
   onCreate,
   onCancel,
   ...options
 }: NewAccountOptions & {
-  currencies: readonly CurrencyCode[];
   busy: boolean;
   onCreate: (details: ManualAccountDetails) => void;
   onCancel: () => void;
@@ -210,7 +209,7 @@ export function NewAccountForm({
   const form = useNewAccountForm(options);
   return (
     <VStack gap="md">
-      <NewAccountFields form={form} currencies={currencies} />
+      <NewAccountFields form={form} />
       <NewAccountProblem form={form} />
       <HStack gap="sm">
         <Button
@@ -235,13 +234,7 @@ export function NewAccountForm({
  * saved as unknown, not as zero, and no balance is ever worked out from the
  * rows of a file.
  */
-export function NewAccountFields({
-  form,
-  currencies,
-}: {
-  form: ReturnType<typeof useNewAccountForm>;
-  currencies: readonly CurrencyCode[];
-}) {
+export function NewAccountFields({ form }: { form: ReturnType<typeof useNewAccountForm> }) {
   const { draft, set, types, fixedCurrency, liability, valued, amountLabel } = form;
   const { name, type, subtype, currency, known, balance, balanceDate } = draft;
   const { inNetWorth, hasOpening, opening, openingDate } = draft;
@@ -295,17 +288,11 @@ export function NewAccountFields({
         }
       >
         {fixedCurrency ? null : (
-          <ChipSet>
-            {currencies.map((c) => (
-              <Chip
-                key={c}
-                label={c}
-                selected={currency === c}
-                onPress={() => set({ currency: c })}
-                testID={`new-account-currency-${c}`}
-              />
-            ))}
-          </ChipSet>
+          <CurrencyChips
+            value={currency}
+            onChange={(next) => set({ currency: next })}
+            testID="new-account-currency"
+          />
         )}
       </FormGroup>
       <FormGroup

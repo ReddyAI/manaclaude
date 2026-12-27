@@ -52,7 +52,7 @@ describe('Settings', () => {
 
   it('opens each page from the list', async () => {
     await render(<SettingsScreen />);
-    for (const page of ['display', 'budgets', 'money', 'review', 'rates', 'backend', 'ai']) {
+    for (const page of ['display', 'budgets', 'money', 'review', 'backend', 'ai']) {
       await fireEvent.press(screen.getByTestId(`settings-${page}`));
       expect(goTo).toHaveBeenLastCalledWith(`/settings/${page}`);
     }

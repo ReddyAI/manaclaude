@@ -50,7 +50,7 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `missing-rates.spec.ts`: the lines from blocks L, M, O and R that name what a total leaves out.
 - `actions.spec.ts`: adding an account by hand, Look for transfers now, Run AI jobs now, the File layouts tab.
 - `history.spec.ts`: History sources and bank reviews on the real Worker: keep both and skip, a cutoff that would split saved history refused and a fitting one saved with a month for the bank, then a Monefy file read under it, with the rows the bank owns left out. Everything read back from the Worker.
-- `rates.spec.ts`: Settings, Exchange rates gives each currency's range of day rates, says when the oldest INR transaction is older than the oldest INR rate, and names CHF as having no rate (block V).
+- `rates.spec.ts`: the exchange rate and its Refresh are in Settings, Display, also at the old address of the page for rates, and Status says how far back INR rates go and that CHF has none (block V).
 - `handmade.spec.ts`: a subscription added by hand and deleted, and a tag made from a transaction and saved on it.
 - `transactions.spec.ts`: the transactions of a search get a category together and go out as a spreadsheet, and a purchase is split by hand and put back.
 - `sharing.spec.ts`: a purchase shared with someone new, the next one at that shop divided by the app itself, what the person owes, then all of it taken back.

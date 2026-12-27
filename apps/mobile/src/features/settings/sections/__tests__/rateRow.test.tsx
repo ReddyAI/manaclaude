@@ -3,7 +3,7 @@ import { setBackendConfigForTests } from '../../../../data/backend/config';
 import { fakeBackend, json } from '../../../../data/backend/__tests__/helpers';
 import { scheduleRefresh } from '../../../../data/backend/sync';
 import { refreshFailed, refreshText, usdInrStore } from '../../../currency/fxApi';
-import { ExchangeRatesSection } from '../ExchangeRatesSection';
+import { RateRow } from '../RateRow';
 
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
@@ -43,56 +43,52 @@ beforeEach(() => {
 });
 afterEach(() => backend?.restore());
 
-describe('exchange rates in Settings', () => {
+describe('the exchange rate in Settings, Display', () => {
   it('shows the rate the backend has, when and by whom it was published', async () => {
     worker({ openExchangeRates: 0, frankfurter: 30 });
-    await render(<ExchangeRatesSection />);
-    await waitFor(() => expect(screen.getByText('1 USD = 88.1200 INR')).toBeTruthy());
+    await render(<RateRow />);
+    await waitFor(() => expect(screen.getByText('1 USD = ₹88.12')).toBeTruthy());
     expect(backend.sent(LATEST)[0]!.path).toBe('/v1/fx/latest');
-    expect(
-      screen.getByText(
-        'Published 2026-11-13 14:00 UTC by European Central Bank (through Frankfurter). The backend fetches new rates every hour.',
-      ),
-    ).toBeTruthy();
+    expect(screen.getByTestId('rate-note')).toHaveTextContent(/^Published Nov 13/);
   });
 
   it('refreshes now, says what came back, and loads the new rate and the data', async () => {
     worker({ openExchangeRates: 0, frankfurter: 30 });
-    await render(<ExchangeRatesSection />);
-    await waitFor(() => expect(screen.getByText('1 USD = 88.1200 INR')).toBeTruthy());
+    await render(<RateRow />);
+    await waitFor(() => expect(screen.getByText('1 USD = ₹88.12')).toBeTruthy());
     await fireEvent.press(screen.getByTestId('fx-refresh'));
-    await waitFor(() => expect(screen.getByText('1 USD = 88.4000 INR')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('1 USD = ₹88.40')).toBeTruthy());
     expect(backend.sent('POST /v1/fx/refresh')).toHaveLength(1);
-    expect(screen.getByTestId('fx-refresh-result').props.children).toBe(
-      'The European Central Bank gave 30 rates. Open Exchange Rates gave none: either its key is not set on the backend or it could not be reached; the backend does not say which.',
-    );
+    // The new rate says it; there is nothing to add in words.
+    expect(screen.getByTestId('rate-note')).toHaveTextContent(/^Published/);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('says plainly when nothing came back, and loads nothing again', async () => {
     worker({ openExchangeRates: 0, frankfurter: 0 });
-    await render(<ExchangeRatesSection />);
+    await render(<RateRow />);
     await fireEvent.press(screen.getByTestId('fx-refresh'));
-    await waitFor(() => expect(screen.getByTestId('fx-refresh-result')).toBeTruthy());
-    expect(screen.getByTestId('fx-refresh-result').props.children).toMatch(
-      /^No rates came back from either source/,
+    await waitFor(() =>
+      expect(screen.getByTestId('rate-note')).toHaveTextContent(
+        /^No rates came back from either source/,
+      ),
     );
     expect(reload).not.toHaveBeenCalled();
   });
 
   it('shows the backend’s error', async () => {
     worker('down');
-    await render(<ExchangeRatesSection />);
+    await render(<RateRow />);
     await fireEvent.press(screen.getByTestId('fx-refresh'));
-    await waitFor(() => expect(screen.getByTestId('fx-refresh-result')).toBeTruthy());
-    expect(screen.getByText('Something went wrong on the server.')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByText('Something went wrong on the server.')).toBeTruthy(),
+    );
   });
 
   it('needs the backend, and sends nothing without one', async () => {
     worker({ openExchangeRates: 1, frankfurter: 1 });
     setBackendConfigForTests({ url: '', token: '' });
-    await render(<ExchangeRatesSection />);
-    expect(screen.getByTestId('rates-no-backend')).toBeTruthy();
+    await render(<RateRow />);
     expect(screen.queryByTestId('fx-refresh')).toBeNull();
     expect(backend.calls).toHaveLength(0);
   });

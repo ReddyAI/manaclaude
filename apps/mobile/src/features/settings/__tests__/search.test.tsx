@@ -57,6 +57,7 @@ describe('what the search finds', () => {
     expect(names('AI Bot')).toEqual(expect.arrayContaining(['Connect an assistant', 'AI']));
     expect(names('dollar')).toContain('Display currency');
     expect(names('rupees')).toContain('Display currency');
+    expect(names('exchange rates')).toContain('Exchange rate');
     expect(names('dark mode')).toContain('Light or dark');
     expect(names('passcode')).toEqual(expect.arrayContaining(['Lock Passbook', 'Fingerprint']));
     expect(names('backup')).toContain('Everything in one file');
@@ -255,9 +256,7 @@ describe('every setting is in the index', () => {
   });
 
   it('and everything in the index is on a page', () => {
-    // The night's list of past rates needs the real backend's data.
-    const missing = SETTING_IDS.filter((id) => !seen.has(id) && id !== 'rateNights');
-    expect(missing).toEqual([]);
+    expect(SETTING_IDS.filter((id) => !seen.has(id))).toEqual([]);
     for (const id of SETTING_IDS) expect(settingOf(id).name).not.toBe('');
   });
 });

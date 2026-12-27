@@ -19,7 +19,6 @@ import {
 } from '../import/NewAccountForm';
 import { newCreationKey } from '../import/pendingAccount';
 import { createAccountByHand } from './actions';
-import { currencyChoices } from './cashAccount';
 import {
   BY_HAND_TYPES,
   byHandOutcome,
@@ -227,7 +226,7 @@ export function ManualAccountSheet({
               "For a house, a car, a loan, an NRE or NRO account, or anything else no connector reaches. You update its balance or value yourself from the account's page."
             }
           </Text>
-          <NewAccountFields form={form} currencies={currencyChoices(accounts)} />
+          <NewAccountFields form={form} />
         </VStack>
       )}
     </BottomSheet>

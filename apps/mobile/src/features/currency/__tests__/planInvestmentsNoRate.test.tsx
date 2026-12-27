@@ -78,7 +78,7 @@ beforeEach(async () => {
 describe('wording', () => {
   it('names holdings, savings and one bill in plain words', () => {
     expect(skippedItemsText([{ name: 'VTI', currency: 'CHF' }], 'USD', 'holdings')).toBe(
-      'Leaves out "VTI" (CHF): there is no CHF to USD exchange rate yet. Refresh rates in Settings, Exchange rates.',
+      'Leaves out "VTI" (CHF): there is no CHF to USD exchange rate yet. Refresh rates in Settings, Display.',
     );
     expect(
       skippedItemsText(

@@ -2,8 +2,8 @@ import type { CurrencyCode } from '@manaclaude/shared';
 import { useRef, useState } from 'react';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
-import { Chip, TextField } from '../../design/components/Controls';
-import { ChipSet, Form, FormGroup, SwitchRow } from '../../design/components/Form';
+import { TextField } from '../../design/components/Controls';
+import { Form, FormGroup, SwitchRow } from '../../design/components/Form';
 import { FieldsToFix, SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
@@ -14,11 +14,11 @@ import { canSaveToBackend } from '../../data/backend/sync';
 import { useSettings } from '../../data/settingsStore';
 import { useFinanceSelector } from '../../data/store';
 import { newRetryKey } from '../../data/backend/retryKey';
+import { CurrencyChips } from '../currency/CurrencyChips';
 import { createCashAccount } from './actions';
 import {
   CASH_NAME_MAX,
   checkCashAccount,
-  currencyChoices,
   defaultCashFor,
   type CashAccountDraft,
 } from './cashAccount';
@@ -153,17 +153,11 @@ export function CashAccountSheet({ visible, onClose }: { visible: boolean; onClo
             testID="cash-account-name"
           />
           <FormGroup label="Currency">
-            <ChipSet>
-              {currencyChoices(accounts).map((c) => (
-                <Chip
-                  key={c}
-                  label={c}
-                  selected={draft.currency === c}
-                  onPress={() => set({ currency: c })}
-                  testID={`cash-account-currency-${c}`}
-                />
-              ))}
-            </ChipSet>
+            <CurrencyChips
+              value={draft.currency}
+              onChange={(currency) => set({ currency })}
+              testID="cash-account-currency"
+            />
           </FormGroup>
           <TextField
             label={`Cash on hand now (${draft.currency})`}

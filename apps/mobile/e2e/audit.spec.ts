@@ -132,7 +132,6 @@ const SCREENS: [name: string, route: (ids: Ids) => string, testId: string][] = [
   ['settings-budgets', () => '/settings/budgets', 'screen-settings-budgets'],
   ['settings-money', () => '/settings/money', 'screen-settings-money'],
   ['settings-review', () => '/settings/review', 'screen-settings-review'],
-  ['settings-rates', () => '/settings/rates', 'screen-settings-rates'],
   ['settings-export', () => '/settings/export', 'screen-settings-export'],
   ['settings-ai', () => '/settings/ai', 'screen-settings-ai'],
   ['settings-backend', () => '/settings/backend', 'screen-settings-backend'],

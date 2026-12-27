@@ -29,9 +29,9 @@ function useChoices(field: ListField, selected: readonly string[]) {
         .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
         .map((c) => ({ value: c.id, label: c.archived ? `${c.name} (archived)` : c.name }));
     else
-      options = [...new Set([...BASE_CURRENCIES, ...data.accounts.map((a) => a.currency)])]
-        .sort()
-        .map((c) => ({ value: c, label: c }));
+      options = [
+        ...new Set([...BASE_CURRENCIES, ...data.accounts.map((a) => a.currency).sort()]),
+      ].map((c) => ({ value: c, label: c }));
     // An id the rule holds that is not in the data on this device still shows, so it can be removed.
     for (const v of selected)
       if (!options.some((o) => o.value === v))

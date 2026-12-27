@@ -238,7 +238,6 @@ export function ImportScreen() {
               options={options}
               preview={preview}
               accounts={data.accounts}
-              currencies={currencies}
               manualAccounts={state.manualAccounts}
               creating={busy === 'account'}
               pendingAccount={state.pendingAccount}

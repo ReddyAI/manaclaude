@@ -20,10 +20,22 @@ export { backfillMissingHistory, FRANKFURTER_URL } from './backfill';
 
 type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
-/** Currencies to store: the defaults plus every account currency. */
+/**
+ * Currencies to store: the default plus that of every account and entry. The
+ * entries' ones are looked up one by one in their index, never by reading it all.
+ */
 export async function quoteCurrencies(db: D1Database): Promise<CurrencyCode[]> {
   const res = await db
-    .prepare('SELECT DISTINCT currency FROM accounts')
+    .prepare(
+      `WITH RECURSIVE entries(currency) AS (
+         SELECT min(currency) FROM transactions
+         UNION ALL
+         SELECT (SELECT min(t.currency) FROM transactions t WHERE t.currency > entries.currency)
+         FROM entries WHERE entries.currency IS NOT NULL
+       )
+       SELECT currency FROM entries WHERE currency IS NOT NULL
+       UNION SELECT currency FROM accounts`,
+    )
     .all<{ currency: string }>();
   return [...new Set([...DEFAULT_FX_QUOTES, ...res.results.map((r) => r.currency)])].filter(
     (c) => c !== 'USD',

@@ -7,11 +7,10 @@ import {
   type LocalDate,
   type Transaction,
 } from '@manaclaude/shared';
-import { currencyNoRateText } from './missingRates';
 
 /**
  * How far back the Worker's day rates go for each currency the app uses
- * (Settings, Exchange rates). Read from the dataset's fxRates; no route.
+ * (Status and updates). Read from the dataset's fxRates; no route.
  *
  * A report converts a transaction with the rate on its day, or the nearest
  * one the Worker has: before the oldest rate, that oldest rate is used
@@ -23,18 +22,12 @@ export interface RateRange {
   /** Oldest and newest day with a rate between this currency and another; null when none. */
   from: LocalDate | null;
   to: LocalDate | null;
-  /** Days with at least one rate. */
-  days: number;
-  /** The other currencies those rates are against. */
-  against: CurrencyCode[];
   /** The oldest transaction in this currency, when a report needs it converted. */
   oldestTransaction: LocalDate | null;
   /** True when that transaction is older than the oldest rate. */
   olderThanRates: boolean;
   /** No rate converts it to the report currency (the case blocks L, M, O and R name). */
   noRate: boolean;
-  /** True when it is the only currency reports use, so it needs no rate. */
-  isReportCurrency: boolean;
 }
 
 export function rateRanges(
@@ -61,21 +54,15 @@ export function rateRanges(
     const dates = own.map((r) => r.date).sort();
     const from = dates[0] ?? null;
     const to = dates[dates.length - 1] ?? null;
-    const against = [
-      ...new Set(own.map((r) => (r.base === currency ? r.quote : r.base))),
-    ].sort() as CurrencyCode[];
     const needsRate = reportCurrencies.some((r) => r !== currency);
     const first = needsRate ? (oldest.get(currency) ?? null) : null;
     return {
       currency,
       from,
       to,
-      days: new Set(dates).size,
-      against,
       oldestTransaction: first,
       olderThanRates: first !== null && from !== null && first < from,
       noRate: main !== undefined && findRate(data.fxRates, currency, main) === null,
-      isReportCurrency: !needsRate,
     };
   });
 }
@@ -85,23 +72,23 @@ export function dateWithYear(date: LocalDate): string {
   return formatShortDate(date, '0000-01-01');
 }
 
-/** One line per currency, in plain words. */
-export function rateRangeText(r: RateRange, reportCurrency: CurrencyCode): string {
-  if (r.noRate) return currencyNoRateText(r.currency, reportCurrency);
-  if (r.from === null || r.to === null) {
-    return r.isReportCurrency
-      ? `${r.currency}: reports are in ${r.currency}, so it needs no rate.`
-      : `${r.currency}: no day rates stored.`;
-  }
-  const span =
-    r.from === r.to
-      ? `a rate for ${dateWithYear(r.from)} only`
-      : `day rates from ${dateWithYear(r.from)} to ${dateWithYear(r.to)} (${r.days} ${r.days === 1 ? 'day' : 'days'})`;
-  return `${r.currency}: ${span}, against ${r.against.join(', ')}.`;
-}
-
-/** Said when the oldest transaction is older than the oldest rate; null otherwise. */
-export function olderThanRatesText(r: RateRange): string | null {
-  if (!r.olderThanRates || r.oldestTransaction === null || r.from === null) return null;
-  return `Your oldest ${r.currency} transaction is from ${dateWithYear(r.oldestTransaction)}, before the oldest ${r.currency} rate, so reports before ${dateWithYear(r.from)} use the ${dateWithYear(r.from)} rate.`;
+/**
+ * One line about past rates that are missing for money there really is, with
+ * how far back the rates go; null when nothing is missing. Status says it.
+ */
+export function missingRatesText(ranges: readonly RateRange[]): string | null {
+  const none = ranges.filter((r) => r.noRate).map((r) => r.currency);
+  const late = ranges
+    .filter((r) => !r.noRate && r.olderThanRates && r.from !== null)
+    .map(
+      (r) =>
+        `${r.currency} rates go back to ${dateWithYear(r.from!)}, and your oldest ${r.currency} entry is from ${dateWithYear(r.oldestTransaction!)}`,
+    );
+  const parts = [
+    late.length > 0 ? `${late.join('. ')}. Older entries use the oldest rate.` : null,
+    none.length > 0
+      ? `There is no rate for ${none.join(' and ')}, so totals leave that money out.`
+      : null,
+  ];
+  return parts.filter(Boolean).join(' ') || null;
 }

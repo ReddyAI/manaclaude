@@ -9,6 +9,7 @@ import {
   fetchOpenExchangeRates,
   latestRate,
   loadRates,
+  quoteCurrencies,
 } from '../src/fx/service';
 import {
   createScheduledController,
@@ -16,8 +17,9 @@ import {
   waitOnExecutionContext,
 } from 'cloudflare:test';
 import { createWorker } from '../src/worker';
-import { addAccount, freshDb, testEnv } from './helpers';
+import { addAccount, addTxn, freshDb, testEnv } from './helpers';
 import { client } from './worker';
+import { nextQuote } from '../src/fx/backfill';
 import { fetchScheduledLatest } from '../src/fx/latest';
 
 /** A fetch that serves the saved provider responses and records the URLs. */
@@ -113,6 +115,7 @@ describe('FX rates', () => {
   });
 
   it('stores daily ECB rates from Frankfurter and backfills history', async () => {
+    await addAccount({ type: 'savings', currency: 'EUR' });
     const { f, urls } = fakeFetch();
     await fetchFrankfurterLatest(testEnv, f);
     expect(urls[0]).toMatch(/^https:\/\/api\.frankfurter\.dev\/v1\/latest\?base=USD&symbols=/);
@@ -143,6 +146,7 @@ describe('FX rates', () => {
   });
 
   it('conversion policy: balances use the latest rate, reports the day rate, linked transfers their own rate', async () => {
+    await addAccount({ type: 'savings', currency: 'EUR' });
     const { f } = fakeFetch();
     await backfillFrankfurter(testEnv, '2026-10-13', '2026-10-17', f);
     await fetchOpenExchangeRates({ ...testEnv, OXR_APP_ID: 'x' }, f);
@@ -205,8 +209,23 @@ describe('FX rates', () => {
   });
 });
 
+it('keeps rates for rupees, and for every currency an account or an entry is in', async () => {
+  expect(await quoteCurrencies(testEnv.DB)).toEqual(['INR']);
+  const checking = await addAccount({ type: 'checking' });
+  expect(await quoteCurrencies(testEnv.DB)).toEqual(['INR']);
+  await addAccount({ type: 'cash', currency: 'CHF' });
+  await addTxn(checking, { amount: -500, date: '2026-10-01', currency: 'EUR' });
+  await addTxn(checking, { amount: -700, date: '2026-10-02', currency: 'THB' });
+  expect((await quoteCurrencies(testEnv.DB)).sort()).toEqual(['CHF', 'EUR', 'INR', 'THB']);
+  // The one the nightly history takes next follows the same accounts and entries.
+  expect(await nextQuote(testEnv.DB, 'EUR')).toBe('INR');
+  expect(await nextQuote(testEnv.DB, 'INR')).toBe('THB');
+});
+
 it('distinguishes missing keys, unchanged rates and partial failure without exposing provider errors', async () => {
   const request = '/v1/fx/refresh';
+  for (const currency of ['EUR', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD', 'SGD'])
+    await addAccount({ type: 'savings', currency });
   const caller = client({ fetch: fakeFetch().f }, { ...testEnv, OXR_APP_ID: undefined });
   const first = await caller.api('POST', request);
   expect(first).toMatchObject({

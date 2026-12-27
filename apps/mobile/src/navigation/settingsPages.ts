@@ -9,7 +9,6 @@ export const SETTINGS_PAGES = {
   budgets: 'Budgets and planning',
   money: 'How money counts',
   review: 'What to ask me about',
-  rates: 'Exchange rates',
   export: 'Export your data',
   lock: 'Lock',
   ai: 'AI',

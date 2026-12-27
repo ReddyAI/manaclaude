@@ -49,6 +49,10 @@ async function chooseInr() {
     )
     .run();
 }
+/** Accounts in these currencies, so that their rates are wanted as well. */
+async function hold(...currencies: string[]) {
+  for (const currency of currencies) await addAccount({ type: 'savings', currency });
+}
 async function checkpoint(quote = 'INR') {
   return db.prepare('SELECT * FROM fx_backfill_progress WHERE quote = ?').bind(quote).first();
 }
@@ -209,6 +213,8 @@ describe('bounded historical FX', () => {
             .then((r) => r.results),
         ),
       );
+    const others = ['EUR', 'GBP', 'CAD', 'AUD', 'SGD', 'AED', 'JPY', 'CHF'];
+    await hold(...others);
     const before = await financial();
     let runs = 0;
     let maxQueries = 0;
@@ -225,7 +231,7 @@ describe('bounded historical FX', () => {
         .prepare('SELECT count(*) AS n FROM fx_backfill_progress WHERE next_date = ?')
         .bind(addDays(through, 1))
         .first<number>('n');
-      if (complete === DEFAULT_FX_QUOTES.length) break;
+      if (complete === 1 + others.length) break;
     }
     expect(runs).toBeLessThan(300);
     expect(await financial()).toEqual(before);
@@ -269,6 +275,7 @@ describe('bounded historical FX', () => {
 
   it('counts checkpoint, lease and lost-response cleanup queries in the worst case', async () => {
     await seed();
+    await hold('AED');
     await db.prepare("UPDATE fx_backfill_scheduler SET last_quote = 'ZZZ'").run();
     const meter = meterDb(interruptBatch('after'));
     await expect(
@@ -453,6 +460,7 @@ describe('bounded historical FX', () => {
 
   it('rotates failed/unsupported currencies, and bounds wraparound discovery', async () => {
     await seed();
+    await hold('AED', 'AUD');
     await db.prepare("UPDATE fx_backfill_scheduler SET last_quote = 'ZZZ'").run();
     const meter = meterDb(db);
     await expect(
