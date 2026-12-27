@@ -99,7 +99,7 @@ test('retirement: one way in, and the search in Settings leads there', async ({ 
   expect(goals.y).toBeLessThan(age.y);
   await picture(page, 'planning-goals-first');
 
-  await open(page, '/settings/budgets', 'screen-settings');
+  await open(page, '/settings/budgets', 'screen-settings-budgets');
   await expect(page.getByTestId('setting-flex')).toBeVisible();
   await expect(page.getByText('Retirement assumptions')).toHaveCount(0);
   await open(page, '/networth', 'screen-networth');
