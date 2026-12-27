@@ -1,0 +1,305 @@
+
+> @manaclaude/mobile@0.1.0 e2e
+> playwright test -c e2e/playwright.config.ts two-step passes settings-search set-up
+
+
+Running 24 tests using 1 worker
+
+  ✓   1 [phone-412] › e2e/passes.spec.ts:55:5 › every kind of barcode can be read off the screen (6.3s)
+  ✓   2 [phone-412] › e2e/passes.spec.ts:66:5 › a gift card added by hand keeps its kind of barcode, and can count in net worth (3.7s)
+  ✓   3 [phone-412] › e2e/passes.spec.ts:118:5 › a gift card's PIN isn't shown or typed in a browser, and saving there keeps it (2.3s)
+  ✓   4 [phone-412] › e2e/passes.spec.ts:168:5 › a code is read off a screenshot, with nothing loaded from another site (2.6s)
+  ✓   5 [phone-412] › e2e/set-up.spec.ts:5:5 › the AI page says that no backend is set, and leads to where to set it (872ms)
+  ✓   6 [phone-412] › e2e/set-up.spec.ts:22:5 › a form starts in dollars when the app is shown in rupees (1.4s)
+  ✓   7 [phone-412] › e2e/set-up.spec.ts:36:5 › the currency button leaves each account's own currency to Settings (2.1s)
+  ✓   8 [phone-412] › e2e/set-up.spec.ts:58:5 › picks one of Cloudflare's free models (2.3s)
+  ✓   9 [phone-412] › e2e/settings-search.spec.ts:5:5 › a setting is found by another word, opened, scrolled to and tinted (2.1s)
+  ✓  10 [phone-412] › e2e/settings-search.spec.ts:23:5 › it scrolls to one far down on its page (1.7s)
+  ✓  11 [phone-412] › e2e/settings-search.spec.ts:33:5 › nonsense says that there is nothing, and a cross brings the list back (1.8s)
+  ✘  12 [phone-412] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off (4.7s)
+  ✘  13 [phone-412] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off (retry #1) (4.6s)
+  ✓  14 [wide-1280] › e2e/passes.spec.ts:55:5 › every kind of barcode can be read off the screen (6.5s)
+  ✓  15 [wide-1280] › e2e/passes.spec.ts:66:5 › a gift card added by hand keeps its kind of barcode, and can count in net worth (3.8s)
+  ✓  16 [wide-1280] › e2e/passes.spec.ts:118:5 › a gift card's PIN isn't shown or typed in a browser, and saving there keeps it (2.4s)
+  ✓  17 [wide-1280] › e2e/passes.spec.ts:168:5 › a code is read off a screenshot, with nothing loaded from another site (2.6s)
+  ✓  18 [wide-1280] › e2e/set-up.spec.ts:5:5 › the AI page says that no backend is set, and leads to where to set it (975ms)
+  ✓  19 [wide-1280] › e2e/set-up.spec.ts:22:5 › a form starts in dollars when the app is shown in rupees (1.5s)
+  ✓  20 [wide-1280] › e2e/set-up.spec.ts:36:5 › the currency button leaves each account's own currency to Settings (2.3s)
+  ✓  21 [wide-1280] › e2e/set-up.spec.ts:58:5 › picks one of Cloudflare's free models (2.4s)
+  ✓  22 [wide-1280] › e2e/settings-search.spec.ts:5:5 › a setting is found by another word, opened, scrolled to and tinted (2.2s)
+  ✓  23 [wide-1280] › e2e/settings-search.spec.ts:23:5 › it scrolls to one far down on its page (1.7s)
+  ✓  24 [wide-1280] › e2e/settings-search.spec.ts:33:5 › nonsense says that there is nothing, and a cross brings the list back (1.9s)
+  ✘  25 [wide-1280] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off (3.6s)
+  ✘  26 [wide-1280] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off (retry #1) (3.7s)
+
+
+  1) [phone-412] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off 
+
+    Error: two-step-owner-page at 412 px
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 12
+
+    - Array []
+    + Array [
+    +   Object {
+    +     "detail": "input with no accessible name ()",
+    +     "kind": "no-label",
+    +     "what": "input",
+    +   },
+    +   Object {
+    +     "detail": "input with no accessible name ()",
+    +     "kind": "no-label",
+    +     "what": "input",
+    +   },
+    + ]
+
+       at fixtures.ts:159
+
+      157 |   const dir = process.env.E2E_PICTURES_DIR;
+      158 |   if (dir) await page.screenshot({ path: path.join(dir, `${name}-${width}.png`) });
+    > 159 |   expect(await auditPage(page, part), `${name} at ${width} px`).toEqual([]);
+          |                                                                 ^
+      160 | }
+      161 |
+      162 | export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+        at picture (/home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/fixtures.ts:159:65)
+        at /home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/two-step.spec.ts:120:3
+
+    Error: no page errors, console errors or failed requests
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "POST /v1/two-step/on answered 403",
+    + ]
+
+       at fixtures.ts:128
+
+      126 |     }
+      127 |     await provide(page);
+    > 128 |     expect(errors, 'no page errors, console errors or failed requests').toEqual([]);
+          |                                                                         ^
+      129 |   },
+      130 | });
+      131 |
+        at Object.page (/home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/fixtures.ts:128:73)
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-phone-412/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-phone-412/test-failed-3.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-phone-412/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-phone-412/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: two-step-owner-page at 412 px
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 12
+
+    - Array []
+    + Array [
+    +   Object {
+    +     "detail": "input with no accessible name ()",
+    +     "kind": "no-label",
+    +     "what": "input",
+    +   },
+    +   Object {
+    +     "detail": "input with no accessible name ()",
+    +     "kind": "no-label",
+    +     "what": "input",
+    +   },
+    + ]
+
+       at fixtures.ts:159
+
+      157 |   const dir = process.env.E2E_PICTURES_DIR;
+      158 |   if (dir) await page.screenshot({ path: path.join(dir, `${name}-${width}.png`) });
+    > 159 |   expect(await auditPage(page, part), `${name} at ${width} px`).toEqual([]);
+          |                                                                 ^
+      160 | }
+      161 |
+      162 | export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+        at picture (/home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/fixtures.ts:159:65)
+        at /home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/two-step.spec.ts:120:3
+
+    Error: no page errors, console errors or failed requests
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "POST /v1/two-step/on answered 403",
+    + ]
+
+       at fixtures.ts:128
+
+      126 |     }
+      127 |     await provide(page);
+    > 128 |     expect(errors, 'no page errors, console errors or failed requests').toEqual([]);
+          |                                                                         ^
+      129 |   },
+      130 | });
+      131 |
+        at Object.page (/home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/fixtures.ts:128:73)
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-phone-412-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-phone-412-retry1/test-failed-3.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-phone-412-retry1/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-phone-412-retry1/error-context.md
+
+  2) [wide-1280] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('settings-backend')
+    Expected: visible
+    Error: strict mode violation: getByTestId('settings-backend') resolved to 2 elements:
+        1) <div data-testid="settings-backend" class="css-g5y9jx unistyles_31ri3ha07x ">…</div> aka getByRole('button', { name: 'Backend' })
+        2) <div data-testid="settings-backend" class="css-g5y9jx unistyles_206uctf55n8 ">…</div> aka getByTestId('spot-backend').getByTestId('settings-backend')
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('settings-backend') with timeout 15000ms
+      - waiting for getByTestId('settings-backend')
+
+
+      77 |   await other.goto('/');
+      78 |   await other.getByTestId('backend-needs-code').click();
+    > 79 |   await expect(other.getByTestId('settings-backend')).toBeVisible();
+         |                                                       ^
+      80 |   await expect(other.getByTestId('two-step-code')).toBeVisible();
+      81 |   await picture(other, 'two-step-connect');
+      82 |   await other.getByTestId('two-step-other-code').click();
+        at /home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/two-step.spec.ts:79:55
+
+    Error: no page errors, console errors or failed requests
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "POST /v1/two-step/on answered 403",
+    + ]
+
+       at fixtures.ts:128
+
+      126 |     }
+      127 |     await provide(page);
+    > 128 |     expect(errors, 'no page errors, console errors or failed requests').toEqual([]);
+          |                                                                         ^
+      129 |   },
+      130 | });
+      131 |
+        at Object.page (/home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/fixtures.ts:128:73)
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-wide-1280/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-wide-1280/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-wide-1280/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('settings-backend')
+    Expected: visible
+    Error: strict mode violation: getByTestId('settings-backend') resolved to 2 elements:
+        1) <div data-testid="settings-backend" class="css-g5y9jx unistyles_31ri3ha07x ">…</div> aka getByRole('button', { name: 'Backend' })
+        2) <div data-testid="settings-backend" class="css-g5y9jx unistyles_206uctf55n8 ">…</div> aka getByTestId('spot-backend').getByTestId('settings-backend')
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('settings-backend') with timeout 15000ms
+      - waiting for getByTestId('settings-backend')
+
+
+      77 |   await other.goto('/');
+      78 |   await other.getByTestId('backend-needs-code').click();
+    > 79 |   await expect(other.getByTestId('settings-backend')).toBeVisible();
+         |                                                       ^
+      80 |   await expect(other.getByTestId('two-step-code')).toBeVisible();
+      81 |   await picture(other, 'two-step-connect');
+      82 |   await other.getByTestId('two-step-other-code').click();
+        at /home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/two-step.spec.ts:79:55
+
+    Error: no page errors, console errors or failed requests
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "POST /v1/two-step/on answered 403",
+    + ]
+
+       at fixtures.ts:128
+
+      126 |     }
+      127 |     await provide(page);
+    > 128 |     expect(errors, 'no page errors, console errors or failed requests').toEqual([]);
+          |                                                                         ^
+      129 |   },
+      130 | });
+      131 |
+        at Object.page (/home/runner/work/manaclaude/manaclaude/apps/mobile/e2e/fixtures.ts:128:73)
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-wide-1280-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-wide-1280-retry1/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../_temp/passbook-e2e/artifacts/two-step-a-code-for-every--1af41-ing-it-on-to-turning-it-off-wide-1280-retry1/error-context.md
+
+  2 failed
+    [phone-412] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off 
+    [wide-1280] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off 
+  22 passed (2.6m)
+npm error Lifecycle script `e2e` failed with error:
+npm error code 1
+npm error path /home/runner/work/manaclaude/manaclaude/apps/mobile
+npm error workspace @manaclaude/mobile@0.1.0
+npm error location /home/runner/work/manaclaude/manaclaude/apps/mobile
+npm error command failed
+npm error command sh -c playwright test -c e2e/playwright.config.ts two-step passes settings-search set-up
+exit 1
