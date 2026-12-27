@@ -2275,3 +2275,5 @@ Sankar asked for a check of [pull request 97](https://github.com/ReddyAI/manacla
 - The tests only knew a database with every migration. A new one inspects the database after each migration from the twelfth to the one before the newest, and backs up and restores the last of those. A new table that is named in the recovery code too early now fails there.
 
 To release after the fix is merged: Maintenance with mode off if saving is still paused, then "Deploy to Cloudflare" on main as usual.
+
+The browser test "shows what was saved elsewhere when you come back" failed on the same pull request, on main's code as well. It took the newest entry of the sample, and on the 27th that can be half of a card payment, which the list shows under a joint name. It takes the newest ordinary entry now.

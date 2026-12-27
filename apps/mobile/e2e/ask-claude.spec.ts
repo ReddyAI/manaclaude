@@ -85,8 +85,10 @@ test('shows what was saved elsewhere when you come back', async ({ page, api }) 
   // The page's own clock, so that nobody waits for the minute between two loads.
   await page.clock.install();
   await open(page, '/transactions', 'screen-transactions');
+  // Two halves of a transfer or a card payment share one row with a name of its own, and on
+  // some days of the month the sample's newest entry is one of those.
   const newest = (await api.dataset()).transactions
-    .filter((t) => !t.splitParentId && !t.pending)
+    .filter((t) => t.kind === 'regular' && !t.transferLinkId && !t.splitParentId && !t.pending)
     .sort((a, b) => b.date.localeCompare(a.date))[0]!;
   const row = page.getByTestId(`txn-${newest.id}`).first();
   await expect(row).toContainText(newest.name);
