@@ -212,6 +212,7 @@ export function ReviewQueueScreen() {
       actions={<CurrencyChip />}
       scroll={false}
       width="narrow"
+      quiet
       testID="screen-review"
     >
       <ReviewQueueList />

@@ -15,7 +15,7 @@ export interface TabDef {
 
 /**
  * The main screens. Phones show the five daily ones in the bottom bar, with
- * no "More" menu: Settings opens from the gear on Home, and Net worth from
+ * no "More" menu: Settings opens from the gear on every page, and Net worth from
  * the number at the top of Accounts. Wide screens list every one in the sidebar.
  */
 export const TABS: readonly TabDef[] = [

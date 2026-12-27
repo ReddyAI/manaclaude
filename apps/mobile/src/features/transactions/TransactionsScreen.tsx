@@ -29,6 +29,7 @@ import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { useLookups, useToday } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
+import { cornerRoom } from '../../design/corner';
 import { useHoldTabs } from '../../navigation/holdTabs';
 import { goTo } from '../../navigation/navigate';
 import { useTabReselect } from '../../navigation/tabReselect';
@@ -205,6 +206,7 @@ export function TransactionsScreen({
       actions={<CurrencyChip />}
       scroll={false}
       overlay={reviewing || selecting || opened ? null : <CashQuickAddButton />}
+      quiet={reviewing || selecting}
       testID={testID}
     >
       <View style={styles.controls}>
@@ -455,5 +457,5 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   field: { flex: 1, minWidth: 0 },
   inset: { paddingHorizontal: { xs: theme.space.lg, md: theme.space.xl } },
-  listContent: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xl },
+  listContent: { paddingBottom: rt.insets.bottom + cornerRoom(theme) },
 }));

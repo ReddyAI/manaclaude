@@ -15,13 +15,18 @@ import { UnistylesRuntime, useUnistyles } from 'react-native-unistyles';
 import { applyAppearance } from '../data/appearance';
 import { loadSettings, useSettings } from '../data/settingsStore';
 import { loadVibration } from '../data/vibration';
-import { HeaderTool, PageTrail } from '../design/pageTrail';
+import { PageTools, PageTrail, type PageToolSet } from '../design/pageTrail';
 import { LayerOverlay, setApp } from '../design/reach';
 import { AssistantLayer } from '../features/assistant/AssistantLayer';
-import { AssistantButton, AssistantHost } from '../features/assistant/AssistantSheet';
+import {
+  AssistantButton,
+  AssistantHost,
+  FloatingAssistantButton,
+} from '../features/assistant/AssistantSheet';
 import { BackendStatusBanner } from '../features/backend/BackendStatusBanner';
 import { loadLock } from '../features/lock/lock';
 import { LockHost, LockLayer } from '../features/lock/LockLayer';
+import { SettingsButton } from '../features/settings/SettingsButton';
 import { ShareKeeper } from '../features/sharing/ShareKeeper';
 import { SidebarCashButton } from '../features/transactions/CashQuickAdd';
 import { ReceiptShareHandler } from '../features/transactions/ReceiptShareHandler';
@@ -30,7 +35,11 @@ import { PushedSidebar } from '../navigation/PushedSidebar';
 
 /** One element for good, so pages are not drawn again because of it. */
 const TRAIL = Platform.OS === 'web' ? <Breadcrumbs /> : null;
-const TOOL = <AssistantButton />;
+const TOOLS: PageToolSet = {
+  header: <AssistantButton />,
+  gear: <SettingsButton />,
+  corner: <FloatingAssistantButton />,
+};
 const drawOver = (layer: number, drawer?: boolean) => (
   <>
     <AssistantLayer layer={layer} drawer={drawer} />
@@ -106,7 +115,7 @@ export default function RootLayout() {
             <PushedSidebar action={<SidebarCashButton />} />
             <View style={{ flex: 1 }}>
               <PageTrail value={TRAIL}>
-                <HeaderTool value={TOOL}>
+                <PageTools value={TOOLS}>
                   <Stack
                     screenOptions={{
                       headerShown: false,
@@ -115,7 +124,7 @@ export default function RootLayout() {
                       animation: Platform.OS === 'android' ? 'ios_from_right' : 'default',
                     }}
                   />
-                </HeaderTool>
+                </PageTools>
               </PageTrail>
             </View>
           </View>

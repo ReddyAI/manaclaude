@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { BackHandler, Platform, View } from 'react-native';
 import type { ColorSlot } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { useWide } from '../../design/components/Columns';
@@ -11,10 +11,12 @@ import { Private } from '../../design/components/Private';
 import { Screen } from '../../design/components/Screen';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { ScreenShown } from '../../design/reach';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { useSettings } from '../../data/settingsStore';
-import { goTo } from '../../navigation/navigate';
+import { cameFrom, OnTab } from '../../navigation/cameFrom';
+import { goTo, goToScreen } from '../../navigation/navigate';
 import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigation/settingsPages';
 import { useLock } from '../lock/lock';
 import { lockPhone } from '../lock/phone';
@@ -77,6 +79,7 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
 export function SettingsScreen({ page }: { page?: SettingsPage }) {
   const wide = useWide();
   const [chosen, setChosen] = useState<SettingsPage>(page ?? 'appearance');
+  const wayBack = useWayBack(!wide && !page);
 
   if (wide)
     return (
@@ -107,12 +110,31 @@ export function SettingsScreen({ page }: { page?: SettingsPage }) {
     );
 
   return (
-    <Screen title="Settings" tab="settings" back="/" testID="screen-settings">
+    <Screen title="Settings" tab="settings" back="/" onBack={wayBack} testID="screen-settings">
       <AppearanceSection />
       <SettingsList onOpen={(p) => goTo(settingsPath(p))} />
     </Screen>
   );
 }
+
+/**
+ * From the tab, back to the tab the gear was pressed on, with the phone's own
+ * Back too. Undefined where the usual way back is right.
+ */
+function useWayBack(isList: boolean): (() => void) | undefined {
+  const shown = useContext(ScreenShown);
+  const asTab = useContext(OnTab) !== null && isList;
+  useEffect(() => {
+    if (!asTab || !shown || Platform.OS !== 'android') return undefined;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      goToTab(cameFrom());
+      return true;
+    });
+    return () => back.remove();
+  }, [asTab, shown]);
+  return asTab ? () => goToTab(cameFrom()) : undefined;
+}
+const goToTab = (tab: string) => goToScreen(tab === 'index' ? '/' : `/${tab}`);
 
 function SettingsList({
   selected,

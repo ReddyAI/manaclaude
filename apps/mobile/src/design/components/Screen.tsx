@@ -8,8 +8,10 @@ import {
 } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { goBack } from '../../navigation/navigate';
+import { OnTab } from '../../navigation/cameFrom';
 import { useTabReselect } from '../../navigation/tabReselect';
-import { HeaderTool, PageTrail } from '../pageTrail';
+import { cornerRoom } from '../corner';
+import { PageTools, PageTrail } from '../pageTrail';
 import { useScreenLayer } from '../reach';
 import { IconButton } from './Button';
 import { useWide } from './Columns';
@@ -38,8 +40,12 @@ export interface ScreenProps {
   /** 'narrow' keeps forms and single-column pages at a readable width on wide screens. */
   width?: 'full' | 'narrow';
   refreshControl?: ReactElement<RefreshControlProps>;
-  /** Floating element above the content (the cash quick-add button). */
+  /** A phone's round button at the bottom right (the cash quick-add button). */
   overlay?: ReactNode;
+  /** Nothing floats over the content now: rows are being picked or checked. */
+  quiet?: boolean;
+  /** What the back button does instead of going back. */
+  onBack?: () => void;
   /** Long-press on the title (the dashboard uses it to switch looks). */
   onTitleLongPress?: () => void;
   /** Screen reader hint for the long-press, such as "Long-press to switch the look". */
@@ -63,17 +69,24 @@ export function Screen({
   width = 'full',
   refreshControl,
   overlay,
+  quiet = false,
+  onBack,
   onTitleLongPress,
   titleLongPressHint,
   testID,
 }: ScreenProps) {
   const root = useRef<ViewInstance>(null);
   useScreenLayer(root, title);
-  const tool = useContext(HeaderTool);
+  const tools = useContext(PageTools);
+  const onTab = useContext(OnTab) !== null;
   const scroller = useRef<ScrollViewInstance>(null);
   const pageTrail = useContext(PageTrail);
   const wide = useWide();
   const trail = wide && back ? pageTrail : null;
+  // Settings and what is opened from it are a step away from the gear already.
+  const inSettings = tab === 'settings' || back?.startsWith('/settings');
+  const tool = wide ? tools?.header : inSettings ? null : tools?.gear;
+  const corner = wide || quiet ? null : tools?.corner;
   useTabReselect(scroll ? tab : undefined, () =>
     scroller.current?.scrollTo({ y: 0, animated: true }),
   );
@@ -102,7 +115,7 @@ export function Screen({
             icon="chevron-left"
             accessibilityLabel={backLabel}
             testID="back-action"
-            onPress={() => goBack(back)}
+            onPress={onBack ?? (() => goBack(back))}
           />
         </View>
       ) : null}
@@ -138,7 +151,7 @@ export function Screen({
       {scroll ? (
         <ScrollView
           ref={scroller}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={styles.scrollContent(Boolean(overlay) && !wide)}
           refreshControl={refreshControl}
           keyboardShouldPersistTaps="handled"
         >
@@ -157,7 +170,12 @@ export function Screen({
           <View style={styles.fill(narrow)}>{children}</View>
         </View>
       )}
-      {overlay}
+      {corner || overlay ? (
+        <View style={styles.corner(onTab)} pointerEvents="box-none">
+          {corner}
+          {overlay}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -165,11 +183,21 @@ export function Screen({
 const styles = StyleSheet.create((theme, rt) => ({
   // The inset is on the root, so scrolled content never runs under the status bar.
   root: { flex: 1, backgroundColor: theme.colors.canvas, paddingTop: rt.insets.top },
-  scrollContent: {
+  scrollContent: (twoButtons: boolean) => ({
     paddingTop: theme.space.sm,
-    paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xxl,
+    paddingBottom:
+      rt.insets.bottom +
+      Math.max(theme.size.tabBarHeight + theme.space.xxl, twoButtons ? cornerRoom(theme) : 0),
     alignItems: 'center',
-  },
+  }),
+  // The bar of the tabs keeps clear of the phone's own strip; without it the buttons have to.
+  corner: (overBar: boolean) => ({
+    position: 'absolute',
+    right: theme.space.lg,
+    bottom: theme.space.lg + (overBar ? 0 : rt.insets.bottom),
+    alignItems: 'center',
+    gap: theme.space.md,
+  }),
   fixed: { flex: 1, paddingTop: theme.space.sm, alignItems: 'center' },
   column: (narrow: boolean) => ({
     width: '100%',

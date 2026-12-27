@@ -163,7 +163,7 @@ export function InvestmentActivityScreen() {
 }
 
 const styles = StyleSheet.create((theme, rt) => ({
-  content: { paddingBottom: rt.insets.bottom + theme.space.xl },
+  content: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xl },
   filters: { paddingTop: theme.space.md },
   month: {
     flexDirection: 'row',

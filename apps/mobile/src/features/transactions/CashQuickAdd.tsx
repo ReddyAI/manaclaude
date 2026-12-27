@@ -49,18 +49,16 @@ export function CashQuickAddButton() {
   if (useWide()) return null;
   return (
     <>
-      <View style={styles.fabWrap} pointerEvents="box-none">
-        <PressableScale
-          onPress={() => setOpen(true)}
-          pressHaptic="tap"
-          accessibilityLabel="Add cash transaction"
-          testID="cash-quick-add"
-        >
-          <View style={styles.fab}>
-            <Icon name="plus" size="lg" tone="onAccent" />
-          </View>
-        </PressableScale>
-      </View>
+      <PressableScale
+        onPress={() => setOpen(true)}
+        pressHaptic="tap"
+        accessibilityLabel="Add cash transaction"
+        testID="cash-quick-add"
+      >
+        <View style={styles.fab}>
+          <Icon name="plus" size="lg" tone="onAccent" />
+        </View>
+      </PressableScale>
       <CashQuickAddSheet visible={open} onClose={() => setOpen(false)} />
     </>
   );
@@ -371,11 +369,6 @@ function NumberPad({
 }
 
 const styles = StyleSheet.create((theme) => ({
-  fabWrap: {
-    position: 'absolute',
-    right: theme.space.lg,
-    bottom: theme.space.lg,
-  },
   half: { flex: 1, minWidth: 0 },
   currency: (choices: number) => ({ width: (theme.size.currencySwitchWidth / 2) * choices }),
   fab: {

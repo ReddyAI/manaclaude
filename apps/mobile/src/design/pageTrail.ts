@@ -7,5 +7,14 @@ import { createContext, type ReactNode } from 'react';
  */
 export const PageTrail = createContext<ReactNode>(null);
 
-/** The last button of every page's header, for something to do from anywhere. The root layout sets it. */
-export const HeaderTool = createContext<ReactNode>(null);
+/**
+ * What every page has besides its own buttons. The root layout sets it. With a
+ * sidebar, `header` is the last button of the header. On a phone `gear` is, and
+ * `corner` floats at the bottom right.
+ */
+export interface PageToolSet {
+  header: ReactNode;
+  gear: ReactNode;
+  corner: ReactNode;
+}
+export const PageTools = createContext<PageToolSet | null>(null);

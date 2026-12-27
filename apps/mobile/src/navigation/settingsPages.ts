@@ -20,6 +20,9 @@ export type SettingsPage = keyof typeof SETTINGS_PAGES;
 
 export const settingsPath = (page: SettingsPage): string => `/settings/${page}`;
 
+/** The whole list, opened over a page instead of as the tab. It is no page's name, so it shows all. */
+export const SETTINGS_LIST = '/settings/all';
+
 export function isSettingsPage(name: string | undefined): name is SettingsPage {
   return name !== undefined && Object.hasOwn(SETTINGS_PAGES, name);
 }
