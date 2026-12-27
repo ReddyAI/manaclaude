@@ -2,31 +2,16 @@ import { DEFAULT_MONEY_POLICIES, type MoneyPolicies } from '@manaclaude/shared';
 import { Button } from '../../../design/components/Button';
 import { Switch } from '../../../design/components/Controls';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
+import { settingOf, type SettingId } from '../find/settingsIndex';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 type ToggleKey = 'transfers' | 'cardPayments' | 'investmentContributions' | 'loanPrincipal';
 
-const TOGGLES: { key: ToggleKey; label: string; description: string }[] = [
-  {
-    key: 'transfers',
-    label: 'Count transfers as spending',
-    description: 'Moves between your own accounts',
-  },
-  {
-    key: 'cardPayments',
-    label: 'Count card payments as spending',
-    description: 'The card purchases already count',
-  },
-  {
-    key: 'investmentContributions',
-    label: 'Count investing as spending',
-    description: 'Money into brokerage and retirement accounts',
-  },
-  {
-    key: 'loanPrincipal',
-    label: 'Count loan principal as spending',
-    description: 'Interest always counts',
-  },
+const TOGGLES: { key: ToggleKey; id: SettingId }[] = [
+  { key: 'transfers', id: 'transfers' },
+  { key: 'cardPayments', id: 'cardPayments' },
+  { key: 'investmentContributions', id: 'investing' },
+  { key: 'loanPrincipal', id: 'loanPrincipal' },
 ];
 
 /** How money counts in reports (session B owns this section). Defaults come from the brief. */
@@ -44,20 +29,18 @@ export function MoneyPoliciesSection() {
       {TOGGLES.map((t) => (
         <SettingsRow
           key={t.key}
-          label={t.label}
-          description={t.description}
+          id={t.id}
           control={
             <Switch
               value={policies[t.key] === 'count'}
               onValueChange={(v) => set({ [t.key]: v ? 'count' : 'exclude' })}
-              accessibilityLabel={t.label}
+              accessibilityLabel={settingOf(t.id).name}
             />
           }
         />
       ))}
       <SettingsRow
-        label="Refunds reduce their category"
-        description="Off: refunds count as income instead"
+        id="refunds"
         control={
           <Switch
             value={policies.refunds === 'reduce_category'}
@@ -67,8 +50,7 @@ export function MoneyPoliciesSection() {
         }
       />
       <SettingsRow
-        label="Take cash back off spending"
-        description="A purchase then counts for less by the rates on its card's page. Off: cash back is only shown"
+        id="cashBack"
         control={
           <Switch
             value={policies.cashBack === 'reduce_category'}
@@ -78,8 +60,7 @@ export function MoneyPoliciesSection() {
         }
       />
       <SettingsRow
-        label="Allow a category to go below zero"
-        description="A refund bigger than this month's spending shows as a credit"
+        id="belowZero"
         control={
           <Switch
             value={policies.categoryFloor === 'none'}
@@ -89,7 +70,7 @@ export function MoneyPoliciesSection() {
         }
       />
       <SettingsRow
-        label="Include pending transactions"
+        id="pending"
         control={
           <Switch
             value={policies.pendingTransactions === 'include'}
@@ -100,8 +81,7 @@ export function MoneyPoliciesSection() {
       />
       {isDefault ? null : (
         <SettingsRow
-          label="Back to the defaults"
-          description="Transfers, card payments, investing and loan principal stay out; refunds reduce their category"
+          id="moneyDefaults"
           control={
             <Button
               label="Reset"

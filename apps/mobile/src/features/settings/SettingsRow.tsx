@@ -3,20 +3,26 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { SettingSpot } from './find/SettingSpot';
+import { settingOf, type SettingId } from './find/settingsIndex';
 
 /** The title of the settings page on screen, so a group of the same name doesn't repeat it. */
 export const SettingsPageTitle = createContext<string | null>(null);
 
 /** One setting: label and help text on the left, the control on the right or below. */
 export function SettingsRow({
-  label,
-  description,
+  id,
+  label = id && settingOf(id).name,
+  description = id && settingOf(id).help,
   control,
   below = false,
   tone = 'muted',
   testID,
 }: {
-  label: string;
+  /** Its place in the search (find/settingsIndex.ts), which has its words as well. */
+  id?: SettingId;
+  /** Where the row says it in another way than the search does. */
+  label?: string;
   description?: string;
   control: ReactNode;
   /** Put the control under the text (segmented controls). */
@@ -26,7 +32,7 @@ export function SettingsRow({
   /** Of the help text. */
   testID?: string;
 }) {
-  return (
+  const row = (
     <View style={styles.row(below)}>
       <View style={styles.text(below)}>
         <Text variant="bodyStrong">{label}</Text>
@@ -39,6 +45,7 @@ export function SettingsRow({
       {control}
     </View>
   );
+  return id ? <SettingSpot id={id}>{row}</SettingSpot> : row;
 }
 
 export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {

@@ -1,4 +1,4 @@
-import { useContext, useRef, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useContext, useRef, type ReactElement, type ReactNode } from 'react';
 import {
   ScrollView,
   View,
@@ -12,11 +12,14 @@ import { OnTab } from '../../navigation/cameFrom';
 import { useTabReselect } from '../../navigation/tabReselect';
 import { cornerRoom } from '../corner';
 import { PageTools, PageTrail } from '../pageTrail';
-import { useScreenLayer } from '../reach';
+import { ScrollToView, useScreenLayer } from '../reach';
 import { IconButton } from './Button';
 import { useWide } from './Columns';
 import { Press } from './Press';
 import { Text } from './Text';
+
+/** What stays above something that was scrolled to. */
+const ABOVE = 80;
 
 export interface ScreenProps {
   title: string;
@@ -80,6 +83,14 @@ export function Screen({
   const tools = useContext(PageTools);
   const onTab = useContext(OnTab) !== null;
   const scroller = useRef<ScrollViewInstance>(null);
+  const column = useRef<ViewInstance>(null);
+  const scrollTo = useCallback((view: ViewInstance) => {
+    if (!column.current) return;
+    // Near the top, with what stands above it still in sight.
+    view.measureLayout(column.current, (_x, y) =>
+      scroller.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: true }),
+    );
+  }, []);
   const pageTrail = useContext(PageTrail);
   const wide = useWide();
   const trail = wide && back ? pageTrail : null;
@@ -155,10 +166,10 @@ export function Screen({
           refreshControl={refreshControl}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.column(narrow)}>
+          <View style={styles.column(narrow)} ref={column}>
             {trail}
             {header}
-            {children}
+            <ScrollToView value={scrollTo}>{children}</ScrollToView>
           </View>
         </ScrollView>
       ) : (

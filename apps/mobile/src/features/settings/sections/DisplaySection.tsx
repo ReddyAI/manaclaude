@@ -5,6 +5,7 @@ import { haptic } from '../../../design/haptics';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { MODE_HELP } from '../../currency/CurrencyChip';
 import { useMoneyDisplay } from '../../currency/useMoneyDisplay';
+import { SettingSpot } from '../find/SettingSpot';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 /** Display currency and dashboard layout (session A owns this section). */
@@ -19,25 +20,27 @@ export function DisplaySection() {
   };
   return (
     <>
-      <SettingsGroup title="Display currency">
-        {DISPLAY_CURRENCY_MODES.map((mode) => (
-          <ListRow
-            key={mode}
-            title={names[mode]}
-            subtitle={MODE_HELP[mode]}
-            chosen={settings.displayCurrencyMode === mode}
-            onPress={() => {
-              haptic('selection');
-              updateSettings({ displayCurrencyMode: mode });
-            }}
-            testID={`display-currency-${mode}`}
-          />
-        ))}
-      </SettingsGroup>
+      <SettingSpot id="currency">
+        <SettingsGroup title="Display currency">
+          {DISPLAY_CURRENCY_MODES.map((mode) => (
+            <ListRow
+              key={mode}
+              title={names[mode]}
+              subtitle={MODE_HELP[mode]}
+              chosen={settings.displayCurrencyMode === mode}
+              onPress={() => {
+                haptic('selection');
+                updateSettings({ displayCurrencyMode: mode });
+              }}
+              testID={`display-currency-${mode}`}
+            />
+          ))}
+        </SettingsGroup>
+      </SettingSpot>
       <SettingsGroup title="Layout">
         <SettingsRow
+          id="homeLayout"
           label="Home"
-          description="Widgets led by what is left to spend, or one safe-to-spend number"
           below
           control={
             <SegmentedControl

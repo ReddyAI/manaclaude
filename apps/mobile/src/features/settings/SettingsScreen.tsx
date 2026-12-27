@@ -21,6 +21,7 @@ import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigatio
 import { useLock } from '../lock/lock';
 import { lockPhone } from '../lock/phone';
 import { aiInUse } from './ai/choice';
+import { SettingsSearch } from './find/SettingsSearch';
 import { AiSection } from './sections/AiSection';
 import { AppearanceSection } from './sections/AppearanceSection';
 import { AssistantsSection } from './sections/AssistantsSection';
@@ -79,6 +80,8 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
 export function SettingsScreen({ page }: { page?: SettingsPage }) {
   const wide = useWide();
   const [chosen, setChosen] = useState<SettingsPage>(page ?? 'appearance');
+  const [typed, setTyped] = useState('');
+  const open = (p: SettingsPage) => goTo(settingsPath(p));
   const wayBack = useWayBack(!wide && !page);
 
   if (wide)
@@ -90,7 +93,9 @@ export function SettingsScreen({ page }: { page?: SettingsPage }) {
       >
         <View style={styles.panes}>
           <View style={styles.list}>
-            <SettingsList selected={chosen} onOpen={setChosen} />
+            <SettingsSearch typed={typed} onType={setTyped} onOpen={setChosen}>
+              <SettingsList selected={chosen} onOpen={setChosen} />
+            </SettingsSearch>
           </View>
           <View style={styles.page}>{CONTENT[chosen]()}</View>
         </View>
@@ -111,8 +116,10 @@ export function SettingsScreen({ page }: { page?: SettingsPage }) {
 
   return (
     <Screen title="Settings" tab="settings" back="/" onBack={wayBack} testID="screen-settings">
-      <AppearanceSection />
-      <SettingsList onOpen={(p) => goTo(settingsPath(p))} />
+      <SettingsSearch typed={typed} onType={setTyped} onOpen={open}>
+        <AppearanceSection />
+        <SettingsList onOpen={open} />
+      </SettingsSearch>
     </Screen>
   );
 }

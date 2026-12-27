@@ -107,6 +107,7 @@ export function ExchangeRatesSection() {
   return (
     <SettingsGroup title="Exchange rates">
       <SettingsRow
+        id="rate"
         label={
           latest?.rate
             ? formatRate(latest.rate, 'USD', 'INR')
@@ -146,7 +147,7 @@ export function ExchangeRatesSection() {
         }
       />
       <SettingsRow
-        label="How far back day rates go"
+        id="rateDays"
         description={
           backend.mode === 'live'
             ? 'Reports convert each transaction with the rate on its day, or the nearest one your backend has.'
@@ -181,8 +182,7 @@ export function ExchangeRatesSection() {
       />
       {live && progressLines.length > 0 ? (
         <SettingsRow
-          label="Past rates checked each night"
-          description="Your backend fetches past day rates from the European Central Bank in small steps each night, back to your oldest transaction."
+          id="rateNights"
           below
           control={
             <VStack gap="xxs" testID="fx-backfill">

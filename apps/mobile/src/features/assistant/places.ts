@@ -1,3 +1,4 @@
+import { SETTING_IDS, settingOf } from '../settings/find/settingsIndex';
 import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigation/settingsPages';
 
 /** The pages the assistant can open by name, and what each one is for. */
@@ -176,6 +177,24 @@ export const PLACES: readonly Place[] = [
   page('statements', '/vault', ['Stored statements', 'statements'], 'statement files kept'),
   page('connect', '/link', ['Add account', 'connect a bank'], 'banks and brokers to connect'),
   page(
+    'history',
+    '/history',
+    ['History sources', 'Monefy'],
+    'which entries come from Monefy and which from the bank, with a cutoff date',
+  ),
+  page(
+    'bank-reviews',
+    '/history/reviews',
+    ['Bank reviews'],
+    'bank transactions that look like a Monefy entry that is there already',
+  ),
+  page(
+    'assistants',
+    '/assistants',
+    ['Connect an assistant'],
+    'a client ID and secret for an assistant that asks for one',
+  ),
+  page(
     'status',
     '/status',
     ['Status and updates', 'status', 'updates'],
@@ -198,6 +217,17 @@ export const PLACES: readonly Place[] = [
   ),
   setting('rates', ['rates'], 'the exchange rate used'),
   setting(
+    'lock',
+    ['app lock'],
+    'the PIN and the fingerprint that open the app; only they can change it',
+  ),
+  setting(
+    'ai',
+    ['AI settings', 'AI assistants'],
+    'which AI answers, its key and model, and the address for Claude and other assistants; only they can change it',
+  ),
+  setting('backend', ['server'], "the backend's address and its token; only they can change it"),
+  setting(
     'export',
     ['export', 'download my data', 'backup'],
     'saves all transactions as a spreadsheet, or everything in one file',
@@ -216,5 +246,9 @@ export const placeById = (id: string): Place | undefined => PLACES.find((p) => p
 /** The page called this, whatever small words are around it: "my budgets page". */
 export function placeNamed(text: string): Place | undefined {
   const wanted = plain(text).replace(/^(?:the |my |up |to )+| (?:page|screen|tab|section)$/g, '');
-  return PLACES.find((p) => p.names.some((n) => plain(n) === wanted));
+  const place = PLACES.find((p) => p.names.some((n) => plain(n) === wanted));
+  if (place) return place;
+  // One setting, by its own name: the page it is on.
+  const id = SETTING_IDS.find((s) => plain(settingOf(s).name) === wanted);
+  return id && placeById(`settings-${settingOf(id).page}`);
 }

@@ -13,8 +13,7 @@ export function BudgetsSection() {
   return (
     <SettingsGroup title="Budgets and planning">
       <SettingsRow
-        label="Flex budgeting"
-        description="One number to watch: what is left of your flexible money, with fixed and non-monthly costs apart"
+        id="flex"
         control={
           <Switch
             value={settings.flexBudgeting ?? false}
@@ -25,8 +24,7 @@ export function BudgetsSection() {
         }
       />
       <SettingsRow
-        label="Roll over by default"
-        description="New budget lines carry what is left into next month"
+        id="rollover"
         control={
           <Switch
             value={settings.defaultRollover ?? false}
@@ -37,8 +35,7 @@ export function BudgetsSection() {
         }
       />
       <SettingsRow
-        label="Retirement assumptions"
-        description="Return, inflation, savings and target"
+        id="retirement"
         control={
           <Button
             label="Open"

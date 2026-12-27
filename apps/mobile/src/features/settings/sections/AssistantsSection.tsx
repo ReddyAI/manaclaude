@@ -11,6 +11,8 @@ import { copyText } from '../../assistants/copy';
 import { mcpServerUrl } from '../../assistants/mcpClient';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { goTo } from '../../../navigation/navigate';
+import { SettingSpot } from '../find/SettingSpot';
+import { settingOf } from '../find/settingsIndex';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 /**
@@ -32,8 +34,8 @@ export function AssistantsSection() {
   return (
     <SettingsGroup title="AI assistants">
       <SettingsRow
+        id="mcpAddress"
         label="MCP server address"
-        description="Paste this into the assistant's custom connector. It signs in with your owner password. Connected to Claude, it answers on your Claude plan, and Ask Claude opens it from here."
         below
         control={
           <VStack gap="xxs">
@@ -67,17 +69,18 @@ export function AssistantsSection() {
           </VStack>
         }
       />
-      <ListRow
-        title="Connect an assistant"
-        subtitle="Make a client ID and secret for an assistant that asks for one"
-        leading={<Icon name="key-round" tone="accent" />}
-        onPress={() => goTo('/assistants')}
-        showChevron
-        testID="settings-assistants"
-      />
+      <SettingSpot id="mcpClient">
+        <ListRow
+          title={settingOf('mcpClient').name}
+          subtitle={settingOf('mcpClient').help}
+          leading={<Icon name="key-round" tone="accent" />}
+          onPress={() => goTo('/assistants')}
+          showChevron
+          testID="settings-assistants"
+        />
+      </SettingSpot>
       <SettingsRow
-        label="Let them make changes"
-        description="Share and split costs, categorize, add cash, and set budgets, bills, goals and rules. They can always read, and can never delete a transaction, bill or goal. Your assistant asks before each change."
+        id="mcpWrite"
         control={
           <Switch
             value={mcpWriteToolsEnabled}

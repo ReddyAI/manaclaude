@@ -4,6 +4,8 @@ import { haptic } from '../../../design/haptics';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { goTo } from '../../../navigation/navigate';
 import { FILED_PATH } from '../../transactions/filters';
+import { SettingSpot } from '../find/SettingSpot';
+import { settingOf } from '../find/settingsIndex';
 import { SettingsGroup } from '../SettingsRow';
 
 export const ASK_ABOUT_TITLE: Record<AskAbout, string> = {
@@ -23,31 +25,35 @@ export function ReviewSection() {
   const { askAbout = 'unclear' } = useSettings();
   return (
     <>
-      <SettingsGroup title="What to ask me about">
-        {ASK_ABOUT.map((choice) => (
-          <ListRow
-            key={choice}
-            title={ASK_ABOUT_TITLE[choice]}
-            subtitle={HELP[choice]}
-            subtitleLines={4}
-            chosen={askAbout === choice}
-            onPress={() => {
-              haptic('selection');
-              updateSettings({ askAbout: choice });
-            }}
-            testID={`ask-about-${choice}`}
-          />
-        ))}
-      </SettingsGroup>
+      <SettingSpot id="askAbout">
+        <SettingsGroup title="What to ask me about">
+          {ASK_ABOUT.map((choice) => (
+            <ListRow
+              key={choice}
+              title={ASK_ABOUT_TITLE[choice]}
+              subtitle={HELP[choice]}
+              subtitleLines={4}
+              chosen={askAbout === choice}
+              onPress={() => {
+                haptic('selection');
+                updateSettings({ askAbout: choice });
+              }}
+              testID={`ask-about-${choice}`}
+            />
+          ))}
+        </SettingsGroup>
+      </SettingSpot>
       <SettingsGroup title="The rest">
-        <ListRow
-          title="What the app filed by itself"
-          subtitle="It counts like everything else. Look it through any time."
-          subtitleLines={2}
-          showChevron
-          onPress={() => goTo(FILED_PATH)}
-          testID="ask-about-filed"
-        />
+        <SettingSpot id="filed">
+          <ListRow
+            title={settingOf('filed').name}
+            subtitle={settingOf('filed').help}
+            subtitleLines={2}
+            showChevron
+            onPress={() => goTo(FILED_PATH)}
+            testID="ask-about-filed"
+          />
+        </SettingSpot>
       </SettingsGroup>
     </>
   );

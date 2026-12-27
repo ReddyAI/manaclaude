@@ -14,6 +14,7 @@ import { errorText, isSuperseded } from '../../../data/backend/client';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { ManageUsage, troubleOf } from '../../ask/ManageUsage';
 import { DetailRow } from '../../transactions/DetailRow';
+import { SettingSpot } from '../find/SettingSpot';
 import { SettingsRow } from '../SettingsRow';
 import { aiModelStores, tryAi } from './aiApi';
 import { pickedFor, tryText, withChoice } from './choice';
@@ -65,38 +66,46 @@ export function ServiceSettings({
   return (
     <>
       {onPlan ? (
-        <DetailRow
-          label="Plan"
-          value={plan && !plan.ended ? (plan.account ?? 'Linked') : null}
-          empty={plan ? 'Ended. Link it again' : 'Link yours'}
-          onPress={() => setSheet('access')}
-          testID="ai-plan"
-        />
+        <SettingSpot id="aiAccess">
+          <DetailRow
+            label="Plan"
+            value={plan && !plan.ended ? (plan.account ?? 'Linked') : null}
+            empty={plan ? 'Ended. Link it again' : 'Link yours'}
+            onPress={() => setSheet('access')}
+            testID="ai-plan"
+          />
+        </SettingSpot>
       ) : ours ? (
-        <DetailRow
-          label={provider === 'openai_compatible' ? 'Address and key' : 'Key'}
-          value={source === 'app' ? 'Saved' : source === 'backend' ? 'Set on your backend' : null}
-          empty="Add yours"
-          onPress={() => setSheet('access')}
-          testID="ai-key"
-        />
+        <SettingSpot id="aiAccess">
+          <DetailRow
+            label={provider === 'openai_compatible' ? 'Address and key' : 'Key'}
+            value={source === 'app' ? 'Saved' : source === 'backend' ? 'Set on your backend' : null}
+            empty="Add yours"
+            onPress={() => setSheet('access')}
+            testID="ai-key"
+          />
+        </SettingSpot>
       ) : null}
       {canPick ? (
         <>
-          <DetailRow
-            label="Model"
-            value={model?.name ?? (error || offer ? null : 'Loading')}
-            empty="Pick one"
-            onPress={() => setSheet('model')}
-            testID="ai-model"
-          />
-          {ours || levels.length ? (
+          <SettingSpot id="aiModel">
             <DetailRow
-              label="Thinking"
-              value={thinking ? THINKING_NAMES[thinking] : 'Up to the service'}
-              onPress={() => setSheet('thinking')}
-              testID="ai-thinking"
+              label="Model"
+              value={model?.name ?? (error || offer ? null : 'Loading')}
+              empty="Pick one"
+              onPress={() => setSheet('model')}
+              testID="ai-model"
             />
+          </SettingSpot>
+          {ours || levels.length ? (
+            <SettingSpot id="aiThinking">
+              <DetailRow
+                label="Thinking"
+                value={thinking ? THINKING_NAMES[thinking] : 'Up to the service'}
+                onPress={() => setSheet('thinking')}
+                testID="ai-thinking"
+              />
+            </SettingSpot>
           ) : null}
         </>
       ) : null}
@@ -113,12 +122,7 @@ export function ServiceSettings({
         />
       ) : null}
       {provider === 'anthropic' ? (
-        <SettingsRow
-          label="Your Claude plan"
-          description="Anthropic doesn't let other apps use a Claude plan, so answers in Passbook need a key. In Claude itself the plan does pay: connect Passbook to it under AI assistants, then use Ask Claude."
-          control={null}
-          testID="ai-claude-plan"
-        />
+        <SettingsRow id="claudePlan" control={null} testID="ai-claude-plan" />
       ) : null}
       {accessSeen && onPlan ? (
         <PlanSheet plan={plan} visible={sheet === 'access'} onClose={close} />
@@ -192,6 +196,7 @@ function TryOut({
   };
   return (
     <SettingsRow
+      id="aiTry"
       label="Try it"
       description={
         busy
