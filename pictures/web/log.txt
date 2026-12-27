@@ -1,12 +1,26 @@
 
 > @manaclaude/mobile@0.1.0 e2e
-> playwright test -c e2e/playwright.config.ts two-step
+> playwright test -c e2e/playwright.config.ts two-step passes settings-search
 
 
-Running 2 tests using 1 worker
+Running 16 tests using 1 worker
 
-  ✓  1 [phone-412] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off (11.0s)
-  ✓  2 [wide-1280] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off (30.0s)
+  ✓   1 [phone-412] › e2e/passes.spec.ts:55:5 › every kind of barcode can be read off the screen (7.8s)
+  ✓   2 [phone-412] › e2e/passes.spec.ts:66:5 › a gift card added by hand keeps its kind of barcode, and can count in net worth (4.2s)
+  ✓   3 [phone-412] › e2e/passes.spec.ts:118:5 › a gift card's PIN isn't shown or typed in a browser, and saving there keeps it (3.1s)
+  ✓   4 [phone-412] › e2e/passes.spec.ts:168:5 › a code is read off a screenshot, with nothing loaded from another site (3.3s)
+  ✓   5 [phone-412] › e2e/settings-search.spec.ts:5:5 › a setting is found by another word, opened, scrolled to and tinted (2.4s)
+  ✓   6 [phone-412] › e2e/settings-search.spec.ts:23:5 › it scrolls to one far down on its page (1.8s)
+  ✓   7 [phone-412] › e2e/settings-search.spec.ts:33:5 › nonsense says that there is nothing, and a cross brings the list back (2.0s)
+  ✓   8 [phone-412] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off (22.0s)
+  ✓   9 [wide-1280] › e2e/passes.spec.ts:55:5 › every kind of barcode can be read off the screen (8.8s)
+  ✓  10 [wide-1280] › e2e/passes.spec.ts:66:5 › a gift card added by hand keeps its kind of barcode, and can count in net worth (5.0s)
+  ✓  11 [wide-1280] › e2e/passes.spec.ts:118:5 › a gift card's PIN isn't shown or typed in a browser, and saving there keeps it (3.8s)
+  ✓  12 [wide-1280] › e2e/passes.spec.ts:168:5 › a code is read off a screenshot, with nothing loaded from another site (3.3s)
+  ✓  13 [wide-1280] › e2e/settings-search.spec.ts:5:5 › a setting is found by another word, opened, scrolled to and tinted (2.0s)
+  ✓  14 [wide-1280] › e2e/settings-search.spec.ts:23:5 › it scrolls to one far down on its page (1.9s)
+  ✓  15 [wide-1280] › e2e/settings-search.spec.ts:33:5 › nonsense says that there is nothing, and a cross brings the list back (2.1s)
+  ✓  16 [wide-1280] › e2e/two-step.spec.ts:32:5 › a code for every new device, from turning it on to turning it off (32.8s)
 
-  2 passed (1.9m)
+  16 passed (3.0m)
 exit 0
