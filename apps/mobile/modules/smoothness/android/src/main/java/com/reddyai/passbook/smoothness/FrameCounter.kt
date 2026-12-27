@@ -6,25 +6,17 @@ import android.os.HandlerThread
 import android.view.FrameMetrics
 import android.view.Window
 import androidx.annotation.RequiresApi
-import kotlin.math.max
 
 /**
- * Counts the frames that are drawn while something scrolls, from what Android
- * measures itself. It only runs while it is switched on (Settings, Status).
+ * Writes down the frames that are drawn while something moves, from what
+ * Android measures itself. src/design/frames.ts counts the refreshes that had
+ * none. It only runs while it is switched on (Settings, Status).
  */
 @RequiresApi(Build.VERSION_CODES.S)
-internal class FrameCounter(private val window: Window, topRate: Float) :
-  Window.OnFrameMetricsAvailableListener {
+internal class FrameCounter(private val window: Window) : Window.OnFrameMetricsAvailableListener {
   private val thread = HandlerThread("frame-counter").apply { start() }
-
-  /** Two frames further apart than this belong to a pause, unless the second one was late. */
-  private val pause = (2.5 * 1e9 / topRate).toLong()
-
-  private var before = 0L
-  private var frames = 0
-  private var late = 0
-  private var time = 0L
-  private var slowest = 0L
+  private val frames = ArrayList<List<Any>>()
+  private var written = 0
 
   /** Both on the main thread. */
   fun start() = window.addOnFrameMetricsAvailableListener(this, Handler(thread.looper))
@@ -36,25 +28,26 @@ internal class FrameCounter(private val window: Window, topRate: Float) :
 
   @Synchronized
   override fun onFrameMetricsAvailable(from: Window, frame: FrameMetrics, missed: Int) {
-    val at = frame.getMetric(FrameMetrics.VSYNC_TIMESTAMP)
-    val took = frame.getMetric(FrameMetrics.TOTAL_DURATION)
-    val since = at - before
-    before = at
     // This comes a few frames after the frame itself.
-    if (Scrolling.stillFor() > 100) return
-    val wasLate = took > frame.getMetric(FrameMetrics.DEADLINE)
-    if (since !in 1..(if (wasLate) 1_000_000_000L else pause)) return
-    frames += 1
-    time += since
-    slowest = max(slowest, took)
-    if (wasLate) late += 1
+    if (Scrolling.stillFor() > 100 || written == MOST) return
+    written += 1
+    fun ms(what: Int) = frame.getMetric(what) / 1e6
+    frames.add(
+      listOf(
+        ms(FrameMetrics.INTENDED_VSYNC_TIMESTAMP),
+        ms(FrameMetrics.TOTAL_DURATION),
+        ms(FrameMetrics.DEADLINE),
+        Scrolling.page
+      )
+    )
   }
 
+  /** Those since the last time: when it was due, what it took, what it had, and the page. */
   @Synchronized
-  fun soFar(): Map<String, Any> = mapOf(
-    "frames" to frames,
-    "seconds" to time / 1e9,
-    "late" to late,
-    "slowestMs" to slowest / 1e6
-  )
+  fun take(): List<List<Any>> = ArrayList(frames).also { frames.clear() }
+
+  private companion object {
+    /** About five minutes of scrolling, in case nobody switches it off. */
+    const val MOST = 36_000
+  }
 }

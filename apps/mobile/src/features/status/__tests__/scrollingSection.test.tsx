@@ -1,35 +1,48 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { smoothness, type FrameCount } from '../../../design/scrolling';
+import { requireOptionalNativeModule } from 'expo';
 import { countText, ScrollingSection } from '../ScrollingSection';
 
-jest.mock('../../../design/scrolling', () => ({ smoothness: jest.fn(() => null) }));
+jest.mock('expo', () => ({
+  ...jest.requireActual('expo'),
+  requireOptionalNativeModule: jest.fn(() => null),
+}));
 
-const TOP = 120;
+const TOP = 100;
 
-/** The Android part, counting only while it is on. */
+type Taken = [at: number, took: number, allowed: number, page: string][];
+
+/** The Android part, writing frames down only while it is on. */
 function phone(canCount = true) {
-  let count: FrameCount | null = null;
+  let frames: Taken | null = null;
   const part = {
     stillFor: () => 0,
-    screenRate: () => ({ now: 119.99, top: TOP }),
+    screenRate: () => ({ now: 99.99, top: TOP }),
     startCounting: jest.fn(async () => {
-      if (canCount) count = { frames: 0, seconds: 0, late: 0, slowestMs: 0 };
+      if (canCount) frames = [];
       return canCount;
     }),
-    counted: () => count,
+    takeFrames: () => {
+      const taken = frames;
+      if (frames) frames = [];
+      return taken;
+    },
     stopCounting: jest.fn(async () => {
-      count = null;
+      frames = null;
     }),
   };
-  jest.mocked(smoothness).mockReturnValue(part);
-  return { ...part, scrolled: (next: FrameCount) => (count = next) };
+  jest.mocked(requireOptionalNativeModule).mockReturnValue(part);
+  return {
+    ...part,
+    scrolled: (page: string, ...due: number[]) =>
+      frames?.push(...due.map((at) => [at, 5, 10, page] as Taken[number])),
+  };
 }
 
 beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] }));
 afterEach(() => jest.useRealTimers());
 
 it('is not there without the Android part', async () => {
-  jest.mocked(smoothness).mockReturnValue(null);
+  jest.mocked(requireOptionalNativeModule).mockReturnValue(null);
   await render(<ScrollingSection />);
   expect(screen.queryByText('Scrolling')).toBeNull();
 });
@@ -38,15 +51,21 @@ it('counts from when it is switched on, also after you were on other pages', asy
   const part = phone();
   await render(<ScrollingSection />);
   expect(screen.getByTestId('status-screen-rate')).toHaveTextContent(
-    'This screen can draw 120 times a second. Right now it draws 120.',
+    'This screen can draw 100 times a second. Right now it draws 100.',
   );
   expect(screen.queryByTestId('status-frames')).toBeNull();
   await fireEvent.press(screen.getByTestId('switch-count-frames'));
   expect(screen.getByTestId('status-frames')).toHaveTextContent('Nothing has scrolled yet.');
-  part.scrolled({ frames: 1190, seconds: 10, late: 6, slowestMs: 21.7 });
+  part.scrolled('Home', 0, 10, 20, 30, 40);
+  await act(() => jest.advanceTimersByTime(1000));
+  expect(screen.getByTestId('status-frames')).toHaveTextContent(
+    'The screen refreshed 4 times while something moved, each time with a new picture.',
+  );
+  // What came before still counts.
+  part.scrolled('Settings', 500, 510, 540, 550);
   await act(() => jest.advanceTimersByTime(1000));
   const text =
-    '1190 frames in 10 seconds of scrolling, 119 a second. 6 came late (0.5%). The slowest took 22 ms.';
+    'The screen refreshed 9 times while something moved. 2 of them brought no new picture (22.2%). Most were on Settings: 40.0% there. The longest gap was 30 ms, on Settings.';
   expect(screen.getByTestId('status-frames')).toHaveTextContent(text);
 
   await screen.unmount();
@@ -65,8 +84,13 @@ it('says so on an Android that does not measure frames', async () => {
   expect(screen.queryByTestId('status-frames')).toBeNull();
 });
 
-it('puts a short scroll without a late frame in words', () => {
-  expect(countText({ frames: 60, seconds: 0.5, late: 0, slowestMs: 7.2 })).toBe(
-    '60 frames in 1 second of scrolling, 120 a second. None came late. The slowest took 7 ms.',
+it('puts one page in words, and one that has no name', () => {
+  const count = { all: 1200, skipped: 12, longestMs: 24.9, pages: [] };
+  expect(countText(count)).toBe(
+    'The screen refreshed 1,200 times while something moved. 12 of them brought no new picture (1.0%). The longest gap was 25 ms.',
+  );
+  const pages = [{ page: 'Home', all: 1200, skipped: 12 }];
+  expect(countText({ ...count, longestOn: 'Home', pages })).toMatch(
+    /\(1\.0%\)\. The longest gap was 25 ms, on Home\.$/,
   );
 });

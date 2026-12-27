@@ -67,6 +67,14 @@ const PAGES: Readonly<Record<string, PageDef>> = {
   'rules/[id]': { label: 'Rule', parent: 'rules' },
 };
 
+/** What a page is called: a tab or any other. "" where it has no name. */
+export function pageName(segments: readonly string[]): string {
+  if (segments.length === 0) return '';
+  if (segments[0] === '(tabs)')
+    return TABS.find((t) => t.name === (segments[1] ?? 'index'))?.title ?? '';
+  return PAGES[segments.filter((s) => s !== 'index').join('/')]?.label ?? '';
+}
+
 /** Every route with a trail, for tests. */
 export const CRUMB_ROUTES: readonly string[] = Object.keys(PAGES);
 

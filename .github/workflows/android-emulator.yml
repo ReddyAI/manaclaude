@@ -11,6 +11,10 @@ on:
         description: 'Commit or branch to compare with'
         required: false
         default: main
+      builds:
+        description: 'What takes turns: old or new, with verify, profile or speed (see frames.mjs)'
+        required: false
+        default: 'old:verify new:verify'
 
 concurrency:
   group: android-frames-${{ github.ref }}
@@ -97,8 +101,32 @@ jobs:
         continue-on-error: true
         run: node apps/mobile/e2e/android/lock.mjs apks/new/app-release.apk pictures
       - name: Scroll and measure
+        env:
+          BUILDS: ${{ inputs.builds || 'old:verify new:verify' }}
         run: |
           set -o pipefail
-          node apps/mobile/e2e/android/frames.mjs old=apks/old/app-release.apk new=apks/new/app-release.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          list=()
+          for build in $BUILDS; do list+=("${build%%:*}=apks/${build%%:*}/app-release.apk:${build#*:}"); done
+          node apps/mobile/e2e/android/frames.mjs "${list[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The lock held
         run: test "${{ steps.lock.outcome }}" = success
+
+  # On a phone of its own, so that measuring isn't disturbed.
+  trace:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+      - name: Start the phone
+        run: bash apps/mobile/e2e/android/emulator.sh
+      - name: What opening a page is busy with
+        run: |
+          adb root && adb wait-for-device
+          node apps/mobile/e2e/android/trace.mjs apks/new/app-release.apk

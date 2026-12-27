@@ -23,18 +23,19 @@ class SmoothnessModule : Module() {
     AsyncFunction("startCounting") {
       stop()
       val activity = appContext.currentActivity
-      val rate = activity?.let { ScreenRate.of(it) }
-      if (rate == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         false
       } else {
-        counter = FrameCounter(activity.window, rate.second).also { it.start() }
+        counter = FrameCounter(activity.window).also { it.start() }
         true
       }
     }.runOnQueue(Queues.MAIN)
 
-    Function("counted") {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null else counter?.soFar()
+    Function("takeFrames") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null else counter?.take()
     }
+
+    Function("onPage") { name: String -> Scrolling.page = name }
 
     AsyncFunction("stopCounting") { stop() }.runOnQueue(Queues.MAIN)
 

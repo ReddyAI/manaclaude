@@ -31,6 +31,7 @@ import { ShareKeeper } from '../features/sharing/ShareKeeper';
 import { SidebarCashButton } from '../features/transactions/CashQuickAdd';
 import { ReceiptShareHandler } from '../features/transactions/ReceiptShareHandler';
 import { Breadcrumbs } from '../navigation/Breadcrumbs';
+import { PageName } from '../navigation/PageName';
 import { PushedSidebar } from '../navigation/PushedSidebar';
 
 /** One element for good, so pages are not drawn again because of it. */
@@ -128,6 +129,7 @@ export default function RootLayout() {
               </PageTrail>
             </View>
           </View>
+          <PageName />
           <ReceiptShareHandler />
           <ShareKeeper />
           <BackendStatusBanner />

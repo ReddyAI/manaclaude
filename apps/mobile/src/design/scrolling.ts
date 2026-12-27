@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { countRefreshes, type Frame, type Refreshes } from './frames';
 
 /** `modules/smoothness`, in the Android app only. */
 interface Smoothness {
@@ -7,8 +8,11 @@ interface Smoothness {
   screenRate(): ScreenRate | null;
   /** false where Android doesn't measure frames well enough (before version 12). */
   startCounting(): Promise<boolean>;
-  counted(): FrameCount | null;
+  /** Those since the last time, or null while it isn't counting. */
+  takeFrames(): [at: number, took: number, allowed: number, page: string][] | null;
   stopCounting(): Promise<void>;
+  /** What the page is called that is open now. */
+  onPage(name: string): void;
 }
 
 /** How many times a second the screen draws the app, now and at most. */
@@ -17,16 +21,25 @@ export interface ScreenRate {
   top: number;
 }
 
-/** The frames drawn while something scrolled. */
-export interface FrameCount {
-  frames: number;
-  seconds: number;
-  /** Frames that weren't ready when the screen needed them. */
-  late: number;
-  slowestMs: number;
+export const smoothness = () => requireOptionalNativeModule<Smoothness>('Smoothness');
+
+let frames: Frame[] = [];
+
+/** Starts at nothing. false where the phone can't. */
+export async function startCounting(): Promise<boolean> {
+  frames = [];
+  return (await smoothness()?.startCounting()) ?? false;
 }
 
-export const smoothness = () => requireOptionalNativeModule<Smoothness>('Smoothness');
+/** The refreshes since counting began, on whichever page. Null while it is off. */
+export function counted(): Refreshes | null {
+  const phone = smoothness();
+  const more = phone?.takeFrames();
+  if (!more) return null;
+  for (const [at, took, allowed, page] of more)
+    frames.push({ at, took, allowed, page: page || undefined });
+  return countRefreshes(frames, phone?.screenRate()?.top ?? 60);
+}
 
 /** A list that slows down can stand still for a few frames between two steps. */
 const STILL_MS = 300;
