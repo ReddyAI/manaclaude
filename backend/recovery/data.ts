@@ -174,6 +174,9 @@ export function inspectDatabase(sql: string, schemaMigrations?: string[]): Datab
       ['money_back', 'credit_id', 'transactions'],
       ['balance_snapshots', 'account_id', 'accounts'],
     ] as const) {
+      // A release backs up before it applies its own migrations, so a new table isn't there
+      // yet. One that should be there was already required above.
+      if (!names.some((n) => n.name === table)) continue;
       const orphan = db
         .prepare(
           `SELECT 1 FROM ${quote(table)} a LEFT JOIN ${quote(target)} b ON a.${quote(column)} = b.id WHERE a.${quote(column)} IS NOT NULL AND b.id IS NULL ${table === 'transfer_links' ? "AND a.status != 'rejected'" : ''} LIMIT 1`,

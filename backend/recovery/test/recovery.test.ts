@@ -695,6 +695,14 @@ describe('private D1 and original-file recovery', () => {
     ).toThrow(/relationship/);
     expect(() =>
       inspectDatabase(
+        sql.replace(
+          'CREATE TRIGGER',
+          `INSERT INTO money_back (id, purchase_id, kind, status, amount, currency, matched_by, created_at, updated_at) VALUES ('mb_lost', 'missing', 'offer', 'expected', 1000, 'USD', 'user', '${now}', '${now}');\nCREATE TRIGGER`,
+        ),
+      ),
+    ).toThrow(/relationship: money_back/);
+    expect(() =>
+      inspectDatabase(
         sql.replace('CREATE TRIGGER', "UPDATE imports SET status = 'committing';\nCREATE TRIGGER"),
       ),
     ).toThrow(/committing/);
@@ -723,6 +731,49 @@ describe('private D1 and original-file recovery', () => {
       inspectDatabase(sql + "\nUPDATE transactions SET name = 'Never execute';"),
     ).toThrow();
   });
+
+  it('backs up and restores the database of the release before, without its newest tables', async () => {
+    // A release makes its backup first and applies its own migrations after it.
+    const migrations = await readD1Migrations(
+      new URL('../../migrations/', import.meta.url).pathname,
+    );
+    const older = await localStore(await privateDirectory(join(root, 'older-source')));
+    const applied: string[] = [];
+    const exported = async () => {
+      const dump = await older.env.DB.prepare('PRAGMA miniflare_d1_export(?,?,?);')
+        .bind(false, false)
+        .raw<string[]>();
+      return dump[0]!.join('\n');
+    };
+    try {
+      for (const migration of migrations.slice(0, -1)) {
+        await older.env.DB.batch(migration.queries.map((s) => older.env.DB.prepare(s)));
+        applied.push(migration.name);
+        // The oldest database that a backup supports has twelve of them.
+        if (applied.length < 12) continue;
+        const olderSql = await exported();
+        expect(() => inspectDatabase(olderSql, applied), migration.name).not.toThrow();
+      }
+      await older.env.DB.prepare(
+        "INSERT INTO tags (id, name, color) VALUES ('tag_plum', 'Plum', 'c1')",
+      ).run();
+      const input = join(root, 'older.sql');
+      await writeFile(input, await exported(), { mode: 0o600 });
+      const made = await backup({
+        sqlPath: input,
+        output: join(root, 'older-bundle'),
+        writersStopped: true,
+        readFile: () => Promise.reject(new Error('It has no files.')),
+        schemaMigrations: applied,
+      });
+      await verify(join(root, 'older-bundle'), made.manifestSha256);
+      await expect(
+        restoreLocal(join(root, 'older-bundle'), made.manifestSha256, join(root, 'older-restored')),
+      ).resolves.toEqual({ tables: made.tables, files: 0 });
+    } finally {
+      await older.dispose();
+    }
+  }, 60_000);
 
   it('binds the exact inventory and file relationships to the trusted manifest digest', async () => {
     const modified = join(root, 'changed-manifest');
