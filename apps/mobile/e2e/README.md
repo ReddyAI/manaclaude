@@ -17,6 +17,7 @@ Options, all environment variables:
 - `E2E_PORT_BASE=8790`: the static server uses this port, the 412 px Worker the next one and the 1280 px Worker the one after. The two after those are the stand-in AI and the made-up shops.
 - `E2E_OUT_DIR=<folder>`: where failure screenshots (and on CI the HTML report) go. Defaults to a folder in the system's temporary directory, never the repo.
 - `E2E_PICTURES_DIR=<folder>`: some tests put a picture of the window there (`picture()` in `fixtures.ts`), to look at a new screen at both widths. With or without it they check that nothing on it is cut off, covered, too faint or without a name.
+  On GitHub a run started by hand keeps them as the artifact `passbook-pictures`.
 - `E2E_SLOW=3`: slows Chromium's processor this many times. GitHub's computers are slower than most, and what goes wrong only there shows up this way.
 - `E2E_KEEP_RUN_DIR=1`: keep the run folder (Worker logs, databases) instead of deleting it.
 
@@ -66,7 +67,7 @@ The local Worker's sample rates cover USD, INR and EUR only, so CHF has no rate:
 - `speaking.spec.ts`: what is said is written down in the assistant's sheet, in its questions and on Ask, and done only after a press. A stand-in takes the place of the browser's speech recognition. Without an offline one there is no microphone.
 - `chatgpt-plan.spec.ts`: a ChatGPT plan is linked in Settings through a stand-in for its sign-in page (`harness/fakeChatGpt.ts`), answers a question and a practice page, says when its limit is used up with a button to ChatGPT's usage page, and is unlinked.
 - `ask-claude.spec.ts`: Ask Claude opens a new tab with the question filled in (a blank page of our own stands in for claude.ai), and what something else saved meanwhile is there when you come back to the app.
-- `passes.spec.ts`: a barcode reader reads ten kinds of code off pictures of the screen, a gift card is added through the form, and gift cards count in net worth once switched on.
+- `passes.spec.ts`: a barcode reader reads ten kinds of code off pictures of the screen, a gift card is added through the form, a code is read off a screenshot with nothing loaded from another site, and gift cards count in net worth once switched on.
 - `orders.spec.ts`: the Chrome extension for Amazon and Target orders in a real Chromium, with made-up shops behind the shops' own addresses (`harness/fakeShops.ts`): a code made in the app connects it, orders of both shops come in and find their charges, a charge is split by item, undone and split again, the rest in one go, and a disconnected extension is told so. At 1280 px only.
 - `venmo.spec.ts`: a Venmo statement names the bank's Venmo payment, keeps the rest in a Venmo account with the statement's balance, and an undo takes all of it back.
 - `audit.spec.ts`: the full screen-by-screen check of block U, every screen and sheet in every look and scheme. It only runs with `E2E_AUDIT=1` (`E2E_AUDIT=1 npm run e2e -w @manaclaude/mobile -- audit`), takes about 25 minutes, never fails on a finding, and writes screenshots and `audit.json` per look under `E2E_OUT_DIR/audit/`. `harness/audit.ts` holds the checks both use.

@@ -10,6 +10,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { HStack, VStack } from '../../design/components/Layout';
 import { Text } from '../../design/components/Text';
+import { readyReader } from './codeReader';
 import { SCAN_TYPES } from './scanCode';
 
 /**
@@ -37,6 +38,7 @@ export function CodeScanner({
 }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [failed, setFailed] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const asked = useRef(false);
   const done = useRef(false);
 
@@ -46,6 +48,16 @@ export function CodeScanner({
     asked.current = true;
     void requestPermission();
   }, [permission, requestPermission]);
+
+  useEffect(() => {
+    let here = true;
+    // Without it the camera says itself what went wrong.
+    const go = () => here && setReady(true);
+    readyReader().then(go, go);
+    return () => {
+      here = false;
+    };
+  }, []);
 
   const scanned = (result: BarcodeScanningResult) => {
     if (done.current || !result.data) return;
@@ -57,7 +69,7 @@ export function CodeScanner({
     <Button label="Cancel" variant="ghost" onPress={onCancel} testID="pass-scan-cancel" />
   );
 
-  if (!permission) {
+  if (!permission || !ready) {
     return (
       <VStack gap="sm" testID="pass-scanner">
         <Text variant="body" tone="muted">
