@@ -24,10 +24,13 @@ const page = (
   more: Partial<Place> = {},
 ): Place => ({ id, path, names, about, ...more });
 
-const setting = (id: SettingsPage, names: readonly string[], about: string): Place =>
-  page(`settings-${id}`, settingsPath(id), [SETTINGS_PAGES[id], ...names], about, {
-    via: `settings-${id}`,
-  });
+const setting = (
+  id: SettingsPage,
+  names: readonly string[],
+  about: string,
+  title: string = SETTINGS_PAGES[id],
+): Place =>
+  page(`settings-${id}`, settingsPath(id), [title, ...names], about, { via: `settings-${id}` });
 
 export const PLACES: readonly Place[] = [
   page('home', '/', ['Home', 'dashboard'], 'what is left to spend, bills due, alerts', {
@@ -134,8 +137,8 @@ export const PLACES: readonly Place[] = [
   page(
     'planning',
     '/planning',
-    ['Planning', 'goals', 'retirement'],
-    'savings goals and the retirement plan',
+    ['Planning', 'goals', 'retirement', 'retirement assumptions'],
+    'savings goals and the retirement plan, with its return, inflation and savings',
     { via: 'link-planning' },
   ),
   page(
@@ -212,7 +215,8 @@ export const PLACES: readonly Place[] = [
     ['currency', 'exchange rates', 'exchange rate', 'rates'],
     'currency shown, the exchange rate used, and what Home shows',
   ),
-  setting('budgets', ['budget settings'], 'flex groups, rollover, retirement'),
+  // The tab is called Budgets too, and that is what the word alone means.
+  setting('budgets', [], 'flex groups, rollover', 'Budget settings'),
   setting('money', ['money rules'], 'what stays out of spending'),
   setting(
     'review',

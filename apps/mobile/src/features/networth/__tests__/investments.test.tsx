@@ -387,11 +387,11 @@ describe('Net worth over time', () => {
 });
 
 describe('Net worth links', () => {
-  it('links to investments and planning', async () => {
+  it('links to investments and to what you owe, and leaves planning to its own row', async () => {
     await act(() => setFinance(createSampleData()));
     await renderScreen(<NetWorthScreen />);
     expect(screen.getByLabelText('Open investments')).toBeTruthy();
-    expect(screen.getByLabelText('Open retirement and goals')).toBeTruthy();
+    expect(screen.queryByText('Retirement and goals')).toBeNull();
     await fireEvent.press(screen.getByTestId('open-debts'));
     expect(goTo).toHaveBeenLastCalledWith('/networth/debts');
   });

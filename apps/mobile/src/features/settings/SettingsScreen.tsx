@@ -179,7 +179,7 @@ function SettingsList({
       ) : null}
       <Section title="Money">
         {selected ? null : display}
-        {row('budgets', 'Flex groups, rollover, retirement', 'chart-pie', 'c4')}
+        {row('budgets', 'Flex groups, rollover', 'chart-pie', 'c4')}
         {row('money', 'What stays out of spending', 'scale', 'c5')}
         {row('review', ASK_ABOUT_TITLE[settings.askAbout ?? 'unclear'], 'circle-check', 'c10')}
       </Section>

@@ -13,6 +13,8 @@ export interface Findable {
   path: string;
   /** The setting to scroll to on that page. */
   setting?: SettingId;
+  /** Other names it goes by. */
+  also: string;
   /** Everything else that is written about it. */
   words: string;
 }
@@ -34,11 +36,13 @@ const ofPlace = (p: Place): Findable => ({
   name: p.names[0]!,
   line: p.about.charAt(0).toUpperCase() + p.about.slice(1),
   path: p.path,
-  words: [...p.names, p.about].join(' '),
+  also: p.names.slice(1).join(' '),
+  words: p.about,
 });
 
 const PAGES: Findable[] = (Object.keys(SETTINGS_PAGES) as SettingsPage[]).map((page) => ({
   ...ofPlace(PLACES.find((p) => p.id === `settings-${page}`)!),
+  name: SETTINGS_PAGES[page],
   page,
 }));
 
@@ -52,7 +56,8 @@ const SINGLE: Findable[] = SETTING_IDS.map((id) => {
     page,
     path: settingsPath(page),
     setting: id,
-    words: [title, help, ...also].join(' '),
+    also: also.join(' '),
+    words: [title, help].join(' '),
   };
 });
 
@@ -65,7 +70,8 @@ export const FINDABLE: readonly Findable[] = [
     name: 'Tags',
     line: 'Below the categories: make, rename, merge or delete them',
     path: '/categories',
-    words: 'labels hashtags categories',
+    also: 'labels hashtags',
+    words: 'categories',
   },
 ];
 
@@ -130,12 +136,14 @@ export function distance(a: string, b: string): number {
 /** How well something fits: the smaller, the better. */
 const BEGINS = 0;
 const HOLDS = 1;
-const ANOTHER_WORD = 2;
-const SLIP = 3;
+const ANOTHER_NAME = 2;
+const ANOTHER_WORD = 3;
+const SLIP = 4;
 
 interface Prepared {
   item: Findable;
   name: string[];
+  also: string[];
   words: string[];
   /** Other words for those in the name and beside it. */
   same: Set<string>;
@@ -143,26 +151,28 @@ interface Prepared {
 
 const PREPARED: readonly Prepared[] = FINDABLE.map((item) => {
   const name = split(item.name).map(stem);
+  const also = split(item.also).map(stem);
   const words = split(item.words).map(stem);
-  const own = new Set([...name, ...words]);
+  const own = new Set([...name, ...also, ...words]);
   const same = new Set(
     WORDS.filter((group) => group.some((w) => split(w).every((part) => own.has(stem(part)))))
       .flat()
       .flatMap(split)
       .map(stem),
   );
-  return { item, name, words, same };
+  return { item, name, also, words, same };
 });
 
 /** How one typed word fits, or null. The last word may still be half typed, so its beginning counts. */
-function fit(word: string, { name, words, same }: Prepared): number | null {
+function fit(word: string, { name, also, words, same }: Prepared): number | null {
   const starts = (w: string) => w.startsWith(word);
   if (name.some((w) => starts(w) || (word.length > 2 && w.includes(word)))) return HOLDS;
+  if (also.some(starts)) return ANOTHER_NAME;
   if (words.some(starts) || [...same].some(starts)) return ANOTHER_WORD;
   const allowed = slips(word);
   const near = (w: string) =>
     allowed > 0 && Math.abs(w.length - word.length) <= allowed && distance(w, word) <= allowed;
-  return [...name, ...words, ...same].some(near) ? SLIP : null;
+  return [...name, ...also, ...words, ...same].some(near) ? SLIP : null;
 }
 
 /** What fits every typed word, the best first. Nothing typed finds nothing. */

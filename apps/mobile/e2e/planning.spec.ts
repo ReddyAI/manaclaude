@@ -1,4 +1,4 @@
-import { expect, open, pickDate, test } from './fixtures';
+import { expect, isPhone, open, pickDate, picture, test } from './fixtures';
 
 /**
  * Block W: the range of outcomes on Planning. The same inputs give the same
@@ -85,4 +85,27 @@ test('goals: add, change and delete, read back from the backend', async ({ page,
   await page.getByTestId('goal-delete').click();
   await expect(page.getByTestId(`goal-${made!.id}`)).toHaveCount(0);
   expect((await api.dataset()).goals.map((g) => g.id).sort()).toEqual([...before].sort());
+});
+
+/** One way in on a phone, the sidebar on a computer, and the search in Settings on both. */
+test('retirement: one way in, and the search in Settings leads there', async ({ page }) => {
+  await open(page, '/settings', 'screen-settings');
+  await page.getByTestId('settings-search').last().fill('retirement');
+  await picture(page, 'settings-search-retirement');
+  await page.getByTestId('settings-found-planning').click();
+  await expect(page.getByTestId('screen-planning')).toBeVisible();
+  const goals = (await page.getByTestId('goal-add').boundingBox())!;
+  const age = (await page.getByTestId('fire-age').boundingBox())!;
+  expect(goals.y).toBeLessThan(age.y);
+  await picture(page, 'planning-goals-first');
+
+  await open(page, '/settings/budgets', 'screen-settings');
+  await expect(page.getByTestId('setting-flex')).toBeVisible();
+  await expect(page.getByText('Retirement assumptions')).toHaveCount(0);
+  await open(page, '/networth', 'screen-networth');
+  await expect(page.getByText('Retirement and goals')).toHaveCount(0);
+  if (!isPhone(page)) return;
+  await open(page, '/accounts', 'screen-accounts');
+  await page.getByTestId('open-planning').click();
+  await expect(page.getByTestId('screen-planning')).toBeVisible();
 });

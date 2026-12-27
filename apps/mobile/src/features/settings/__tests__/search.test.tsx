@@ -78,7 +78,11 @@ describe('what the search finds', () => {
   it('finds what Settings only links to', () => {
     for (const name of ['Categories', 'Rules', 'Tags', 'Status and updates', 'History sources'])
       expect(names(name.toUpperCase())[0]).toBe(name);
-    expect(searchSettings('retirement').map((f) => f.path)).toContain('/planning');
+    // The way to retirement is the search and the row under Accounts, no setting of its own.
+    expect(searchSettings('retirement').map((f) => f.path)[0]).toBe('/planning');
+    expect(names('retirement assumptions')).toEqual(['Planning']);
+    expect(names('budgets')[0]).toBe('Budgets');
+    expect(placeNamed('budgets')?.path).toBe('/budgets');
   });
 
   it('puts the best fit first', () => {

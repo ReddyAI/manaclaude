@@ -60,8 +60,8 @@ export function NetWorthScreen() {
         side={
           <>
             <InvestedCard />
-            <Section title="Planning">
-              {owe.length > 0 ? (
+            {owe.length > 0 ? (
+              <Section title="What you owe">
                 <ListRow
                   title="Pay off cards and loans"
                   subtitle="Due dates, interest, and when you'd be debt free"
@@ -70,16 +70,8 @@ export function NetWorthScreen() {
                   showChevron
                   testID="open-debts"
                 />
-              ) : null}
-              <ListRow
-                title="Retirement and goals"
-                subtitle="When you could stop working, and your goals"
-                leading={<IconBadge icon="piggy-bank" color="c4" />}
-                onPress={() => goTo('/planning')}
-                accessibilityLabel="Open retirement and goals"
-                showChevron
-              />
-            </Section>
+              </Section>
+            ) : null}
           </>
         }
       />

@@ -89,11 +89,6 @@ export const SETTINGS = settings({
     help: 'New budget lines carry what is left into next month',
     also: ['rollover', 'carry over'],
   },
-  retirement: {
-    page: 'budgets',
-    name: 'Retirement assumptions',
-    help: 'Return, inflation, savings and target',
-  },
   transfers: {
     page: 'money',
     name: 'Count transfers as spending',

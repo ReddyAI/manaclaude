@@ -6,7 +6,7 @@
 export const SETTINGS_PAGES = {
   appearance: 'Appearance',
   display: 'Display',
-  budgets: 'Budgets and planning',
+  budgets: 'Budgets',
   money: 'How money counts',
   review: 'What to ask me about',
   export: 'Export your data',

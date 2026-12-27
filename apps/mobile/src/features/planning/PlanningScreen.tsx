@@ -220,8 +220,8 @@ function Fact({ label, note, children }: { label: string; note?: string; childre
 }
 
 /**
- * Planning: the age you could stop working, with the line that gets you there,
- * then goals, how likely it is, and the numbers it all rests on.
+ * Planning: goals first, then retirement: the age you could stop working, with
+ * the line that gets you there, how likely it is, and the numbers it rests on.
  */
 export function PlanningScreen() {
   const data = useFinance();
@@ -314,6 +314,23 @@ export function PlanningScreen() {
       actions={<CurrencyChip />}
       testID="screen-planning"
     >
+      <Section
+        title="Goals"
+        action="Add a goal"
+        onAction={() => setEditing({ goal: null })}
+        actionTestID="goal-add"
+      >
+        {data.goals.length === 0 ? (
+          <Text variant="body" tone="muted" style={styles.empty} testID="goals-empty">
+            No goals yet. Add one with a target, a date if you have one, and the accounts that count
+            toward it.
+          </Text>
+        ) : (
+          data.goals.map((g) => (
+            <GoalRow key={g.id} goal={g} onPress={() => setEditing({ goal: g })} />
+          ))
+        )}
+      </Section>
       <Hero
         label="You could stop working at"
         caption={
@@ -374,23 +391,6 @@ export function PlanningScreen() {
       <Columns
         main={
           <>
-            <Section
-              title="Goals"
-              action="Add a goal"
-              onAction={() => setEditing({ goal: null })}
-              actionTestID="goal-add"
-            >
-              {data.goals.length === 0 ? (
-                <Text variant="body" tone="muted" style={styles.empty} testID="goals-empty">
-                  No goals yet. Add one with a target, a date if you have one, and the accounts that
-                  count toward it.
-                </Text>
-              ) : (
-                data.goals.map((g) => (
-                  <GoalRow key={g.id} goal={g} onPress={() => setEditing({ goal: g })} />
-                ))
-              )}
-            </Section>
             <Section title="Range of outcomes" padded testID="mc-card">
               <VStack gap="md">
                 <HStack justify="space-between" gap="md">
