@@ -2291,7 +2291,7 @@ Sankar tried the update of December 26 and sent twelve points. [plan-2026-12-27.
 
 ## 2026-12-27: Chunk 1, everyday screens and smooth scrolling
 
-Chunk 1 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/update-chunk-1`, with a commit for each step. No database change. Step 1.4 needs a backend release, the rest only a new APK. Sankar looks at it, opens the pull request and merges it.
+Chunk 1 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/update-chunk-1`, with a commit for each step. No database change. Step 1.4 needs a backend release, the rest only a new APK. Sankar first wanted to open the pull request and merge it, and then asked for both to be done here once every check was green.
 
 ### What there is
 

@@ -1,14 +1,14 @@
 # What comes next
 
-Three chunks are planned in [plan-2026-12-27.md](plan-2026-12-27.md). Chunk 1 is built on the branch `claude/update-chunk-1` and waits for Sankar. Chunks 2 and 3 aren't started. Read this page and the newest entries of [claude-log.md](claude-log.md) before you go on.
+Three chunks are planned in [plan-2026-12-27.md](plan-2026-12-27.md). Chunk 1 is built. On December 27 Sankar asked for its pull request to be opened, and merged once every check was green. Chunks 2 and 3 aren't started. Read this page and the newest entries of [claude-log.md](claude-log.md) before you go on.
 
 ## How it goes
 
-1. Sankar opens the pull request for chunk 1, merges it, releases the backend ("Deploy to Cloudflare" on main, step 6 in [setup.md](../setup.md)) and installs the new APK. Chunk 1 has no migration of its own (0027 belongs to the update before it). The release changes which exchange rates are fetched, and the app works with the older backend too. Nothing should be merged into main while a release runs.
+1. Once chunk 1 is on main, Sankar releases the backend ("Deploy to Cloudflare" on main, step 6 in [setup.md](../setup.md)) and installs the new APK. Chunk 1 has no migration of its own (0027 belongs to the update before it). The release changes which exchange rates are fetched, and the app works with the older backend too. Nothing should be merged into main while a release runs.
 2. Sankar tries it with the points below and says when chunk 2 may begin. Build one chunk only, on its own branch from the newest main.
 3. For anything new: write tests with it, and look at each new screen at 412 and 1280 px (`picture()` in the browser tests keeps pictures, see apps/mobile/e2e/README.md). Keep the docs and the log up to date.
 4. Before each report, run `npm run check` and the browser tests, and look once more for anything private. "Browser tests", "Android APK" and "Android frames" can be started by hand on GitHub for a branch without a pull request.
-5. Never push to main, merge, open a pull request unasked, or release the backend. Sankar does those.
+5. Never push to main or release the backend. Open or merge a pull request only when Sankar asks for it. The ask of December 27 was about chunk 1, so ask once for the next chunk.
 
 ## What Sankar has decided
 
