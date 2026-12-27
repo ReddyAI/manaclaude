@@ -2265,3 +2265,15 @@ Sankar asked for a check of [pull request 97](https://github.com/ReddyAI/manacla
 ### For the release
 
 - Migration 0027 has one more column, `expected_amount`. It was changed in place because no backend has run it yet.
+
+## 2026-12-27: The release after pull request 97 stopped at its backup
+
+"Deploy to Cloudflare" on `33f0380` failed in "Pause, drain and make a verified encrypted backup". It changed nothing in the database or the Worker, and left saving paused, as every failed release does.
+
+- The cause: part 11 added `money_back` to the relationships that a backup checks (`backend/recovery/data.ts`). A release makes its backup before it applies its own migrations, so production didn't have that table yet: "no such table: money_back". The run's log hides the text of such errors on purpose.
+- The fix: a relationship is checked only when its table belongs to the migrations that are applied. A table that should be there and isn't still stops the backup, one check earlier.
+- The tests only knew a database with every migration. A new one inspects the database after each migration from the twelfth to the one before the newest, and backs up and restores the last of those. A new table that is named in the recovery code too early now fails there.
+
+To release after the fix is merged: Maintenance with mode off if saving is still paused, then "Deploy to Cloudflare" on main as usual.
+
+The browser test "shows what was saved elsewhere when you come back" failed on the same pull request, on main's code as well. It took the newest entry of the sample, and on the 27th that can be half of a card payment, which the list shows under a joint name. It takes the newest ordinary entry now.
