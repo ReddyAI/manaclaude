@@ -3,7 +3,7 @@ import { join, sep } from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
-import { CRUMB_ROUTES, crumbsFor } from '../breadcrumbs';
+import { CRUMB_ROUTES, crumbsFor, pageName } from '../breadcrumbs';
 import { Breadcrumbs } from '../Breadcrumbs';
 import { tabFor } from '../PushedSidebar';
 import { linkFor, SIDEBAR_LINKS, TABS } from '../tabs';
@@ -161,4 +161,12 @@ describe('the breadcrumb bar', () => {
     await render(<Breadcrumbs />);
     expect(screen.queryByTestId('breadcrumbs')).toBeNull();
   });
+});
+
+it('knows what every page is called, for the frame counter', () => {
+  expect(pageName(['(tabs)'])).toBe('Home');
+  expect(pageName(['(tabs)', 'transactions'])).toBe('Transactions');
+  expect(pageName(['planning', 'index'])).toBe('Planning');
+  expect(pageName(['nowhere'])).toBe('');
+  expect(pageName([])).toBe('');
 });

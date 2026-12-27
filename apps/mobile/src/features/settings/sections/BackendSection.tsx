@@ -15,6 +15,7 @@ import {
   useBackendConfig,
 } from '../../../data/backend/config';
 import { refreshDataset, useBackendStatus } from '../../../data/backend/sync';
+import { SettingSpot } from '../find/SettingSpot';
 import { SettingsGroup } from '../SettingsRow';
 
 function ago(iso: string | null): string {
@@ -88,75 +89,77 @@ export function BackendSection() {
         : `Using your data, loaded ${ago(status.lastLoadedAt)}${status.fromCache ? ' (saved copy)' : ''}.`;
 
   return (
-    <SettingsGroup title="Backend">
-      <View style={styles.body} testID="settings-backend">
-        <Text variant="caption" tone={status.error ? 'danger' : 'muted'}>
-          {status.error ?? statusText}
-        </Text>
-        <TextField
-          label="Backend address"
-          value={shownUrl}
-          onChangeText={setUrl}
-          placeholder="https://manaclaude-api.<you>.workers.dev"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          testID="backend-url"
-        />
-        <TextField
-          label="API token (APP_API_TOKEN)"
-          value={token}
-          onChangeText={setToken}
-          placeholder={
-            hasToken
-              ? 'Saved. Paste a new one to replace it'
-              : 'Paste it from your password manager'
-          }
-          autoCapitalize="none"
-          autoCorrect={false}
-          secureTextEntry
-          testID="backend-token"
-        />
-        {message ? (
-          <Text variant="caption" tone={message.tone}>
-            {message.text}
+    <SettingSpot id="backend">
+      <SettingsGroup title="Backend">
+        <View style={styles.body} testID="settings-backend">
+          <Text variant="caption" tone={status.error ? 'danger' : 'muted'}>
+            {status.error ?? statusText}
           </Text>
-        ) : null}
-        <HStack gap="sm" wrap>
-          <Button
-            label={hasToken ? 'Save' : 'Save and connect'}
-            size="sm"
-            onPress={save}
-            loading={checking}
-            testID="backend-save"
+          <TextField
+            label="Backend address"
+            value={shownUrl}
+            onChangeText={setUrl}
+            placeholder="https://manaclaude-api.<you>.workers.dev"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            testID="backend-url"
           />
-          {hasToken ? (
-            <Button
-              label="Reload data"
-              size="sm"
-              variant="secondary"
-              icon="refresh-cw"
-              onPress={() => void refreshDataset()}
-              loading={status.loading}
-            />
+          <TextField
+            label="API token (APP_API_TOKEN)"
+            value={token}
+            onChangeText={setToken}
+            placeholder={
+              hasToken
+                ? 'Saved. Paste a new one to replace it'
+                : 'Paste it from your password manager'
+            }
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            testID="backend-token"
+          />
+          {message ? (
+            <Text variant="caption" tone={message.tone}>
+              {message.text}
+            </Text>
           ) : null}
-          {hasToken ? (
+          <HStack gap="sm" wrap>
             <Button
-              label="Forget token"
+              label={hasToken ? 'Save' : 'Save and connect'}
               size="sm"
-              variant="ghost"
-              onPress={() => {
-                attempt.current += 1;
-                setChecking(false);
-                setToken('');
-                void forgetBackendToken();
-                setMessage({ tone: 'muted', text: 'Token removed. Showing sample data.' });
-              }}
+              onPress={save}
+              loading={checking}
+              testID="backend-save"
             />
-          ) : null}
-        </HStack>
-      </View>
-    </SettingsGroup>
+            {hasToken ? (
+              <Button
+                label="Reload data"
+                size="sm"
+                variant="secondary"
+                icon="refresh-cw"
+                onPress={() => void refreshDataset()}
+                loading={status.loading}
+              />
+            ) : null}
+            {hasToken ? (
+              <Button
+                label="Forget token"
+                size="sm"
+                variant="ghost"
+                onPress={() => {
+                  attempt.current += 1;
+                  setChecking(false);
+                  setToken('');
+                  void forgetBackendToken();
+                  setMessage({ tone: 'muted', text: 'Token removed. Showing sample data.' });
+                }}
+              />
+            ) : null}
+          </HStack>
+        </View>
+      </SettingsGroup>
+    </SettingSpot>
   );
 }
 

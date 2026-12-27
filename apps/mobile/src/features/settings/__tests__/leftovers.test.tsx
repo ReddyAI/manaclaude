@@ -58,16 +58,7 @@ describe('audit leftovers', () => {
   });
 
   it('the new-account form says what to fix only once something is filled in', async () => {
-    await render(
-      inRoot(
-        <NewAccountForm
-          currencies={['USD', 'INR']}
-          busy={false}
-          onCreate={() => {}}
-          onCancel={() => {}}
-        />,
-      ),
-    );
+    await render(inRoot(<NewAccountForm busy={false} onCreate={() => {}} onCancel={() => {}} />));
     expect(screen.queryByTestId('new-account-problem')).toBeNull();
     expect(screen.getByTestId('new-account-create').props.accessibilityState.disabled).toBe(true);
     await fireEvent.changeText(screen.getByTestId('new-account-name'), 'Invented NRE');

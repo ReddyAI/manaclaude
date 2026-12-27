@@ -13,3 +13,9 @@ android {
     versionName "1.0.0"
   }
 }
+
+dependencies {
+  // Hands Android the list in src/main/baseline-prof.txt, which only the Play Store does by itself.
+  implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
+  implementation 'androidx.concurrent:concurrent-futures:1.1.0'
+}

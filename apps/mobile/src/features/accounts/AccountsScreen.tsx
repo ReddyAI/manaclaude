@@ -6,14 +6,13 @@ import { Screen } from '../../design/components/Screen';
 import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { CurrencyChip } from '../currency/CurrencyChip';
 import { AccountsView } from './AccountsView';
-import { ConnectorsView } from './ConnectorsView';
+import { ConnectionsView } from './ConnectionsView';
 
-type Tab = 'accounts' | 'connectors';
+type Tab = 'accounts' | 'connections';
 
 /**
  * Accounts: net worth and every account under it on the first tab; on the
- * second, how data gets in (your logins, and every connector with its status
- * and free slots).
+ * second, how data gets in: the ways to add an account, and your logins.
  */
 export function AccountsScreen() {
   const [tab, setTab] = useState<Tab>('accounts');
@@ -42,13 +41,13 @@ export function AccountsScreen() {
         onChange={setTab}
         options={[
           { value: 'accounts', label: 'Accounts' },
-          { value: 'connectors', label: 'Connectors' },
+          { value: 'connections', label: 'Connections' },
         ]}
       />
       {tab === 'accounts' ? (
-        <AccountsView onOpenConnectors={() => setTab('connectors')} />
+        <AccountsView onOpenConnections={() => setTab('connections')} />
       ) : (
-        <ConnectorsView />
+        <ConnectionsView />
       )}
     </Screen>
   );

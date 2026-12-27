@@ -4,6 +4,7 @@ import { Platform, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { HoldWhileHidden } from '../data/HoldWhileHidden';
 import { ScreenShown } from '../design/reach';
+import { OnTab } from './cameFrom';
 import { useNear, useTabPlace } from './TabSwipe';
 
 /** Longer than the router's fade between tabs. */
@@ -23,13 +24,15 @@ export function tabScreen(name: string, Screen: ComponentType): ComponentType {
     const near = useNear(name);
     useTabPlace(name);
     return (
-      <ScreenShown value={shown}>
-        <SkipWhileHidden shown={shown}>
-          <HoldWhileHidden shown={shown || near}>
-            <Kept />
-          </HoldWhileHidden>
-        </SkipWhileHidden>
-      </ScreenShown>
+      <OnTab value={name}>
+        <ScreenShown value={shown}>
+          <SkipWhileHidden shown={shown}>
+            <HoldWhileHidden shown={shown || near}>
+              <Kept />
+            </HoldWhileHidden>
+          </SkipWhileHidden>
+        </ScreenShown>
+      </OnTab>
     );
   };
 }

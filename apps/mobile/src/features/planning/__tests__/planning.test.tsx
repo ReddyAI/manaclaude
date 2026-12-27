@@ -21,6 +21,19 @@ describe('Planning', () => {
     expect(screen.getByTestId('fire-status').props.children).toMatch(/track|out of reach/i);
   });
 
+  it('has the goals first, then retirement', async () => {
+    await renderScreen(<PlanningScreen />);
+    const page = JSON.stringify(screen.toJSON());
+    const at = [
+      '"Goals"',
+      '"You could stop working at"',
+      '"Range of outcomes"',
+      '"Assumptions"',
+    ].map((title) => page.indexOf(title));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
   it('saves a changed assumption and updates the projection', async () => {
     await renderScreen(<PlanningScreen />);
     const before = screen.getByTestId('fire-status').props.children;

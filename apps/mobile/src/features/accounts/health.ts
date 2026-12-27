@@ -1,13 +1,8 @@
-import { freeSlotsLeft } from '@manaclaude/connectors/registry';
-import type {
-  Connection,
-  ConnectionStatus,
-  ConnectorDefinition,
-  ConnectorKind,
-} from '@manaclaude/shared';
+import { freeSlotsLeft, getConnector } from '@manaclaude/connectors/registry';
+import type { Connection, ConnectionStatus } from '@manaclaude/shared';
 import type { BadgeTone } from '../../design/components/Controls';
 
-/** Connector status, free slots and sync health for the Accounts screen (session A). */
+/** How a login is doing, and what it takes of the free ones, for the Accounts screen (session A). */
 
 export interface StatusBadge {
   label: string;
@@ -21,15 +16,6 @@ const CONNECTION_STATUS: Record<ConnectionStatus, StatusBadge> = {
   error: { label: 'Error', tone: 'danger' },
   disconnected: { label: 'Off', tone: 'neutral' },
 };
-
-/** Worst first: what the connector row shows when it has several logins. */
-const SEVERITY: ConnectionStatus[] = [
-  'error',
-  'needs_repair',
-  'disconnected',
-  'syncing',
-  'healthy',
-];
 
 export function timeAgo(iso: string | null, now: number = Date.now()): string {
   if (!iso) return 'never';
@@ -58,94 +44,26 @@ export function connectionHealth(connection: Pick<Connection, 'status'>): Status
   return CONNECTION_STATUS[connection.status];
 }
 
-/** "97 of 100 logins left" (lifetime caps never come back), "No slot limit", or the price for paid ones. */
-export function slotsText(c: ConnectorDefinition): string {
-  if (c.freeSlotsTotal === null) return 'No slot limit';
-  if (c.freeSlotsTotal === 0) return c.cost;
-  const left = freeSlotsLeft(c) ?? 0;
-  return `${left} of ${c.freeSlotsTotal} ${c.slotsAreLifetime ? 'logins' : 'connections'} left`;
-}
-
-export interface ConnectorSummary {
-  connector: ConnectorDefinition;
-  connections: Connection[];
-  /** Why it is greyed out; null when usable. */
-  unavailableReason: string | null;
-  badge: StatusBadge;
-  slots: string;
-  lastSyncAt: string | null;
-}
-
-export function summarizeConnector(
-  connector: ConnectorDefinition,
-  allConnections: readonly Connection[],
-): ConnectorSummary {
-  const connections = allConnections.filter((c) => c.connectorId === connector.id);
-  const unavailable = connector.availability === 'unavailable';
-  const worst = SEVERITY.find((s) => connections.some((c) => c.status === s));
-  const lastSyncAt =
-    connections
-      .map((c) => c.lastSyncAt)
-      .filter((t): t is string => !!t)
-      .sort()
-      .at(-1) ?? null;
-  const badge: StatusBadge = unavailable
-    ? { label: 'Unavailable', tone: 'neutral' }
-    : worst
-      ? CONNECTION_STATUS[worst]
-      : connector.availability === 'paid'
-        ? { label: 'Paid', tone: 'pending' }
-        : { label: 'Available', tone: 'accent' };
-  return {
-    connector,
-    connections,
-    unavailableReason: unavailable ? (connector.reason ?? 'Not available for personal use') : null,
-    badge,
-    slots: slotsText(connector),
-    lastSyncAt,
-  };
-}
-
-export const KIND_LABEL: Partial<Record<ConnectorKind, string>> = {
-  bank: 'Banks and cards',
-  brokerage: 'Brokerages',
-  crypto: 'Crypto',
-  property: 'Property and vehicles',
-  market_data: 'Market data and FX',
-};
-
-export function connectorGroupKind(c: ConnectorDefinition): ConnectorKind {
-  if (c.kinds.includes('fx') || c.kinds.includes('market_data')) return 'market_data';
-  if (c.kinds.includes('vehicle') || c.kinds.includes('property')) return 'property';
-  if (c.kinds.includes('crypto') && c.kinds.length === 1) return 'crypto';
-  if (c.kinds.includes('brokerage') && !c.kinds.includes('bank')) return 'brokerage';
-  return 'bank';
-}
-
-const AVAILABILITY_ORDER: Record<ConnectorDefinition['availability'], number> = {
-  available: 0,
-  paid: 1,
-  unavailable: 2,
-};
-
 /**
- * Every connector in the registry, grouped by what it connects. Usable ones
- * first, then paid, then unavailable (greyed out with their reason).
+ * What a login costs of the free ones: "7 of 10 free logins left. This one is
+ * used up for good, ...". Null where they aren't counted or it is a paid service.
  */
-export function groupConnectors(
-  registry: readonly ConnectorDefinition[],
-  connections: readonly Connection[],
-): [ConnectorKind, ConnectorSummary[]][] {
-  const groups = new Map<ConnectorKind, ConnectorSummary[]>();
-  for (const c of registry) {
-    const kind = connectorGroupKind(c);
-    groups.set(kind, [...(groups.get(kind) ?? []), summarizeConnector(c, connections)]);
-  }
-  for (const list of groups.values()) {
-    list.sort(
-      (a, b) =>
-        AVAILABILITY_ORDER[a.connector.availability] - AVAILABILITY_ORDER[b.connector.availability],
-    );
-  }
-  return [...groups.entries()];
+export function freeLoginsText(
+  connectorId: string,
+  used: Readonly<Record<string, number>>,
+): string | null {
+  const c = getConnector(connectorId);
+  // One that ended has nothing left to give, whatever the count says.
+  if (!c?.freeSlotsTotal || c.availability === 'unavailable') return null;
+  const left = freeSlotsLeft({ ...c, freeSlotsUsed: used[c.id] ?? 0 });
+  const count = `${left} of ${c.freeSlotsTotal} free logins left.`;
+  return c.slotsAreLifetime
+    ? `${count} This one is used up for good: if it breaks, repair it instead of removing it.`
+    : count;
+}
+
+/** Why a login can't work any more: its service ended. Null while it can. */
+export function endedText(connectorId: string): string | null {
+  const c = getConnector(connectorId);
+  return c?.availability === 'unavailable' ? (c.reason ?? 'This service ended') : null;
 }

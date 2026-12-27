@@ -120,7 +120,7 @@ export function AccountDetailScreen() {
           data={items}
           keyExtractor={(i) => i.key}
           getItemType={(i) => i.type}
-          contentContainerStyle={styles.listContent}
+          room="page"
           ListHeaderComponent={
             <View style={styles.header}>
               <BalanceHero account={account} />
@@ -258,11 +258,10 @@ export function AccountDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create((theme, rt) => ({
+const styles = StyleSheet.create((theme) => ({
   header: {
     gap: theme.space.sm,
     paddingTop: theme.space.md,
     paddingHorizontal: theme.space.lg,
   },
-  listContent: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xl },
 }));

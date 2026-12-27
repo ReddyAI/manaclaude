@@ -14,6 +14,8 @@ import {
 } from '../../lock/lock';
 import { hasFinger, lockPhone } from '../../lock/phone';
 import { PinSheet } from '../../lock/PinSheet';
+import { SettingSpot } from '../find/SettingSpot';
+import { settingOf } from '../find/settingsIndex';
 import { SettingsRow } from '../SettingsRow';
 
 /** What the row in Settings says about it. */
@@ -55,8 +57,7 @@ export function LockSection() {
         }
       >
         <SettingsRow
-          label="Lock Passbook"
-          description="Asks for your fingerprint or a PIN when it opens"
+          id="lock"
           control={
             <Switch
               value={lock.on}
@@ -72,7 +73,7 @@ export function LockSection() {
         {lock.on ? (
           <>
             <SettingsRow
-              label="Fingerprint"
+              id="finger"
               description={
                 fingerThere
                   ? "The PIN stays, for when the finger doesn't read"
@@ -89,8 +90,7 @@ export function LockSection() {
               }
             />
             <SettingsRow
-              label="Ask again"
-              description="Once you were out of Passbook for this long. A photo, a file or a sign-in that Passbook opens gives you 5 minutes."
+              id="lockAfter"
               below
               control={
                 <SegmentedControl
@@ -101,12 +101,14 @@ export function LockSection() {
                 />
               }
             />
-            <ListRow
-              title="Change the PIN"
-              onPress={() => void afterAsking(() => setChoosing(true))()}
-              showChevron
-              testID="lock-change-pin"
-            />
+            <SettingSpot id="lockPin">
+              <ListRow
+                title={settingOf('lockPin').name}
+                onPress={() => void afterAsking(() => setChoosing(true))()}
+                showChevron
+                testID="lock-change-pin"
+              />
+            </SettingSpot>
           </>
         ) : null}
       </Section>

@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Keyboard, View } from 'react-native';
+import { StyleSheet } from 'react-native-unistyles';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button, IconButton } from '../../design/components/Button';
 import { ChipRow } from '../../design/components/ChipRow';
 import { Chip } from '../../design/components/Controls';
+import { Icon } from '../../design/components/Icon';
 import { VStack } from '../../design/components/Layout';
+import { PressableScale } from '../../design/components/PressableScale';
 import { Unread } from '../../design/components/Private';
 import { SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
@@ -29,19 +33,58 @@ const EXAMPLES = [
   'How much did I spend on coffee?',
 ];
 const LONGEST = 500;
+const LABEL = 'Ask a question or tell the app what to do';
 
-/** In every page's header: tell the app what to do, or ask it something. */
+/** In every page's header on a wide screen: tell the app what to do, or ask it something. */
 export function AssistantButton() {
   return (
     <Unread>
       <IconButton
         icon="bot"
-        accessibilityLabel="Ask a question or tell the app what to do"
+        accessibilityLabel={LABEL}
         onPress={() => setComposer(true)}
         testID="ask-entry"
       />
     </Unread>
   );
+}
+
+/**
+ * The same at the bottom right of every page on a phone, above the round button
+ * for cash and quieter than it. It makes room for the keyboard, and for the
+ * assistant while that has something to do.
+ */
+export function FloatingAssistantButton() {
+  const phase = useAssistant()?.phase;
+  const typing = useKeyboardUp();
+  if (typing || (phase !== undefined && !isOver(phase))) return null;
+  return (
+    <Unread>
+      <PressableScale
+        onPress={() => setComposer(true)}
+        pressHaptic="tap"
+        accessibilityLabel={LABEL}
+        testID="ask-entry"
+        hitSlop={4}
+      >
+        <View style={styles.float}>
+          <Icon name="bot" size="md" tone="muted" />
+        </View>
+      </PressableScale>
+    </Unread>
+  );
+}
+
+function useKeyboardUp(): boolean {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    const watch = [
+      Keyboard.addListener('keyboardDidShow', () => setUp(true)),
+      Keyboard.addListener('keyboardDidHide', () => setUp(false)),
+    ];
+    return () => watch.forEach((w) => w.remove());
+  }, []);
+  return up;
 }
 
 /** What you type or say, and two things to do with it: have it done, or have it answered. */
@@ -175,3 +218,17 @@ export function AssistantHost() {
     </>
   );
 }
+
+const styles = StyleSheet.create((theme) => ({
+  float: {
+    width: theme.size.buttonMd,
+    height: theme.size.buttonMd,
+    borderRadius: theme.radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.surfaceRaised,
+    borderWidth: theme.size.hairline,
+    borderColor: theme.colors.border,
+    boxShadow: `0px ${theme.layout.shadowOffsetY}px ${theme.layout.shadowRadius}px ${theme.colors.overlay}`,
+  },
+}));

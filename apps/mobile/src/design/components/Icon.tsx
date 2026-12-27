@@ -53,6 +53,7 @@ import GraduationCap from 'lucide-react-native/icons/graduation-cap';
 import HandCoins from 'lucide-react-native/icons/hand-coins';
 import HeartPulse from 'lucide-react-native/icons/heart-pulse';
 import House from 'lucide-react-native/icons/house';
+import Image from 'lucide-react-native/icons/image';
 import Info from 'lucide-react-native/icons/info';
 import Keyboard from 'lucide-react-native/icons/keyboard';
 import KeyRound from 'lucide-react-native/icons/key-round';
@@ -155,6 +156,7 @@ const UI_ICONS = {
   flag: Flag,
   funnel: Funnel,
   'hand-coins': HandCoins,
+  image: Image,
   info: Info,
   'key-round': KeyRound,
   keyboard: Keyboard,

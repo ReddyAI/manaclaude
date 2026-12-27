@@ -12,6 +12,8 @@ import { goTo } from '../../../navigation/navigate';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { chatGptWay, isChatGpt } from '../ai/choice';
 import { ServiceSettings } from '../ai/ServiceSettings';
+import { SettingSpot } from '../find/SettingSpot';
+import { settingOf } from '../find/settingsIndex';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 /** One row for ChatGPT, whether a plan or a key pays for it. */
@@ -64,7 +66,7 @@ export function AiSection() {
       )}
       <SettingsGroup title="AI">
         <SettingsRow
-          label="AI features"
+          id="ai"
           description={
             settings.aiEnabled
               ? 'One switch for every AI call: what you ask, categorizing, receipts, statements, recaps'
@@ -81,55 +83,60 @@ export function AiSection() {
         />
         {backendReady ? (
           <>
-            <ListRow
-              title="Ask AI"
-              subtitle="Ask about your money and see today's AI use"
-              leading={<Icon name="bot" tone="accent" />}
-              onPress={() => goTo('/ask')}
-              showChevron
-              testID="settings-ask"
-            />
-            <ListRow
-              title="Run AI jobs now"
-              subtitle="Categorizing, merchant names, bills, alerts and recaps, without waiting for tonight"
-              leading={<Icon name="sparkles" tone="accent" />}
-              onPress={() => setJobsOpen(true)}
-              showChevron
-              testID="settings-ai-jobs"
-            />
+            <SettingSpot id="askAi">
+              <ListRow
+                title={settingOf('askAi').name}
+                subtitle={settingOf('askAi').help}
+                leading={<Icon name="bot" tone="accent" />}
+                onPress={() => goTo('/ask')}
+                showChevron
+                testID="settings-ask"
+              />
+            </SettingSpot>
+            <SettingSpot id="aiJobs">
+              <ListRow
+                title={settingOf('aiJobs').name}
+                subtitle={settingOf('aiJobs').help}
+                leading={<Icon name="sparkles" tone="accent" />}
+                onPress={() => setJobsOpen(true)}
+                showChevron
+                testID="settings-ai-jobs"
+              />
+            </SettingSpot>
           </>
         ) : null}
       </SettingsGroup>
       <AiJobsSheet visible={jobsOpen} onClose={() => setJobsOpen(false)} />
       {settings.aiEnabled ? (
-        <SettingsGroup title="Which AI">
-          {SERVICES.map((p) => {
-            const chosen =
-              backendReady && (provider === p || (p === 'openai' && isChatGpt(provider)));
-            return (
-              <ListRow
-                key={p}
-                title={AI_SERVICE_NAMES[p]}
-                subtitle={about(p)}
-                onPress={
-                  backendReady
-                    ? () => use(chosen ? provider : p === 'openai' ? chatGptWay(status) : p)
-                    : undefined
-                }
-                dimmed={!backendReady}
-                chosen={chosen}
-                testID={`ai-service-${p}`}
-              />
-            );
-          })}
-        </SettingsGroup>
+        <SettingSpot id="aiService">
+          <SettingsGroup title="Which AI">
+            {SERVICES.map((p) => {
+              const chosen =
+                backendReady && (provider === p || (p === 'openai' && isChatGpt(provider)));
+              return (
+                <ListRow
+                  key={p}
+                  title={AI_SERVICE_NAMES[p]}
+                  subtitle={about(p)}
+                  onPress={
+                    backendReady
+                      ? () => use(chosen ? provider : p === 'openai' ? chatGptWay(status) : p)
+                      : undefined
+                  }
+                  dimmed={!backendReady}
+                  chosen={chosen}
+                  testID={`ai-service-${p}`}
+                />
+              );
+            })}
+          </SettingsGroup>
+        </SettingSpot>
       ) : null}
       {settings.aiEnabled && backendReady ? (
         <SettingsGroup title={AI_SERVICE_NAMES[provider]}>
           {isChatGpt(provider) && status?.plan !== undefined ? (
             <SettingsRow
-              label="Paid by"
-              description="Your ChatGPT subscription, within its limits, or an API key that OpenAI bills by use"
+              id="aiPaidBy"
               below
               control={
                 <SegmentedControl

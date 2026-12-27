@@ -1,0 +1,22 @@
+# What Android compiles ahead of time, instead of working it out while the app
+# runs: everything that opens a page, builds its views and scrolls them. The
+# parts from Google bring their own list. See README.md.
+HSPLcom/reddyai/**->**(**)**
+HSPLcom/facebook/react/**->**(**)**
+HSPLcom/facebook/yoga/**->**(**)**
+HSPLcom/facebook/jni/**->**(**)**
+HSPLcom/facebook/soloader/**->**(**)**
+HSPLcom/facebook/systrace/**->**(**)**
+HSPLcom/swmansion/**->**(**)**
+HSPLcom/margelo/**->**(**)**
+HSPLcom/horcrux/svg/**->**(**)**
+HSPLcom/th3rdwave/safeareacontext/**->**(**)**
+HSPLexpo/modules/**->**(**)**
+HSPLkotlin/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**
+Lcom/reddyai/**;
+Lcom/facebook/react/**;
+Lcom/swmansion/**;
+Lcom/margelo/**;
+Lcom/horcrux/svg/**;
+Lexpo/modules/**;

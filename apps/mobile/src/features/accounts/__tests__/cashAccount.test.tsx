@@ -8,7 +8,7 @@ import { getFinance } from '../../../data/store';
 import { goLive } from '../../transactions/__tests__/live';
 import { createCashAccount } from '../actions';
 import { CashAccountSheet } from '../CashAccountSheet';
-import { checkCashAccount, currencyChoices, defaultCashFor } from '../cashAccount';
+import { checkCashAccount, defaultCashFor } from '../cashAccount';
 
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
@@ -57,10 +57,6 @@ afterEach(() => {
 
 describe('the cash account form', () => {
   const accounts = createSampleData().accounts;
-
-  it('offers USD and INR first, then other currencies in use', () => {
-    expect(currencyChoices(accounts).slice(0, 2)).toEqual(['USD', 'INR']);
-  });
 
   it('makes exactly the body the route takes', () => {
     const r = checkCashAccount(

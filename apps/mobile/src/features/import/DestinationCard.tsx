@@ -40,7 +40,6 @@ export function DestinationCard({
   options,
   preview,
   accounts,
-  currencies,
   manualAccounts,
   creating,
   pendingAccount,
@@ -52,7 +51,6 @@ export function DestinationCard({
   options: ImportOptions;
   preview: ImportPreview | null;
   accounts: readonly Account[];
-  currencies: readonly CurrencyCode[];
   manualAccounts: boolean;
   creating: boolean;
   /** An account whose creation got no clear answer. While it is there, no other account can be started. */
@@ -186,7 +184,6 @@ export function DestinationCard({
                 </HStack>
                 {adding === source.name && canAdd ? (
                   <NewAccountForm
-                    currencies={currencies}
                     busy={creating}
                     initialName={source.name}
                     fixedCurrency={currency}
@@ -250,7 +247,6 @@ export function DestinationCard({
         </HStack>
         {adding === '' && canAdd ? (
           <NewAccountForm
-            currencies={currencies}
             busy={creating}
             onCancel={() => setAdding(null)}
             onCreate={(details) => {

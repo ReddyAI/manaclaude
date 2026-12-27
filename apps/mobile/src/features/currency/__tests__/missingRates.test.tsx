@@ -107,19 +107,19 @@ describe('spending totals with no exchange rate', () => {
 
   it('are named in plain words', () => {
     expect(skippedTransactionsText([migros], 'USD')).toBe(
-      'Leaves out "Migros" (CHF 42.50, Nov 3): there is no CHF to USD exchange rate yet. Refresh rates in Settings, Exchange rates.',
+      'Leaves out "Migros" (CHF 42.50, Nov 3): there is no CHF to USD exchange rate yet. Refresh rates in Settings, Display.',
     );
     expect(skippedTransactionsText([migros, sbb], 'USD')).toBe(
-      'Leaves out 2 transactions in CHF with no exchange rate to USD: "Migros", "SBB ticket". Refresh rates in Settings, Exchange rates.',
+      'Leaves out 2 transactions in CHF with no exchange rate to USD: "Migros", "SBB ticket". Refresh rates in Settings, Display.',
     );
     const many = ['A', 'B', 'C', 'D', 'E'].map((n) => chfTxn(`t${n}`, n, -100));
     expect(skippedTransactionsText(many, 'USD')).toMatch(/: "A", "B", "C" and 2 more\./);
     expect(skippedTransactionsText([], 'USD')).toBeNull();
     expect(skippedItemsText([{ name: 'Rail pass', currency: 'CHF' }], 'USD')).toBe(
-      'Leaves out "Rail pass" (CHF): there is no CHF to USD exchange rate yet. Refresh rates in Settings, Exchange rates.',
+      'Leaves out "Rail pass" (CHF): there is no CHF to USD exchange rate yet. Refresh rates in Settings, Display.',
     );
     expect(budgetsNoRateText([{ name: 'Travel', currency: 'CHF' }], 'USD')).toBe(
-      'The "Travel" budget is in CHF, and there is no CHF to USD exchange rate yet, so it counts as 0 here. Refresh rates in Settings, Exchange rates.',
+      'The "Travel" budget is in CHF, and there is no CHF to USD exchange rate yet, so it counts as 0 here. Refresh rates in Settings, Display.',
     );
     expect(selectedNoRateText(0, 'USD')).toBeNull();
     expect(selectedNoRateText(2, 'USD')).toBe('2 are not in the total: no exchange rate to USD.');

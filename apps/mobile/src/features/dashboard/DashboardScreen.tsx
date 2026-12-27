@@ -3,7 +3,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { formatMoney, type Transaction } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
-import { Button, IconButton } from '../../design/components/Button';
+import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
 import { Columns, useWide } from '../../design/components/Columns';
 import { Banner } from '../../design/components/Decor';
@@ -149,14 +149,6 @@ export function DashboardScreen() {
         <>
           <CurrencyChip />
           <AlertsButton />
-          {wide ? null : (
-            <IconButton
-              icon="settings"
-              accessibilityLabel="Settings"
-              onPress={() => router.navigate('/settings')}
-              testID="open-settings"
-            />
-          )}
         </>
       }
       overlay={<CashQuickAddButton />}

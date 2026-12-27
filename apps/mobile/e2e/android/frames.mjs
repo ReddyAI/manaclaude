@@ -1,5 +1,7 @@
+import { countRefreshes } from '../../src/design/frames.ts';
 import {
   APP,
+  compile,
   drag,
   find,
   install,
@@ -18,13 +20,16 @@ import {
 /**
  * Scrolls through the app and prints how its frames came out, next to those of
  * other builds and of Android's own Settings app.
- * Usage: node frames.mjs <name>=<apk> [<name>=<apk> ...] [--rounds=3]
- * Several builds take turns, so that a busy computer slows all of them alike.
+ * Usage: node frames.mjs <name>=<apk>[:<way>] [...] [--rounds=3]
+ * Several builds take turns, so that a busy computer slows all of them alike. The way is how far
+ * Android has compiled the app: `verify` not at all, as after installing an APK by hand; `profile`
+ * what its profile names, as after some nights; `speed` everything.
  */
 const builds = process.argv
   .slice(2)
   .filter((a) => !a.startsWith('--'))
-  .map((a) => a.split('='));
+  .map((a) => /^([^=]+)=([^:]+)(?::(\w+))?$/.exec(a).slice(1))
+  .map(([name, apk, way = 'verify']) => ({ name: `${name}, ${way}`, apk, way }));
 const rounds = Number(/--rounds=(\d+)/.exec(process.argv.join(' '))?.[1] ?? 3);
 
 const PHONE = 'com.android.settings';
@@ -65,6 +70,8 @@ function frames(app = APP) {
         waited: at('HandleInputStart') - at('IntendedVsync'),
         /** From handing it over until its picture was ready. Here the processor plays the graphics chip. */
         graphics: at('FrameCompleted') - at('SyncStart'),
+        /** How long it could take and still be shown in time. */
+        allowed: at('FrameDeadline') - at('IntendedVsync'),
       });
     }
   }
@@ -77,6 +84,25 @@ const gaps = (look) =>
     const before = look[i - 1];
     return before && f.due - before.due < 42 ? [Math.max(0, f.done - before.done)] : [];
   });
+
+/** The refreshes of a 120 Hz screen without a new picture, as Status counts them on the phone. */
+const refreshes = (looks) => {
+  const each = looks.map((look) =>
+    countRefreshes(
+      look.map((f) => ({ at: f.due, took: f.done - f.due, allowed: f.allowed })),
+      1000 / FRAME,
+    ),
+  );
+  const all = sum(each.map((c) => c.all));
+  return all === 0 ? 'none' : `${((100 * sum(each.map((c) => c.skipped))) / all).toFixed(1)}%`;
+};
+
+/** What the late pictures were waiting for: mostly the app itself, or mostly the graphics chip. */
+const lateFor = (looks) => {
+  const late = looks.flat().filter((f) => f.done - f.due > f.allowed);
+  const graphics = late.filter((f) => f.graphics > f.main + f.waited).length;
+  return `${late.length - graphics} / ${graphics}`;
+};
 
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 const part = (list, p) =>
@@ -157,9 +183,10 @@ async function opened(build, what, where) {
 const viewsMade = () => /Views:\s+(\d+)/.exec(shell(`dumpsys meminfo ${APP}`))?.[1];
 
 async function measure(round) {
-  for (const [name, apk] of builds) {
+  for (const { name, apk, way } of builds) {
     install(apk);
-    shell(`cmd package compile -m speed-profile -f ${APP} > /dev/null`);
+    const state = await compile(way);
+    if (round === 0) say(`${name}: ${state}`);
     start({ fresh: true });
     await tap('welcome-survey-skip', 90);
     await wait(4000);
@@ -175,7 +202,9 @@ async function measure(round) {
     await opened(name, 'Settings, the first time', settings);
     await find('screen-settings');
     await wait(1500);
-    note(name, 'Settings', await scrolled(14));
+    // The first time down, some of its drawings are still new to the graphics chip.
+    note(name, 'Settings, the first look', await scrolled(4));
+    note(name, 'Settings', await scrolled(12));
     if (round === 0) {
       const views = /Total attached Views : (\d+)/.exec(shell(`dumpsys gfxinfo ${APP}`))?.[1];
       say(`${name}: ${views} views, ${page().length} of them named, on Settings`);
@@ -218,12 +247,13 @@ try {
 
 say(`
 While something moves. Main: ms of work on the app's main thread for a frame. Graphics: until its
-picture is ready, drawn by the processor here. A stop: nothing new for ${STOP} ms.
+picture is ready, drawn by the processor here. Skipped: refreshes of the 120 Hz screen without a
+new picture. A stop: nothing new for ${STOP} ms.
 `);
 say(
-  '| Page | Build | Frames | Given 120 | Drawn a second | Stops in 10 s | Longest | Main, usual | 1 in 10 | 1 in 100 | Slowest | Main over 8.3 | Graphics, usual | 1 in 10 |',
+  '| Page | Build | Frames | Given 120 | Skipped | Late for app / graphics | Drawn a second | Stops in 10 s | Longest | Main, usual | 1 in 10 | 1 in 100 | Slowest | Main over 8.3 | Graphics, usual | 1 in 10 |',
 );
-say(`|${' --- |'.repeat(14)}`);
+say(`|${' --- |'.repeat(16)}`);
 const inOrder = [...results].sort(([a], [b]) => a.localeCompare(b));
 for (const [key, looks] of inOrder) {
   const all = looks.flat();
@@ -235,6 +265,8 @@ for (const [key, looks] of inOrder) {
     ...key.split('|'),
     all.length,
     share(all, (f) => f.interval < FRAME * 1.2),
+    refreshes(looks),
+    lateFor(looks),
     ms((1000 * between.length) / sum(between)),
     ms((10_000 * stops) / sum(between)),
     ms(Math.max(...between)),

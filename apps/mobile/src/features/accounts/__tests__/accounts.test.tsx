@@ -1,11 +1,10 @@
-import { CONNECTOR_REGISTRY, withSlotUsage } from '@manaclaude/connectors/registry';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { setBackendConfigForTests } from '../../../data/backend/config';
 import { getFinance, setFinance } from '../../../data/store';
 import { AccountDetailScreen } from '../AccountDetailScreen';
 import { AccountsScreen } from '../AccountsScreen';
-import { groupConnectors, slotsText, summarizeConnector } from '../health';
+import { freeLoginsText } from '../health';
 import { renderScreen } from '../../planning/__tests__/helpers';
 
 jest.mock('expo-router', () => ({
@@ -24,61 +23,67 @@ jest.mock('../../../design/haptics', () => ({
   haptic: jest.fn(),
 }));
 
-describe('connectors on the Accounts screen', () => {
-  const data = () => getFinance();
-  const registry = () => withSlotUsage(data().connectorSlotsUsed, CONNECTOR_REGISTRY);
-
-  it('lists every connector in the registry exactly once', () => {
-    const groups = groupConnectors(registry(), data().connections);
-    const ids = groups.flatMap(([, list]) => list.map((s) => s.connector.id));
-    expect(ids.sort()).toEqual(CONNECTOR_REGISTRY.map((c) => c.id).sort());
+describe('your logins', () => {
+  const sample = getFinance();
+  afterEach(() => {
+    setFinance(sample);
+    setBackendConfigForTests({ url: '', token: '' });
   });
 
-  it('greys out unavailable connectors with their reason and sorts them last', () => {
-    const groups = groupConnectors(registry(), data().connections);
-    const all = groups.flatMap(([, list]) => list);
-    const unavailable = all.filter((s) => s.connector.availability === 'unavailable');
-    expect(unavailable.length).toBeGreaterThan(0);
-    for (const s of unavailable) {
-      expect(s.unavailableReason).toBeTruthy();
-      expect(s.badge.label).toBe('Unavailable');
-    }
-    for (const [, list] of groups) {
-      const order = list.map((s) => s.connector.availability);
-      expect(order).toEqual([...order].sort((a, b) => rank(a) - rank(b)));
-    }
-  });
-
-  it('shows free slots left for capped connectors', () => {
-    const plaid = registry().find((c) => c.id === 'plaid')!;
-    const left = plaid.freeSlotsTotal! - plaid.freeSlotsUsed;
-    expect(slotsText(plaid)).toBe(`${left} of ${plaid.freeSlotsTotal} logins left`);
-    expect(slotsText(registry().find((c) => c.id === 'sophtron')!)).toBe('No slot limit');
-  });
-
-  it('reports the worst status among a connector’s logins and the latest sync', () => {
-    const connections = data().connections;
-    const plaid = registry().find((c) => c.id === 'plaid')!;
-    const summary = summarizeConnector(plaid, connections);
-    expect(summary.connections.length).toBe(
-      connections.filter((c) => c.connectorId === 'plaid').length,
-    );
-    const broken = connections.map((c) =>
-      c.connectorId === 'plaid' ? { ...c, status: 'needs_repair' as const } : c,
-    );
-    expect(summarizeConnector(plaid, broken).badge.label).toBe('Repair');
-  });
-
-  it('renders the Connectors tab with status badges and a greyed unavailable row', async () => {
+  const connections = async () => {
     await renderScreen(<AccountsScreen />);
-    await fireEvent.press(screen.getByLabelText('Connectors'));
-    expect(screen.getByTestId('connector-teller')).toBeTruthy();
-    expect(screen.getByText('Teller shut down its API in July 2026')).toBeTruthy();
-    expect(screen.getByTestId('connector-mercury')).toBeTruthy();
-    expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/ logins left/).length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByLabelText('Connections'));
+  };
+
+  it('shows the ways to add an account and your logins, and no list of what there is', async () => {
+    await connections();
+    expect(screen.getByText('Add an account')).toBeTruthy();
+    for (const c of sample.connections)
+      expect(screen.getByTestId(`connection-${c.id}`)).toBeTruthy();
+    expect(screen.queryByText('Teller shut down its API in July 2026')).toBeNull();
+    expect(screen.queryByText('Unavailable')).toBeNull();
+    expect(screen.queryByText('Mercury')).toBeNull();
   });
 
+  it('counts the free logins on the login itself, and warns where one is used up for good', async () => {
+    setFinance({ ...sample, connectorSlotsUsed: { plaid: 3, snaptrade: 1 } });
+    await connections();
+    const more = (connectorId: string) =>
+      screen.queryByTestId(
+        `connection-more-${sample.connections.find((c) => c.connectorId === connectorId)!.id}`,
+      )?.props.children;
+    expect(more('plaid')).toBe(
+      '7 of 10 free logins left. This one is used up for good: if it breaks, repair it instead of removing it.',
+    );
+    expect(more('snaptrade')).toMatch(/^\d+ of \d+ free logins left\.$/);
+    // Sophtron has no such count.
+    expect(more('sophtron')).toBeUndefined();
+    expect(freeLoginsText('plaid', { plaid: 12 })).toMatch(/^0 of 10/);
+    expect(freeLoginsText('lunch_flow', {})).toBeNull();
+    expect(freeLoginsText('gone_from_the_list', {})).toBeNull();
+  });
+
+  it('still names an old login whose service ended, says so, and offers no sync', async () => {
+    setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' });
+    const old = { ...sample.connections[0]!, id: 'conn_old', connectorId: 'teller' };
+    setFinance({ ...sample, connections: [old, sample.connections[1]!] });
+    await connections();
+    expect(screen.getByText(/^Teller · Synced/)).toBeTruthy();
+    expect(screen.getByTestId('connection-more-conn_old')).toHaveTextContent(
+      'Teller shut down its API in July 2026',
+    );
+    expect(screen.queryByTestId('sync-conn_old')).toBeNull();
+  });
+
+  it('says so while there is none', async () => {
+    setFinance({ ...sample, connections: [] });
+    await connections();
+    expect(screen.getByTestId('connections-empty')).toBeTruthy();
+    expect(screen.getByTestId('add-linked-account')).toBeTruthy();
+  });
+});
+
+describe('accounts', () => {
   it('opens an account from the Accounts tab', async () => {
     const { router } = require('expo-router');
     await renderScreen(<AccountsScreen />);
@@ -89,10 +94,6 @@ describe('connectors on the Accounts screen', () => {
     });
   });
 });
-
-function rank(a: string): number {
-  return a === 'available' ? 0 : a === 'paid' ? 1 : 2;
-}
 
 describe('adding and repairing accounts', () => {
   afterEach(() => setBackendConfigForTests({ url: '', token: '' }));
@@ -109,9 +110,9 @@ describe('adding and repairing accounts', () => {
     expect(router.push).toHaveBeenCalledWith('/vault');
   });
 
-  it('opens the cash account form from the Connectors tab', async () => {
+  it('opens the cash account form from the Connections tab', async () => {
     await renderScreen(<AccountsScreen />);
-    await fireEvent.press(screen.getByLabelText('Connectors'));
+    await fireEvent.press(screen.getByLabelText('Connections'));
     await fireEvent.press(screen.getByTestId('add-cash-account'));
     expect(screen.getByTestId('cash-account-sheet')).toBeTruthy();
   });

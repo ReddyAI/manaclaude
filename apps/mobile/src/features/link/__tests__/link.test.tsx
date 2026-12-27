@@ -117,16 +117,41 @@ describe('Add account', () => {
     expect(screen.getByTestId('link-brokerage-snaptrade')).toBeTruthy();
     expect(screen.getByTestId('link-crypto-coinbase')).toBeTruthy();
     expect(screen.queryByTestId('link-bank-teller')).toBeNull();
-    expect(
-      screen.getByText(/Teller is not offered: Teller shut down its API in July 2026/),
-    ).toBeTruthy();
+    expect(screen.queryByText(/Teller/)).toBeNull();
     expect(screen.getByTestId('link-import')).toBeTruthy();
+    // Plaid is switched off, so it is not among what can be linked now.
+    expect(screen.queryByTestId('link-bank-plaid')).toBeNull();
+    await fireEvent.press(screen.getByTestId('link-fold-setup'));
+    expect(screen.getByTestId('link-bank-plaid')).toBeTruthy();
     expect(
       screen.getByText('Plaid is off until you say so. Nothing is sent to Plaid.'),
     ).toBeTruthy();
   });
 
-  it('puts banks and brokerages for other countries last, and never marks a direct link to try first', async () => {
+  it('leaves out what has no free login left, and what ended', async () => {
+    mocked.options.mockResolvedValue({
+      ...OPTIONS,
+      connectors: OPTIONS.connectors.map((c) =>
+        c.id === 'snaptrade'
+          ? { ...c, blockedReason: 'No free slots left.', slots: slots(20, 0) }
+          : c.id === 'plaid'
+            ? { ...c, slots: slots(10, 0, true) }
+            : c.id === 'wazirx'
+              ? { ...c, blockedReason: 'WazirX shut down its API' }
+              : c,
+      ),
+    });
+    await render(<LinkHomeScreen />);
+    await waitFor(() => expect(screen.getByTestId('link-bank-sophtron')).toBeTruthy());
+    for (const id of ['brokerage-snaptrade', 'bank-plaid', 'crypto-wazirx'])
+      expect(screen.queryByTestId(`link-${id}`)).toBeNull();
+    // Nothing is left that only needs a key.
+    expect(screen.queryByText('Needs a key first')).toBeNull();
+    // The next one in the order is now the one to try first.
+    expect(screen.getAllByText('Try first').length).toBe(3);
+  });
+
+  it('folds banks and brokerages of other countries away, and never marks a direct link to try first', async () => {
     const option = (id: string, name: string, blockedReason: string | null = null) => ({
       id,
       name,
@@ -159,12 +184,14 @@ describe('Add account', () => {
     expect(screen.getByTestId('link-bank-lunch_flow')).toBeTruthy();
     expect(screen.getByText(/^Paid; reaches banks the free links cannot/)).toBeTruthy();
     expect(screen.queryByText('No free slots left.')).toBeNull();
+    expect(screen.queryByTestId('link-bank-akahu')).toBeNull();
+    await fireEvent.press(screen.getByTestId('link-fold-abroad'));
     for (const id of ['bank-akahu', 'brokerage-trading212', 'crypto-coinspot'])
       expect(screen.getByTestId(`link-${id}`)).toBeTruthy();
     expect(screen.getByText('New Zealand banks, with your Akahu tokens')).toBeTruthy();
   });
 
-  it('puts the services that still need a key last, and says why on each', async () => {
+  it('folds the services that still need a key away, each once, and says why', async () => {
     const reason = 'Not set up yet: add SOPHTRON_USER_ID as GitHub secrets.';
     mocked.options.mockResolvedValue({
       ...OPTIONS,
@@ -173,11 +200,18 @@ describe('Add account', () => {
       ),
     });
     await render(<LinkHomeScreen />);
-    await waitFor(() => expect(screen.getByTestId('link-bank-sophtron')).toBeTruthy());
-    const banks = screen.getAllByTestId(/^link-bank-/).map((r) => r.props.testID as string);
-    // Plaid is switched off in the app, not missing a key, so it keeps its place.
-    expect(banks).toEqual(['link-bank-simplefin', 'link-bank-plaid', 'link-bank-sophtron']);
-    expect(screen.getAllByText(reason).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByTestId('link-bank-simplefin')).toBeTruthy());
+    const rows = () =>
+      screen.queryAllByTestId(/^link-(bank|brokerage)-/).map((r) => r.props.testID as string);
+    const now = ['link-bank-simplefin', 'link-brokerage-snaptrade', 'link-brokerage-zerodha_kite'];
+    expect(rows()).toEqual(now);
+    expect(screen.queryByText(reason)).toBeNull();
+    await fireEvent.press(screen.getByTestId('link-fold-setup'));
+    // Sophtron does banks and brokers, and needs its key once.
+    expect(rows()).toEqual([...now, 'link-bank-sophtron', 'link-bank-plaid']);
+    expect(screen.getAllByText(reason)).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('link-fold-setup'));
+    expect(rows()).toEqual(now);
   });
 
   it('asks to set up the backend first when it is not set', async () => {

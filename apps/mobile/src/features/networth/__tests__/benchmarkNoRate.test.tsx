@@ -168,7 +168,7 @@ describe('Investments, Against the S&P 500', () => {
     await act(() => setFinance(vtiInChf()));
     await renderScreen(<InvestmentsScreen />);
     expect(textOf('bench-no-rate')).toMatch(
-      /^Comparison: Leaves out "VTI" \(CHF\): there is no CHF to USD exchange rate yet\. Refresh rates in Settings, Exchange rates\.$/,
+      /^Comparison: Leaves out "VTI" \(CHF\): there is no CHF to USD exchange rate yet\. Refresh rates in Settings, Display\.$/,
     );
   });
 

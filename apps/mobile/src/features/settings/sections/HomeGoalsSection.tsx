@@ -15,6 +15,7 @@ export function HomeGoalsSection() {
   return (
     <SettingsGroup title="Cards on Home">
       <SettingsRow
+        id="homeCards"
         label="Cards"
         description={
           cards.length > 0 ? `${cards.join(', ')}.` : 'None. Only the number at the top.'
@@ -32,7 +33,7 @@ export function HomeGoalsSection() {
         }
       />
       <SettingsRow
-        label="What you want help with"
+        id="homeGoals"
         description={
           goals.length > 0
             ? `${goals.map((g) => GOAL_LABEL[g]).join(', ')}. The cards for these come first.`

@@ -3,10 +3,10 @@ import type { Account, CurrencyCode } from '@manaclaude/shared';
 /**
  * Plain words for accounts a total in one currency leaves out because no
  * exchange rate converts their balance. Rates come from the Worker; Settings,
- * Exchange rates fetches new ones.
+ * Display fetches new ones.
  */
 
-const REFRESH = 'Refresh rates in Settings, Exchange rates.';
+const REFRESH = 'Refresh rates in Settings, Display.';
 
 /** For a net worth or savings total: "Leaves out ..." with what to do. */
 export function noRateText(accounts: readonly Account[], to: CurrencyCode): string | null {

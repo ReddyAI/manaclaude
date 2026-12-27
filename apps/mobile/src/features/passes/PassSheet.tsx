@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PASS_CODE_KINDS, type Pass } from '@manaclaude/shared';
 import { BottomSheet } from '../../design/components/BottomSheet';
 import { Button } from '../../design/components/Button';
+import { Card } from '../../design/components/Card';
 import { Chip, TextField } from '../../design/components/Controls';
 import { DateField } from '../../design/components/DateField';
 import { AmountField, ChipSet, Form, FormGroup } from '../../design/components/Form';
-import { VStack } from '../../design/components/Layout';
+import { HStack, VStack } from '../../design/components/Layout';
+import { ListRow } from '../../design/components/ListRow';
+import { Private } from '../../design/components/Private';
 import { FieldsToFix, SheetActions } from '../../design/components/SheetActions';
 import { Text } from '../../design/components/Text';
 import { haptic } from '../../design/haptics';
@@ -25,10 +28,13 @@ import {
 import { savePass } from './passesStore';
 import { CodeScanner, canScanCodes } from './CodeScanner';
 import { SHAPE_LABEL, type CodeShape } from './codeKinds';
-import { fromScan } from './scanCode';
+import { pickCodePicture, readCodePicture } from './codePicture';
+import { fromScan, type ScannedCode } from './scanCode';
 
 /** What most cards need. The others show once one of them is picked, scanned or asked for. */
 const COMMON: readonly CodeShape[] = ['code128', 'qr', 'none'];
+
+const NO_CODE = 'No code found. Crop the picture so the code fills most of it, or type the number.';
 
 /**
  * Adding a gift card or pass, or changing one. Saving sends the whole pass
@@ -56,9 +62,15 @@ export function PassSheet({
   const [problem, setProblem] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
+  const [pictureProblem, setPictureProblem] = useState<string | null>(null);
+  const [readingPicture, setReadingPicture] = useState(false);
+  /** The codes of a picture that has more than one. */
+  const [found, setFound] = useState<ScannedCode[]>([]);
   const [allShapes, setAllShapes] = useState(false);
   // Set at the moment of a tap, so a fast second tap cannot send twice.
   const sending = useRef(false);
+  /** Which opening of the sheet this is, for a picture that is read when it was closed. */
+  const openings = useRef(0);
 
   // A new opening, another pass or another backend starts from a fresh form.
   const key = visible ? `${pass?.id ?? 'new'}|${config.scope}` : '';
@@ -72,9 +84,16 @@ export function PassSheet({
       setProblem(null);
       setScanning(false);
       setScanNote(null);
+      setPictureProblem(null);
+      setReadingPicture(false);
+      setFound([]);
       setAllShapes(false);
     }
   }
+
+  useEffect(() => {
+    openings.current += 1;
+  }, [key]);
 
   const check = checkPass(draft, pass);
   const show = (field: keyof typeof check.problems) => (tried ? check.problems[field] : undefined);
@@ -82,15 +101,44 @@ export function PassSheet({
   // Typing a code or picking a kind by hand makes the note on a scan stale.
   const setCode = (patch: Partial<PassDraft>) => {
     setScanNote(null);
+    setPictureProblem(null);
+    setFound([]);
     set(patch);
   };
   const scanned = ({ type, data }: { type: string; data: string }) => {
     setScanning(false);
     const result = fromScan(type, data);
-    if (!result) return;
+    if (result) take(result);
+  };
+  const take = ({ code, shape, note }: ScannedCode) => {
     haptic('confirm');
-    set({ code: result.code, shape: result.shape });
-    setScanNote(result.note);
+    setCode({ code, shape });
+    setScanNote(note);
+  };
+  const fromPicture = async () => {
+    const opening = openings.current;
+    let uri: string | null = null;
+    let codes: ScannedCode[] = [];
+    let trouble = NO_CODE;
+    try {
+      uri = await pickCodePicture();
+      if (!uri) return;
+      setReadingPicture(true);
+      codes = await readCodePicture(uri);
+    } catch {
+      trouble = "The picture couldn't be read. Try another one, or type the number.";
+    }
+    // Closed meanwhile, or another pass was opened.
+    if (openings.current !== opening) return;
+    setReadingPicture(false);
+    setScanNote(null);
+    setPictureProblem(null);
+    setFound(codes.length > 1 ? codes : []);
+    if (codes.length === 1) take(codes[0]!);
+    else if (codes.length === 0) {
+      haptic('reject');
+      setPictureProblem(trouble);
+    }
   };
 
   const save = async () => {
@@ -231,16 +279,56 @@ export function PassSheet({
           />
           {scanning ? (
             <CodeScanner onScanned={scanned} onCancel={() => setScanning(false)} />
-          ) : canScanCodes() ? (
-            <Button
-              label="Scan code"
-              variant="secondary"
-              icon="camera"
-              onPress={() => setScanning(true)}
-              yours
-              disabled={busy}
-              testID="pass-scan"
-            />
+          ) : (
+            <HStack gap="sm" wrap>
+              {canScanCodes() ? (
+                <Button
+                  label="Scan code"
+                  variant="secondary"
+                  icon="camera"
+                  onPress={() => {
+                    setPictureProblem(null);
+                    setFound([]);
+                    setScanning(true);
+                  }}
+                  yours
+                  disabled={busy || readingPicture}
+                  testID="pass-scan"
+                />
+              ) : null}
+              <Button
+                label="Use a screenshot"
+                variant="secondary"
+                icon="image"
+                onPress={() => void fromPicture()}
+                yours
+                loading={readingPicture}
+                disabled={busy}
+                testID="pass-picture"
+              />
+            </HStack>
+          )}
+          {found.length > 0 && !scanning ? (
+            <FormGroup label="Which code is it?" note="The picture has more than one.">
+              <Private>
+                <Card tone="sunken" padding="none" testID="pass-found">
+                  {found.map((f, i) => (
+                    <ListRow
+                      key={`${f.shape}|${f.code}`}
+                      title={f.code}
+                      subtitle={SHAPE_LABEL[f.shape]}
+                      onPress={() => take(f)}
+                      testID={`pass-found-${i}`}
+                    />
+                  ))}
+                </Card>
+              </Private>
+            </FormGroup>
+          ) : null}
+          {pictureProblem ? (
+            <Text variant="caption" tone="danger" testID="pass-picture-problem">
+              {pictureProblem}
+            </Text>
           ) : null}
           {scanNote && !scanning ? (
             <Text variant="caption" tone="muted" testID="pass-scan-note">

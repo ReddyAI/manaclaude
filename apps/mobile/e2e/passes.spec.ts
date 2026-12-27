@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import type { Pass, PassCodeFormat, PassCodeKind } from '@manaclaude/shared';
 import type { Page } from '@playwright/test';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
-import { expect, open, test } from './fixtures';
+import { code128Modules } from '../src/features/passes/code128';
+import { encodeQr } from '../src/features/passes/qr';
+import { expect, open, picture, test } from './fixtures';
 
 /**
  * Gift cards and passes: a barcode reader (ZXing) reads each code off a
@@ -98,4 +100,72 @@ test('a gift card added by hand keeps its kind of barcode, and can count in net 
 
   await api.send('DELETE', `/v1/passes/${made!.id}`);
   await api.send('PATCH', '/v1/settings', { giftCardsInNetWorth: false });
+});
+
+/** A picture with these rows of modules drawn in black, as an SVG's data. */
+function drawing(rows: boolean[][], unit: number, height: number, x: number, y: number): string {
+  return rows
+    .flatMap((row, r) =>
+      row.map((on, c) =>
+        on
+          ? `<rect x="${x + c * unit}" y="${y + r * height}" width="${unit}" height="${height}"/>`
+          : '',
+      ),
+    )
+    .join('');
+}
+
+/** What a screenshot of a card looks like, as a PNG drawn by the browser itself. */
+async function screenshotOf(page: Page, drawings: string): Promise<Buffer> {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="900"><rect width="800" height="900" fill="#fff"/>${drawings}</svg>`;
+  const data = await page.evaluate(async (source) => {
+    const image = new Image();
+    image.src = `data:image/svg+xml,${encodeURIComponent(source)}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  }, svg);
+  return Buffer.from(data, 'base64');
+}
+
+test('a code is read off a screenshot, with nothing loaded from another site', async ({ page }) => {
+  const strangers: string[] = [];
+  page.on('request', (r) => {
+    const { protocol, hostname } = new URL(r.url());
+    if (protocol.startsWith('http') && hostname !== '127.0.0.1') strangers.push(r.url());
+  });
+  await open(page, '/passes', 'screen-passes');
+  const bars = drawing([code128Modules('GC-5500112233')], 3, 160, 60, 60);
+  const square = drawing(encodeQr('https://club.example.test/m/9')!.modules, 10, 10, 200, 400);
+  const use = async (drawings: string) => {
+    const buffer = await screenshotOf(page, drawings);
+    const chosen = page.waitForEvent('filechooser');
+    await page.getByTestId('pass-picture').click();
+    await (await chosen).setFiles({ name: 'card.png', mimeType: 'image/png', buffer });
+  };
+  await page.getByTestId('passes-add').click();
+  const sheet = page.getByTestId('pass-sheet');
+  const code = sheet.getByTestId('pass-code');
+
+  await use(square);
+  await expect(code).toHaveValue('https://club.example.test/m/9');
+  await expect(sheet.getByTestId('pass-scan-note')).toHaveText('Scanned a QR code.');
+  await use(bars);
+  await expect(code).toHaveValue('GC-5500112233');
+  await expect(sheet.getByTestId('pass-scan-note')).toHaveText('Scanned a Code 128 barcode.');
+
+  await use(bars + square);
+  await expect(sheet.getByTestId('pass-found')).toBeVisible();
+  await sheet.getByTestId('pass-found').scrollIntoViewIfNeeded();
+  await picture(page, 'pass-several-codes', sheet);
+  await sheet.getByText('https://club.example.test/m/9').click();
+  await expect(code).toHaveValue('https://club.example.test/m/9');
+
+  await use('');
+  await expect(sheet.getByTestId('pass-picture-problem')).toBeVisible();
+  await picture(page, 'pass-no-code', sheet);
+  expect(strangers).toEqual([]);
 });

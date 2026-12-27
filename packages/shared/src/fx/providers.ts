@@ -3,18 +3,8 @@ import type { FxRate } from '../model/fx';
 import type { TransferLink } from '../model/transaction';
 import { convertAmount, convertMinor, transferRate, type RateQuery } from './convert';
 
-/** Currencies stored by default. Account currencies are always added on top. */
-export const DEFAULT_FX_QUOTES: readonly CurrencyCode[] = [
-  'INR',
-  'EUR',
-  'GBP',
-  'CAD',
-  'AUD',
-  'SGD',
-  'AED',
-  'JPY',
-  'CHF',
-];
+/** Stored even before there is an account in it. The currencies of accounts and entries are added on top. */
+export const DEFAULT_FX_QUOTES: readonly CurrencyCode[] = ['INR'];
 
 interface OxrLatest {
   timestamp?: number;

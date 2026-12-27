@@ -120,7 +120,7 @@ export function InvestmentsScreen() {
                 <EmptyState
                   icon="chart-pie"
                   title="No investments yet"
-                  message="Link a brokerage, Zerodha or a crypto exchange from Accounts, Connectors."
+                  message="Link a brokerage, Zerodha or a crypto exchange from Accounts, Connections."
                   testID="positions-empty"
                 />
               ) : (

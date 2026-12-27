@@ -8,6 +8,10 @@ internal object Scrolling {
   @Volatile
   private var last = 0L
 
+  /** What the app calls the page that is open. */
+  @Volatile
+  var page = ""
+
   fun watch(activity: Activity) {
     activity.window?.decorView?.viewTreeObserver?.addOnScrollChangedListener {
       last = SystemClock.uptimeMillis()

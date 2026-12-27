@@ -6,8 +6,9 @@ import { fakeBackend, json, settle } from '../../../data/backend/__tests__/helpe
 import { setFinance } from '../../../data/store';
 import { renderScreen } from '../../planning/__tests__/helpers';
 import { PassesScreen } from '../PassesScreen';
+import { onTrip, tripOver } from '../../lock/trip';
 import { resetPassesForTests } from '../passesStore';
-import { fromScan, scanTypeOf } from '../scanCode';
+import { fromScan, SCAN_TYPES, scanTypeOf } from '../scanCode';
 
 /** Scanning a pass's code with the camera. The camera is a stand-in; all data is invented. */
 
@@ -30,10 +31,25 @@ const mockCamera: {
   setPermission: null,
 };
 
+const mockPicture = {
+  pick: jest.fn(),
+  scan: jest.fn(),
+  deleted: [] as string[],
+};
+
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: (...args: unknown[]) => mockPicture.pick(...args),
+}));
+jest.mock('expo-file-system', () => ({
+  File: function (path: string) {
+    return { delete: () => mockPicture.deleted.push(path) };
+  },
+}));
 jest.mock('expo-camera', () => {
   const React = require('react');
   const { View } = require('react-native');
   return {
+    scanFromURLAsync: (...args: unknown[]) => mockPicture.scan(...args),
     PermissionStatus: { GRANTED: 'granted', UNDETERMINED: 'undetermined', DENIED: 'denied' },
     useCameraPermissions: () => {
       const [permission, setPermission] = React.useState(mockCamera.permission);
@@ -72,6 +88,7 @@ jest.mock('../../../design/haptics', () => ({
   haptic: jest.fn(),
 }));
 
+const PICTURE = 'file:///cache/ImagePicker/invented.png';
 const NOW = new Date('2026-12-14T12:00:00');
 const press = async (id: string) => {
   await fireEvent.press(screen.getByTestId(id));
@@ -87,6 +104,10 @@ beforeEach(() => {
   mockCamera.permission = { granted: false, canAskAgain: true, status: 'undetermined' };
   mockCamera.answer = { granted: true, canAskAgain: true, status: 'granted' };
   mockCamera.onScan = null;
+  mockPicture.pick.mockResolvedValue({ canceled: false, assets: [{ uri: PICTURE }] });
+  mockPicture.scan.mockResolvedValue([]);
+  mockPicture.deleted = [];
+  tripOver();
   setFinance(createSampleData());
   setBackendConfigForTests({ url: 'https://api.demo.test', token: 'demo-token' });
   backend = fakeBackend({
@@ -215,6 +236,89 @@ describe('scanning a code into a new pass', () => {
     mockCamera.answer = { granted: true, canAskAgain: true, status: 'granted' };
     await press('pass-scan-allow');
     await waitFor(() => expect(screen.getByTestId('pass-camera')).toBeTruthy());
+  });
+});
+
+describe('reading a code off a screenshot', () => {
+  const shows = (codes: { type: string; data: string }[]) =>
+    mockPicture.scan.mockResolvedValue(codes);
+
+  it('fills the code and its kind, and deletes the copy of the picture', async () => {
+    shows([{ type: 'ean13', data: '4006381333931' }]);
+    await openSheet();
+    await press('pass-picture');
+    // Asked for by name: left out, the camera library looks for QR codes only.
+    expect(mockPicture.scan).toHaveBeenCalledWith(PICTURE, [...SCAN_TYPES]);
+    expect(value('pass-code')).toBe('4006381333931');
+    expect(screen.getByTestId('pass-scan-note').props.children).toBe('Scanned an EAN-13 barcode.');
+    expect(mockPicture.deleted).toEqual([PICTURE]);
+    // Coming back from the pictures doesn't lock the app.
+    expect(onTrip()).toBe(true);
+
+    await fireEvent.changeText(screen.getByTestId('pass-name'), 'Invented market card');
+    await press('pass-save');
+    expect(backend.sent('PUT /v1/passes/pass_test_new')[0]!.body).toMatchObject({
+      code: '4006381333931',
+      codeKind: 'ean13',
+    });
+  });
+
+  it('lets you pick when the picture has several, each shown once', async () => {
+    shows([
+      { type: 'code128', data: 'GC-1001' },
+      { type: 'qr', data: 'https://shop.example.test/app' },
+      { type: 'code128', data: 'GC-1001' },
+    ]);
+    await openSheet();
+    await press('pass-picture');
+    expect(value('pass-code')).toBe('');
+    expect(screen.getByTestId('pass-found-1')).toBeTruthy();
+    expect(screen.queryByTestId('pass-found-2')).toBeNull();
+    await press('pass-found-0');
+    expect(value('pass-code')).toBe('GC-1001');
+    expect(screen.queryByTestId('pass-found')).toBeNull();
+  });
+
+  it('says what to do when there is none, and keeps what was typed', async () => {
+    await openSheet();
+    await fireEvent.changeText(screen.getByTestId('pass-code'), 'GC-7');
+    await press('pass-picture');
+    expect(screen.getByTestId('pass-picture-problem').props.children).toBe(
+      'No code found. Crop the picture so the code fills most of it, or type the number.',
+    );
+    expect(value('pass-code')).toBe('GC-7');
+    expect(mockPicture.deleted).toEqual([PICTURE]);
+    await fireEvent.changeText(screen.getByTestId('pass-code'), 'GC-77');
+    expect(screen.queryByTestId('pass-picture-problem')).toBeNull();
+  });
+
+  it('changes nothing when no picture is picked', async () => {
+    mockPicture.pick.mockResolvedValue({ canceled: true, assets: null });
+    await openSheet();
+    await press('pass-picture');
+    expect(mockPicture.scan).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('pass-picture-problem')).toBeNull();
+    expect(value('pass-code')).toBe('');
+  });
+
+  it("keeps a kind the app can't draw as text", async () => {
+    shows([{ type: 'maxicode', data: 'PARCEL 12' }]);
+    await openSheet();
+    await press('pass-picture');
+    expect(value('pass-code')).toBe('PARCEL 12');
+    expect(screen.getByTestId('pass-shape-none').props.accessibilityState).toEqual({
+      selected: true,
+    });
+  });
+
+  it('says so when the picture cannot be read', async () => {
+    mockPicture.scan.mockRejectedValue(new Error('no reader'));
+    await openSheet();
+    await press('pass-picture');
+    expect(screen.getByTestId('pass-picture-problem').props.children).toBe(
+      "The picture couldn't be read. Try another one, or type the number.",
+    );
+    expect(mockPicture.deleted).toEqual([PICTURE]);
   });
 });
 

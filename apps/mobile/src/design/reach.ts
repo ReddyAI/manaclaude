@@ -1,3 +1,4 @@
+import type { ViewInstance } from 'react-native';
 import {
   createContext,
   useContext,
@@ -198,6 +199,9 @@ export function useSheetLayer(
 
 /** False for a tab that is not the one in front. */
 export const ScreenShown = createContext(true);
+
+/** Scrolls the page until something on it can be seen. Null where the page doesn't scroll as a whole. */
+export const ScrollToView = createContext<((view: ViewInstance) => void) | null>(null);
 
 /** The page in front is the last one opened that is shown. */
 export function useScreenLayer(ref: RefObject<unknown>, title: string): void {

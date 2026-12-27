@@ -10,6 +10,7 @@ import { useMoneyDisplay } from '../../currency/useMoneyDisplay';
 import { makeAllData } from '../../export/exportAll';
 import { keepFile, SAVE_LABEL, saveFile, type MadeFile } from '../../export/saveFile';
 import { transactionsCsv } from '../../export/transactionsCsv';
+import type { SettingId } from '../find/settingsIndex';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 
 /** Taking the data out: all transactions as a spreadsheet, or everything in one file. */
@@ -23,6 +24,7 @@ export function ExportSection() {
   return (
     <SettingsGroup title="Export your data">
       <ExportRow
+        id="exportTransactions"
         label="Transactions"
         description={
           rows.length === 0
@@ -40,6 +42,7 @@ export function ExportSection() {
         testID="export-transactions"
       />
       <ExportRow
+        id="exportAll"
         label="Everything"
         description="One ZIP file with a spreadsheet each for transactions, accounts, balances by day, budgets, bills, goals, holdings, trades, receipts, orders and gift cards, and all of it together in one file for other programs. It has the codes of your gift cards, so keep it to yourself. Bank logins, keys, photos of receipts and imported files aren't in it."
         make={async () => {
@@ -63,12 +66,14 @@ export function ExportSection() {
 type Way = 'keep' | 'send';
 
 function ExportRow({
+  id,
   label,
   description,
   disabled,
   make,
   testID,
 }: {
+  id: SettingId;
   label: string;
   description: string;
   disabled?: boolean;
@@ -115,6 +120,7 @@ function ExportRow({
 
   return (
     <SettingsRow
+      id={id}
       label={label}
       description={description}
       below

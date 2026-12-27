@@ -100,7 +100,7 @@ export function ReviewQueueList() {
         <List<ReviewItem>
           data={shown}
           keyExtractor={(i) => i.txn.id}
-          contentContainerStyle={styles.listContent}
+          room="page"
           testID="review-queue"
           ListHeaderComponent={
             <View style={styles.intro}>
@@ -212,6 +212,7 @@ export function ReviewQueueScreen() {
       actions={<CurrencyChip />}
       scroll={false}
       width="narrow"
+      quiet
       testID="screen-review"
     >
       <ReviewQueueList />
@@ -219,7 +220,7 @@ export function ReviewQueueScreen() {
   );
 }
 
-const styles = StyleSheet.create((theme, rt) => ({
+const styles = StyleSheet.create((theme) => ({
   // The list keeps a readable width beside the wide screen's filters.
   fill: { flex: 1, width: '100%', maxWidth: theme.size.readableWidth },
   intro: {
@@ -230,5 +231,4 @@ const styles = StyleSheet.create((theme, rt) => ({
   hint: { flexShrink: 1 },
   markAll: { alignItems: 'flex-start', gap: theme.space.xs },
   markAllButtons: { flexDirection: 'row', gap: theme.space.sm },
-  listContent: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xxxl },
 }));

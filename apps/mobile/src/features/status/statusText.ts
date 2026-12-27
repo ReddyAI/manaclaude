@@ -54,14 +54,14 @@ export function ratesLine(status: WorkerStatusResponse): StatusLine {
   const { newestDate, asOf } = status.rates;
   if (!newestDate)
     return {
-      text: 'No exchange rates yet. Settings, Exchange rates, Refresh fetches them now.',
+      text: 'No exchange rates yet. Settings, Display, Refresh fetches them now.',
       tone: 'pending',
     };
   const today = status.now.slice(0, 10);
   const when = `${formatShortDate(newestDate, today)}${asOf ? `, published ${timeAgo(asOf, Date.parse(status.now))}` : ''}`;
   if (newestDate < addDays(today, -4))
     return {
-      text: `The newest exchange rate is from ${when}. Fetching may have stopped: Settings, Exchange rates, Refresh tries now.`,
+      text: `The newest exchange rate is from ${when}. Fetching may have stopped: Settings, Display, Refresh tries now.`,
       tone: 'pending',
     };
   return { text: `The newest exchange rate is from ${when}.`, tone: 'muted' };

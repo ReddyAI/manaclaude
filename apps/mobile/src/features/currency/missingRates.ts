@@ -11,7 +11,7 @@ import {
  * currency it has no rate for at all can't be converted on any day.
  */
 
-const REFRESH = 'Refresh rates in Settings, Exchange rates.';
+const REFRESH = 'Refresh rates in Settings, Display.';
 
 function nameList(names: readonly string[], shown = 3): string {
   const quoted = names.slice(0, shown).map((n) => `"${n}"`);
@@ -81,7 +81,7 @@ export function selectedNoRateText(count: number, to: CurrencyCode): string | nu
     : `${count} are not in the total: no exchange rate to ${to}.`;
 }
 
-/** A currency the Worker has no rate for at all (Settings, Exchange rates). */
+/** A currency the Worker has no rate for at all (Settings, Display). */
 export function currencyNoRateText(from: CurrencyCode, to: CurrencyCode): string {
   return `${from}: there is no ${from} to ${to} exchange rate yet, so totals leave out amounts in ${from}. ${REFRESH}`;
 }

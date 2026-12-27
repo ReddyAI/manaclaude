@@ -5,6 +5,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from '../design/components/Icon';
 import { Text } from '../design/components/Text';
 import { haptic } from '../design/haptics';
+import { cameFrom } from './cameFrom';
 import { openSidebarLink } from './PushedSidebar';
 import { Sidebar } from './Sidebar';
 import { tabReselected } from './tabReselect';
@@ -55,7 +56,9 @@ export function TabBar({ state, navigateToTab, wide, sidebarAction }: TabBarProp
         onOpenLink={openSidebarLink}
       />
     );
-  return <BottomBar active={barTabFor(activeName)} onSelect={go} />;
+  // Settings has no place of its own in the bar; the tab it was opened from stays marked.
+  const marked = barTabFor(activeName === 'settings' ? cameFrom() : activeName);
+  return <BottomBar active={marked} onSelect={go} />;
 }
 
 /** The phone's bar. The pill behind the icon slides to the tab you tap, or along with a swipe. */

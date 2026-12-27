@@ -12,6 +12,26 @@ export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const install = (apk) => adb('install', '-r', '-g', apk);
 
+/** Compiles the app one way, whatever Android did by itself, and says what came of it. */
+export async function compile(way) {
+  const mode = { verify: 'verify', profile: 'speed-profile', speed: 'speed' }[way];
+  if (!mode) throw new Error(`"${way}" isn't a way to compile.`);
+  // The app hands Android the profile it brings along when it is started, or asked to. Without one
+  // in the APK there is only what Android itself noted.
+  if (way === 'profile') {
+    start();
+    await wait(6000);
+    const said = shell(
+      `am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE ${APP}/androidx.profileinstaller.ProfileInstallReceiver`,
+    );
+    say(`Asked for its profile: ${/result=\S+/.exec(said)?.[0] ?? said.trim()}`);
+    shell(`am force-stop ${APP}`);
+  }
+  const done = shell(`cmd package compile -m ${mode} -f ${APP}`).trim();
+  const state = shell(`dumpsys package dexopt | grep -A 12 '\\[${APP}\\]' || true`);
+  return `${done}, ${/\[status=[^\]]+\](?: \[reason=[^\]]+\])?/.exec(state)?.[0] ?? 'state unknown'}`;
+}
+
 /** Starts it from nothing. Gives how long Android waited for the first picture. */
 export function start({ fresh = false } = {}) {
   shell(`am force-stop ${APP}`);

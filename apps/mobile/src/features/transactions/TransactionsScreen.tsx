@@ -205,6 +205,7 @@ export function TransactionsScreen({
       actions={<CurrencyChip />}
       scroll={false}
       overlay={reviewing || selecting || opened ? null : <CashQuickAddButton />}
+      quiet={reviewing || selecting}
       testID={testID}
     >
       <View style={styles.controls}>
@@ -403,7 +404,7 @@ export function TransactionsScreen({
               refreshControl={refreshControl}
               keyExtractor={(i) => i.key}
               getItemType={(i) => i.type}
-              contentContainerStyle={styles.listContent}
+              room="corner"
               renderItem={renderItem}
             />
           </ListInset>
@@ -445,7 +446,7 @@ export function TransactionsScreen({
   );
 }
 
-const styles = StyleSheet.create((theme, rt) => ({
+const styles = StyleSheet.create((theme) => ({
   controls: { gap: theme.space.md, paddingBottom: theme.space.sm },
   search: {
     flexDirection: 'row',
@@ -455,5 +456,4 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   field: { flex: 1, minWidth: 0 },
   inset: { paddingHorizontal: { xs: theme.space.lg, md: theme.space.xl } },
-  listContent: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xl },
 }));

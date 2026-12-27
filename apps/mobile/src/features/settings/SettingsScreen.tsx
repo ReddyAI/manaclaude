@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { BackHandler, Platform, View } from 'react-native';
 import type { ColorSlot } from '@manaclaude/shared';
 import { StyleSheet } from 'react-native-unistyles';
 import { useWide } from '../../design/components/Columns';
@@ -11,21 +11,23 @@ import { Private } from '../../design/components/Private';
 import { Screen } from '../../design/components/Screen';
 import { Section } from '../../design/components/Section';
 import { Text } from '../../design/components/Text';
+import { ScreenShown } from '../../design/reach';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { useSettings } from '../../data/settingsStore';
-import { goTo } from '../../navigation/navigate';
+import { cameFrom, OnTab } from '../../navigation/cameFrom';
+import { goTo, goToScreen } from '../../navigation/navigate';
 import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigation/settingsPages';
 import { useLock } from '../lock/lock';
 import { lockPhone } from '../lock/phone';
 import { aiInUse } from './ai/choice';
+import { SettingsSearch } from './find/SettingsSearch';
 import { AiSection } from './sections/AiSection';
 import { AppearanceSection } from './sections/AppearanceSection';
 import { AssistantsSection } from './sections/AssistantsSection';
 import { BackendSection } from './sections/BackendSection';
 import { BudgetsSection } from './sections/BudgetsSection';
 import { DisplaySection } from './sections/DisplaySection';
-import { ExchangeRatesSection } from './sections/ExchangeRatesSection';
 import { ExportSection } from './sections/ExportSection';
 import { HistoryRows } from './sections/HistorySection';
 import { HomeGoalsSection } from './sections/HomeGoalsSection';
@@ -49,7 +51,6 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
   budgets: () => <BudgetsSection />,
   money: () => <MoneyPoliciesSection />,
   review: () => <ReviewSection />,
-  rates: () => <ExchangeRatesSection />,
   export: () => <ExportSection />,
   lock: () => (
     <Private>
@@ -77,6 +78,9 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
 export function SettingsScreen({ page }: { page?: SettingsPage }) {
   const wide = useWide();
   const [chosen, setChosen] = useState<SettingsPage>(page ?? 'appearance');
+  const [typed, setTyped] = useState('');
+  const open = (p: SettingsPage) => goTo(settingsPath(p));
+  const wayBack = useWayBack(!wide && !page);
 
   if (wide)
     return (
@@ -87,7 +91,9 @@ export function SettingsScreen({ page }: { page?: SettingsPage }) {
       >
         <View style={styles.panes}>
           <View style={styles.list}>
-            <SettingsList selected={chosen} onOpen={setChosen} />
+            <SettingsSearch typed={typed} onType={setTyped} onOpen={setChosen}>
+              <SettingsList selected={chosen} onOpen={setChosen} />
+            </SettingsSearch>
           </View>
           <View style={styles.page}>{CONTENT[chosen]()}</View>
         </View>
@@ -107,12 +113,33 @@ export function SettingsScreen({ page }: { page?: SettingsPage }) {
     );
 
   return (
-    <Screen title="Settings" tab="settings" back="/" testID="screen-settings">
-      <AppearanceSection />
-      <SettingsList onOpen={(p) => goTo(settingsPath(p))} />
+    <Screen title="Settings" tab="settings" back="/" onBack={wayBack} testID="screen-settings">
+      <SettingsSearch typed={typed} onType={setTyped} onOpen={open}>
+        <AppearanceSection />
+        <SettingsList onOpen={open} />
+      </SettingsSearch>
     </Screen>
   );
 }
+
+/**
+ * From the tab, back to the tab the gear was pressed on, with the phone's own
+ * Back too. Undefined where the usual way back is right.
+ */
+function useWayBack(isList: boolean): (() => void) | undefined {
+  const shown = useContext(ScreenShown);
+  const asTab = useContext(OnTab) !== null && isList;
+  useEffect(() => {
+    if (!asTab || !shown || Platform.OS !== 'android') return undefined;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      goToTab(cameFrom());
+      return true;
+    });
+    return () => back.remove();
+  }, [asTab, shown]);
+  return asTab ? () => goToTab(cameFrom()) : undefined;
+}
+const goToTab = (tab: string) => goToScreen(tab === 'index' ? '/' : `/${tab}`);
 
 function SettingsList({
   selected,
@@ -137,7 +164,7 @@ function SettingsList({
       testID={`settings-${page}`}
     />
   );
-  const display = row('display', 'Currency, and what Home shows', 'monitor', 'c1');
+  const display = row('display', 'Currency and its rate, and what Home shows', 'monitor', 'c1');
   return (
     <>
       {/* On a phone the look is set right above this list. */}
@@ -152,10 +179,9 @@ function SettingsList({
       ) : null}
       <Section title="Money">
         {selected ? null : display}
-        {row('budgets', 'Flex groups, rollover, retirement', 'chart-pie', 'c4')}
+        {row('budgets', 'Flex groups, rollover', 'chart-pie', 'c4')}
         {row('money', 'What stays out of spending', 'scale', 'c5')}
         {row('review', ASK_ABOUT_TITLE[settings.askAbout ?? 'unclear'], 'circle-check', 'c10')}
-        {row('rates', 'The rate used, and how far back', 'arrow-left-right', 'c7')}
       </Section>
       <Section title="Your data">
         <OrganizeRows />

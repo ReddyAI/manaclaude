@@ -22,14 +22,6 @@ export interface CashAccountDraft {
   isDefault: boolean;
 }
 
-/** USD and INR, then any other currency an account uses. */
-export function currencyChoices(accounts: readonly Account[]): string[] {
-  const others = [...new Set(accounts.map((a) => a.currency))]
-    .filter((c) => c !== 'USD' && c !== 'INR')
-    .sort();
-  return ['USD', 'INR', ...others];
-}
-
 /**
  * The cash account quick entries in this currency already go to, if any. The
  * Worker does not take the mark off another account when a new one is made

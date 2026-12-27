@@ -9,6 +9,7 @@ import { PALETTE_COLORS, PALETTE_LABELS } from '../../../design/palettes';
 import { LOOK_LABELS, LOOK_TOKENS } from '../../../design/tokens';
 import { updateSettings, useSettings } from '../../../data/settingsStore';
 import { useVibration } from '../../../data/vibration';
+import { SettingSpot } from '../find/SettingSpot';
 import { SettingsGroup, SettingsRow } from '../SettingsRow';
 import { VibrationSheet, vibrationSummary } from '../VibrationSheet';
 import { Press } from '../../../design/components/Press';
@@ -22,41 +23,43 @@ export function AppearanceSection() {
   const palette = settings.palette ?? PALETTES[0];
   return (
     <SettingsGroup title="Appearance">
-      <View style={styles.looks}>
-        {LOOKS.map((look: Look) => {
-          const selected = settings.look === look;
-          const c = (look === 'midnight' ? PALETTE_COLORS[palette] : LOOK_TOKENS[look].colors)[
-            theme.scheme
-          ];
-          return (
-            <Press
-              key={look}
-              pressHaptic="selection"
-              onPress={() => updateSettings({ look })}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              accessibilityLabel={`${LOOK_LABELS[look].name} look`}
-              style={styles.lookCard(selected)}
-              testID={`look-${look}`}
-            >
-              <View style={styles.preview(c.canvas)}>
-                <View style={styles.previewCard(c.surface, LOOK_TOKENS[look].radius.md)}>
-                  <View style={styles.previewBar(c.netWorth, 3)} />
-                  <View style={styles.previewBar(c.income, 2)} />
-                  <View style={styles.previewBar(c.spending, 1)} />
+      <SettingSpot id="look">
+        <View style={styles.looks}>
+          {LOOKS.map((look: Look) => {
+            const selected = settings.look === look;
+            const c = (look === 'midnight' ? PALETTE_COLORS[palette] : LOOK_TOKENS[look].colors)[
+              theme.scheme
+            ];
+            return (
+              <Press
+                key={look}
+                pressHaptic="selection"
+                onPress={() => updateSettings({ look })}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${LOOK_LABELS[look].name} look`}
+                style={styles.lookCard(selected)}
+                testID={`look-${look}`}
+              >
+                <View style={styles.preview(c.canvas)}>
+                  <View style={styles.previewCard(c.surface, LOOK_TOKENS[look].radius.md)}>
+                    <View style={styles.previewBar(c.netWorth, 3)} />
+                    <View style={styles.previewBar(c.income, 2)} />
+                    <View style={styles.previewBar(c.spending, 1)} />
+                  </View>
                 </View>
-              </View>
-              <Text variant="bodyStrong">{LOOK_LABELS[look].name}</Text>
-              <Text variant="caption" tone="muted" testID={`look-${look}-description`}>
-                {LOOK_LABELS[look].description}
-              </Text>
-            </Press>
-          );
-        })}
-      </View>
+                <Text variant="bodyStrong">{LOOK_LABELS[look].name}</Text>
+                <Text variant="caption" tone="muted" testID={`look-${look}-description`}>
+                  {LOOK_LABELS[look].description}
+                </Text>
+              </Press>
+            );
+          })}
+        </View>
+      </SettingSpot>
       {settings.look === 'midnight' ? (
         <SettingsRow
-          label="Colours"
+          id="palette"
           below
           control={
             <View
@@ -94,7 +97,7 @@ export function AppearanceSection() {
         />
       ) : null}
       <SettingsRow
-        label="Light or dark"
+        id="scheme"
         below
         control={
           <SegmentedControl
@@ -110,8 +113,7 @@ export function AppearanceSection() {
         }
       />
       <SettingsRow
-        label="Vibrations"
-        description="When you tap, save, flip a switch or slide over a chart"
+        id="vibrations"
         control={
           <Switch
             value={settings.hapticsEnabled}
@@ -122,7 +124,7 @@ export function AppearanceSection() {
         }
       />
       {vibration && settings.hapticsEnabled ? (
-        <>
+        <SettingSpot id="vibrationKind">
           <ListRow
             title="How it vibrates"
             subtitle={vibrationSummary(vibration)}
@@ -131,7 +133,7 @@ export function AppearanceSection() {
             testID="open-vibration"
           />
           <VibrationSheet now={vibration} visible={feeling} onClose={() => setFeeling(false)} />
-        </>
+        </SettingSpot>
       ) : null}
     </SettingsGroup>
   );
