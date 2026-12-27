@@ -90,6 +90,7 @@ import {
   answerCredit,
 } from '../services/money-back';
 import { isOrderKey } from '../services/order-key';
+import { DEVICE_TOKEN_PREFIX, deviceOf, isTwoStepOn } from '../services/two-step';
 import { previewRule, runRules, saveRule } from '../services/rules';
 import { ensureDefaultCategories, loadDatasetIntoDb } from '../services/seed';
 import { getSettings, updateSettings } from '../services/settings';
@@ -113,6 +114,7 @@ import {
 import { registerEditRoutes } from './edits';
 import { registerOrderRoutes } from './orders';
 import { registerPassRoutes } from './passes';
+import { CONNECT_PATH, registerTwoStepRoutes } from './two-step';
 import { registerAiRoutes } from './ai';
 import { aiChoices, personalSettings } from './personal-settings';
 import { isPublicLinkCallback, registerLinkRoutes } from './link';
@@ -126,7 +128,14 @@ export interface AppDeps extends AiDeps {
   now?: () => Date;
 }
 
-type AppEnv = { Bindings: Env; Variables: { deps: AppDeps } };
+type AppEnv = {
+  Bindings: Env;
+  Variables: {
+    deps: AppDeps;
+    /** Which device asks, once two-step sign-in is on (services/two-step.ts). */
+    device?: string;
+  };
+};
 
 const money = z
   .number()
@@ -332,8 +341,9 @@ async function fileFrom(c: Context<AppEnv>): Promise<{ form: FormData; file: Fil
 
 /**
  * The API under /v1. Bearer APP_API_TOKEN on every request; fails closed when
- * the secret is missing. The one other key is the Chrome extension's, which can
- * only send orders in (services/order-key.ts).
+ * the secret is missing. With two-step sign-in on, that token only connects a
+ * device, and each device sends its own (services/two-step.ts). The Chrome
+ * extension has a key that can only send orders in (services/order-key.ts).
  */
 export function createApp(deps: AppDeps = {}) {
   const app = new Hono<AppEnv>();
@@ -363,10 +373,31 @@ export function createApp(deps: AppDeps = {}) {
         503,
       );
     const got = (c.req.header('authorization') ?? '').replace(/^Bearer\s+/i, '');
-    if (got && safeEqual(got, expected)) return next();
-    const sendsOrders =
-      c.req.method === 'POST' && new URL(c.req.url).pathname === '/v1/orders/import';
-    if (!sendsOrders || !(await isOrderKey(c.env.DB, got, c.get('deps').now?.())))
+    const { pathname } = new URL(c.req.url);
+    const asks = (method: string, path: string) => c.req.method === method && pathname === path;
+    if (got && safeEqual(got, expected)) {
+      if (asks('POST', CONNECT_PATH) || !(await isTwoStepOn(c.env.DB))) return next();
+      // 403, not 401: an app from before two-step sign-in shows this message as it is.
+      return c.json(
+        {
+          error: 'code_needed',
+          message:
+            "Two-step sign-in is on, so this device needs a code from your authenticator app. If Passbook doesn't ask for one here, update it first.",
+        },
+        403,
+      );
+    }
+    const now = c.get('deps').now?.() ?? new Date();
+    if (got.startsWith(DEVICE_TOKEN_PREFIX)) {
+      const device = await deviceOf(c.env.DB, got, { now, mayWrite: !c.env.MAINTENANCE_READ });
+      if (device) {
+        c.set('device', device);
+        return next();
+      }
+      if (await isTwoStepOn(c.env.DB))
+        return c.json({ error: 'signed_out', message: 'This device was signed out.' }, 401);
+    }
+    if (!asks('POST', '/v1/orders/import') || !(await isOrderKey(c.env.DB, got, now)))
       return c.json({ error: 'unauthorized', message: 'Missing or wrong API token.' }, 401);
     await next();
   });
@@ -425,6 +456,7 @@ export function createApp(deps: AppDeps = {}) {
   registerEditRoutes(app);
   registerOrderRoutes(app);
   registerPassRoutes(app);
+  registerTwoStepRoutes(app);
   registerAiRoutes(app);
   app.get('/v1/history-policy', async (c) => c.json(await getHistoryPolicy(c.env.DB)));
   app.post('/v1/history-policy/backfill/preview', async (c) =>

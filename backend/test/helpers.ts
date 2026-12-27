@@ -87,6 +87,9 @@ const TABLES = [
   'connector_slots',
   'connection_credentials',
   'link_sessions',
+  'two_step',
+  'two_step_codes',
+  'devices',
 ];
 
 /** Migrated, empty database with the default categories. */

@@ -208,6 +208,7 @@ async function applyMode(): Promise<void> {
       error: null,
       lastLoadedAt: null,
       fromCache: false,
+      needsCode: false,
     });
   if (!isBackendReady()) return;
   if (liveScope === null) {
@@ -263,6 +264,7 @@ export function resetBackendForTests(): void {
     error: null,
     lastLoadedAt: null,
     fromCache: false,
+    needsCode: false,
   });
 }
 

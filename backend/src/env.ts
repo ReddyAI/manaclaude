@@ -43,7 +43,7 @@ export interface Env {
   OAUTH_PROVIDER?: OAuthHelpers;
 
   // Secrets
-  /** Bearer token the app sends to /v1. */
+  /** Bearer token the app sends to /v1. With two-step sign-in on it only connects a device. */
   APP_API_TOKEN?: string;
   /** Password Sankar types on the MCP sign-in page. */
   MCP_OWNER_PASSWORD?: string;

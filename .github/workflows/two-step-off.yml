@@ -1,0 +1,35 @@
+# The way back in when the phone with the authenticator app and the backup codes
+# are both gone. It asks for the same approval as a release, and changes nothing
+# but two-step sign-in. Steps: docs/setup.md, "Two-step sign-in".
+name: Turn off two-step sign-in
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  two-step-off:
+    if: github.ref == 'refs/heads/main'
+    environment: production-migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci >"$RUNNER_TEMP/recovery-install.private" 2>&1
+      - name: Turn it off after the approval
+        run: node backend/recovery/operations.ts two-step-off

@@ -149,6 +149,25 @@ describe('backup and local restore workflows', () => {
   });
 });
 
+describe('the workflow that turns two-step sign-in off', () => {
+  const off = readFileSync(new URL('.github/workflows/two-step-off.yml', root), 'utf8');
+  it('runs by hand on main, after the approval a release needs, and alone', () => {
+    expect(off).toMatch(/on:\n {2}workflow_dispatch:\n\n/);
+    expect(off).toContain("if: github.ref == 'refs/heads/main'");
+    expect(off).toContain('environment: production-migrations');
+    expect(off).toContain('group: deploy-cloudflare');
+    expect(off).toContain('contents: read');
+    expect(off).not.toContain(': write');
+  });
+  it('has the two Cloudflare secrets and does one thing', () => {
+    expect([...off.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1])).toEqual([
+      'CLOUDFLARE_API_TOKEN',
+      'CLOUDFLARE_ACCOUNT_ID',
+    ]);
+    expect(off.match(/operations\.ts \S+/g)).toEqual(['operations.ts two-step-off']);
+  });
+});
+
 describe('the key the Android app is signed with', () => {
   const android = readFileSync(new URL('.github/workflows/android.yml', root), 'utf8');
   const apk = 'invented.apk';

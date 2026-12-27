@@ -383,12 +383,39 @@ The change takes one uninstall, and that deletes what the app keeps on the phone
 
 From then on every APK installs over the one before, as today.
 
+## 12. Two-step sign-in
+
+Without it, whoever has your backend's address and APP_API_TOKEN can read everything. With it on, those two only connect a device, and only together with a code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy or another one). Opening Passbook asks for no code.
+
+1. In Passbook open Settings, Two-step sign-in, and switch it on.
+2. On the phone press "Open my authenticator app". In a browser scan the square. Typing the key works too.
+3. Type the six digits the authenticator app shows and press "Turn it on". The phone stays connected and never needs a code again.
+4. Passbook shows ten backup codes, once. Put them in your password manager. Each one gets you in once when the authenticator app isn't there.
+
+Then:
+
+- A new phone or browser: open Settings, Backend, fill in the address and APP_API_TOKEN, press Save and connect, and type a code. Devices that were connected before you turned it on ask for one as well, once.
+- Claude and Perplexity: the page that asks for the owner password asks for a code too. Assistants that are connected already stay connected.
+- The Chrome extension goes on as before. Its key only sends orders.
+- Lost a phone? Settings, Two-step sign-in, Devices, "Sign out" next to it. It opens nothing more, and the copy of your data on it goes the next time Passbook opens there with a connection.
+- After five wrong codes nobody can try another for 15 minutes. Devices that are connected don't notice.
+
+### If you are locked out
+
+When the authenticator app and the backup codes are both gone, and no device is connected any more:
+
+1. In GitHub open Actions, "Turn off two-step sign-in", and press Run workflow on main.
+2. Approve it, the way you approve a release (Review deployments, production-migrations, Approve and deploy).
+3. When it is green, open Settings, Backend in Passbook, type the address and APP_API_TOKEN, and press Save and connect.
+
+It signs every device out and forgets the authenticator key and the backup codes. Turn two-step sign-in on again afterwards; delete the old Passbook entry in the authenticator app first.
+
 ## What can go wrong
 
 - "R2 is not turned on": do step 1.
 - A 403 or "Authentication error" from Cloudflare: the token is missing a permission row from step 2, or it is limited to a different account. Fix the token, then run the workflow again.
 - The app says the API token is wrong: APP_API_TOKEN in GitHub and the value typed into the app differ. Copy it again from your password manager. After changing it in GitHub, run the deploy again.
-- Linked bank logins stopped working after you changed CREDENTIALS_SECRET: put the old value back, or link the accounts again.
+- Linked bank logins stopped working after you changed CREDENTIALS_SECRET: put the old value back, or link the accounts again. With two-step sign-in on, connected devices go on, and a new one needs a backup code; turn it off with one and on again.
 - The app says "Maintenance is on" or that your Worker is paused for a backup or an update: a release or a backup is running, or one stopped and left writes paused on purpose. See "If a release or backup stops" in step 6.
 - The app shows "The backend can't be reached": check the phone's connection and the Worker URL in Settings, Backend. Your last loaded data stays on screen meanwhile.
 - A link screen says a connector "is not set up yet": the GitHub secrets it names are missing. Add them and run the deploy again.

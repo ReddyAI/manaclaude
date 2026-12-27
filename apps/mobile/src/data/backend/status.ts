@@ -10,6 +10,8 @@ export interface BackendStatus {
   lastLoadedAt: string | null;
   /** The data on screen came from the saved copy, not a fresh load. */
   fromCache: boolean;
+  /** Two-step sign-in is on and this device has no token of its own yet. */
+  needsCode: boolean;
 }
 
 type Listener = () => void;
@@ -19,6 +21,7 @@ let status: BackendStatus = {
   error: null,
   lastLoadedAt: null,
   fromCache: false,
+  needsCode: false,
 };
 const listeners = new Set<Listener>();
 

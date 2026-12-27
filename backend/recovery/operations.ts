@@ -178,8 +178,7 @@ export async function captureAndDrill(
 type QueryResult = { success: boolean; results: Record<string, unknown>[] };
 export async function query(api: CloudflareApi, database: string, sql: string) {
   const response = await api.call<QueryResult[]>('POST', `/d1/database/${database}/query`, { sql });
-  if (!response.result?.every((r) => r.success))
-    throw new RecoveryError('Read-only D1 query failed.');
+  if (!response.result?.every((r) => r.success)) throw new RecoveryError('D1 query failed.');
   return response.result.flatMap((r) => r.results);
 }
 async function existing(api: CloudflareApi) {
@@ -192,6 +191,35 @@ async function existing(api: CloudflareApi) {
   if (!database || !sub.result?.subdomain)
     throw new RecoveryError('Existing production resources were not found.');
   return { database, origin: `https://${worker}.${sub.result.subdomain}.workers.dev` };
+}
+/**
+ * The way back in when the authenticator app and the backup codes are both gone.
+ * Empties the tables that turnOff() in src/services/two-step.ts empties, so the
+ * API token opens the backend again and every device connects with that.
+ */
+export async function turnOffTwoStep(api: CloudflareApi, database: string): Promise<boolean> {
+  const tables = await query(
+    api,
+    database,
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'two_step'",
+  );
+  if (tables.length !== 1)
+    throw new RecoveryError('This backend is from before two-step sign-in, so there is none.');
+  const count = async () =>
+    Number((await query(api, database, 'SELECT COUNT(*) AS n FROM two_step'))[0]?.n);
+  const wasOn = (await count()) > 0;
+  await query(
+    api,
+    database,
+    [
+      'DELETE FROM two_step',
+      'DELETE FROM two_step_codes',
+      'DELETE FROM devices',
+      "DELETE FROM connection_credentials WHERE connection_id IN ('two_step', 'two_step_new')",
+    ].join('; '),
+  );
+  if ((await count()) !== 0) throw new RecoveryError('Two-step sign-in is still on.');
+  return wasOn;
 }
 async function assertMain() {
   if (
@@ -555,6 +583,17 @@ export async function run(action: string) {
     report('Maintenance off');
     return;
   }
+  if (action === 'two-step-off') {
+    phase = 'recorded approval';
+    await protection();
+    phase = 'turn off two-step sign-in';
+    report(
+      (await turnOffTwoStep(api, values.database))
+        ? 'Two-step sign-in is off. Open Passbook with the address and the API token.'
+        : 'Two-step sign-in was off already.',
+    );
+    return;
+  }
   if (action === 'status') {
     const s = await client.status();
     report(
@@ -840,7 +879,9 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
           ? error.message
           : 'The operation did not complete; private diagnostic details were not published.';
       publicError(
-        `::error::Recovery failed during ${phase}. ${reason} Maintenance is not automatically resumed. Use Maintenance status; do not assume writers are enabled or drained.\n`,
+        process.argv[2] === 'two-step-off'
+          ? `::error::Two-step sign-in was not turned off (${phase}). ${reason}\n`
+          : `::error::Recovery failed during ${phase}. ${reason} Maintenance is not automatically resumed. Use Maintenance status; do not assume writers are enabled or drained.\n`,
       );
       process.exitCode = 1;
     })

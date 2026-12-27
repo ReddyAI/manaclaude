@@ -6,7 +6,7 @@ import { TextField } from '../../../design/components/Controls';
 import { HStack } from '../../../design/components/Layout';
 import { Text } from '../../../design/components/Text';
 import { haptic } from '../../../design/haptics';
-import { api, errorText } from '../../../data/backend/client';
+import { api, BackendError, errorText } from '../../../data/backend/client';
 import {
   forgetBackendToken,
   isValidUrl,
@@ -15,6 +15,8 @@ import {
   useBackendConfig,
 } from '../../../data/backend/config';
 import { refreshDataset, useBackendStatus } from '../../../data/backend/sync';
+import { CodeField } from '../../two-step/CodeField';
+import { connectWithCode, signOutHere } from '../../two-step/twoStepApi';
 import { SettingSpot } from '../find/SettingSpot';
 import { SettingsGroup } from '../SettingsRow';
 
@@ -30,7 +32,9 @@ function ago(iso: string | null): string {
 /**
  * Backend (session E2): the Worker URL and the APP_API_TOKEN. The token is
  * checked against the Worker before it is saved, then kept in the phone's
- * secure storage (browser storage on the web) and never shown again.
+ * secure storage (browser storage on the web) and never shown again. With
+ * two-step sign-in on, the Worker wants a code as well and gives this device a
+ * token of its own.
  */
 export function BackendSection() {
   const config = useBackendConfig();
@@ -39,6 +43,11 @@ export function BackendSection() {
   const [token, setToken] = useState('');
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<{ tone: 'danger' | 'muted'; text: string } | null>(null);
+  /** The address and token just typed in are right, and the backend asked for a code. */
+  const [wantsCode, setWantsCode] = useState(false);
+  const [code, setCode] = useState('');
+  const [backup, setBackup] = useState(false);
+  const asksCode = wantsCode || status.needsCode;
   // Counts Save and Forget presses, so a check that finishes after a later
   // press does not save its (older) credentials.
   const attempt = useRef(0);
@@ -56,24 +65,47 @@ export function BackendSection() {
       setMessage({ tone: 'danger', text: 'Paste your APP_API_TOKEN.' });
       return;
     }
+    const same = nextUrl === config.url && nextToken === config.token;
+    if (same && config.deviceToken) {
+      setMessage({ tone: 'muted', text: 'This device is connected already.' });
+      return;
+    }
     const mine = ++attempt.current;
     setChecking(true);
     setMessage(null);
     try {
+      let deviceToken = '';
+      if (asksCode && code.trim() !== '')
+        deviceToken = await connectWithCode(nextUrl, nextToken, code.trim());
       // A cheap call that needs the token, so a wrong one is caught before it is saved.
-      await api('GET', '/v1/link/options', undefined, {
-        url: nextUrl,
-        token: nextToken,
-        timeoutMs: 15_000,
-      });
+      else
+        await api('GET', '/v1/link/options', undefined, {
+          url: nextUrl,
+          token: nextToken,
+          timeoutMs: 15_000,
+        });
       if (attempt.current !== mine) return;
-      await saveBackendConfig({ url: nextUrl, token: nextToken });
+      await saveBackendConfig({ url: nextUrl, token: nextToken, deviceToken });
       setToken('');
       setUrl(null);
+      setCode('');
+      setWantsCode(false);
       setMessage({ tone: 'muted', text: 'Connected. Loading your data.' });
       haptic('confirm');
+      // Another address or token loads by itself.
+      if (same) void refreshDataset();
     } catch (e) {
       if (attempt.current !== mine) return;
+      if (e instanceof BackendError && e.code === 'code_needed') {
+        setWantsCode(true);
+        setMessage({
+          tone: 'muted',
+          text: 'Two-step sign-in is on. Type the code your authenticator app shows for Passbook.',
+        });
+        return;
+      }
+      // Turned off meanwhile: the token alone will do.
+      if (e instanceof BackendError && e.code === 'two_step_off') setWantsCode(false);
       setMessage({ tone: 'danger', text: errorText(e) });
       haptic('reject');
     } finally {
@@ -119,14 +151,24 @@ export function BackendSection() {
             secureTextEntry
             testID="backend-token"
           />
+          {asksCode ? (
+            <CodeField
+              value={code}
+              onChangeText={setCode}
+              backup={backup}
+              onBackup={setBackup}
+              disabled={checking}
+              onSubmit={() => void save()}
+            />
+          ) : null}
           {message ? (
-            <Text variant="caption" tone={message.tone}>
+            <Text variant="caption" tone={message.tone} testID="backend-message">
               {message.text}
             </Text>
           ) : null}
           <HStack gap="sm" wrap>
             <Button
-              label={hasToken ? 'Save' : 'Save and connect'}
+              label={asksCode ? 'Connect' : hasToken ? 'Save' : 'Save and connect'}
               size="sm"
               onPress={save}
               loading={checking}
@@ -151,6 +193,9 @@ export function BackendSection() {
                   attempt.current += 1;
                   setChecking(false);
                   setToken('');
+                  setCode('');
+                  setWantsCode(false);
+                  signOutHere();
                   void forgetBackendToken();
                   setMessage({ tone: 'muted', text: 'Token removed. Showing sample data.' });
                 }}

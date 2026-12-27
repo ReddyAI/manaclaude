@@ -1,6 +1,6 @@
 import type { ImportRecord, Page, VaultListResponse } from '@manaclaude/shared';
 import { api, BackendError, http, supersededError } from '../../data/backend/client';
-import { getBackendConfig, isBackendReady } from '../../data/backend/config';
+import { bearer, getBackendConfig, isBackendReady } from '../../data/backend/config';
 import { nextCursorOf, pagePath } from '../../data/backend/paging';
 
 /**
@@ -27,7 +27,7 @@ export function vaultFileRequest(id: string): { url: string; headers: Record<str
     throw new BackendError(0, 'not_set', 'Set the backend URL and API token in Settings, Backend.');
   return {
     url: `${cfg.url.replace(/\/+$/, '')}/v1/vault/${encodeURIComponent(id)}/file`,
-    headers: { authorization: `Bearer ${cfg.token}` },
+    headers: { authorization: `Bearer ${bearer(cfg)}` },
   };
 }
 
