@@ -23,7 +23,7 @@ import { BrokenLogins } from './BrokenLogins';
 import { connectionHealth, staleText } from './health';
 
 /** Net worth on top, then every account in its group with the group's total. */
-export function AccountsView({ onOpenConnectors }: { onOpenConnectors: () => void }) {
+export function AccountsView({ onOpenConnections }: { onOpenConnections: () => void }) {
   const data = useFinance();
   const wide = useWide();
   const connections = new Map(data.connections.map((c) => [c.id, c]));
@@ -37,9 +37,9 @@ export function AccountsView({ onOpenConnectors }: { onOpenConnectors: () => voi
           <EmptyState
             icon="wallet"
             title="No accounts yet"
-            message="Link a bank, add a cash account or add one by hand from the Connectors tab."
-            actionLabel="Open Connectors"
-            onAction={onOpenConnectors}
+            message="Link a bank, add a cash account or add one by hand from the Connections tab."
+            actionLabel="Open Connections"
+            onAction={onOpenConnections}
             testID="accounts-empty"
           />
         </Card>

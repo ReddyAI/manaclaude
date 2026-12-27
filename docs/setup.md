@@ -311,7 +311,7 @@ Plaid stays switched off: the Worker refuses every Plaid request and nothing is 
 
 ### Repairs
 
-A login that stops working shows on the Accounts screen with a Repair button. Repair keeps the same connection, accounts and history and never uses a new slot. Each connection also has Sync now on the Connectors tab, and pulling down on Home, Transactions or Accounts reloads your data.
+A login that stops working shows on the Accounts screen with a Repair button. Repair keeps the same connection, accounts and history and never uses a new slot. Each connection also has Sync now on the Connections tab, and pulling down on Home, Transactions or Accounts reloads your data.
 
 ## 8. Connect Claude and Perplexity
 

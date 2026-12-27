@@ -94,9 +94,12 @@ describe('Add account', () => {
     } satisfies LinkOptionsResponse);
     await render(<LinkHomeScreen />);
     await waitFor(() => expect(screen.getByText('Property values')).toBeTruthy());
-    expect(screen.getByText(/Not set up yet: add RENTCAST_API_KEY as Worker secret/)).toBeTruthy();
     expect(screen.getByTestId('link-property-realie')).toBeTruthy();
+    expect(screen.queryByTestId('link-property-rentcast')).toBeNull();
+    await fireEvent.press(screen.getByTestId('link-fold-setup'));
+    expect(screen.getByText(/Not set up yet: add RENTCAST_API_KEY as Worker secret/)).toBeTruthy();
     // EU and UK links go under Other countries.
+    await fireEvent.press(screen.getByTestId('link-fold-abroad'));
     expect(screen.getByTestId('link-bank-enable_banking')).toBeTruthy();
     expect(screen.getByTestId('link-brokerage-trade_republic')).toBeTruthy();
   });

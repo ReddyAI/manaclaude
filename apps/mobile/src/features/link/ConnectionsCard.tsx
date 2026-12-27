@@ -14,12 +14,12 @@ import { errorText } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { refreshDataset } from '../../data/backend/sync';
 import { useFinance } from '../../data/store';
-import { connectionHealth, lastSyncText } from '../accounts/health';
+import { connectionHealth, endedText, freeLoginsText, lastSyncText } from '../accounts/health';
 import { bankReviewsStore } from '../history/historyApi';
 import { linkApi, syncHistoryText, syncUntilDone } from './linkApi';
 import { startRepair } from './repair';
 
-/** Your logins, each with Sync now (and Repair when it needs one). Shown on the Connectors tab. */
+/** Your logins, each with Sync now (and Repair when it needs one). Shown on the Connections tab. */
 export function ConnectionsCard() {
   const data = useFinance();
   const config = useBackendConfig();
@@ -46,7 +46,6 @@ export function ConnectionsCard() {
       live = false;
     };
   }, [ready, count, config.scope]);
-  if (data.connections.length === 0) return null;
 
   const review = (c: Connection) =>
     router.push(`/link/${c.connectorId}?connectionId=${encodeURIComponent(c.id)}&review=1`);
@@ -84,16 +83,23 @@ export function ConnectionsCard() {
 
   return (
     <Section
-      title="Your connections"
+      title="Your logins"
       foot={
-        ready
+        ready || count === 0
           ? undefined
           : 'Sample connections. Set up the backend in Settings to link and sync your own.'
       }
     >
+      {count === 0 ? (
+        <Text variant="body" tone="muted" style={styles.empty} testID="connections-empty">
+          None yet. A bank, card or broker you link shows here, with how it is doing.
+        </Text>
+      ) : null}
       {data.connections.map((c) => {
         const health = connectionHealth(c);
         const needsRepair = c.status === 'needs_repair';
+        const ended = endedText(c.connectorId);
+        const more = ended ?? freeLoginsText(c.connectorId, data.connectorSlotsUsed);
         return (
           <View key={c.id} style={styles.row} testID={`connection-${c.id}`}>
             <VStack gap="xxs" flex={1}>
@@ -104,10 +110,15 @@ export function ConnectionsCard() {
                 {notes[c.id] ||
                   `${getConnector(c.connectorId)?.name ?? c.connectorId} · ${lastSyncText(c.lastSuccessfulSyncAt)}`}
               </Text>
+              {more ? (
+                <Text variant="caption" tone="faint" testID={`connection-more-${c.id}`}>
+                  {more}
+                </Text>
+              ) : null}
             </VStack>
             <HStack gap="xs">
               <Badge label={health.label} tone={health.tone} />
-              {ready ? (
+              {ready && !ended ? (
                 waiting.has(c.id) ? (
                   <Button
                     label="Choose accounts"
@@ -153,4 +164,5 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.space.lg,
     paddingVertical: theme.space.sm,
   },
+  empty: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md },
 }));

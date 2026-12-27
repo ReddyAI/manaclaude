@@ -12,7 +12,7 @@ test.describe.configure({ mode: 'serial' });
 test('Add an account by hand', async ({ page, api }) => {
   const name = 'E2E family car';
   await open(page, '/accounts', 'screen-accounts');
-  await page.getByRole('radio', { name: 'Connectors' }).click();
+  await page.getByRole('radio', { name: 'Connections' }).click();
   await page.getByTestId('add-manual-account').click();
   const sheet = page.getByTestId('manual-account-sheet');
   await expect(sheet).toBeVisible();

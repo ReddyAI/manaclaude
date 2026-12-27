@@ -95,10 +95,10 @@ describe('outcomes', () => {
 });
 
 describe('adding an account by hand', () => {
-  it('is offered on the Connectors tab', async () => {
+  it('is offered on the Connections tab', async () => {
     backend = await goLive(createSampleData());
     await renderScreen(<AccountsScreen />);
-    await fireEvent.press(screen.getByText('Connectors'));
+    await fireEvent.press(screen.getByText('Connections'));
     await press('add-manual-account');
     expect(screen.getByTestId('manual-account-sheet')).toBeTruthy();
     expect(screen.getByTestId('import-new-account')).toBeTruthy();

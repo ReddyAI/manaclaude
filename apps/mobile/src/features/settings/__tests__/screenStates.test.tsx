@@ -68,11 +68,11 @@ describe('empty screens', () => {
     await act(() => setFinance(sample));
   });
 
-  it('Accounts says there are none and points to Connectors', async () => {
+  it('Accounts says there are none and points to Connections', async () => {
     await render(inRoot(<AccountsScreen />));
     expect(screen.getByTestId('accounts-empty')).toBeTruthy();
     expect(screen.getByText('No accounts yet')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Open Connectors'));
+    await fireEvent.press(screen.getByText('Open Connections'));
     expect(screen.queryByTestId('accounts-empty')).toBeNull();
   });
 

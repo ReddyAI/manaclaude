@@ -290,7 +290,7 @@ const SHEETS: Sheet[] = [
     screen: 'screen-accounts',
     sheet: 'manual-account-sheet',
     open: async (p) => {
-      await p.getByRole('radio', { name: 'Connectors' }).click();
+      await p.getByRole('radio', { name: 'Connections' }).click();
       await click('add-manual-account')(p);
     },
   },
@@ -300,7 +300,7 @@ const SHEETS: Sheet[] = [
     screen: 'screen-accounts',
     sheet: 'cash-account-sheet',
     open: async (p) => {
-      await p.getByRole('radio', { name: 'Connectors' }).click();
+      await p.getByRole('radio', { name: 'Connections' }).click();
       await click('add-cash-account')(p);
     },
   },

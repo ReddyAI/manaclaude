@@ -70,15 +70,13 @@ function optionsFor(options: LinkOptionsResponse, kind: LinkKind): LinkConnector
     .filter((c): c is LinkConnectorOption => !!c);
 }
 
-// Plaid stays tappable while it is switched off, so its confirmation can be seen; the backend refuses the call.
-const isBlocked = (o: LinkConnectorOption): boolean =>
-  o.blockedReason !== null && !(o.id === 'plaid' && o.slots.left !== 0);
+/** Can be linked now, only needs something set up first, or can't be used and isn't shown. */
+type LinkState = 'now' | 'setup' | 'never';
+const stateOf = (o: LinkConnectorOption): LinkState =>
+  o.blockedReason === null ? 'now' : !o.configured && o.slots.left !== 0 ? 'setup' : 'never';
 
-/** What can be linked now comes first, each part still in the order to try them. */
-const usableFirst = (list: LinkConnectorOption[]): LinkConnectorOption[] => [
-  ...list.filter((o) => !isBlocked(o)),
-  ...list.filter(isBlocked),
-];
+// Plaid stays tappable while it is switched off, so its confirmation can be seen; the backend refuses the call.
+const isBlocked = (o: LinkConnectorOption): boolean => stateOf(o) !== 'now' && o.id !== 'plaid';
 
 export function slotText(o: LinkConnectorOption): string | null {
   if (o.slots.total === null || o.slots.total === 0) return null;
@@ -86,14 +84,12 @@ export function slotText(o: LinkConnectorOption): string | null {
 }
 
 /**
- * Add account (session E2): every way to link, in the order to try them, the
- * ones that still need a key last.
+ * Add account (session E2): what can be linked now, in the order to try them.
+ * Those that need a key first, and those for other countries, are folded away.
  * US banks and cards: Sophtron, SimpleFIN, then Plaid; Wise direct after them,
  * then Lunch Flow (paid). Brokerages: SnapTrade, Zerodha Kite, Sophtron; IBKR
  * Flex direct after them. Crypto: the exchange's own API, CoinStats, or a
- * public address. India NRE and NRO: statement import. Banks, brokerages and
- * exchanges for one other country (Akahu, Up, Trading 212...) come last,
- * under Other countries.
+ * public address. India NRE and NRO: statement import.
  */
 export function LinkHomeScreen() {
   const config = useBackendConfig();
@@ -101,6 +97,7 @@ export function LinkHomeScreen() {
   const wide = useWide();
   const [options, setOptions] = useState<LinkOptionsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unfolded, setUnfolded] = useState<Partial<Record<'setup' | 'abroad', boolean>>>({});
 
   useEffect(() => {
     if (!ready) return;
@@ -142,30 +139,45 @@ export function LinkHomeScreen() {
   };
 
   const sections: { weight: number; node: ReactNode }[] = [];
-  const add = (title: string, rows: ReactNode[]) => {
+  const add = (title: string, rows: ReactNode[], fold?: 'setup' | 'abroad') => {
     if (rows.length === 0) return;
+    const open = fold === undefined || unfolded[fold] === true;
     // Rows plus the title: how tall the section is, to even out two columns.
     sections.push({
-      weight: rows.length + 1,
+      weight: open ? rows.length + 1 : 1,
       node: (
-        <Section key={title} title={title}>
+        <Section
+          key={title}
+          title={title}
+          note={fold ? String(rows.length) : undefined}
+          expanded={fold ? open : undefined}
+          onToggle={fold ? () => setUnfolded((u) => ({ ...u, [fold]: !open })) : undefined}
+          titleTestID={fold ? `link-fold-${fold}` : undefined}
+        >
           {rows}
         </Section>
       ),
     });
   };
-  if (options) {
-    for (const s of SECTIONS) {
-      const list = optionsFor(options, s.kind).filter((c) => !isAbroad(c.id));
-      const firstUsable = list.find(
-        (c) => c.blockedReason === null && canTryFirst(s.kind, c.id),
-      )?.id;
-      add(
-        s.title,
-        usableFirst(list).map((c) => row(c, c.id === firstUsable, s.icon, s.kind)),
-      );
-    }
-  }
+  const all = options
+    ? [
+        ...SECTIONS.flatMap((s) =>
+          optionsFor(options, s.kind).map((o) => ({ o, kind: s.kind, icon: s.icon as string })),
+        ),
+        ...(options.order.property ?? [])
+          .map((id) => options.connectors.find((c) => c.id === id))
+          .filter((c): c is LinkConnectorOption => !!c)
+          .map((o) => ({ o, kind: 'property' as const, icon: 'home' })),
+      ].filter(({ o }) => stateOf(o) !== 'never')
+    : [];
+  const here = all.filter(({ o }) => !isAbroad(o.id));
+  const rowsOf = (kind: LinkKind | 'property') => {
+    const list = here.filter((x) => x.kind === kind && stateOf(x.o) === 'now');
+    const first =
+      kind === 'property' ? undefined : list.find(({ o }) => canTryFirst(kind, o.id))?.o.id;
+    return list.map((x) => row(x.o, x.o.id === first, x.icon, kind));
+  };
+  for (const s of SECTIONS) add(s.title, rowsOf(s.kind));
   if (ready)
     add('India NRE and NRO', [
       <ListRow
@@ -178,25 +190,25 @@ export function LinkHomeScreen() {
         testID="link-import"
       />,
     ]);
-  if (options) {
-    add(
-      'Property values',
-      (options.order.property ?? [])
-        .map((id) => options.connectors.find((c) => c.id === id))
-        .filter((c): c is LinkConnectorOption => !!c)
-        .map((c) => row(c, false, 'home', 'property')),
-    );
-    add(
-      'Other countries',
-      [false, true].flatMap((blocked) =>
-        SECTIONS.flatMap((s) =>
-          optionsFor(options, s.kind)
-            .filter((c) => isAbroad(c.id) && isBlocked(c) === blocked)
-            .map((c) => row(c, false, s.icon, s.kind)),
-        ),
-      ),
-    );
-  }
+  add('Property values', rowsOf('property'));
+  // One that does banks and brokers alike needs its key once.
+  const setup = here.filter(
+    (x, i) => stateOf(x.o) === 'setup' && here.findIndex((y) => y.o.id === x.o.id) === i,
+  );
+  add(
+    'Needs a key first',
+    setup.map((x) => row(x.o, false, x.icon, x.kind)),
+    'setup',
+  );
+  add(
+    'Other countries',
+    (['now', 'setup'] as const).flatMap((use) =>
+      all
+        .filter(({ o }) => isAbroad(o.id) && stateOf(o) === use)
+        .map((x) => row(x.o, false, x.icon, x.kind)),
+    ),
+    'abroad',
+  );
   const [left, right] = wide ? splitEvenly(sections) : [sections.map((s) => s.node), null];
 
   return (
@@ -218,9 +230,6 @@ export function LinkHomeScreen() {
         </Banner>
       ) : null}
       <Columns even main={left} side={right} />
-      <Text variant="caption" tone="muted">
-        {`Teller is not offered: ${getConnector('teller')?.reason ?? 'it shut down its API'}.`}
-      </Text>
     </Screen>
   );
 }
