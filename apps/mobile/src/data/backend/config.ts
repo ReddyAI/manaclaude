@@ -9,17 +9,23 @@ import { readToken, writeToken } from './tokenStorage';
  * in AsyncStorage; the token goes to tokenStorage (secure store on the phone,
  * browser storage on the web). When both are set the app uses your data;
  * otherwise it shows the sample data.
+ *
+ * With two-step sign-in on, that token only connects a device, and this one then
+ * has a token of its own (`deviceToken`), which goes with every request instead.
  */
 
 export interface BackendConfig {
   url: string;
   token: string;
+  /** This phone's or browser's own token, or '' while two-step sign-in is off. */
+  deviceToken: string;
   loaded: boolean;
   /**
    * Names the backend these credentials select. A new random value is made
-   * every time the URL or token changes (and when the token is forgotten), so
-   * requests, saved copies and waiting changes made for one backend can be
-   * told apart from another's. It is not derived from the token.
+   * every time the URL or token changes (and when the token is forgotten or this
+   * device is signed out), so requests, saved copies and waiting changes made for
+   * one backend can be told apart from another's. It is not derived from the
+   * token. A new `deviceToken` keeps it: the data is the same.
    */
   scope: string;
 }
@@ -28,7 +34,13 @@ const URL_KEY = 'passbook.backendUrl';
 const SCOPE_KEY = 'passbook.backendScope';
 
 type Listener = () => void;
-let config: BackendConfig = { url: defaultUrl(), token: '', loaded: false, scope: '' };
+let config: BackendConfig = {
+  url: defaultUrl(),
+  token: '',
+  deviceToken: '',
+  loaded: false,
+  scope: '',
+};
 const listeners = new Set<Listener>();
 
 function newScope(): string {
@@ -78,6 +90,9 @@ export function isBackendReady(c: BackendConfig = config): boolean {
   return c.loaded && c.url !== '' && c.token !== '';
 }
 
+/** What a request carries: this device's own token once it has one. */
+export const bearer = (c: BackendConfig = config): string => c.deviceToken || c.token;
+
 export async function loadBackendConfig(): Promise<BackendConfig> {
   let url = '';
   try {
@@ -85,7 +100,10 @@ export async function loadBackendConfig(): Promise<BackendConfig> {
   } catch {
     url = '';
   }
-  const token = (await readToken()) ?? '';
+  const [token, deviceToken] = await Promise.all([
+    readToken().then((t) => t ?? ''),
+    readToken('device').then((t) => t ?? ''),
+  ]);
   let scope = '';
   try {
     scope = (await AsyncStorage.getItem(SCOPE_KEY)) ?? '';
@@ -96,12 +114,20 @@ export async function loadBackendConfig(): Promise<BackendConfig> {
     scope = newScope();
     await storeScope(scope);
   }
-  config = { url: normalizeUrl(url) || defaultUrl(), token, loaded: true, scope };
+  config = { url: normalizeUrl(url) || defaultUrl(), token, deviceToken, loaded: true, scope };
   emit();
   return config;
 }
 
-export async function saveBackendConfig(next: { url: string; token: string }): Promise<void> {
+/**
+ * `deviceToken` is the one this backend just gave for a code. Without it, the one
+ * there is stays while the address and the token do.
+ */
+export async function saveBackendConfig(next: {
+  url: string;
+  token: string;
+  deviceToken?: string;
+}): Promise<void> {
   const url = normalizeUrl(next.url);
   const token = next.token.trim();
   try {
@@ -111,10 +137,33 @@ export async function saveBackendConfig(next: { url: string; token: string }): P
   }
   await writeToken(token || null);
   const same = config.loaded && url === config.url && token === config.token && config.scope !== '';
+  const deviceToken = next.deviceToken ?? (same ? config.deviceToken : '');
+  await writeToken(deviceToken || null, 'device');
   const scope = same ? config.scope : newScope();
   if (!same) await storeScope(scope);
-  config = { url, token, loaded: true, scope };
+  config = { url, token, deviceToken, loaded: true, scope };
   emit();
+}
+
+/**
+ * Two-step sign-in was turned on from here (a token) or is off (null). In use at
+ * once, even when the phone can't store it: it is asked for a code next time then.
+ */
+export async function setDeviceToken(token: string | null): Promise<void> {
+  config = { ...config, deviceToken: token ?? '' };
+  emit();
+  await writeToken(token, 'device').catch(() => {});
+}
+
+/**
+ * This device was signed out from another one. Its copy of your data goes, as
+ * with "Forget token"; the address and the token stay, to connect it again with a code.
+ */
+export async function leaveBackend(): Promise<void> {
+  const scope = newScope();
+  config = { ...config, deviceToken: '', scope };
+  emit();
+  await Promise.all([writeToken(null, 'device').catch(() => {}), storeScope(scope)]);
 }
 
 /** Forget the token (the URL stays). The app goes back to the sample data. */
@@ -122,9 +171,9 @@ export async function forgetBackendToken(): Promise<void> {
   const scope = newScope();
   // The new scope applies at once, so answers still on their way are dropped
   // even while the secure store is busy removing the token.
-  config = { ...config, token: '', loaded: true, scope };
+  config = { ...config, token: '', deviceToken: '', loaded: true, scope };
   emit();
-  await Promise.all([writeToken(null), storeScope(scope)]);
+  await Promise.all([writeToken(null), writeToken(null, 'device'), storeScope(scope)]);
 }
 
 /** Tests: set the config without storage. A changed URL or token gets a new scope, as in the app. */

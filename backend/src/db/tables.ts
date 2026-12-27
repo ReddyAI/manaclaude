@@ -238,6 +238,7 @@ export const passesTable = defineTable<Pass>({
     code: 'text',
     codeFormat: 'text',
     codeKind: 'text',
+    sealedPin: 'text',
     expiresOn: 'text',
     notes: 'text',
     archived: 'bool',

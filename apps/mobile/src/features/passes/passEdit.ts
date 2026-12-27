@@ -14,6 +14,7 @@ import {
 import { signedAmountText } from '../accounts/accountEdit';
 import { canEncodeCode128 } from './code128';
 import { codeProblem, splitShape, tidyCode, type CodeShape } from './codeKinds';
+import { PIN_LONGEST, PIN_TEXT } from './pin/cipher';
 import { encodeQr } from './qr';
 
 /**
@@ -65,6 +66,10 @@ export interface PassDraft {
   /** "YYYY-MM-DD", or empty for none. */
   expiresOn: string;
   notes: string;
+  /** Gift cards only: a new PIN as typed. The one that is saved is never filled in. */
+  pin: string;
+  /** The PIN that is saved goes with this save. */
+  pinGone: boolean;
 }
 
 export function newPassDraft(currency: CurrencyCode): PassDraft {
@@ -78,6 +83,8 @@ export function newPassDraft(currency: CurrencyCode): PassDraft {
     currency,
     expiresOn: '',
     notes: '',
+    pin: '',
+    pinGone: false,
   };
 }
 
@@ -94,13 +101,16 @@ export function draftFromPass(pass: Pass, fallbackCurrency: CurrencyCode): PassD
     currency,
     expiresOn: pass.expiresOn ?? '',
     notes: pass.notes ?? '',
+    pin: '',
+    pinGone: false,
   };
 }
 
-export type PassField = 'name' | 'merchant' | 'code' | 'startingBalance' | 'expiresOn' | 'notes';
+export type PassField =
+  'name' | 'merchant' | 'code' | 'startingBalance' | 'expiresOn' | 'notes' | 'pin';
 
 export interface PassCheck {
-  /** Null while something has to be fixed. */
+  /** Null while something has to be fixed. A PIN that was typed isn't in it: that is sealed first. */
   body: PassBody | null;
   problems: Partial<Record<PassField, string>>;
 }
@@ -154,6 +164,13 @@ export function checkPass(draft: PassDraft, existing: Pass | null): PassCheck {
     problems.startingBalance = 'Only a gift card keeps a balance. Its spends would be lost.';
   }
 
+  const pin = draft.pin.trim();
+  const hadPin = !!existing?.sealedPin;
+  if (draft.kind !== 'gift_card') {
+    if (hadPin && !draft.pinGone) problems.pin = 'Only a gift card keeps a PIN. It would be lost.';
+  } else if (pin !== '' && (pin.length > PIN_LONGEST || !PIN_TEXT.test(pin)))
+    problems.pin = `Plain letters and digits, at most ${PIN_LONGEST}.`;
+
   const expiresOn = draft.expiresOn.trim();
   if (expiresOn !== '' && !isRealDate(expiresOn))
     problems.expiresOn = 'Pick a date, or leave it empty.';
@@ -173,6 +190,8 @@ export function checkPass(draft: PassDraft, existing: Pass | null): PassCheck {
       code: code || null,
       codeFormat: code === '' ? 'none' : codeFormat,
       ...(codeKind && { codeKind }),
+      // Left out for a card that never had one, because an older backend refuses the field.
+      ...(hadPin && { sealedPin: draft.pinGone ? null : existing.sealedPin }),
       expiresOn: expiresOn || null,
       notes: notes || null,
       archived: existing?.archived ?? false,

@@ -83,6 +83,8 @@ When you come back, the app loads your data again, so what Claude saved is there
 cd backend && npm run smoke:mcp -- https://manaclaude-api.<your-subdomain>.workers.dev <your-owner-password>
 ```
 
+With two-step sign-in on, put a code from the authenticator app after the password.
+
 ## Claude (Pro)
 
 These steps follow Anthropic's help article on [custom connectors with remote MCP](https://support.claude.com/en/articles/11503834-building-custom-connectors-via-remote-mcp-servers). The feature is marked beta, so labels may move.
@@ -117,7 +119,7 @@ curl -X POST https://manaclaude-api.<your-subdomain>.workers.dev/v1/mcp/clients 
   -d '{"name":"Perplexity","redirectUris":["<callback URL Perplexity shows>"]}'
 ```
 
-The secret is shown once. The same endpoint works for Claude's "Advanced settings" if it ever needs one.
+The secret is shown once. With two-step sign-in on, `APP_API_TOKEN` can't do this: make the client in the app instead (Settings, AI, Connect an assistant). The same endpoint works for Claude's "Advanced settings" if it ever needs one.
 
 ## ChatGPT
 
@@ -127,7 +129,8 @@ OpenAI lists custom connectors for Business and Enterprise/Edu plans. The server
 
 - Access tokens last an hour and refresh tokens 30 days. Grants and tokens live in the `OAUTH_KV` namespace; tokens are stored hashed.
 - Ten wrong passwords from one IP in an hour block further tries for that hour.
-- The app's `/v1` API uses a separate bearer token (`APP_API_TOKEN`). An MCP token can't call `/v1`, and the app token can't call `/mcp`.
+- With two-step sign-in on (Settings, Two-step sign-in in the app), the sign-in page also asks for a code from the authenticator app, or a backup code. Five wrong codes, given after the right password, block further codes for 15 minutes.
+- The app's `/v1` API uses a separate bearer token (`APP_API_TOKEN`, or with two-step sign-in one for each device). An MCP token can't call `/v1`, and the app token can't call `/mcp`.
 - To cut an assistant off, remove the connector in the assistant. To cut every assistant off at once, change `MCP_OWNER_PASSWORD` and delete the `grant:` keys in `OAUTH_KV` (Cloudflare dashboard > Storage > KV).
 
 ## Testing locally

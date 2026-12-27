@@ -114,6 +114,10 @@ export function httpFileReader(apiUrl: string, token: string) {
       redirect: 'error',
       signal: AbortSignal.timeout(60_000),
     });
+    if (response.status === 403)
+      throw new RecoveryError(
+        'The Worker refused the API token. With two-step sign-in on, use the workflow "Back up production (encrypted)" instead.',
+      );
     if (!response.ok || !response.body)
       throw new RecoveryError(
         `Original-file download failed (HTTP ${response.status}); no complete backup.`,

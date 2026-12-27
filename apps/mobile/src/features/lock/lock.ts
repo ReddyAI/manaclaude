@@ -2,7 +2,15 @@ import { useSyncExternalStore } from 'react';
 import { AppState, BackHandler } from 'react-native';
 import { noteKept } from '../../data/kept';
 import { coverApp } from '../../design/reach';
-import { askFinger, hasFinger, lockPhone, readKept, writeKept, type FingerAnswer } from './phone';
+import {
+  askFinger,
+  hasFinger,
+  lockPhone,
+  readKept,
+  writeKept,
+  type FingerAnswer,
+  type LockPhone,
+} from './phone';
 import { onTrip, subscribeTrip, tripOver } from './trip';
 
 /**
@@ -25,12 +33,24 @@ const TRIP_SECONDS = 300;
 const FREE_TRIES = 4;
 const WAITS = [30, 60, 300, 900, 3600] as const;
 
+/** Rounds of PBKDF2-SHA256, as OWASP asks for since 2023. */
+const ROUNDS = 600_000;
+/** Before December 27, 2026. Such a PIN is scrambled again when it is typed right. */
+const OLD_ROUNDS = 100_000;
+
 interface Kept {
   salt: string;
   scrambled: string;
+  /** Missing: OLD_ROUNDS. */
+  rounds?: number;
   /** How many digits the PIN has, so the last one opens it. */
   digits: number;
   finger: boolean;
+  /**
+   * The phone knows the fingers there were when the PIN was typed last. False
+   * where it can't do that; missing from before the app asked it to.
+   */
+  trusted?: boolean;
   after: After;
   /** Wrong PINs since the last right one. */
   wrong: number;
@@ -39,6 +59,9 @@ interface Kept {
   until: number;
 }
 
+/** Why the lock screen is up: to open the app, before the lock itself is changed, or before a PIN is shown. */
+export type Asks = 'open' | 'change' | 'show';
+
 export interface LockState {
   /** Has a PIN, so it locks. */
   on: boolean;
@@ -46,8 +69,7 @@ export interface LockState {
   finger: boolean;
   after: After;
   wrong: number;
-  /** Why the lock screen is up: to open the app, or before the lock itself is changed. */
-  asks: 'open' | 'change' | null;
+  asks: Asks | null;
   /** Goes up each time the finger should be asked for without a tap. */
   round: number;
 }
@@ -68,7 +90,11 @@ let state = OFF;
 let answer: ((yes: boolean) => void) | null = null;
 const listeners = new Set<() => void>();
 
-const BACK = { open: () => BackHandler.exitApp(), change: () => dontChange() };
+const BACK: Record<Asks, () => void> = {
+  open: () => BackHandler.exitApp(),
+  change: () => notNow(),
+  show: () => notNow(),
+};
 
 function set(next: Partial<LockState>): void {
   state = { ...state, ...next };
@@ -161,20 +187,23 @@ function open(): void {
   set({ asks: null });
 }
 
-/** Closes the lock screen that came up before a change. */
-export function dontChange(): void {
-  if (state.asks !== 'change') return;
+/** Closes a lock screen that came up over an open app. */
+export function notNow(): void {
+  if (state.asks === 'open') return;
   settle(false);
   set({ asks: null });
 }
 
-/** Asks for the finger or the PIN before the lock itself is changed. */
-export function confirmOwner(): Promise<boolean> {
+/**
+ * Asks for the finger or the PIN, each time. Says yes at once when there is no
+ * lock, so what may only be seen behind one has to look at `getLock().on` first.
+ */
+export function confirmOwner(why: Exclude<Asks, 'open'> = 'change'): Promise<boolean> {
   if (!state.on) return Promise.resolve(true);
   settle(false);
   return new Promise((resolve) => {
     answer = resolve;
-    set({ asks: 'change', round: state.round + 1 });
+    set({ asks: why, round: state.round + 1 });
   });
 }
 
@@ -198,9 +227,12 @@ export function waitLeft(): number {
 export async function tryPin(pin: string): Promise<boolean> {
   const phone = lockPhone();
   if (!phone || !kept || waitLeft() > 0) return false;
-  if ((await phone.scramble(pin, kept.salt)) === kept.scrambled) {
+  if ((await phone.scramble(pin, kept.salt, kept.rounds ?? OLD_ROUNDS)) === kept.scrambled) {
     if (kept.wrong > 0) await keep({ ...kept, wrong: 0, wait: 0, until: 0 });
+    const typed = kept;
     open();
+    // The app is open by then. Nobody has to wait for it, and next time it is tried again.
+    void renew(phone, pin, typed).catch(() => {});
     return true;
   }
   const wrong = kept.wrong + 1;
@@ -209,9 +241,33 @@ export async function tryPin(pin: string): Promise<boolean> {
   return false;
 }
 
+/** What only the right PIN allows: more rounds for one that was kept with fewer, and new fingers. */
+async function renew(phone: LockPhone, pin: string, typed: Kept): Promise<void> {
+  const next: Partial<Kept> = {};
+  if (typed.finger && !(await phone.sameFingers())) next.trusted = await phone.trustFingers();
+  if ((typed.rounds ?? OLD_ROUNDS) < ROUNDS) {
+    next.salt = phone.newSalt();
+    next.scrambled = await phone.scramble(pin, next.salt, ROUNDS);
+    next.rounds = ROUNDS;
+  }
+  // Turned off meanwhile, or another PIN was chosen.
+  if (kept?.salt === typed.salt && Object.keys(next).length > 0) await keep({ ...kept, ...next });
+}
+
+const FINGER_FOR: Record<Asks, string> = {
+  open: 'Open Passbook',
+  change: 'Change the lock',
+  show: 'Show the PIN',
+};
+
 /** Opens it when the finger is right. */
 export async function tryFinger(): Promise<FingerAnswer> {
-  const got = await askFinger(state.asks === 'change' ? 'Change the lock' : 'Open Passbook');
+  const phone = lockPhone();
+  if (!phone || !kept) return 'missing';
+  // Somebody who knows how to open the phone could have added a finger of their own.
+  if (!(await phone.sameFingers().catch(() => false)))
+    return kept.trusted ? 'added' : kept.trusted === undefined ? 'first' : 'missing';
+  const got = await askFinger(FINGER_FOR[state.asks ?? 'open']);
   // Too late, when the PIN was typed meanwhile.
   if (got !== 'yes' || !state.asks || !kept) return got;
   if (kept.wrong > 0) await keep({ ...kept, wrong: 0, wait: 0, until: 0 });
@@ -224,11 +280,14 @@ export async function setPin(pin: string): Promise<void> {
   const phone = lockPhone();
   if (!phone) return;
   const salt = phone.newSalt();
+  const finger = kept ? kept.finger : await hasFinger();
   await keep({
     salt,
-    scrambled: await phone.scramble(pin, salt),
+    scrambled: await phone.scramble(pin, salt, ROUNDS),
+    rounds: ROUNDS,
     digits: pin.length,
-    finger: kept ? kept.finger : await hasFinger(),
+    finger,
+    trusted: finger && (await phone.trustFingers()),
     after: kept?.after ?? 0,
     wrong: 0,
     wait: 0,
@@ -239,7 +298,9 @@ export async function setPin(pin: string): Promise<void> {
 
 export async function changeLock(next: { finger?: boolean; after?: After }): Promise<void> {
   if (!kept) return;
-  await keep({ ...kept, ...next });
+  // The PIN was typed right before, because the finger was off.
+  const trusted = next.finger ? await lockPhone()?.trustFingers() : kept.trusted;
+  await keep({ ...kept, ...next, trusted });
   noteKept();
 }
 

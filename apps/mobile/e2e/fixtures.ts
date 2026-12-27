@@ -147,12 +147,29 @@ export async function open(page: Page, route: string, screenTestId: string): Pro
   await page.waitForTimeout(300);
 }
 
+/** A sheet slides or fades in first. */
+async function standsStill(part: Locator): Promise<void> {
+  let last: Buffer | null = null;
+  await expect
+    .poll(
+      async () => {
+        const now = await part.page().screenshot();
+        const same = last?.equals(now) ?? false;
+        last = now;
+        return same;
+      },
+      { intervals: [200] },
+    )
+    .toBe(true);
+}
+
 /**
  * Looks at a new screen, or at one part of it: every text can be read, and
  * nothing is cut off, covered or without a name. When E2E_PICTURES_DIR names a
  * folder, a picture of the window goes there as well.
  */
 export async function picture(page: Page, name: string, part?: Locator): Promise<void> {
+  if (part) await standsStill(part);
   const width = page.viewportSize()?.width ?? 0;
   const dir = process.env.E2E_PICTURES_DIR;
   if (dir) await page.screenshot({ path: path.join(dir, `${name}-${width}.png`) });

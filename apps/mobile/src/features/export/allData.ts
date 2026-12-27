@@ -341,7 +341,7 @@ export function allDataFiles(
     'everything.json has all of it and more in one file, for another program.',
     'In it, amounts are whole cents or paise: 1234 USD is $12.34.',
     '',
-    'Not in here: the logins and keys of your banks, photos of receipts, and the files you imported.',
+    'Not in here: the logins and keys of your banks, the PINs of gift cards, photos of receipts, and the files you imported.',
     '',
   ].join('\r\n');
   return {

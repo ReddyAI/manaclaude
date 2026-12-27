@@ -1,7 +1,7 @@
 # Runs the Android app on an emulated phone with a 120 Hz screen: opens its main
-# pages, tries the lock, then scrolls and prints how the frames came out, next to
-# those of another commit and of Android's own Settings app. Started by hand, for
-# any branch. Takes about half an hour.
+# pages, tries the lock, a gift card's PIN and two-step sign-in, then scrolls and
+# prints how the frames came out, next to those of another commit and of Android's
+# own Settings app. Started by hand, for any branch. Takes about half an hour.
 name: Android frames
 
 on:
@@ -43,7 +43,7 @@ jobs:
         id: built
         with:
           path: built
-          key: emulator-apk-${{ hashFiles('package-lock.json', 'apps/mobile/*.json', 'apps/mobile/*.js', 'apps/mobile/*.ts', 'apps/mobile/assets/**', 'apps/mobile/modules/**', 'apps/mobile/plugins/**', 'apps/mobile/src/**', 'connectors/src/**', 'packages/shared/src/**') }}
+          key: emulator-apk-${{ hashFiles('.github/workflows/android-emulator.yml', 'package-lock.json', 'apps/mobile/*.json', 'apps/mobile/*.js', 'apps/mobile/*.ts', 'apps/mobile/assets/**', 'apps/mobile/modules/**', 'apps/mobile/plugins/**', 'apps/mobile/src/**', 'connectors/src/**', 'packages/shared/src/**') }}
       - uses: actions/setup-node@v4
         if: steps.built.outputs.cache-hit != 'true'
         with:
@@ -67,6 +67,8 @@ jobs:
           CI: '1'
         run: |
           npx expo prebuild --platform android --no-install --clean
+          # Only here: the Worker that secrets.mjs starts has no certificate.
+          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
           cd android
           sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g/' gradle.properties
           ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
@@ -111,7 +113,28 @@ jobs:
       - name: The lock held
         run: test "${{ steps.lock.outcome }}" = success
 
-  # On a phone of its own, so that measuring isn't disturbed.
+  # On a phone of its own, with a Worker beside it, so that measuring isn't disturbed.
+  secrets:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: new
+          path: apks/new
+      - name: Start the phone
+        run: bash apps/mobile/e2e/android/emulator.sh
+      - name: Try a gift card's PIN and two-step sign-in
+        run: node apps/mobile/e2e/android/secrets.mjs apks/new/app-release.apk
+
+  # On a phone of its own too.
   trace:
     needs: build
     runs-on: ubuntu-latest

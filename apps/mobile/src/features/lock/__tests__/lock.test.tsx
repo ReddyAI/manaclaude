@@ -7,7 +7,7 @@ import { AppState, BackHandler, TextInput, View } from 'react-native';
 import { BottomSheet } from '../../../design/components/BottomSheet';
 import { LayerOverlay } from '../../../design/reach';
 import { LockSection } from '../../settings/sections/LockSection';
-import { getLock, loadLock, resetLockForTests } from '../lock';
+import { getLock, loadLock, resetLockForTests, turnLockOff } from '../lock';
 import { LockHost, LockLayer } from '../LockLayer';
 import { expectBack, tripOver } from '../trip';
 
@@ -44,8 +44,16 @@ const phone = {
   guard: jest.fn(async () => {}),
   uncover: jest.fn(async () => {}),
   newSalt: () => 'salt',
-  scramble: jest.fn(async (pin: string, salt: string) => `${salt}:${[...pin].reverse().join('')}`),
+  // As many rounds as asked for, so a test sees when a PIN was kept with fewer.
+  scramble: jest.fn(
+    async (pin: string, salt: string, rounds: number) =>
+      `${salt}:${rounds / 1000}k:${[...pin].reverse().join('')}`,
+  ),
+  sameFingers: jest.fn(async () => known),
+  trustFingers: jest.fn(async () => (known = true)),
 };
+/** The phone's fingers are the ones Passbook knows. */
+let known: boolean;
 let toldApp: ((state: string) => void)[];
 let back: Parameters<typeof BackHandler.addEventListener>[1][];
 
@@ -91,6 +99,7 @@ beforeEach(() => {
   stored = null;
   up = 1_000_000;
   away = 0;
+  known = false;
   toldApp = [];
   back = [];
   tripOver();
@@ -138,7 +147,12 @@ describe('turning the lock on', () => {
     await type('1234');
     await waitFor(() => expect(getLock().on).toBe(true));
     expect(getLock()).toMatchObject({ digits: 4, finger: true, after: 0, asks: null });
-    expect(JSON.parse(stored!)).toMatchObject({ salt: 'salt', scrambled: 'salt:4321' });
+    expect(JSON.parse(stored!)).toMatchObject({
+      salt: 'salt',
+      scrambled: 'salt:600k:4321',
+      rounds: 600_000,
+      trusted: true,
+    });
     expect(stored).not.toContain('1234');
   });
 
@@ -212,7 +226,11 @@ describe('a locked app', () => {
     await press('pin-back');
     await type('123');
     expect(screen.getByLabelText('3 of 4 digits typed')).toBeTruthy();
+    let done!: (scrambled: string) => void;
+    phone.scramble.mockImplementationOnce(() => new Promise((resolve) => (done = resolve)));
     await press('pin-4');
+    expect(screen.getByTestId('lock-note')).toHaveTextContent('Checking');
+    await act(async () => done('salt:600k:4321'));
     await waitFor(() => expect(screen.queryByTestId('lock')).toBeNull());
   });
 
@@ -245,6 +263,81 @@ describe('a locked app', () => {
     await type('1234');
     await waitFor(() => expect(screen.queryByTestId('lock')).toBeNull());
     expect(getLock().wrong).toBe(0);
+  });
+
+  it('wants the PIN once after a finger was added to the phone', async () => {
+    finger.mockResolvedValue({ success: true });
+    known = false;
+    await startApp();
+    // Android's window for the finger doesn't even come up.
+    expect(finger).not.toHaveBeenCalled();
+    expect(screen.getByTestId('lock-note')).toHaveTextContent(
+      'A finger was added to this phone. Type your PIN once, then fingers open it again.',
+    );
+    await press('pin-finger');
+    expect(finger).not.toHaveBeenCalled();
+    await type('0000');
+    expect(phone.trustFingers).toHaveBeenCalledTimes(1);
+    await type('1234');
+    await waitFor(() => expect(screen.queryByTestId('lock')).toBeNull());
+    await waitFor(() => expect(known).toBe(true));
+    await screen.unmount();
+    await startApp();
+    await waitFor(() => expect(finger).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('lock')).toBeNull();
+  });
+
+  it('keeps a PIN from an older version with more rounds once it is typed right', async () => {
+    const { rounds: _r, trusted: _t, ...older } = JSON.parse(stored!) as Record<string, unknown>;
+    stored = JSON.stringify({ ...older, scrambled: 'salt:100k:4321' });
+    known = false;
+    await startApp();
+    expect(screen.getByTestId('lock-note')).toHaveTextContent(
+      'Type your PIN once. After that your finger opens it again.',
+    );
+    await type('4321');
+    expect(JSON.parse(stored!)).toMatchObject({ scrambled: 'salt:100k:4321', wrong: 1 });
+    await type('1234');
+    await waitFor(() => expect(screen.queryByTestId('lock')).toBeNull());
+    await waitFor(() =>
+      expect(JSON.parse(stored!)).toMatchObject({
+        scrambled: 'salt:600k:4321',
+        rounds: 600_000,
+        trusted: true,
+        wrong: 0,
+      }),
+    );
+    await screen.unmount();
+    await startApp();
+    await type('1234');
+    await waitFor(() => expect(screen.queryByTestId('lock')).toBeNull());
+  });
+
+  it("doesn't bring back a lock that was turned off while the PIN is kept anew", async () => {
+    const { rounds: _r, ...older } = JSON.parse(stored!) as Record<string, unknown>;
+    stored = JSON.stringify({ ...older, scrambled: 'salt:100k:4321' });
+    await startApp();
+    let done!: () => void;
+    // The check is quick, the new one takes its time.
+    phone.scramble.mockResolvedValueOnce('salt:100k:4321').mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (done = resolve));
+      return 'salt:600k:4321';
+    });
+    await type('1234');
+    await waitFor(() => expect(done).toBeDefined());
+    await act(async () => turnLockOff());
+    await act(async () => done());
+    expect(stored).toBeNull();
+    expect(getLock().on).toBe(false);
+  });
+
+  it('goes on with the PIN where the phone knows no such key', async () => {
+    stored = JSON.stringify({ ...JSON.parse(stored!), trusted: false });
+    known = false;
+    await startApp();
+    expect(screen.getByTestId('lock-note')).toHaveTextContent(
+      "The phone can't read a finger right now. Use your PIN.",
+    );
   });
 
   it('says so when the phone takes no finger for now', async () => {

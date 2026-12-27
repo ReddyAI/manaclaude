@@ -3,6 +3,7 @@ package com.reddyai.passbook.lock
 import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -36,11 +37,26 @@ class LockModule : Module() {
     Function("newSalt") { hex(ByteArray(16).also { SecureRandom().nextBytes(it) }) }
 
     // What is kept in place of a PIN. Slow on purpose, so trying them all takes long.
-    AsyncFunction("scramble") { pin: String, salt: String ->
+    AsyncFunction("scramble") { pin: String, salt: String, rounds: Int ->
       val way = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1"
-      val spec = PBEKeySpec(pin.toCharArray(), salt.toByteArray(), 100_000, 256)
-      hex(SecretKeyFactory.getInstance(way).generateSecret(spec).encoded)
+      val spec = PBEKeySpec(pin.toCharArray(), salt.toByteArray(), rounds, 256)
+      val before = SystemClock.elapsedRealtime()
+      val scrambled = hex(SecretKeyFactory.getInstance(way).generateSecret(spec).encoded)
+      // For e2e/android/lock.mjs, which says how long the lock takes. Nothing of the PIN is in it.
+      Log.i("PassbookLock", "$rounds rounds took ${SystemClock.elapsedRealtime() - before} ms")
+      scrambled
     }
+
+    AsyncFunction("sameFingers") { Fingers.same() }
+    AsyncFunction("trustFingers") { Fingers.trust() }
+
+    AsyncFunction("hideFromPictures") { on: Boolean ->
+      Secrets.hideFromPictures(appContext.currentActivity, on)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("clearClipboard") { after: Double ->
+      appContext.reactContext?.let { Secrets.clearClipboard(it, after.toLong()) }
+    }.runOnQueue(Queues.MAIN)
   }
 
   private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }

@@ -7,7 +7,7 @@ import {
   subscribeBackendConfig,
 } from '../../data/backend/config';
 import { holdKind, readHeldKinds, withHeldKind } from './heldKinds';
-import { deletePass, listPasses, putPass } from './passesApi';
+import { deletePass, putPass, readPasses } from './passesApi';
 
 /**
  * The gift cards and passes of the selected backend, shared by the list and
@@ -17,11 +17,13 @@ import { deletePass, listPasses, putPass } from './passesApi';
 export interface PassesState {
   /** null until a list has arrived from this backend. */
   passes: Pass[] | null;
+  /** False for a backend from before gift card PINs, and until the list has arrived. */
+  keepsPins: boolean;
   loading: boolean;
   error: string | null;
 }
 
-const EMPTY: PassesState = { passes: null, loading: false, error: null };
+const EMPTY: PassesState = { passes: null, keepsPins: false, loading: false, error: null };
 
 type Listener = () => void;
 let state: PassesState = EMPTY;
@@ -62,8 +64,26 @@ function replace(id: string, pass: Pass | null): void {
   set({ passes: sorted(pass ? [...list, pass] : list) });
 }
 
+/** What an older backend says about a PIN. The card isn't saved without it: that would look as if the PIN were kept. */
+const NO_PINS =
+  'Your backend needs an update first. To save the card now, leave the PIN out and add it later.';
+
 /** The backend that refused a kind of barcode in this session: it is older than this app. */
 let olderScope = '';
+
+/** Whether the Worker refused the pass because it doesn't know this field. */
+const doesntKnow = (e: unknown, field: string) =>
+  e instanceof BackendError &&
+  e.status === 400 &&
+  e.message.startsWith('body: ') &&
+  e.message.includes(field);
+
+const put = (id: string, body: PassBody) =>
+  putPass(id, body).catch((e: unknown) => {
+    throw body.sealedPin && doesntKnow(e, 'sealedPin')
+      ? new BackendError(400, 'backend_old', NO_PINS)
+      : e;
+  });
 
 /**
  * Sends the pass. A backend from before kinds of barcode refuses the whole
@@ -74,7 +94,7 @@ async function send(id: string, body: PassBody): Promise<Pass> {
   const { codeKind, ...rest } = body;
   if (!codeKind || olderScope !== asked) {
     try {
-      const saved = await putPass(id, codeKind ? body : rest);
+      const saved = await put(id, codeKind ? body : rest);
       void holdKind(asked, id, null);
       return saved;
     } catch (e) {
@@ -84,7 +104,7 @@ async function send(id: string, body: PassBody): Promise<Pass> {
       olderScope = asked;
     }
   }
-  const saved = await putPass(id, rest);
+  const saved = await put(id, rest);
   if (body.code !== null) await holdKind(asked, id, { kind: codeKind, code: body.code });
   return { ...saved, codeKind };
 }
@@ -112,12 +132,12 @@ export function loadPasses(): Promise<void> {
   if (inFlight) return inFlight;
   const asked = scope;
   set({ loading: true, error: null });
-  const run: Promise<void> = Promise.all([listPasses(), readHeldKinds(asked)])
+  const run: Promise<void> = Promise.all([readPasses(), readHeldKinds(asked)])
     .then(
-      ([passes, held]) => {
+      ([{ passes, keepsPins = false }, held]) => {
         if (asked !== scope) return;
         const shown = passes.map((p) => withHeldKind(p, held));
-        set({ passes: sorted(shown), loading: false });
+        set({ passes: sorted(shown), keepsPins, loading: false });
         void handOver(passes, shown);
       },
       (e: unknown) => {

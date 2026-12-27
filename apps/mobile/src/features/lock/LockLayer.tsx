@@ -15,7 +15,7 @@ import { haptic } from '../../design/haptics';
 import { backOnCover, PAGE_LAYER, useFrontLayer, usePassedBy } from '../../design/reach';
 import { pauseAssistant } from '../assistant/assistant';
 import {
-  dontChange,
+  notNow,
   takeRound,
   tryFinger,
   tryPin,
@@ -87,7 +87,8 @@ function LockScreen() {
   const [note, setNote] = useState<string | null>(null);
   const [left, setLeft] = useState(waitLeft);
   const [forgot, setForgot] = useState(false);
-  const checking = useRef(false);
+  const [checking, setChecking] = useState(false);
+  const busy = useRef(false);
   const shift = useSharedValue(0);
   const shake = useAnimatedStyle(() => ({ transform: [{ translateX: shift.get() }] }));
   const { theme } = useUnistyles();
@@ -96,6 +97,9 @@ function LockScreen() {
     const got = await tryFinger();
     if (got === 'tired') setNote('Too many tries with the finger. Use your PIN.');
     if (got === 'missing') setNote("The phone can't read a finger right now. Use your PIN.");
+    if (got === 'added')
+      setNote('A finger was added to this phone. Type your PIN once, then fingers open it again.');
+    if (got === 'first') setNote('Type your PIN once. After that your finger opens it again.');
   }, []);
 
   useEffect(() => {
@@ -132,10 +136,12 @@ function LockScreen() {
   }, [waits]);
 
   const check = async (pin: string) => {
-    checking.current = true;
+    busy.current = true;
+    setChecking(true);
     const right = await tryPin(pin);
-    checking.current = false;
+    busy.current = false;
     if (right) return;
+    setChecking(false);
     haptic('reject');
     const far = theme.space.md;
     const step = { duration: theme.motion.fast / 2 };
@@ -152,7 +158,7 @@ function LockScreen() {
     setLeft(waitLeft());
   };
   const type = (digit: string) => {
-    if (checking.current || typed.length >= digits) return;
+    if (busy.current || typed.length >= digits) return;
     const next = typed + digit;
     setTyped(next);
     setNote(null);
@@ -166,21 +172,30 @@ function LockScreen() {
         <Text variant="title" align="center" testID="lock-title">
           Enter your PIN
         </Text>
-        {asks === 'change' ? (
+        {asks === 'open' || !asks ? null : (
           <Text variant="body" tone="muted" align="center">
-            So nobody but you can change the lock
+            {asks === 'show'
+              ? "Passbook's own PIN, so nobody but you can see the card's"
+              : 'So nobody but you can change the lock'}
           </Text>
-        ) : null}
+        )}
       </VStack>
       <VStack gap="lg" align="center">
         <Animated.View style={shake}>
           <PinDots typed={typed.length} of={digits} />
         </Animated.View>
         <View style={styles.note} accessibilityLiveRegion="polite">
-          <Text variant="label" tone="danger" align="center" testID="lock-note">
-            {waits
-              ? `Too many wrong PINs. Try again in ${clock(left)}.${finger ? ' Your finger still opens it.' : ''}`
-              : note}
+          <Text
+            variant="label"
+            tone={checking ? 'muted' : 'danger'}
+            align="center"
+            testID="lock-note"
+          >
+            {checking
+              ? 'Checking'
+              : waits
+                ? `Too many wrong PINs. Try again in ${clock(left)}.${finger ? ' Your finger still opens it.' : ''}`
+                : note}
           </Text>
         </View>
       </VStack>
@@ -190,8 +205,8 @@ function LockScreen() {
         onFinger={finger ? () => void askFinger() : undefined}
         disabled={waits}
       />
-      {asks === 'change' ? (
-        <Button label="Cancel" variant="ghost" onPress={dontChange} testID="lock-cancel" />
+      {asks !== 'open' ? (
+        <Button label="Cancel" variant="ghost" onPress={notNow} testID="lock-cancel" />
       ) : forgot ? (
         <Text variant="caption" tone="muted" align="center" testID="lock-forgot-how">
           {finger ? 'Open it with your finger, then choose a new PIN under Settings, Lock. ' : ''}

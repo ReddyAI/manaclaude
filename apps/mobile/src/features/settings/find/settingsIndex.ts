@@ -176,6 +176,26 @@ export const SETTINGS = settings({
     under: 'lock',
   },
   lockPin: { page: 'lock', name: 'Change the PIN', also: ['code', 'new'], under: 'lock' },
+  twoStep: {
+    page: 'two-step',
+    name: 'Two-step sign-in',
+    help: 'A new phone or browser needs a code from your authenticator app',
+    also: ['2fa', 'mfa', 'authenticator', 'verification', 'code', 'totp', 'security', 'two-factor'],
+  },
+  devices: {
+    page: 'two-step',
+    name: 'Devices',
+    help: 'The phones and browsers that are connected, and Sign out',
+    also: ['phones', 'browsers', 'sessions', 'log out', 'lost phone'],
+    under: 'twoStep',
+  },
+  backupCodes: {
+    page: 'two-step',
+    name: 'Backup codes',
+    help: "They get you in when your authenticator app isn't there",
+    also: ['recovery codes', '2fa', 'lost phone'],
+    under: 'twoStep',
+  },
   ai: {
     page: 'ai',
     name: 'AI features',

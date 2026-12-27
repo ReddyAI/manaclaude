@@ -1,7 +1,7 @@
 import { formatShortDate, passBalance, todayLocal, type Pass } from '@manaclaude/shared';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '../../design/components/Button';
 import { Card } from '../../design/components/Card';
@@ -22,6 +22,7 @@ import { NeedsBackend } from '../backend/NeedsBackend';
 import { errorText, isSuperseded } from '../../data/backend/client';
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { kindName } from './codeKinds';
+import { MONO } from './mono';
 import {
   bodyOf,
   checkEntry,
@@ -33,12 +34,12 @@ import {
   type EntryDraft,
   type EntryKind,
 } from './passEdit';
+import { PassPin } from './pin/PassPin';
 import { PassSheet } from './PassSheet';
 import { loadPasses, removePass, savePass, usePasses } from './passesStore';
 import { CAN_BRIGHTEN, useBrightScreen } from './useBrightScreen';
 import { useCodeDrawing } from './useCodeDrawing';
 
-const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 const TONE = { ok: 'muted', soon: 'pending', past: 'danger' } as const;
 
 /**
@@ -231,6 +232,7 @@ export function PassDetailScreen({ now }: { now?: Date } = {}) {
       <Private>
         <CodeCard pass={pass} />
       </Private>
+      {pass.sealedPin ? <PassPin pass={{ ...pass, sealedPin: pass.sealedPin }} /> : null}
 
       {balance !== null ? (
         <Section

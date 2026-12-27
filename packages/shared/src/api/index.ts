@@ -1,7 +1,8 @@
 /**
  * Request and response types for the Worker API (/v1). The app imports these
  * so both sides agree. Every amount is integer minor units plus a currency.
- * Every request needs `Authorization: Bearer <APP_API_TOKEN>`.
+ * Every request needs `Authorization: Bearer <APP_API_TOKEN>`, or with two-step
+ * sign-in the device's own token (./two-step).
  */
 import type {
   AiChoice,
@@ -1573,6 +1574,7 @@ export interface WorkerStatusResponse {
 
 export * from './link';
 export * from './passes';
+export * from './two-step';
 
 // ---------------------------------------------------------------------------
 // Zerodha Console tradebook (POST /v1/accounts/:id/zerodha-tradebook/...)

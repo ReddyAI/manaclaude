@@ -229,6 +229,11 @@ export const PLACES: readonly Place[] = [
     'the PIN and the fingerprint that open the app; only they can change it',
   ),
   setting(
+    'two-step',
+    ['two-factor', '2FA', 'devices', 'backup codes'],
+    'codes from an authenticator app, and the phones and browsers that are connected; only they can change it',
+  ),
+  setting(
     'ai',
     ['AI settings', 'AI assistants'],
     'which AI answers, its key and model, and the address for Claude and other assistants; only they can change it',

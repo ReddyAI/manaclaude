@@ -6,6 +6,8 @@ import { testEnv } from './helpers';
 
 export const BASE = 'https://mana.test';
 export const TOKEN = 'test-app-token';
+/** Whether two-step sign-in is on is asked once for a request that has the API token. */
+export const TOKEN_CHECK = 1;
 
 /** Calls the whole Worker (OAuth wrapper, router, handlers) like a real client would. */
 export function client(deps: AppDeps = {}, env: Env = testEnv) {

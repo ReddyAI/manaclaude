@@ -86,9 +86,11 @@ export function PinSheet({ visible, onClose }: { visible: boolean; onClose: () =
               testID="pin-note"
             >
               {note ??
-                (first === null
-                  ? `${PIN_MIN} to ${PIN_MAX} digits, for when the finger doesn't read`
-                  : 'The same digits again')}
+                (saving
+                  ? 'Keeping it'
+                  : first === null
+                    ? `${PIN_MIN} to ${PIN_MAX} digits, for when the finger doesn't read`
+                    : 'The same digits again')}
             </Text>
             <PinDots typed={typed.length} of={first?.length ?? PIN_MAX} />
           </VStack>

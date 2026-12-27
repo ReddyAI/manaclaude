@@ -3,16 +3,17 @@
 // PKCE token exchange), then lists the tools and calls list_accounts.
 //
 //   node scripts/mcp-smoke.mjs http://localhost:8787 <MCP_OWNER_PASSWORD>
-//   node scripts/mcp-smoke.mjs https://manaclaude-api.<you>.workers.dev <password>
+//   node scripts/mcp-smoke.mjs https://manaclaude-api.<you>.workers.dev <password> [code]
 /* eslint-disable no-console -- a command-line script */
 /* global Buffer */
 import { createHash, randomBytes } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-const [base = 'http://localhost:8787', password] = process.argv.slice(2);
+// The code from the authenticator app, with two-step sign-in on.
+const [base = 'http://localhost:8787', password, secondStep = ''] = process.argv.slice(2);
 if (!password) {
-  console.error('Usage: node scripts/mcp-smoke.mjs <base-url> <owner-password>');
+  console.error('Usage: node scripts/mcp-smoke.mjs <base-url> <owner-password> [code]');
   process.exit(1);
 }
 const b64url = (buf) => Buffer.from(buf).toString('base64url');
@@ -51,7 +52,7 @@ const approve = await fetch(authUrl, {
   method: 'POST',
   redirect: 'manual',
   headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
-  body: new URLSearchParams({ handle, password, action: 'approve' }),
+  body: new URLSearchParams({ handle, password, code: secondStep, action: 'approve' }),
 });
 if (approve.status !== 302) throw new Error(`Consent failed: HTTP ${approve.status}`);
 const code = new URL(approve.headers.get('location')).searchParams.get('code');

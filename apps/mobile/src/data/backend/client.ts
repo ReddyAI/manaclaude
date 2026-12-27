@@ -1,11 +1,19 @@
 import type { AiTrouble } from '@manaclaude/shared';
 import { countKept } from '../kept';
-import { getBackendConfig, subscribeBackendConfig } from './config';
+import {
+  bearer,
+  getBackendConfig,
+  leaveBackend,
+  setDeviceToken,
+  subscribeBackendConfig,
+} from './config';
+import { getBackendStatus, setBackendStatus } from './status';
 
 /**
  * The app's calls to the Worker's /v1 API. Every request carries the bearer
- * token. Errors come back as BackendError with a message written for a person
- * ("The backend can't be reached", "The API token is wrong"), never a stack.
+ * token, or this device's own one with two-step sign-in. Errors come back as
+ * BackendError with a message written for a person ("The backend can't be
+ * reached", "The API token is wrong"), never a stack.
  */
 
 export class BackendError extends Error {
@@ -93,8 +101,12 @@ export function retryAfterMs(header: string | null | undefined): number | undefi
   return Number(v) * 1000;
 }
 
+const CODE_NEEDED =
+  'Two-step sign-in is on, so this device needs a code. Type one in Settings, Backend.';
+
 function message(status: number, code: string, fallback: string): string {
   if (status === 401) return 'The API token is wrong. Check it in Settings, Backend.';
+  if (code === 'code_needed') return CODE_NEEDED;
   if (status === 503 && code === 'not_configured') return fallback;
   if (status === 404 && code === 'not_found' && !fallback) return 'Not found.';
   return fallback || `The backend answered with an error (HTTP ${status}).`;
@@ -102,7 +114,7 @@ function message(status: number, code: string, fallback: string): string {
 
 /** Calls that keep nothing, though they aren't a GET. A change of the settings counts where it is made. */
 const KEEPS_NOTHING =
-  /^\/v1\/(assistant\/step|ai\/(ask|try|plan\/start)|fx\/refresh|link\/(plaid\/link-token|sophtron\/institutions)|settings$)|\/preview$/;
+  /^\/v1\/(assistant\/step|ai\/(ask|try|plan\/start)|fx\/refresh|two-step\/setup|link\/(plaid\/link-token|sophtron\/institutions)|settings$)|\/preview$/;
 
 interface ApiOptions {
   timeoutMs?: number;
@@ -125,7 +137,7 @@ async function call<T>(method: string, path: string, body: unknown, opts: ApiOpt
   watchConfig();
   const cfg = getBackendConfig();
   const base = (opts.url ?? cfg.url).replace(/\/+$/, '');
-  const token = opts.token ?? cfg.token;
+  const token = opts.token ?? bearer(cfg);
   if (!base || !token)
     throw new BackendError(0, 'not_set', 'Set the backend URL and API token in Settings, Backend.');
   // A call that names its own URL and token (the check before saving in
@@ -182,8 +194,22 @@ async function call<T>(method: string, path: string, body: unknown, opts: ApiOpt
   } catch {
     parsed = null;
   }
+  if (scoped && res.ok && getBackendStatus().needsCode)
+    setBackendStatus({ needsCode: false, error: null });
   if (!res.ok && !opts.acceptStatus?.includes(res.status)) {
     const err = (parsed ?? {}) as { error?: string; message?: string; trouble?: AiTrouble };
+    // Said once: the page where you type it takes the strip away, and a later request leaves it.
+    if (scoped && err.error === 'code_needed' && !getBackendStatus().needsCode)
+      setBackendStatus({ needsCode: true, error: CODE_NEEDED });
+    if (scoped && res.status === 401 && cfg.deviceToken) {
+      if (err.error === 'signed_out') {
+        await leaveBackend();
+        throw supersededError();
+      }
+      // Two-step sign-in was turned off elsewhere, so the API token does again.
+      if (getBackendConfig().deviceToken === cfg.deviceToken) await setDeviceToken(null);
+      return call(method, path, body, opts);
+    }
     throw new BackendError(
       res.status,
       err.error ?? 'error',
@@ -215,7 +241,7 @@ export async function fetchImageData(
   watchConfig();
   const cfg = getBackendConfig();
   const base = cfg.url.replace(/\/+$/, '');
-  if (!base || !cfg.token)
+  if (!base || !bearer(cfg))
     throw new BackendError(0, 'not_set', 'Set the backend URL and API token in Settings, Backend.');
   const stale = () => getBackendConfig().scope !== cfg.scope;
   const controller = typeof AbortController === 'undefined' ? null : new AbortController();
@@ -229,7 +255,7 @@ export async function fetchImageData(
   try {
     res = await http.fetch(`${base}${path}`, {
       method: 'GET',
-      headers: { authorization: `Bearer ${cfg.token}` },
+      headers: { authorization: `Bearer ${bearer(cfg)}` },
       cache: 'no-store',
       signal: controller?.signal,
     });

@@ -11,8 +11,23 @@ function b64url(bytes: ArrayBuffer | Uint8Array): string {
     .replace(/=+$/, '');
 }
 
-/** Walks the same OAuth flow Claude and Perplexity use: DCR, consent page, PKCE token exchange. */
-export async function getAccessToken(raw: ReturnType<typeof client>['raw'], scope = 'read write') {
+interface SignInExtras {
+  code?: string;
+  onPage?: (
+    html: string,
+    submit: (password: string, code?: string) => Promise<Response>,
+  ) => Promise<void>;
+}
+
+/**
+ * Walks the same OAuth flow Claude and Perplexity use: DCR, consent page, PKCE token exchange.
+ * `code` is what to type with two-step sign-in on; `onPage` sees the page and can post to it first.
+ */
+export async function getAccessToken(
+  raw: ReturnType<typeof client>['raw'],
+  scope = 'read write',
+  { code: typed, onPage }: SignInExtras = {},
+) {
   const meta = await raw('/.well-known/oauth-authorization-server');
   expect(meta.status).toBe(200);
   const as = (await meta.json()) as {
@@ -60,16 +75,22 @@ export async function getAccessToken(raw: ReturnType<typeof client>['raw'], scop
   const handle = html.match(/name="handle" value="([^"]+)"/)![1]!;
   const cookie = (page.headers.get('set-cookie') ?? '').split(';')[0]!;
 
-  const submit = (password: string) =>
+  const submit = (password: string, second?: string) =>
     raw(authUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
-      body: new URLSearchParams({ handle, password, action: 'approve' }).toString(),
+      body: new URLSearchParams({
+        handle,
+        password,
+        action: 'approve',
+        ...(second === undefined ? {} : { code: second }),
+      }).toString(),
       redirect: 'manual',
     });
-  const wrong = await submit('nope');
+  await onPage?.(html, submit);
+  const wrong = await submit('nope', typed);
   expect(wrong.status).toBe(401);
-  const ok = await submit('test-owner-password');
+  const ok = await submit('test-owner-password', typed);
   expect(ok.status).toBe(302);
   const location = new URL(ok.headers.get('location')!);
   expect(location.origin + location.pathname).toBe('https://assistant.example/callback');

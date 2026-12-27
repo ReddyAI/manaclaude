@@ -20,6 +20,7 @@ import { goTo, goToScreen } from '../../navigation/navigate';
 import { SETTINGS_PAGES, settingsPath, type SettingsPage } from '../../navigation/settingsPages';
 import { useLock } from '../lock/lock';
 import { lockPhone } from '../lock/phone';
+import { twoStep } from '../two-step/twoStepApi';
 import { aiInUse } from './ai/choice';
 import { SettingsSearch } from './find/SettingsSearch';
 import { AiSection } from './sections/AiSection';
@@ -37,6 +38,7 @@ import { MoneyPoliciesSection } from './sections/MoneyPoliciesSection';
 import { OrganizeRows } from './sections/OrganizeSection';
 import { ASK_ABOUT_TITLE, ReviewSection } from './sections/ReviewSection';
 import { StatusRow } from './sections/StatusSection';
+import { TwoStepSection, twoStepSummary } from './sections/TwoStepSection';
 import { SettingsPageTitle } from './SettingsRow';
 
 /** What each page shows. Add a section's file under sections/ and put it on its page here. */
@@ -55,6 +57,11 @@ const CONTENT: Record<SettingsPage, () => ReactNode> = {
   lock: () => (
     <Private>
       <LockSection />
+    </Private>
+  ),
+  'two-step': () => (
+    <Private>
+      <TwoStepSection />
     </Private>
   ),
   ai: () => (
@@ -153,6 +160,7 @@ function SettingsList({
   const ready = isBackendReady(useBackendConfig());
   const status = useBackendStatus();
   const lock = useLock();
+  const secondStep = twoStep.use();
   const row = (page: SettingsPage, subtitle: string, icon: IconName, color: ColorSlot) => (
     <ListRow
       title={SETTINGS_PAGES[page]}
@@ -174,9 +182,10 @@ function SettingsList({
           {display}
         </Section>
       ) : null}
-      {lockPhone() ? (
-        <Section title="Security">{row('lock', lockSummary(lock), 'lock', 'c2')}</Section>
-      ) : null}
+      <Section title="Security">
+        {lockPhone() ? row('lock', lockSummary(lock), 'lock', 'c2') : null}
+        {row('two-step', ready ? twoStepSummary(secondStep) : 'Needs the backend', 'shield', 'c9')}
+      </Section>
       <Section title="Money">
         {selected ? null : display}
         {row('budgets', 'Flex groups, rollover', 'chart-pie', 'c4')}

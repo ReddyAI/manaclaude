@@ -24,6 +24,47 @@ const body = (patch: Record<string, unknown> = {}) => ({
   ...patch,
 });
 
+/** What a sealed PIN looks like. Invented: there is no PIN in it. */
+const SEALED = `1.0a1b2c3d.${'Qk9P'.repeat(20)}`;
+
+describe("a gift card's sealed PIN", () => {
+  const pinOf = async () =>
+    ((await client().api('GET', '/v1/passes')).body as { passes: { sealedPin: unknown }[] })
+      .passes[0]!.sealedPin;
+
+  it('keeps it as the phone sent it, and says that it can', async () => {
+    const api = client().api;
+    const made = await api('PUT', '/v1/passes/pass_pin', body({ sealedPin: SEALED }));
+    expect(made.status).toBe(201);
+    expect(await pinOf()).toBe(SEALED);
+    expect((await api('GET', '/v1/passes')).body).toMatchObject({ keepsPins: true });
+  });
+
+  it('keeps it when an older app saves the card without the field, and drops it for null', async () => {
+    const api = client().api;
+    await api('PUT', '/v1/passes/pass_pin', body({ sealedPin: SEALED }));
+    const older = await api('PUT', '/v1/passes/pass_pin', body({ name: 'Another name' }));
+    expect(older.body).toMatchObject({ pass: { name: 'Another name', sealedPin: SEALED } });
+    expect(await pinOf()).toBe(SEALED);
+    await api('PUT', '/v1/passes/pass_pin', body({ sealedPin: null }));
+    expect(await pinOf()).toBeNull();
+  });
+
+  it('drops it when the card becomes something else', async () => {
+    const api = client().api;
+    await api('PUT', '/v1/passes/pass_pin', body({ sealedPin: SEALED }));
+    await api('PUT', '/v1/passes/pass_pin', body({ kind: 'loyalty' }));
+    expect(await pinOf()).toBeNull();
+  });
+
+  it('is on no other route', async () => {
+    const api = client().api;
+    await api('PUT', '/v1/passes/pass_pin', body({ sealedPin: SEALED }));
+    for (const path of ['/v1/dataset', '/v1/status', '/v1/settings'])
+      expect(JSON.stringify((await api('GET', path)).body)).not.toContain(SEALED);
+  });
+});
+
 describe('passes from the app', () => {
   it('makes a pass under the id the app chose, and the same request again keeps when it was made', async () => {
     const api = client().api;
@@ -201,6 +242,12 @@ describe('passes from the app', () => {
       }),
     ],
     ['a PIN', body({ pin: '1234' })],
+    ['a readable PIN in the place of a sealed one', body({ sealedPin: '1234' })],
+    ['a sealed PIN that is too short', body({ sealedPin: `1.0a1b2c3d.${'A'.repeat(40)}` })],
+    [
+      'a sealed PIN on something else than a gift card',
+      body({ kind: 'loyalty', sealedPin: SEALED }),
+    ],
   ])('refuses %s and saves nothing', async (_what, bad) => {
     const res = await client().api('PUT', '/v1/passes/pass_bad', bad);
     expect(res.status).toBe(400);

@@ -1,7 +1,8 @@
 # Builds a release APK (arm64, for the Oppo Find X9 Pro) with expo prebuild
 # and Gradle, and uploads it as a downloadable artifact.
-# The APK is signed with the Expo template's debug key, which is fine for
-# installing on your own phone. Each build installs over the previous one.
+# The APK is signed with your own key once its two secrets exist (docs/setup.md,
+# step 11). Until then it has the key of Expo's template. Each build installs over
+# the previous one with the same key.
 name: Android APK
 
 on:
@@ -64,6 +65,13 @@ jobs:
       - name: Build release APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --stacktrace
+
+      # Here alone, after everything that runs other people's code.
+      - name: Sign the APK with our own key, when there is one
+        env:
+          ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+        run: bash apps/mobile/sign-apk.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 
       - name: Name the APK
         id: apk

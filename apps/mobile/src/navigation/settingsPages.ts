@@ -11,6 +11,7 @@ export const SETTINGS_PAGES = {
   review: 'What to ask me about',
   export: 'Export your data',
   lock: 'Lock',
+  'two-step': 'Two-step sign-in',
   ai: 'AI',
   backend: 'Backend',
 } as const;

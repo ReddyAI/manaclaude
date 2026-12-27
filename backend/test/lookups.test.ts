@@ -671,6 +671,7 @@ it('says what is left on gift cards, and never their code', async () => {
     entries: [{ id: 'e1', date: '2026-11-02', amount: -1_250, note: 'Paperbacks' }],
     code: '6006491234567890',
     codeFormat: 'code128',
+    sealedPin: `1.0a1b2c3d.${'Qk9P'.repeat(20)}`,
     expiresOn: '2027-01-31',
     notes: null,
     archived: false,
@@ -685,6 +686,7 @@ it('says what is left on gift cards, and never their code', async () => {
     archived: true,
   }).run();
   const { found } = await look({ kind: 'cards' });
+  // Neither the code nor the PIN: with them anybody can spend it.
   expect(found).toBe(
     'Invented bookshop card at Invented Books (gift card), $37.50 left, runs out 2027-01-31',
   );

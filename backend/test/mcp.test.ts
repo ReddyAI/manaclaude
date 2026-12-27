@@ -304,6 +304,7 @@ describe('MCP server at /mcp', () => {
       merchant: null,
       code: '1234567890',
       codeFormat: 'code128',
+      sealedPin: `1.0a1b2c3d.${'Qk9P'.repeat(20)}`,
       startingBalance: 4_000,
       currency: 'USD',
       entries: [],
@@ -326,6 +327,7 @@ describe('MCP server at /mcp', () => {
     const cards = await text('gift_cards');
     expect(cards).toContain('Bookshop (gift card), $40.00 left');
     expect(cards).not.toContain('1234567890');
+    expect(cards).not.toMatch(/Qk9P|pin/i);
     expect(await text('savings_goals')).toBe('Goals\nNo goals yet.');
     expect(await text('search_items', { query: 'milk' })).toContain('None found.');
     expect(await text('investment_activity', { from: '2026-01-01', to: '2026-06-30' })).toBe(

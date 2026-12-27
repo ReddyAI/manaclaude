@@ -63,6 +63,8 @@ describe('what the search finds', () => {
     expect(names('backup')).toContain('Everything in one file');
     expect(names('haptics')).toContain('Vibrations');
     expect(names('chatgpt')).toContain('Which AI');
+    expect(names('2fa')).toEqual(expect.arrayContaining(['Two-step sign-in', 'Backup codes']));
+    expect(names('lost phone')).toContain('Devices');
   });
 
   it('forgives typing mistakes, more of them in longer words', () => {
@@ -205,6 +207,21 @@ describe('every setting is in the index', () => {
           plan: null,
           workersAiCallsToday: 0,
           workersAiDailyLimit: 300,
+        }),
+      'GET /v1/two-step': () =>
+        json(200, {
+          on: true,
+          since: '2026-12-27T15:00:00.000Z',
+          backupCodesLeft: 10,
+          devices: [
+            {
+              id: 'dev_invented',
+              name: 'Chrome on Windows',
+              connectedAt: '2026-12-27T15:00:00.000Z',
+              lastUsedAt: '2026-12-27T15:00:00.000Z',
+              current: false,
+            },
+          ],
         }),
       'GET /v1/ai/models': () =>
         json(200, {

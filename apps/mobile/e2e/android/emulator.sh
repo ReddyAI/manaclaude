@@ -34,6 +34,8 @@ nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
   -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
 timeout 120 adb wait-for-device || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
 timeout 300 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+# Reading the finger or a page keeps no screen on, and a dark one locks itself.
+adb shell svc power stayon true
 adb shell input keyevent 82
 adb shell dumpsys display | grep -oE 'refreshRate=?[ 0-9.]+|fps=[0-9.]+' | sort | uniq -c | sort -rn | head -5
 echo "Android $(adb shell getprop ro.build.version.release) is up, for $(adb shell getprop ro.product.cpu.abilist)"

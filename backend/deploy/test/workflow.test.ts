@@ -1,4 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { WORKER_SECRET_NAMES } from '../names.ts';
 import { writeSummary } from '../summary.ts';
@@ -142,6 +146,96 @@ describe('backup and local restore workflows', () => {
   it('offers button-only maintenance with explicit on/off/status choices', () => {
     expect(maintenance).toContain("options: [status, 'on', 'off']");
     expect(maintenance).toContain('control.mjs "$MAINTENANCE_MODE"');
+  });
+});
+
+describe('the workflow that turns two-step sign-in off', () => {
+  const off = readFileSync(new URL('.github/workflows/two-step-off.yml', root), 'utf8');
+  it('runs by hand on main, after the approval a release needs, and alone', () => {
+    expect(off).toMatch(/on:\n {2}workflow_dispatch:\n\n/);
+    expect(off).toContain("if: github.ref == 'refs/heads/main'");
+    expect(off).toContain('environment: production-migrations');
+    expect(off).toContain('group: deploy-cloudflare');
+    expect(off).toContain('contents: read');
+    expect(off).not.toContain(': write');
+  });
+  it('has the two Cloudflare secrets and does one thing', () => {
+    expect([...off.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1])).toEqual([
+      'CLOUDFLARE_API_TOKEN',
+      'CLOUDFLARE_ACCOUNT_ID',
+    ]);
+    expect(off.match(/operations\.ts \S+/g)).toEqual(['operations.ts two-step-off']);
+  });
+});
+
+describe('the key the Android app is signed with', () => {
+  const android = readFileSync(new URL('.github/workflows/android.yml', root), 'utf8');
+  const apk = 'invented.apk';
+
+  /** Runs the script with a stand-in for Android's own signing tool, which writes down how it was called. */
+  function sign(env: Record<string, string>) {
+    const folder = mkdtempSync(join(tmpdir(), 'passbook-sign-'));
+    for (const version of ['35.0.0', '36.0.0', '9.0.0']) {
+      mkdirSync(join(folder, 'build-tools', version), { recursive: true });
+      writeFileSync(
+        join(folder, 'build-tools', version, 'apksigner'),
+        `#!/bin/bash\necho "${version} $*" >> "$LOG"\n[ "$1" = sign ] && cp "$3" "$LOG.key"\necho "Signer #1 certificate SHA-256 digest: 00"\n`,
+        { mode: 0o755 },
+      );
+    }
+    const log = join(folder, 'log');
+    const run = spawnSync('bash', [fileURLToPath(new URL('apps/mobile/sign-apk.sh', root)), apk], {
+      env: { PATH: process.env.PATH, ANDROID_HOME: folder, LOG: log, ...env },
+      encoding: 'utf8',
+    });
+    const read = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+    const seen = {
+      status: run.status,
+      said: run.stdout,
+      calls: read(log),
+      key: read(`${log}.key`),
+    };
+    rmSync(folder, { recursive: true });
+    return seen;
+  }
+
+  it('gets the secrets in the one step that signs, and never on a command line', () => {
+    const own = step(android, 'Sign the APK with our own key, when there is one');
+    expect(own.match(/secrets\./g)).toHaveLength(2);
+    expect(android.match(/secrets\./g)).toHaveLength(2);
+    expect(android.indexOf('assembleRelease')).toBeLessThan(android.indexOf('secrets.'));
+    for (const run of android.matchAll(/run: ([^\n]*(?:\n {10}[^\n]*)*)/g))
+      expect(run[1]).not.toContain('secrets.');
+  });
+
+  it('is left as it is until both secrets are there', () => {
+    expect(sign({})).toMatchObject({ status: 0, calls: '' });
+    // What GitHub puts for a secret that isn't set.
+    expect(sign({ ANDROID_SIGNING_KEY: '', ANDROID_SIGNING_PASSWORD: '' }).calls).toBe('');
+    for (const half of ['ANDROID_SIGNING_KEY', 'ANDROID_SIGNING_PASSWORD']) {
+      const { status, said, calls } = sign({ [half]: 'aW52ZW50ZWQ=' });
+      expect([status, calls]).toEqual([1, '']);
+      expect(said).toContain('Only one of');
+    }
+  });
+
+  it("is used with the newest tool, and its password isn't in any argument or in the log", () => {
+    const { status, said, calls, key } = sign({
+      // As it comes off a clipboard, with line breaks.
+      ANDROID_SIGNING_KEY: 'aW52ZW50\r\nZWQga2V5\n',
+      ANDROID_SIGNING_PASSWORD: 'invented password',
+    });
+    expect(status).toBe(0);
+    expect(key).toBe('invented key');
+    expect(calls).toMatch(
+      /^36\.0\.0 sign --ks \S+key\.p12 --ks-type PKCS12 --ks-pass env:ANDROID_/,
+    );
+    expect(calls + said).not.toContain('invented password');
+    expect(said).toContain('SHA-256');
+    expect(sign({ ANDROID_SIGNING_KEY: '%%%', ANDROID_SIGNING_PASSWORD: 'x' })).toMatchObject({
+      status: 1,
+      calls: '',
+    });
   });
 });
 

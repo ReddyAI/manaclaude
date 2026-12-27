@@ -244,6 +244,8 @@ async function auditView(page: Page, scope?: Locator): Promise<Finding[]> {
         el.getAttribute('aria-label') ||
         (el.getAttribute('aria-labelledby') &&
           document.getElementById(el.getAttribute('aria-labelledby')!)?.textContent) ||
+        // A <label> of its own, as on the Worker's sign-in page.
+        (el as HTMLInputElement).labels?.[0]?.textContent ||
         el.textContent ||
         el.getAttribute('placeholder') ||
         el.getAttribute('title') ||

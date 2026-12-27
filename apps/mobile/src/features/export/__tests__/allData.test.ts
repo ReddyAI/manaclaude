@@ -28,6 +28,7 @@ const card: Pass = {
   entries: [{ id: 'e1', date: '2026-10-02', amount: -12_50, note: null }],
   code: '0042001234567',
   codeFormat: 'code128',
+  sealedPin: `1.0a1b2c3d.${'Qk9P'.repeat(20)}`,
   expiresOn: '2027-03-01',
   notes: null,
   archived: false,
@@ -150,6 +151,8 @@ describe('everything in one file', () => {
     expect(backend.calls.filter((c) => c.path === '/v1/orders')).toHaveLength(2);
     const files = unpack(made);
     expect(files['README.txt']).not.toContain('sample data');
+    // A gift card's PIN is in none of the files, not even sealed.
+    expect(Object.values(files).join()).not.toMatch(/Qk9P|sealedPin/);
     expect(rowsOf(files['gift-cards.csv']!)).toEqual([
       expect.objectContaining({
         Name: 'Corner Books, birthday',

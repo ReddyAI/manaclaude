@@ -1,18 +1,24 @@
 import { execFileSync } from 'node:child_process';
 import {
   APP,
+  comes,
   crashes,
-  drag,
   find,
+  gone,
   install,
+  names,
   page,
   picture,
   press,
   running,
   say,
+  scrollTo,
   shell,
   start,
   tap,
+  there,
+  turnOnLock,
+  type,
   wait,
 } from './phone.mjs';
 
@@ -24,37 +30,9 @@ const [apk, pictures] = process.argv.slice(2);
 const shot = (name) => pictures && picture(`${pictures}/${name}.png`);
 const PIN = '2580';
 const SCREEN_LOCK = '1111';
+/** LockLayer.tsx says this. */
+const ADDED = 'A finger was added to this phone. Type your PIN once, then fingers open it again.';
 
-const there = (what) => page().some((n) => [n.id, n.name, n.text].includes(what));
-async function comes(what, seconds) {
-  const until = Date.now() + seconds * 1000;
-  while (!there(what)) {
-    if (Date.now() > until) return false;
-    await wait(300);
-  }
-  return true;
-}
-async function gone(what, seconds = 20) {
-  const until = Date.now() + seconds * 1000;
-  while (there(what)) {
-    if (Date.now() > until) throw new Error(`"${what}" is still on the screen.`);
-    await wait(300);
-  }
-}
-/** Further down the page. */
-async function scrollTo(what) {
-  for (let i = 0; i < 12 && !there(what); i += 1) {
-    drag(0.67, 0.37, 300);
-    await wait(500);
-  }
-  return find(what, 2);
-}
-async function type(pin) {
-  for (const digit of pin) {
-    await tap(`pin-${digit}`);
-    await wait(150);
-  }
-}
 const emulator = (...args) => execFileSync('adb', ['emu', ...args]);
 async function touch(id) {
   emulator('finger', 'touch', String(id));
@@ -68,14 +46,18 @@ async function leaveAndComeBack() {
   shell(`am start -n ${APP}/.MainActivity > /dev/null`);
 }
 
-const enrolled = () => /"count":\s*[1-9]/.test(shell('dumpsys fingerprint'));
+const enrolled = () => Number(/"count":\s*(\d+)/.exec(shell('dumpsys fingerprint'))?.[1] ?? 0);
 
 /** Android's own pages for a new finger: presses on, and touches the reader until it's done. */
-async function enroll() {
-  shell(`locksettings set-pin ${SCREEN_LOCK}`);
+async function enroll(finger) {
+  const before = enrolled();
+  if (before === 0) shell(`locksettings set-pin ${SCREEN_LOCK}`);
+  // The page that said the last finger was added would only come back to the front.
+  shell('am force-stop com.android.settings');
   shell('am start -a android.settings.FINGERPRINT_ENROLL > /dev/null');
+  const did = [];
   await wait(3000);
-  for (let i = 0; i < 50 && !enrolled(); i += 1) {
+  for (let i = 0; i < 50 && enrolled() === before; i += 1) {
     const now = page();
     const on = now.find((n) =>
       /^(I agree|Agree|More|Next|Continue|Start|Got it|Done|OK)$/i.test(n.text || n.name),
@@ -83,25 +65,31 @@ async function enroll() {
     if (now.some((n) => n.id.endsWith('password_entry'))) {
       shell(`input text ${SCREEN_LOCK}`);
       shell('input keyevent ENTER');
-    } else if (on) press(on);
-    else await touch(1);
+      did.push('the PIN');
+    } else if (on) {
+      press(on);
+      did.push(on.text || on.name);
+    } else {
+      await touch(finger);
+      did.push('a touch');
+    }
     await wait(600);
   }
-  shot('finger-set-up');
-  if (!enrolled()) say(names());
+  const done = enrolled() > before;
+  shot(`finger-${finger}-set-up`);
+  if (!done) say(`${did.join(', ')}\n${names()}`);
   shell('input keyevent HOME');
-  return enrolled();
+  return done;
 }
 
-/** What is on the screen, for the log. */
-const names = () =>
-  page()
-    .map((n) => [n.id, n.name, n.text].filter(Boolean).join(' | '))
-    .filter(Boolean)
-    .join('\n');
+/** How long keeping or checking a PIN took: LockModule.kt writes it down. */
+const timed = () =>
+  shell('logcat -d -s PassbookLock:I')
+    .split('\n')
+    .flatMap((line) => /\d+ rounds took \d+ ms/.exec(line) ?? []);
 
 async function tryIt() {
-  const finger = await enroll();
+  const finger = await enroll(1);
   say(finger ? 'A finger is set up on the phone' : "The phone didn't take a finger: the PIN alone");
   /** Past Android's window for the finger, to the PIN. */
   const toPin = async () => {
@@ -114,14 +102,7 @@ async function tryIt() {
   await tap('welcome-survey-skip', 90);
   await tap('open-settings');
   press(await scrollTo('settings-lock'));
-  await tap('switch-lock');
-  await find('pin-sheet');
-  await type(PIN);
-  shot('lock-choose');
-  await tap('pin-next');
-  await wait(600);
-  await type(PIN);
-  await gone('pin-sheet');
+  await turnOnLock(PIN, shot);
   await find('lock-change-pin');
   shot('lock-settings');
   say('A PIN is chosen');
@@ -143,6 +124,7 @@ async function tryIt() {
   await gone('lock');
   await find('screen-dashboard');
   say('It asks when the app starts');
+  say(`How long a PIN takes: ${timed().join(', ')}`);
 
   if (!finger) return;
   await leaveAndComeBack();
@@ -155,6 +137,27 @@ async function tryIt() {
   await touch(1);
   await gone('lock');
   say("Another finger doesn't open it, yours does");
+
+  // Somebody who knows the phone's own PIN adds a finger, which Android then takes everywhere.
+  if (!(await enroll(2))) throw new Error("The phone didn't take a second finger.");
+  shell(`am start -n ${APP}/.MainActivity > /dev/null`);
+  await find('lock-title');
+  await find(ADDED);
+  shot('lock-finger-added');
+  for (const id of [2, 1]) {
+    await tap('pin-finger');
+    await wait(1000);
+    await touch(id);
+    if (there('Use PIN') || !there('lock')) throw new Error('A finger counts before the PIN.');
+  }
+  await type(PIN);
+  await gone('lock');
+  await wait(3000);
+  await leaveAndComeBack();
+  await find('Use PIN', 10);
+  await touch(1);
+  await gone('lock');
+  say('After a finger is added the PIN comes first, and then fingers open it again');
 }
 
 install(apk);
