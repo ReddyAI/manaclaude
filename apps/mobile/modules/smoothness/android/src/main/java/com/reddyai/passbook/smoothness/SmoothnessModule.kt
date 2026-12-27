@@ -1,9 +1,11 @@
 package com.reddyai.passbook.smoothness
 
 import android.os.Build
+import androidx.profileinstaller.ProfileVerifier
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.concurrent.TimeUnit
 
 /** The app's side of it. See src/design/scrolling.ts. */
 class SmoothnessModule : Module() {
@@ -18,6 +20,13 @@ class SmoothnessModule : Module() {
       appContext.currentActivity?.let { ScreenRate.of(it) }?.let { (now, top) ->
         mapOf("now" to now, "top" to top)
       }
+    }
+
+    // Known a few seconds after the first start of a new version.
+    AsyncFunction("compiledAhead") {
+      runCatching {
+        ProfileVerifier.getCompilationStatusAsync().get(20, TimeUnit.SECONDS).isCompiledWithProfile
+      }.getOrNull()
     }
 
     AsyncFunction("startCounting") {

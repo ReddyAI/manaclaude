@@ -56,8 +56,7 @@ it('answers for a row past the end, which no list expects to be asked about', as
 it('leaves room below the last row in a way FlashList understands', async () => {
   const below = () =>
     jest.mocked(FlashList).mock.lastCall![0].contentContainerStyle as
-      | { paddingBottom: number }
-      | undefined;
+      { paddingBottom: number } | undefined;
   await render(<List data={[]} renderItem={null} />);
   expect(below()).toBeUndefined();
   await render(<List data={[]} renderItem={null} room="page" />);

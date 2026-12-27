@@ -17,6 +17,7 @@ function phone(canCount = true) {
   const part = {
     stillFor: () => 0,
     screenRate: () => ({ now: 99.99, top: TOP }),
+    compiledAhead: jest.fn(async (): Promise<boolean | null> => null),
     startCounting: jest.fn(async () => {
       if (canCount) frames = [];
       return canCount;
@@ -82,6 +83,23 @@ it('says so on an Android that does not measure frames', async () => {
   await fireEvent.press(screen.getByTestId('switch-count-frames'));
   expect(screen.getByText('This needs Android 12 or newer.')).toBeTruthy();
   expect(screen.queryByTestId('status-frames')).toBeNull();
+});
+
+it('says whether Android has compiled this version ahead', async () => {
+  const part = phone();
+  const first = await render(<ScrollingSection />);
+  // Not known, so nothing is claimed.
+  expect(screen.queryByTestId('status-compiled')).toBeNull();
+  await first.unmount();
+  part.compiledAhead.mockResolvedValue(false);
+  const second = await render(<ScrollingSection />);
+  expect(screen.getByTestId('status-compiled')).toHaveTextContent(/hasn't .* yet.*overnight/);
+  await second.unmount();
+  part.compiledAhead.mockResolvedValue(true);
+  await render(<ScrollingSection />);
+  expect(screen.getByTestId('status-compiled')).toHaveTextContent(
+    'Android has prepared this version to run fast.',
+  );
 });
 
 it('puts one page in words, and one that has no name', () => {

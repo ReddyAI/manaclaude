@@ -12,6 +12,11 @@ const EVERY = 1_000;
 export const rateText = ({ now, top }: ScreenRate): string =>
   `This screen can draw ${Math.round(top)} times a second. Right now it draws ${Math.round(now)}.`;
 
+export const aheadText = (ahead: boolean): string =>
+  ahead
+    ? 'Android has prepared this version to run fast.'
+    : "Android hasn't prepared this version to run fast yet. It does that by itself while the phone charges and isn't used, often overnight.";
+
 const percent = (part: number, of: number) => `${((100 * part) / of).toFixed(1)}%`;
 
 export function countText({ all, skipped, longestMs, longestOn, pages }: Refreshes): string {
@@ -44,6 +49,17 @@ function Frames({ phone }: { phone: NonNullable<ReturnType<typeof smoothness>> }
   const [rate, setRate] = useState(() => phone.screenRate());
   const [count, setCount] = useState(counted);
   const [tooOld, setTooOld] = useState(false);
+  const [ahead, setAhead] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    phone.compiledAhead().then(
+      (is) => live && setAhead(is),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [phone]);
   useEffect(() => {
     const timer = setInterval(() => {
       setRate(phone.screenRate());
@@ -65,6 +81,11 @@ function Frames({ phone }: { phone: NonNullable<ReturnType<typeof smoothness>> }
             {rateText(rate)}
           </Text>
         ) : null}
+        {ahead === null ? null : (
+          <Text variant="body" testID="status-compiled">
+            {aheadText(ahead)}
+          </Text>
+        )}
         <SwitchRow
           title="Count the frames"
           note={

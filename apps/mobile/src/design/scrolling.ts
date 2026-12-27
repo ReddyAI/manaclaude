@@ -11,6 +11,8 @@ interface Smoothness {
   /** Those since the last time, or null while it isn't counting. */
   takeFrames(): [at: number, took: number, allowed: number, page: string][] | null;
   stopCounting(): Promise<void>;
+  /** Whether Android has compiled this version ahead of time. Null where it doesn't say. */
+  compiledAhead(): Promise<boolean | null>;
   /** What the page is called that is open now. */
   onPage(name: string): void;
 }
