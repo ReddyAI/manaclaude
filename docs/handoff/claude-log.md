@@ -2384,6 +2384,7 @@ Chunk 3 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/updat
 
 ### What was tried outside the tests
 
+- The lock on an emulated phone (`e2e/android/lock.mjs`). Hashing a PIN 600,000 times takes about one second there, so the lock says "Checking" meanwhile. Nobody has measured it on Sankar's phone.
 - The PowerShell lines of setup.md section 11 on a Windows machine of GitHub, with a throwaway key: they put the key on the clipboard and leave none in Windows, and `sign-apk.sh` signs an APK with what they made.
 
 ### Defaults picked
