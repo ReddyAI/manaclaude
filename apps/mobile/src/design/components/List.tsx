@@ -6,6 +6,8 @@ import {
 } from '@shopify/flash-list';
 import { useCallback, useMemo, type Ref } from 'react';
 import { View, type LayoutChangeEvent, type ViewInstance, type ViewProps } from 'react-native';
+import { useUnistyles } from 'react-native-unistyles';
+import { cornerRoom } from '../corner';
 
 /**
  * The view around each row. A row's size can arrive just after the list got
@@ -41,8 +43,18 @@ export function List<Item>({
   keyExtractor,
   getItemType,
   renderItem,
+  room,
   ...rest
-}: FlashListProps<Item> & { ref?: Ref<FlashListRef<Item>> }) {
+}: Omit<FlashListProps<Item>, 'contentContainerStyle'> & {
+  ref?: Ref<FlashListRef<Item>>;
+  /** Empty room below the last row, so it scrolls clear of what floats there: the round buttons, or only the AI's. */
+  room?: 'corner' | 'page';
+}) {
+  const { theme, rt } = useUnistyles();
+  const below =
+    room &&
+    rt.insets.bottom +
+      (room === 'corner' ? cornerRoom(theme) : theme.size.tabBarHeight + theme.space.xxl);
   const key = useMemo(
     () =>
       keyExtractor &&
@@ -68,6 +80,8 @@ export function List<Item>({
     <FlashList
       CellRendererComponent={ListCell}
       {...rest}
+      // A plain object: a style of ours says nothing to FlashList in a browser.
+      contentContainerStyle={below === undefined ? undefined : { paddingBottom: below }}
       keyExtractor={key}
       getItemType={type as ItemType<Item> | undefined}
       renderItem={row as RenderItem<Item> | undefined}

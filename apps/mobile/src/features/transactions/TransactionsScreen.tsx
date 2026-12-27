@@ -29,7 +29,6 @@ import { useRefreshControl } from '../../data/backend/useRefreshControl';
 import { useLookups, useToday } from '../../data/selectors';
 import { useSettings } from '../../data/settingsStore';
 import { useFinance } from '../../data/store';
-import { cornerRoom } from '../../design/corner';
 import { useHoldTabs } from '../../navigation/holdTabs';
 import { goTo } from '../../navigation/navigate';
 import { useTabReselect } from '../../navigation/tabReselect';
@@ -405,7 +404,7 @@ export function TransactionsScreen({
               refreshControl={refreshControl}
               keyExtractor={(i) => i.key}
               getItemType={(i) => i.type}
-              contentContainerStyle={styles.listContent}
+              room="corner"
               renderItem={renderItem}
             />
           </ListInset>
@@ -447,7 +446,7 @@ export function TransactionsScreen({
   );
 }
 
-const styles = StyleSheet.create((theme, rt) => ({
+const styles = StyleSheet.create((theme) => ({
   controls: { gap: theme.space.md, paddingBottom: theme.space.sm },
   search: {
     flexDirection: 'row',
@@ -457,5 +456,4 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   field: { flex: 1, minWidth: 0 },
   inset: { paddingHorizontal: { xs: theme.space.lg, md: theme.space.xl } },
-  listContent: { paddingBottom: rt.insets.bottom + cornerRoom(theme) },
 }));

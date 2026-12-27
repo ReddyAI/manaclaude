@@ -14,6 +14,7 @@ const PAGES: [route: string, screen: string, cash: boolean][] = [
   ['/accounts', 'screen-accounts', false],
   ['/networth', 'screen-networth', false],
   ['/passes', 'screen-passes', false],
+  ['/networth/investments/activity', 'screen-investment-activity', false],
 ];
 
 /** Scrolls whatever scrolls on the page to its end, and gives where the last thing in it stops. */

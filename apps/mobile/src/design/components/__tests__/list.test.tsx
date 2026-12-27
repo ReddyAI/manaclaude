@@ -52,3 +52,18 @@ it('answers for a row past the end, which no list expects to be asked about', as
   expect(asked.getItemType(undefined, 7)).toBeUndefined();
   expect(asked.renderItem({ item: undefined, index: 7 })).toBeNull();
 });
+
+it('leaves room below the last row in a way FlashList understands', async () => {
+  const below = () =>
+    jest.mocked(FlashList).mock.lastCall![0].contentContainerStyle as
+      | { paddingBottom: number }
+      | undefined;
+  await render(<List data={[]} renderItem={null} />);
+  expect(below()).toBeUndefined();
+  await render(<List data={[]} renderItem={null} room="page" />);
+  const page = below()!.paddingBottom;
+  await render(<List data={[]} renderItem={null} room="corner" />);
+  expect(page).toBeGreaterThan(0);
+  // Two buttons, one above the other, need more than the bar.
+  expect(below()!.paddingBottom).toBeGreaterThan(page);
+});

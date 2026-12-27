@@ -102,7 +102,7 @@ export function InvestmentActivityScreen() {
           data={items}
           keyExtractor={(i) => i.key}
           getItemType={(i) => i.type}
-          contentContainerStyle={styles.content}
+          room="page"
           ListHeaderComponent={
             kinds.size > 1 ? (
               <View style={styles.filters}>
@@ -162,8 +162,7 @@ export function InvestmentActivityScreen() {
   );
 }
 
-const styles = StyleSheet.create((theme, rt) => ({
-  content: { paddingBottom: rt.insets.bottom + theme.size.tabBarHeight + theme.space.xl },
+const styles = StyleSheet.create((theme) => ({
   filters: { paddingTop: theme.space.md },
   month: {
     flexDirection: 'row',
