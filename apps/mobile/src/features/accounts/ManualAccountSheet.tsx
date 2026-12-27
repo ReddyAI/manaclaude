@@ -10,7 +10,6 @@ import { BackendError, errorText, isSuperseded } from '../../data/backend/client
 import { isBackendReady, useBackendConfig } from '../../data/backend/config';
 import { useBackendStatus } from '../../data/backend/status';
 import { canSaveToBackend } from '../../data/backend/sync';
-import { useFinanceSelector } from '../../data/store';
 import {
   NewAccountFields,
   NewAccountProblem,
@@ -48,7 +47,6 @@ export function ManualAccountSheet({
   const config = useBackendConfig();
   const ready = isBackendReady(config);
   useBackendStatus();
-  const accounts = useFinanceSelector((d) => d.accounts);
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState<Stage>({ kind: 'form', problem: null });
   const [busy, setBusy] = useState(false);

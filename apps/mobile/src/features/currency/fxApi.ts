@@ -1,14 +1,9 @@
 import type {
-  CurrencyCode,
-  FxBackfillProgressResponse,
-  FxBackfillQuoteProgress,
   FxLatestResponse,
   FxRefreshResponse,
-  FxRateSource,
   FxSourceResult,
   FxSourceStatus,
 } from '@manaclaude/shared';
-import { dateWithYear } from './rateRanges';
 import { api } from '../../data/backend/client';
 import { createScopedStore } from '../../data/backend/scopedStore';
 
