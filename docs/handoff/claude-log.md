@@ -2334,27 +2334,28 @@ First the same build, compiled in three ways (run 52126208600). Settings include
 | Transactions                    | 2.6%         | 2.1%           | 2.1%           |
 | Turning tabs                    | 18.3%        | 17.0%          | 18.1%          |
 
-Then the finished code with the first look over Settings counted by itself (run 52132119601):
+Then with the first look over Settings counted by itself (run 52132119601). The first column is the code as it is now, before Android has compiled anything. The other two also had cards that don't clip their rows, which was tried and taken out again.
 
-| Skipped while something scrolls | Not compiled | With our own profile |
-| ------------------------------- | ------------ | -------------------- |
-| Home, in the first seconds      | 9.2%         | 4.9%                 |
-| Settings, the first look        | 11.3%        | 10.5%                |
-| Settings                        | 0.3%         | 0.6%                 |
-| Transactions                    | 0.6%         | 0.3%                 |
-| Turning tabs                    | 10.5%        | 10.3%                |
+| Skipped while something scrolls | As it is, not compiled | Without the clip, not compiled | Without the clip, with our own profile |
+| ------------------------------- | ---------------------- | ------------------------------ | -------------------------------------- |
+| Home, in the first seconds      | 8.8%                   | 9.2%                           | 4.9%                                   |
+| Settings, the first look        | 9.4%                   | 11.3%                          | 10.5%                                  |
+| Settings                        | 0.8%                   | 0.3%                           | 0.6%                                   |
+| Transactions                    | 1.6%                   | 0.6%                           | 0.3%                                   |
+| Turning tabs                    | 10.6%                  | 10.5%                          | 10.3%                                  |
 
-- The goal of fewer than 2 in 100 is met on Settings and Transactions, in the state a new install is in, except for the first look over Settings.
-- That the app isn't compiled, the likely cause in the plan, is not the reason. It costs something only in the first seconds after a start, which is what the profile is for.
+- On the second machine the goal of fewer than 2 in 100 is met on Settings and Transactions in the state a new install is in, except for the first look over Settings. On the slower first machine Transactions had 2.6.
+- That the app isn't compiled, the likely cause in the plan, is not the reason. Our own profile halved what is skipped in the first seconds after a start and did nothing that can be told from chance elsewhere, so it stayed for that.
 - What stands in the way on that first look is one stop of about 0.3 seconds. `e2e/android/trace.mjs` shows what it waits for: the graphics driver translates about ten drawing programs it hasn't met before (1.4 of 1.9 seconds with tracing on). The app's own part of a picture takes 0.3 ms. Android keeps the programs once they are translated.
 - Nearly every late picture waits for the graphics, not for the app (0 to 1 against 30 to 60 on Settings). The processor plays the graphics chip there, so a real phone may show none of it, or a shorter stop.
-- Tried and taken out again: cards that don't clip their rows at the rounded corners, which each need a program of their own. It changed nothing that could be told from chance (first look 9.4% before, 11.3% after).
-- React Native's change 61220 ("Redraw scroll views in the same frame as their clipped children") could not be opened from here, only its title. It is about lists that take rows off the screen out of the page (`removeClippedSubviews`). Nothing in the app does that, and FlashList switches it off.
+- The cards without a clip were meant to save some of those programs. The first look got no better, so the change is out again.
+- React Native's change 61220 ("Redraw scroll views in the same frame as their clipped children") could not be opened from here, only its title. By that it concerns lists that take rows out of the page once they are off the screen (`removeClippedSubviews`). Nothing in the app does that, and FlashList switches it off, so it most likely changes nothing here.
 - Another glide behind a switch wasn't built. The plan wants it only when every picture is in time and it still feels different, and only Sankar's phone can say that.
 
 ### What isn't known
 
 - Nobody has looked at the pictures of the new screens. The browser tests take them at 412 and 1280 px and check them for text that is cut off, covered or too faint, but the session that built this couldn't open them. They are in `passbook-pictures` on the page of the last "Browser tests" run.
+- Why turning tabs leaves out about one picture in ten there. The late ones wait for the graphics too, but it wasn't looked into further, since the plan names Settings and Transactions.
 - How long the first stop on Settings is on the phone. Status says it now: "The longest gap was ... ms, on Settings".
 - Whether a real gift card's picture reads as well as the invented codes in the tests.
 
