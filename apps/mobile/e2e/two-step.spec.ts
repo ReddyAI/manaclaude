@@ -98,9 +98,6 @@ test('a code for every new device, from turning it on to turning it off', async 
   });
   const { client_id } = (await registered.json()) as { client_id: string };
   const consent = await browser.newPage({ viewport: page.viewportSize() });
-  await consent.route('https://assistant.example.test/**', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<title>Back at the assistant</title>' }),
-  );
   await consent.goto(
     `${backend.url}/authorize?${new URLSearchParams({
       response_type: 'code',
@@ -119,9 +116,14 @@ test('a code for every new device, from turning it on to turning it off', async 
   await picture(consent, 'two-step-owner-page');
   await consent.getByLabel('Owner password').fill('e2e-invented-owner-password');
   await consent.getByLabel(/^Code from your authenticator app/).fill(await nextCode());
+  // Nobody lives at the assistant's made-up address, so the way back there is what counts.
+  const allowed = consent.waitForResponse((r) => r.request().method() === 'POST');
   await consent.getByRole('button', { name: 'Allow' }).click();
-  await expect(consent).toHaveTitle('Back at the assistant');
-  expect(new URL(consent.url()).searchParams.get('code')).toBeTruthy();
+  const back = await allowed;
+  expect(back.status()).toBe(302);
+  expect(await back.headerValue('location')).toMatch(
+    /^https:\/\/assistant\.example\.test\/callback\?code=/,
+  );
   await consent.close();
 
   // -- the second browser is signed out from the first

@@ -2382,6 +2382,10 @@ Chunk 3 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/updat
 - `POST /v1/mcp/clients` from a terminal (mcp.md) doesn't work with two-step sign-in on. The app's own "Connect an assistant" does.
 - The page for the owner password asked for the password even when you pressed Cancel. It doesn't any more.
 
+### What was tried outside the tests
+
+- The PowerShell lines of setup.md section 11 on a Windows machine of GitHub, with a throwaway key: they put the key on the clipboard and leave none in Windows, and `sign-apk.sh` signs an APK with what they made.
+
 ### Defaults picked
 
 - This phone is in the list of devices without "Sign out". "Forget token" on the Backend page takes it off the list.
@@ -2405,7 +2409,6 @@ Chunk 3 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/updat
 ### What isn't known
 
 - Whether a real authenticator app on Sankar's phone opens from "Open my authenticator app". The emulated phone has none.
-- The PowerShell lines for the signing key were never run on Windows.
 - With the lock turned off the PINs don't show, but their key stays on the phone. While a phone still has its key, a new recovery code can only be made through "I lost it", which leaves the old PINs unreadable.
 - A copied PIN or code is taken off the clipboard after a minute, also when something else was copied meanwhile with Passbook out of sight.
 - After the update a finger opens Passbook again only once the PIN was typed.
