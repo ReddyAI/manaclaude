@@ -2277,3 +2277,14 @@ Sankar asked for a check of [pull request 97](https://github.com/ReddyAI/manacla
 To release after the fix is merged: Maintenance with mode off if saving is still paused, then "Deploy to Cloudflare" on main as usual.
 
 The browser test "shows what was saved elsewhere when you come back" failed on the same pull request, on main's code as well. It took the newest entry of the sample, and on the 27th that can be half of a card payment, which the list shows under a joint name. It takes the newest ordinary entry now.
+
+## 2026-12-27: The next update is planned, not built
+
+Sankar tried the update of December 26 and sent twelve points. [plan-2026-12-27.md](plan-2026-12-27.md) has what the code does today, what the reference apps do and what to build, in three chunks: everyday screens and scrolling, backups with a record of changes and crash reports, then PINs, the lock and two-step sign-in. Sankar looks at each chunk before the next one begins. Only docs changed.
+
+### What was found on the way
+
+- The frame counter in Status doesn't count pictures that were never drawn, so "none came late" doesn't mean that scrolling was smooth.
+- The comparison on the emulated phone compiled the app first. An APK installed by hand isn't compiled that way.
+- The backup and the restore workflows have never been run on their own. The only backups are those that releases make, kept for 7 days, and nothing can put one back into production.
+- `scanFromURLAsync` in expo-camera 58 looks for QR codes only, unless it is given the kinds.

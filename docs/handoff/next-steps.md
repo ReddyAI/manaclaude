@@ -1,5 +1,7 @@
 # What is left of the December 26 update
 
+The next update is planned in [plan-2026-12-27.md](plan-2026-12-27.md): three chunks, none of them built yet. This page is about the update before it.
+
 Read this first when you go on with the work. Sankar agreed to twelve parts, and all twelve are built on the branch `claude/assistant-honest-and-usd-first`. What is left is Sankar's look at them, the pull request, the backend release and the install.
 
 ## How it goes
