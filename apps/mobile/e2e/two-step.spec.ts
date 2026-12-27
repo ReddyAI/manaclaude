@@ -77,6 +77,7 @@ test('a code for every new device, from turning it on to turning it off', async 
   await other.goto('/');
   await other.getByTestId('backend-needs-code').click();
   await expect(other.getByTestId('two-step-code')).toBeVisible();
+  await expect(other.getByTestId('backend-error')).toHaveCount(0);
   await picture(other, 'two-step-connect');
   await other.getByTestId('two-step-other-code').click();
   await other.getByTestId('two-step-code').fill(backup[0]!.toLowerCase());

@@ -70,6 +70,7 @@ beforeEach(async () => {
   backend = fakeBackend({
     'GET /v1/dataset': guard(() => json(200, mine)),
     'GET /v1/receipts/r1/image': guard(() => new Response('x', { status: 200 })),
+    'GET /v1/tags': guard(() => json(200, [])),
     'POST /v1/tags': guard((call) => json(201, call.body)),
   });
 });
@@ -101,6 +102,9 @@ it('asks for a code where only the API token is there, and keeps the saved copy 
   await render(<BackendStatusBanner />);
   await fireEvent.press(screen.getByTestId('backend-needs-code'));
   expect(goTo).toHaveBeenCalledWith('/settings/backend');
+  await fireEvent.press(screen.getByLabelText('Close'));
+  await act(() => api('GET', '/v1/tags').catch(() => {}));
+  expect(screen.queryByTestId('backend-error')).toBeNull();
 
   // With its own token it is the same backend: nothing starts over.
   await act(async () => {
