@@ -97,6 +97,8 @@ const NO_CHANGES =
 export interface McpAuthProps {
   userId: string;
   scopes: string[];
+  /** What the app calls itself, for the record of changes. Not there for one that was let in before. */
+  client?: string;
 }
 
 /**

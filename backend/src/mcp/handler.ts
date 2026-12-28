@@ -1,4 +1,5 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { actingAs } from '../changes/record';
 import type { Env } from '../env';
 import { buildMcpServer, type McpAuthProps } from './tools';
 
@@ -24,7 +25,9 @@ export async function handleMcp(
   });
   await server.connect(transport);
   try {
-    return await transport.handleRequest(request);
+    return await actingAs(env.DB, { who: 'app', name: props.client ?? null }, () =>
+      transport.handleRequest(request),
+    );
   } finally {
     void server.close();
   }

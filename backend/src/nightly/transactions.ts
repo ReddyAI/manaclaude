@@ -6,7 +6,12 @@ import {
   type Transaction,
 } from '@manaclaude/shared';
 import { runMerchantCleanup } from '../ai/jobs/merchants';
-import { runCategorization, type CategorizeScope } from '../ai/jobs/categorize';
+import {
+  runCategorization,
+  whyChosen,
+  type CategorizeScope,
+  type Proposal,
+} from '../ai/jobs/categorize';
 import { merchantKey } from '../ai/merchant';
 import type { AiDeps } from '../ai/provider';
 import { updateStatement } from '../db/table';
@@ -64,7 +69,7 @@ export async function cleanPage(env: Env, after: string, deps: AiDeps) {
 export interface CategorizeCursor {
   categoryAfter: string;
   versions: string;
-  proposals: Record<string, { categoryId: string; confidence: number }>;
+  proposals: Record<string, Proposal>;
 }
 export async function categorizePage(
   env: Env,
@@ -134,7 +139,6 @@ export async function categorizePage(
         )
           cursor!.proposals[id] = p;
     },
-    save: async () => {},
   });
   if (vocabulary.length === 64) {
     cursor.categoryAfter = vocabulary.at(-1)!.id;
@@ -151,6 +155,7 @@ export async function categorizePage(
       .filter((c) => !c.archived)
       .map((c) => c.id),
   );
+  const chosen = new Map<string, Proposal>();
   for (const t of candidates) {
     const p = cursor.proposals[t.id];
     if (!p || !validCategories.has(p.categoryId)) continue;
@@ -165,6 +170,7 @@ export async function categorizePage(
       transaction.categorySource === t.categorySource
     )
       continue;
+    chosen.set(t.id, p);
     writes.push(
       updateStatement(
         env.DB,
@@ -179,6 +185,7 @@ export async function categorizePage(
       ),
     );
   }
+  if (chosen.size) writes.unshift(whyChosen(env.DB, chosen));
   return { transactions, writes, cursor: null };
 }
 

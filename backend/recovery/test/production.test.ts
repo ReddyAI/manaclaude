@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { inspectDatabase, quote, type DatabaseImage } from '../data.ts';
-import { checkRestored, planRestore } from '../production.ts';
+import { checkRestored, noteRestore, planRestore } from '../production.ts';
 
 /** Which rows stand after a restore, and the SQL for it, on databases made here. */
 
@@ -150,6 +150,26 @@ describe('what a restore puts back', () => {
     now.exec("INSERT INTO backups VALUES ('2026-12-20T09:23:00.000Z', '2')");
     restore(now, then);
     expect(all(now, 'SELECT run FROM backups ORDER BY 1')).toEqual([['1'], ['2']]);
+  });
+
+  it('keeps the record of changes, and writes the restore down in it', () => {
+    const [now, then] = [database(), database()];
+    account(then, 'acc_1', 'First');
+    // The same up to the backup, and one change more.
+    account(now, 'acc_1', 'First');
+    now.exec("UPDATE accounts SET name = 'Second'");
+    const present = look(now);
+    const plan = planRestore(present, MIGRATIONS, look(then), MIGRATIONS, (db) =>
+      noteRestore(db, AT),
+    );
+    now.exec(`BEGIN; ${plan.sql} COMMIT;`);
+    checkRestored(plan, present, look(now));
+    expect(all(now, 'SELECT name FROM accounts')).toEqual([['First']]);
+    expect(all(now, 'SELECT what, kind, title FROM change_log ORDER BY id')).toEqual([
+      ['added', 'account', 'First'],
+      ['changed', 'account', 'Second'],
+      ['restored', 'run', AT],
+    ]);
   });
 
   it('brings a backup from before the last releases up to date', () => {

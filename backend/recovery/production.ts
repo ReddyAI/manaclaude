@@ -28,7 +28,7 @@ import {
 const SIGN_IN = ['two_step', 'two_step_codes', 'devices', 'order_import_key'];
 const SIGN_IN_KEYS = ['two_step', 'two_step_new'];
 /** What happened stays written down, also what happened after the backup. */
-const LOGS = ['backups', 'change_log', 'problem_reports'];
+const LOGS = ['backups', 'change_log', 'change_context', 'problem_reports'];
 /** Which migrations ran is about the tables, which stay as they are. */
 const JOURNAL = 'd1_migrations';
 
@@ -244,6 +244,8 @@ export interface Opened {
   image: DatabaseImage;
   bucket: z.infer<typeof bucketSchema>;
   migrations: string[];
+  /** When it was made. */
+  madeAt?: string;
 }
 
 /** The database and the files in use. */
@@ -257,6 +259,14 @@ export interface Production {
   execute(sqlPath: string): Promise<void>;
   /** The whole database as SQL. */
   dump(): Promise<string>;
+}
+
+/** The restore's own row in the record of changes: its rows go in without the triggers. */
+export function noteRestore(db: DatabaseSync, madeAt: string | null) {
+  db.prepare(
+    `INSERT INTO change_log (at, who, by_name, what, kind, title, fields)
+     VALUES (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'outside', 'GitHub', 'restored', 'run', ?, '{}')`,
+  ).run(madeAt);
 }
 
 export const REPLACING = 'replace the rows';
@@ -278,7 +288,13 @@ export async function restoreInto(
   begin: (phase: string) => Promise<void> = async () => {},
 ) {
   await begin('plan the restore');
-  const plan = planRestore(present.image, present.migrations, wanted.image, wanted.migrations);
+  const plan = planRestore(
+    present.image,
+    present.migrations,
+    wanted.image,
+    wanted.migrations,
+    (db) => noteRestore(db, wanted.madeAt ?? null),
+  );
   const sql = join(folder, 'restore.sql');
   await writeFile(sql, plan.sql, { flag: 'wx', mode: 0o600 });
 

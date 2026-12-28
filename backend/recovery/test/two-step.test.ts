@@ -90,6 +90,17 @@ describe('the workflow "Turn off two-step sign-in"', () => {
     // A second time there is nothing to do, which is no failure.
     const api = new CloudflareApi('invented-token', 'invented-account', answer(true));
     expect(await turnOffTwoStep(api, 'invented-db')).toBe(false);
+    // Once, in the record of changes.
+    expect(db.prepare('SELECT who, by_name, what, kind FROM change_log').all()).toEqual([
+      { who: 'outside', by_name: 'GitHub', what: 'turned_off', kind: 'sign_in' },
+    ]);
+  });
+
+  it('works on a database from before the record of changes', async () => {
+    db.exec('DROP TABLE change_log');
+    const api = new CloudflareApi('invented-token', 'invented-account', answer(true));
+    expect(await turnOffTwoStep(api, 'invented-db')).toBe(true);
+    expect(rows()).toEqual([0, 0, 0, 1]);
   });
 
   it('changes nothing without the recorded approval, or from another branch', async () => {

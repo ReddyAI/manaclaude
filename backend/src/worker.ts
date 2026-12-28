@@ -9,6 +9,7 @@ import { handleAuthorize } from './mcp/authorize';
 import { handleMcp } from './mcp/handler';
 import type { McpAuthProps } from './mcp/tools';
 import { syncDueConnections } from './sync/run';
+import { recordDb, type Actor } from './changes/record';
 import { operator, readRequest, tracked, maintenanceResponse } from './maintenance';
 
 /**
@@ -16,6 +17,12 @@ import { operator, readRequest, tracked, maintenanceResponse } from './maintenan
  * no invocation goes over the Free plan's D1 query limit (wrangler.toml lists it).
  */
 export const SYNC_CRON = '*/5 * * * *';
+
+/** The bindings of one invocation, with who is at it noted for the record of changes. */
+const recorded = (env: Env, who: Actor['who']): Env => ({
+  ...env,
+  DB: recordDb(env.DB, { who, request: crypto.randomUUID() }),
+});
 
 /**
  * Worker entry point.
@@ -61,6 +68,15 @@ export function createWorker(deps: AppDeps = {}) {
       defaultHandler: defaultHandler as never,
       authorizeEndpoint: '/authorize',
       tokenEndpoint: '/token',
+      // Apps that were let in before changes were recorded learn their name when they renew.
+      tokenExchangeCallback: async ({ clientId, props, env }) => {
+        const known = props as McpAuthProps | undefined;
+        if (!known || known.client) return undefined;
+        const client = await env.OAUTH_PROVIDER?.lookupClient(clientId).catch(() => null);
+        return client?.clientName
+          ? { newProps: { ...known, client: client.clientName } }
+          : undefined;
+      },
       clientRegistrationEndpoint: '/register',
       scopesSupported: ['read', 'write'],
       accessTokenTTL: 3600,
@@ -84,6 +100,7 @@ export function createWorker(deps: AppDeps = {}) {
       try {
         if (new URL(request.url).pathname.startsWith('/__recovery/'))
           return await operator(request, env);
+        env = recorded(env, 'you');
         const path = new URL(request.url).pathname;
         if (
           (request.method === 'GET' || request.method === 'HEAD') &&
@@ -130,6 +147,7 @@ export function createWorker(deps: AppDeps = {}) {
       env: Env,
       _ctx: ExecutionContext,
     ): Promise<void> {
+      env = recorded(env, controller.cron === SYNC_CRON ? 'sync' : 'night');
       try {
         await tracked(env, _ctx, async (trackedCtx) => {
           const f = deps.fetch ?? fetch;

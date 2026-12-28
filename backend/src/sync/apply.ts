@@ -24,6 +24,7 @@ import {
   type StatementSpec,
 } from '../db/bulk';
 import type { QueryBudget } from '../db/meter';
+import { counted, noteSpec } from '../changes/record';
 import {
   accountsTable,
   activitiesTable,
@@ -547,7 +548,8 @@ export async function applySyncResult(
         txnCount === allInserts.length &&
         actCount === allActivityInserts.length &&
         reviewCount === reviewPlan.queued.length;
-      const need = plan.specs.length + 4 + (investmentBaseline ? 3 : last ? AFTER_SYNC_RESERVE : 0);
+      // As are the row for the record of changes and the note of who writes it.
+      const need = plan.specs.length + 6 + (investmentBaseline ? 3 : last ? AFTER_SYNC_RESERVE : 0);
       return opts.budget!.allows(need);
     };
     while (!fits() && txnCount + actCount + reviewCount > 0) {
@@ -604,10 +606,25 @@ export async function applySyncResult(
     ...plan.specs,
     ...connectionSpec,
     clearRetrySpec(connection.id),
+    noteSpec({
+      what: 'ran',
+      kind: 'run',
+      item: connection.id,
+      title: connection.institutionName,
+      detail: {
+        counts: counted({
+          accounts: accountPlan.inserts.length,
+          added: plan.inserts.length,
+          changed: txnPlan.updates.length,
+          removed: removals.length,
+          trades: plan.activityInserts.length,
+        }),
+      },
+    }),
     historyRelease,
     ...(invGuards ? [advanceInvestmentRevision, invGuards[1]] : []),
   ];
-  if (opts.budget && !opts.budget.allows(specs.length))
+  if (opts.budget && !opts.budget.allows(specs.length + 1))
     throw new Error(
       'History review/data batch exceeds this sync budget. Retry with a smaller provider window.',
     );

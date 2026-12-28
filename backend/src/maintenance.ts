@@ -139,7 +139,7 @@ export async function readRequest(request: Request): Promise<boolean> {
   if (request.method === 'GET' || request.method === 'HEAD') {
     if (path === '/health' || path.startsWith('/.well-known/')) return true;
     // Exact audited routes. New GET endpoints require admission until reviewed.
-    return /^\/v1\/(?:dataset|accounts(?:\/[^/]+(?:\/deletion-preview)?)?|transactions(?:\/[^/]+)?|transfer-links|categories|rules|imports(?:\/[^/]+)?|import-mappings|vault(?:\/[^/]+\/file)?|receipts(?:\/[^/]+\/image)?|fx\/(?:latest|rates)|settings|ai\/status|alerts|recaps|recurring|connections|two-step|link\/options|history-policy(?:\/bank-reviews(?:\/[^/]+)?)?)$/.test(
+    return /^\/v1\/(?:dataset|accounts(?:\/[^/]+(?:\/deletion-preview)?)?|transactions(?:\/[^/]+)?|transfer-links|categories|rules|imports(?:\/[^/]+)?|import-mappings|vault(?:\/[^/]+\/file)?|receipts(?:\/[^/]+\/image)?|fx\/(?:latest|rates)|settings|ai\/status|alerts|recaps|changes|recurring|connections|two-step|link\/options|history-policy(?:\/bank-reviews(?:\/[^/]+)?)?)$/.test(
       path,
     );
   }

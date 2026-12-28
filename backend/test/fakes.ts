@@ -2,7 +2,7 @@ import type { AiStatementJson } from '@manaclaude/shared';
 import type { AiClient, AiDeps, AiRequest } from '../src/ai/provider';
 
 export interface FakeAiReplies {
-  categorize?: Record<string, { category: string; confidence: number }>;
+  categorize?: Record<string, { category: string; confidence: number; reason?: string }>;
   merchants?: Record<string, string>;
   receipt?: unknown;
   statement?: AiStatementJson;

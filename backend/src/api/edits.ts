@@ -94,11 +94,12 @@ export function registerEditRoutes<E extends AppEnv>(hono: Hono<E>): void {
     const res = await c.env.DB.prepare(
       `INSERT OR IGNORE INTO budgets (id, category_id, month, amount, currency, rollover, flex_type)
        SELECT 'bud_' || ?1 || '_' || category_id, category_id, ?1, amount, currency, rollover, flex_type
-       FROM budgets WHERE month = ?2`,
+       FROM budgets WHERE month = ?2 RETURNING id`,
     )
       .bind(b.month, prev)
       .run();
-    return c.json({ copied: res.meta.changes ?? 0 });
+    // Not the changes D1 counts: those include what triggers write.
+    return c.json({ copied: res.results.length });
   });
 
   // ---- Recurring ----------------------------------------------------------------
