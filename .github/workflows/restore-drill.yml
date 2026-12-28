@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       backup_run_id:
-        description: Backup workflow run number from its URL (within seven days); leave blank for an uploaded file
+        description: Backup workflow run number from its URL (within 90 days); leave blank for an uploaded file
         type: string
       uploaded_release_tag:
         description: For an uploaded backup.enc file, the tag of its unpublished draft release

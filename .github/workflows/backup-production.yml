@@ -1,5 +1,15 @@
+# An encrypted backup of the database and the files, every Sunday and by hand. It
+# pauses saving for a few minutes. It changes nothing, so saving comes back whatever
+# happens: at the end of the capture, in "Turn saving on again" if that step was
+# never reached, and in the Worker itself after 45 minutes if the whole run was lost.
+#
+# It never takes over a pause that a release or somebody's hand left, and does
+# nothing on a Worker from before weekly backups. Steps: docs/setup.md, "Backups".
 name: Back up production (encrypted)
 on:
+  schedule:
+    # Sunday 09:23 UTC, 4:23 or 5:23 in the morning in New York, between two of the Worker's own jobs.
+    - cron: '23 9 * * 0'
   workflow_dispatch:
 concurrency:
   group: deploy-cloudflare
@@ -16,27 +26,35 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v4
-      - name: Close writer admission before installing tools
-        run: node backend/recovery/control.mjs pause
+      - name: See whether a backup can start
+        id: look
+        run: node backend/recovery/control.mjs ready
       - uses: actions/setup-node@v4
+        if: steps.look.outputs.ready == 'true'
         with:
           node-version-file: .nvmrc
           cache: npm
       - name: Install tools privately
+        if: steps.look.outputs.ready == 'true'
         run: npm ci >"$RUNNER_TEMP/recovery-install.private" 2>&1
-      - name: Pause, drain, capture, verify, drill, encrypt and check rollout
+      - name: Pause, drain, capture, verify, drill, encrypt and resume
         id: capture
+        if: steps.look.outputs.ready == 'true'
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: node backend/recovery/operations.ts backup
-      - name: Keep only the encrypted backup for seven days
+      - name: Turn saving on again
+        if: always() && steps.look.outputs.ready == 'true'
+        run: node backend/recovery/control.mjs end-backup
+      - name: Keep only the encrypted backup for 90 days
         if: always() && steps.capture.outputs.encrypted == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: passbook-backup-encrypted
           path: ${{ steps.capture.outputs.encrypted_file }}
-          retention-days: 7
+          retention-days: 90
           if-no-files-found: error
           compression-level: 0
       - name: Delete runner plaintext and disposable state
@@ -44,9 +62,8 @@ jobs:
         env:
           RECOVERY_PRIVATE_ROOT: ${{ steps.capture.outputs.private_root }}
         run: node backend/recovery/operations.ts cleanup
-      - name: Resume only after all checks and encrypted upload succeed
-        if: success()
-        run: node backend/recovery/operations.ts off
-      - name: Explain the failure hold
-        if: failure() || cancelled()
-        run: node backend/recovery/control.mjs pause
+      - name: Tell the app when this backup was made
+        if: steps.look.outputs.ready == 'true'
+        env:
+          BACKUP_MADE_AT: ${{ steps.capture.outputs.made_at }}
+        run: node backend/recovery/operations.ts note-backup

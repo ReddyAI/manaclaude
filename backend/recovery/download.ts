@@ -6,6 +6,13 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { RecoveryError } from './data.ts';
 
+/** The workflows whose runs hold a backup, and what may have started them. */
+const MAKES_BACKUPS: Record<string, string[]> = {
+  '.github/workflows/backup-production.yml': ['workflow_dispatch', 'schedule'],
+  '.github/workflows/deploy-worker.yml': ['workflow_dispatch'],
+  '.github/workflows/restore-production.yml': ['workflow_dispatch'],
+};
+
 export async function github(path: string, binary = false) {
   const response = await fetch(
     'https://api.github.com/repos/' + process.env.GITHUB_REPOSITORY + path,
@@ -44,14 +51,8 @@ export async function download(action: string) {
       status: string;
       conclusion: string;
     };
-    if (
-      !['.github/workflows/backup-production.yml', '.github/workflows/deploy-worker.yml'].includes(
-        data.path,
-      ) ||
-      data.head_branch !== 'main' ||
-      data.event !== 'workflow_dispatch' ||
-      data.status !== 'completed'
-    )
+    const made = MAKES_BACKUPS[data.path];
+    if (!made?.includes(data.event) || data.head_branch !== 'main' || data.status !== 'completed')
       throw new RecoveryError('Choose a completed official main backup/release run.');
     // Failed rollout checks can still leave a fully encrypted, verified backup.
     return;

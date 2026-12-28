@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdtemp, readFile, writeFile, rm, access, readdir, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,7 @@ import { readD1Migrations } from '@cloudflare/vitest-plugin';
 import { captureAndDrill, OperatorClient, operatorToken, rolloutChecks } from '../operations.ts';
 import { canonical, sha256 } from '../data.ts';
 import { decryptBackup, encryptBackup, fileHash } from '../encryption.ts';
+import { restoreInto, type Opened } from '../production.ts';
 import { verify, restoreLocal } from '../cli.ts';
 import { CloudflareApi } from '../../deploy/cloudflare.ts';
 
@@ -371,4 +373,105 @@ describe('GitHub recovery flow against real wrangler dev', () => {
     ).rejects.toThrow('across D1 export');
     await expect(access(join(output, 'bundle'))).rejects.toThrow();
   });
+  it('puts a backup back with the same command as in production, only on this computer, and can be taken back', async () => {
+    const { DB, FILES } = source.env;
+    const wrangler = fileURLToPath(
+      new URL('../../../node_modules/wrangler/bin/wrangler.js', import.meta.url),
+    );
+    const dump = async () =>
+      (
+        await DB.prepare('PRAGMA miniflare_d1_export(?,?,?);').bind(false, false).raw<string[]>()
+      )[0]!.join('\n');
+    const production = {
+      client: control,
+      execute: async (sql: string) => {
+        await promisify(execFile)(
+          process.execPath,
+          [
+            wrangler,
+            'd1',
+            'execute',
+            'manaclaude',
+            '--local',
+            '--persist-to',
+            join(root, 'state'),
+            '--config',
+            join(root, 'dev.json'),
+            '--yes',
+            '--file',
+            sql,
+          ],
+          { env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } },
+        );
+      },
+      dump,
+    };
+    /** What a step of the workflow leaves behind. */
+    const opened = async (folder: string): Promise<Opened> => {
+      const { result } = JSON.parse(await readFile(join(folder, 'opened.json'), 'utf8')) as Awaited<
+        ReturnType<typeof captureAndDrill>
+      >;
+      const { image, manifest } = await verify(join(folder, 'bundle'), result.manifestSha256);
+      return {
+        bundle: join(folder, 'bundle'),
+        image,
+        bucket: manifest.bucket!,
+        migrations: image.tables
+          .find((t) => t.name === 'd1_migrations')!
+          .rows.map((r) => String(r.name))
+          .sort(),
+      };
+    };
+    const capture = async (name: string) => {
+      const folder = join(root, name);
+      await mkdir(folder);
+      const sql = join(folder, 'source.sql');
+      await writeFile(sql, await dump(), { mode: 0o600 });
+      const taken = await captureAndDrill(control, sql, folder);
+      await writeFile(join(folder, 'opened.json'), JSON.stringify(taken));
+      return opened(folder);
+    };
+    const count = (table: string) => DB.prepare(`SELECT count(*) AS n FROM ${table}`).first('n');
+
+    const backup = await capture('good');
+    const [receipt] = backup.bucket.filter((o) => o.key.startsWith('receipts/'));
+    // Things go wrong, and life goes on: rows and a file are lost, others come.
+    await DB.prepare("UPDATE accounts SET name = 'Spoiled'").run();
+    await DB.prepare(
+      "INSERT INTO settings (key, value) VALUES ('invented-later', '\"it''s new;\"')",
+    ).run();
+    await FILES.delete(receipt!.key);
+    await FILES.put('vault/invented-later', 'later', {
+      httpMetadata: { contentType: 'text/plain' },
+    });
+    // The receipt's row goes with its file, or the backup before the restore would refuse.
+    await DB.prepare('DELETE FROM receipts').run();
+    const before = await capture('before');
+
+    const phases: string[] = [];
+    const step = async (phase: string) => void phases.push(phase);
+    const done = await restoreInto(production, before, backup, join(root, 'good'), step);
+    expect(phases).toEqual([
+      'plan the restore',
+      'put the files back',
+      'replace the rows',
+      'compare with the backup',
+    ]);
+    expect(done).toMatchObject({ files: 3, filesPutBack: 1, newerFilesLeft: 1 });
+    expect(await DB.prepare('SELECT name FROM accounts').first('name')).toBe('Invented savings');
+    expect(await count('receipts')).toBe(1);
+    expect(
+      await DB.prepare("SELECT 1 FROM settings WHERE key = 'invented-later'").first(),
+    ).toBeNull();
+    const file = await FILES.get(receipt!.key);
+    expect(sha256(new Uint8Array(await file!.arrayBuffer()))).toBe(receipt!.sha256);
+
+    // With the backup made just before it, the restore is undone.
+    const again = await capture('again');
+    await restoreInto(production, again, before, join(root, 'before'));
+    expect(await DB.prepare('SELECT name FROM accounts').first('name')).toBe('Spoiled');
+    expect(
+      await DB.prepare("SELECT value FROM settings WHERE key = 'invented-later'").first('value'),
+    ).toBe('"it\'s new;"');
+  }, 120_000);
 });

@@ -4,6 +4,7 @@ import { cleanMerchantName, merchantKey } from '../ai/merchant';
 import { runRecurringDetection, usableForRecurring } from '../ai/jobs/recurring';
 import { selectAll } from '../db/table';
 import { recurringTable, transactionsTable } from '../db/tables';
+import { lateBackup } from '../services/backups';
 import { newId } from '../util/ids';
 import type { Env } from '../env';
 import { alertKey, duplicateKey, recurringKey, recurringNameKey } from './transactions';
@@ -170,7 +171,10 @@ export async function alertStep(
       .bind(after)
       .first<{ key: string; history_count: number }>();
     if (!next) {
-      writes.push(...(await lateMoneyBack(env.DB, today, `${today}T06:30:00.000Z`)));
+      writes.push(
+        ...(await lateMoneyBack(env.DB, today, `${today}T06:30:00.000Z`)),
+        ...(await lateBackup(env.DB, today)),
+      );
       return { after, cursor: null, done: true, writes };
     }
     cursor = { key: next.key, count: next.history_count, seen: 0, amount: -1, id: '' };

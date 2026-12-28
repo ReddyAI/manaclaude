@@ -28,6 +28,7 @@ const KIND: Record<string, { label: string; tone: BadgeTone; amount: string }> =
   unusual: { label: 'Unusual charge', tone: 'spending', amount: 'Charged' },
   price_increase: { label: 'Price went up', tone: 'accent', amount: 'More than before' },
   money_back: { label: 'Money still to come', tone: 'pending', amount: 'Expected' },
+  backup: { label: 'No new backup', tone: 'pending', amount: 'Amount' },
 };
 /** A type this version of the app does not know yet still shows, with the Worker's message. */
 const OTHER = { label: 'Alert', tone: 'neutral' as BadgeTone, amount: 'Amount' };
@@ -124,6 +125,15 @@ export function AlertsScreen() {
               variant="secondary"
               onPress={() => router.navigate(bill ? `/recurring/${bill.id}` : '/recurring')}
               testID={`alert-recurring-${a.id}`}
+            />
+          ) : null}
+          {a.type === 'backup' ? (
+            <Button
+              label="See Status"
+              size="sm"
+              variant="secondary"
+              onPress={() => router.push('/status')}
+              testID={`alert-status-${a.id}`}
             />
           ) : null}
           <Button

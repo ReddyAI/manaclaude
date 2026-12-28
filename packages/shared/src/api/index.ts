@@ -1126,8 +1126,11 @@ export interface AssistantStepResponse {
   steps: AssistantStep[];
 }
 
-/** `money_back`: money you said would come back for a purchase isn't there after 30 days. */
-export type AlertType = 'duplicate' | 'unusual' | 'price_increase' | 'money_back';
+/**
+ * `money_back`: money you said would come back for a purchase isn't there after 30 days.
+ * `backup`: ten days without a backup.
+ */
+export type AlertType = 'duplicate' | 'unusual' | 'price_increase' | 'money_back' | 'backup';
 
 export interface Alert {
   id: Id;
@@ -1570,6 +1573,11 @@ export interface WorkerStatusResponse {
     /** The time of the newest rate, ISO UTC. */
     asOf: string | null;
   };
+  /**
+   * The newest verified backup and the GitHub run that holds it; null when none is
+   * known. A Worker from before weekly backups leaves the field out.
+   */
+  backup?: { at: IsoDateTime; run: string | null } | null;
 }
 
 export * from './link';

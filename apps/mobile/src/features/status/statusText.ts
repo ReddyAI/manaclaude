@@ -91,3 +91,24 @@ export function connectionsLine(
     tone: parts.length > 1 ? 'pending' : 'muted',
   };
 }
+
+/** A backup runs every Sunday. The Worker raises its alert after as many days (services/backups.ts). */
+const DAYS_WITHOUT_BACKUP = 10;
+
+/** When the newest backup was made. A backend from before weekly backups doesn't say. */
+export function backupLine({ backup, now }: WorkerStatusResponse): StatusLine {
+  if (backup === undefined)
+    return {
+      text: 'Your backend needs an update first. Then your data is backed up every Sunday, and this says when.',
+      tone: 'muted',
+    };
+  if (!backup) return { text: 'No backup is known yet. One runs every Sunday.', tone: 'pending' };
+  const [today, day] = [now.slice(0, 10), backup.at.slice(0, 10)];
+  const last = `Your data was last backed up on ${formatShortDate(day, today)}, ${timeAgo(backup.at, Date.parse(now))}.`;
+  return day > addDays(today, -DAYS_WITHOUT_BACKUP)
+    ? { text: `${last} It is on GitHub, encrypted, for 90 days.`, tone: 'muted' }
+    : {
+        text: `${last} It should happen every Sunday. On GitHub open Actions, then "Back up production (encrypted)", and see why the last run stopped.`,
+        tone: 'pending',
+      };
+}

@@ -17,8 +17,15 @@ import { openOutside } from '../../navigation/outside';
 import { missingRatesText, rateRanges } from '../currency/rateRanges';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
 import { ScrollingSection } from './ScrollingSection';
-import { connectionsLine, nightlyLine, ratesLine, type StatusLine } from './statusText';
-import { BUILD_COMMIT, checkUpdates, shortSha, type Unknown, type UpdateCheck } from './updates';
+import { backupLine, connectionsLine, nightlyLine, ratesLine, type StatusLine } from './statusText';
+import {
+  BUILD_COMMIT,
+  checkUpdates,
+  runPage,
+  shortSha,
+  type Unknown,
+  type UpdateCheck,
+} from './updates';
 
 /** GET /v1/status */
 export function loadWorkerStatus(): Promise<WorkerStatusResponse> {
@@ -215,6 +222,26 @@ export function StatusScreen() {
                 )}
               </VStack>
             )}
+          </Section>
+
+          <Section title="Backups" padded>
+            <VStack gap="sm">
+              <Line line={backupLine(status)} testID="status-backup" />
+              {status.backup?.run ? (
+                <HStack>
+                  <Button
+                    label="See it on GitHub"
+                    size="sm"
+                    variant="secondary"
+                    onPress={() => {
+                      if (status.backup?.run) void openOutside(runPage(status.backup.run));
+                    }}
+                    yours
+                    testID="status-open-backup"
+                  />
+                </HStack>
+              ) : null}
+            </VStack>
           </Section>
 
           <Section title="Scheduled work" padded>

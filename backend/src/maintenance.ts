@@ -1,6 +1,7 @@
 import { localSampleSeedEnabled, type Env } from './env';
 import { safeEqual } from './util/ids';
 import { READ_TOOLS } from './mcp/tools';
+import { recordBackup } from './services/backups';
 
 export const maintenanceResponse = () =>
   Response.json(
@@ -17,7 +18,12 @@ interface Control {
   readyAt: number;
   allowedRelease: string;
   proof?: string;
+  /** When the hold ends by itself. Only a backup's does: it changes nothing. */
+  until?: number;
 }
+/** Longest a backup may hold saving, in minutes. */
+const LONGEST_BACKUP = 60;
+
 /** A durable admission ledger. Entries NEVER expire: a crash must block, not fake, drain. */
 export class MaintenanceCoordinator {
   constructor(
@@ -35,6 +41,7 @@ export class MaintenanceCoordinator {
       proof?: string;
       release?: string;
       generation?: number;
+      minutes?: number;
     };
     return this.state.storage.transaction(async (storage) => {
       const control = (await storage.get<Control>('control')) ?? {
@@ -46,10 +53,21 @@ export class MaintenanceCoordinator {
         // 15-minute scheduled invocations. Never expire actual ledger entries.
         readyAt: Date.now() + (testing ? 0 : 21 * 60_000),
       };
+      // Whatever became of the run that made a backup, saving comes back.
+      if (control.on && control.until !== undefined && Date.now() >= control.until) {
+        control.on = false;
+        control.generation++;
+        delete control.proof;
+        delete control.until;
+      }
       if (input.action === 'on' || input.action === 'off') {
+        // A backup never takes over the hold of a release or of somebody's hand.
+        if (input.action === 'on' && input.minutes !== undefined && control.on)
+          return maintenanceResponse();
         if (
           input.action === 'off' &&
-          ((await storage.list({ prefix: 'writer:' })).size ||
+          // Nothing was changed under a backup's hold, so an unfinished save may go on after it.
+          ((control.until === undefined && (await storage.list({ prefix: 'writer:' })).size) ||
             Date.now() < control.readyAt ||
             input.generation !== control.generation ||
             input.release !== control.allowedRelease ||
@@ -59,6 +77,9 @@ export class MaintenanceCoordinator {
         control.on = input.action === 'on';
         control.generation++;
         delete control.proof;
+        delete control.until;
+        if (control.on && input.minutes !== undefined)
+          control.until = Date.now() + input.minutes * 60_000;
       } else if (input.action === 'admit') {
         if (control.on || input.release !== control.allowedRelease) return maintenanceResponse();
         if (!input.token) return new Response(null, { status: 400 });
@@ -192,19 +213,34 @@ export async function operator(request: Request, env: Env): Promise<Response> {
     return Response.json({
       ...((await response.json()) as object),
       protocol: 1,
+      // Before December 2026 a hold never ended by itself and no file could be put back.
+      timedHolds: true,
+      restores: true,
       release: env.RELEASE_COMMIT ?? null,
     });
   }
   if (action === 'maintenance' && request.method === 'POST') {
-    const body = (await request.json()) as { on?: boolean; generation?: number };
+    const body = (await request.json()) as { on?: boolean; generation?: number; minutes?: number };
     if (typeof body.on !== 'boolean') return new Response(null, { status: 400 });
     if (!body.on && !Number.isSafeInteger(body.generation))
+      return new Response(null, { status: 400 });
+    const { minutes } = body;
+    if (
+      minutes !== undefined &&
+      !(body.on && Number.isInteger(minutes) && minutes >= 1 && minutes <= LONGEST_BACKUP)
+    )
       return new Response(null, { status: 400 });
     return coordinator(
       env,
       body.on ? 'on' : 'off',
-      body.on ? {} : { generation: body.generation! },
+      body.on ? (minutes === undefined ? {} : { minutes }) : { generation: body.generation! },
     );
+  }
+  if (action === 'backed-up' && request.method === 'POST') {
+    const body = (await request.json()) as { at?: string; run?: string };
+    if (!Number.isFinite(Date.parse(body.at ?? ''))) return new Response(null, { status: 400 });
+    await recordBackup(env.DB, body.at!, /^\d+$/.test(body.run ?? '') ? body.run! : null);
+    return Response.json({ ok: true });
   }
   const response = await coordinator(env, 'status');
   const status = (await response.json()) as { drained: boolean };
@@ -243,6 +279,27 @@ export async function operator(request: Request, env: Env): Promise<Response> {
     return new Response(object.body, {
       headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' },
     });
+  }
+  // Puts one file of a backup back. Only while nothing is being saved, like the reads above.
+  if (action === 'put-object' && request.method === 'POST') {
+    let about: { key?: unknown; httpMetadata?: Record<string, string>; customMetadata?: unknown };
+    try {
+      about = JSON.parse(
+        decodeURIComponent(request.headers.get('x-recovery-object') ?? ''),
+      ) as typeof about;
+    } catch {
+      return new Response(null, { status: 400 });
+    }
+    if (typeof about.key !== 'string' || !about.key) return new Response(null, { status: 400 });
+    const { cacheExpiry, ...httpMetadata } = about.httpMetadata ?? {};
+    await env.FILES.put(about.key, await request.arrayBuffer(), {
+      httpMetadata: {
+        ...httpMetadata,
+        ...(cacheExpiry ? { cacheExpiry: new Date(cacheExpiry) } : {}),
+      },
+      customMetadata: (about.customMetadata ?? {}) as Record<string, string>,
+    });
+    return Response.json({ ok: true });
   }
   return new Response(null, { status: 404 });
 }
