@@ -1,0 +1,5 @@
+A page breaks and the app goes on: Cannot read property 'id' of null, row (index.android.bundle:1:4901295)
+crash: RemoteServiceException$CrashedByAdbException on (tabs)/budgets, Android 16, 28 steps, first place android.app.ActivityThread.throwRemoteServiceException (ActivityThread.java:2377)
+native_crash: NativeCrash on (tabs)/budgets, Android 16, 41 steps, first place not known
+not_answering: NotAnswering on (tabs)/budgets, Android 16, 51 steps, first place not known
+exit 0

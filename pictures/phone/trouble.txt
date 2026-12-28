@@ -1,0 +1,152 @@
+trouble-press: the app goes on, and answers
+trouble-timer: the app goes on, and answers
+trouble-promise: the app goes on, and answers
+trouble-press: the app goes on, and answers
+3 promise EvalError null trouble 1
+2 code SyntaxError null trouble 1
+1 code RangeError null trouble 1
+{
+ "number": 1,
+ "kind": "code",
+ "at": "2026-12-28T19:08:40.442Z",
+ "lastAt": "2026-12-28T19:08:40.442Z",
+ "times": 1,
+ "name": "RangeError",
+ "message": null,
+ "page": "trouble",
+ "places": [
+  "onPress (index.android.bundle:1:4909134)",
+  "anonymous (index.android.bundle:1:5052022)",
+  "tapWith (index.android.bundle:1:1372203)",
+  "anonymous (index.android.bundle:1:4128973)",
+  "_performTransitionSideEffects (index.android.bundle:1:1128734)",
+  "_receiveSignal (index.android.bundle:1:1128184)",
+  "onResponderRelease (index.android.bundle:1:3783340)",
+  "dispatchResponderEvent (index.android.bundle:1:956695)",
+  "processResponderEvent (index.android.bundle:1:958275)",
+  "dispatchNativeEvent (index.android.bundle:1:955907)",
+  "anonymous (index.android.bundle:1:3752992)",
+  "batchedUpdatesImpl (index.android.bundle:1:1069480)",
+  "batchedUpdates$1 (index.android.bundle:1:966129)",
+  "dispatchEvent (index.android.bundle:1:966598)"
+ ],
+ "parts": [],
+ "steps": [
+  {
+   "ago": 28.1,
+   "did": "started",
+   "what": ""
+  },
+  {
+   "ago": 28.1,
+   "did": "came_back",
+   "what": ""
+  },
+  {
+   "ago": 27.8,
+   "did": "opened",
+   "what": "(tabs)"
+  },
+  {
+   "ago": 23.9,
+   "did": "pressed",
+   "what": "welcome-survey-skip"
+  },
+  {
+   "ago": 23.9,
+   "did": "left",
+   "what": ""
+  },
+  {
+   "ago": 23.9,
+   "did": "came_back",
+   "what": ""
+  },
+  {
+   "ago": 23.8,
+   "did": "opened",
+   "what": "settings/[page]"
+  },
+  {
+   "ago": 9.5,
+   "did": "pressed",
+   "what": "backend-save"
+  },
+  {
+   "ago": 9.4,
+   "did": "asked",
+   "what": "GET /v1/link/options",
+   "status": 200
+  },
+  {
+   "ago": 9.1,
+   "did": "asked",
+   "what": "GET /v1/alerts",
+   "status": 200
+  },
+  {
+   "ago": 9,
+   "did": "asked",
+   "what": "GET /v1/passes",
+   "status": 200
+  },
+  {
+   "ago": 9,
+   "did": "asked",
+   "what": "GET /v1/history-policy/bank-reviews",
+   "status": 200
+  },
+  {
+   "ago": 9,
+   "did": "asked",
+   "what": "GET /v1/dataset",
+   "status": 200
+  },
+  {
+   "ago": 8.9,
+   "did": "asked",
+   "what": "GET /v1/passes",
+   "status": 200
+  },
+  {
+   "ago": 8.8,
+   "did": "asked",
+   "what": "GET /v1/alerts",
+   "status": 200
+  },
+  {
+   "ago": 8.2,
+   "did": "asked",
+   "what": "GET /v1/history-policy/bank-reviews",
+   "status": 200
+  },
+  {
+   "ago": 3.1,
+   "did": "left",
+   "what": ""
+  },
+  {
+   "ago": 3.1,
+   "did": "came_back",
+   "what": ""
+  },
+  {
+   "ago": 3.1,
+   "did": "opened",
+   "what": "trouble"
+  },
+  {
+   "ago": 0,
+   "did": "pressed",
+   "what": "trouble-press"
+  }
+ ],
+ "app": {
+  "version": "0.1.0",
+  "commit": ""
+ },
+ "os": "Android 16",
+ "worker": null
+}
+nothing in the crash log
+exit 0
