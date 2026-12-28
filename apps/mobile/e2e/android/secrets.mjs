@@ -104,7 +104,7 @@ async function putCard() {
       archived: false,
     },
   });
-  must(status === 200, `The backend didn't take the card: ${status}`);
+  must(status === 201, `The backend didn't take the card: ${status}`);
 }
 
 async function giftCard() {
