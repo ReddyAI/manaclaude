@@ -2492,6 +2492,7 @@ Sankar asked for a second look at chunks 1 to 3 before the one backend release, 
 - D1's `meta.changes` counts what triggers write too. To know how many rows a write itself changed, let it return them (RETURNING). `reorder` in `services/categories.ts` still compares the count, and may: the order of categories isn't recorded.
 - D1 takes no more than five SELECTs joined by UNION.
 - Crash reports never held what was told or typed, and the assistant's own memory of the last five requests is gone when the app closes. Neither was changed. The AI you chose does get the whole sentence, since it has to act on it.
+- Tried beside the tests, on a local copy with invented data: a release from the backend that runs today to this one, a weekly backup, and an older app. The changed screens were looked at at 412 and 1280 px. Nothing of it was tried on Cloudflare or on a phone.
 - One slow test of the nightly jobs has 30 seconds now, like others in that file. It had timed out once on GitHub.
 
 ### Left for after the release
