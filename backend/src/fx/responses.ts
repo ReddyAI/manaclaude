@@ -1,8 +1,13 @@
 import { parseDateWithFormat, parseFrankfurter, parseOpenExchangeRates } from '@manaclaude/shared';
 
+/** A source of exchange rates is down or turns us away. The next run asks again. */
+export class RatesUnavailable extends Error {
+  override name = 'RatesUnavailable';
+}
+
 /** Cap the decoded stream, including replies without Content-Length. */
 export async function rateBody(response: Response, limit: number): Promise<unknown> {
-  if (!response.ok) throw new Error(`FX returned HTTP ${response.status}`);
+  if (!response.ok) throw new RatesUnavailable(`FX returned HTTP ${response.status}`);
   if (!response.body) throw new Error('Empty FX response');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

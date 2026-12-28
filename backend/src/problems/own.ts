@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { errorName, placesOf, safeMessage, stackOf } from '@manaclaude/shared';
 import { ProviderHttpError } from '@manaclaude/connectors';
 import type { Env } from '../env';
+import { RatesUnavailable } from '../fx/responses';
 import { tracked } from '../maintenance';
 import { nowIso } from '../util/ids';
 import { saveProblem } from './store';
@@ -23,6 +24,12 @@ export function named(e: unknown): string {
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : undefined);
 
+/** Trouble of somebody else's, that is over by itself: only a line in the log. */
+const isOutside = (e: unknown) =>
+  e instanceof ProviderHttpError ||
+  e instanceof RatesUnavailable ||
+  messageOf(e) === 'Network connection lost.';
+
 interface Invocation {
   env: Env;
   ctx: ExecutionContext;
@@ -40,6 +47,7 @@ export const watched = <T>(env: Env, ctx: ExecutionContext, work: () => T): T =>
  */
 export async function noteProblem(e: unknown, where: string): Promise<number | null> {
   console.error(where, named(e));
+  if (isOutside(e)) return null;
   const at = nowIso(new Date());
   const name = errorName(e);
   const message = safeMessage(messageOf(e));

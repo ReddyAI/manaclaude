@@ -5,6 +5,8 @@ import {
   type ProblemReport,
   type ProblemsResponse,
 } from '@manaclaude/shared';
+import { ProviderHttpError } from '@manaclaude/connectors';
+import { RatesUnavailable } from '../src/fx/responses';
 import { runNightlyStep } from '../src/nightly';
 import { named, noteProblem, watched } from '../src/problems/own';
 import { clearOldProblems, listProblems, saveProblem } from '../src/problems/store';
@@ -142,6 +144,19 @@ describe("the Worker's own errors", () => {
     );
     expect(named(e)).toMatch(/^Error, at /);
     expect(JSON.stringify(logged.mock.calls)).not.toMatch(/Rosa|40\.12|pbd_/);
+  });
+
+  it("leave out other people's trouble, which is over by itself", async () => {
+    const ctx = { waitUntil: () => {} } as unknown as ExecutionContext;
+    for (const e of [
+      new RatesUnavailable('Frankfurter returned HTTP 503'),
+      new ProviderHttpError('Demo Bank', 502, 'Rosa'),
+      new Error('Network connection lost.'),
+    ])
+      expect(await watched(testEnv, ctx, () => noteProblem(e, 'a job'))).toBeNull();
+    expect((await listProblems(db)).problems).toEqual([]);
+    expect(JSON.stringify(logged.mock.calls)).toContain('Demo Bank answered 502');
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('Rosa');
   });
 
   it('are not written down while nothing may be saved, and that breaks nothing', async () => {

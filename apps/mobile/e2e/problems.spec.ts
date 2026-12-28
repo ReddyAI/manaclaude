@@ -1,19 +1,17 @@
-import type { FinanceDataset, ProblemsResponse } from '@manaclaude/shared';
+import type { ProblemsResponse } from '@manaclaude/shared';
 import { expect, open, picture, test } from './fixtures';
 
 /**
  * A page that can't be drawn: the rest of the app goes on, the real Worker gets the
- * report, and Status lists it. Rules breaks here because the answer with your data is
- * changed on its way: one rule is missing its inside, which no Worker sends.
+ * report, and Status lists it. Rules breaks here because the Worker's answer is changed
+ * on its way: a rule with nothing inside, which no Worker sends.
  */
 
 test('a page that breaks says so, and Status has the report', async ({ page, api, errors }) => {
   let broken = true;
-  await page.route('**/v1/dataset', async (route) => {
-    const res = await route.fetch();
-    const data = (await res.json()) as FinanceDataset;
-    if (broken) data.rules = [null as never];
-    await route.fulfill({ response: res, json: data });
+  await page.route('**/v1/rules', async (route) => {
+    if (!broken) return route.fallback();
+    await route.fulfill({ response: await route.fetch(), json: { rules: [null] } });
   });
 
   await open(page, '/rules', 'screen-broken');
