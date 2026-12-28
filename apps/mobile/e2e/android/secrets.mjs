@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { authenticator } from '../harness/authenticator.ts';
 import { ask, startBackend, TOKEN, URL_ON_PHONE } from './backend.mjs';
 import {
@@ -9,6 +9,7 @@ import {
   gone,
   install,
   names,
+  page,
   picture,
   press,
   running,
@@ -108,8 +109,79 @@ async function putCard() {
   must(status === 201, `The backend didn't take the card: ${status}`);
 }
 
+/** Only here: what closes the sheet? */
+async function look() {
+  const at = (n) => n && `${n.id} x ${n.left}-${n.right}, middle ${n.x},${n.y}, holds ${n.text.length}`;
+  const state = (label) => {
+    const nodes = page();
+    const by = (id) => at(nodes.find((n) => n.id === id)) ?? `${id}: gone`;
+    say(`[${label}] ${['pass-sheet', 'pass-name', 'pass-pin', 'pass-save'].map(by).join(' ; ')}`);
+    say(
+      `   ${shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -3; dumpsys input_method | grep -E 'mInputShown|mServedView' | head -3").replace(/\s+/g, ' ')}`,
+    );
+  };
+  const burst = (label, count) =>
+    spawn('adb', [
+      'shell',
+      `for i in $(seq 1 ${count}); do screencap -p /sdcard/${label}-$i.png; done`,
+    ]);
+  const fetchBurst = (label, count) => {
+    for (let i = 1; i <= count; i += 1)
+      try {
+        execFileSync('adb', ['pull', `/sdcard/${label}-${i}.png`, `${pictures}/${label}-${i}.png`]);
+      } catch {
+        say(`no picture ${label}-${i}`);
+      }
+  };
+  say(shell('wm size; wm density; settings get secure show_ime_with_hard_keyboard').replace(/\n/g, ' '));
+  const open = async () => {
+    if (!there('pass-sheet')) press(await scrollTo('pass-edit'));
+    await find('pass-sheet');
+    await wait(3000);
+  };
+
+  await open();
+  state('A sheet open for 3 s');
+  picture(`${pictures}/A-open.png`);
+  const field = await scrollTo('pass-pin');
+  state(`A found the field, pressing ${field.x},${field.y}`);
+  picture(`${pictures}/A-field.png`);
+  const shots = burst('A-press', 10);
+  await wait(300);
+  press(field);
+  await new Promise((r) => shots.on('close', r));
+  fetchBurst('A-press', 10);
+  state('A pressed');
+  for (const digit of '4073') {
+    shell(`input text ${digit}`);
+    await wait(300);
+    state(`A typed ${digit}`);
+  }
+  picture(`${pictures}/A-typed.png`);
+
+  await open();
+  const again = await scrollTo('pass-pin');
+  press(again);
+  await wait(3000);
+  state('B pressed, 3 s later');
+  const typing = burst('B-text', 8);
+  await wait(300);
+  shell(`input text ${CARD_PIN}`);
+  await new Promise((r) => typing.on('close', r));
+  fetchBurst('B-text', 8);
+  state('B typed it all');
+  say(shell('logcat -d -v time | grep -iE "reddyai|ReactNative|ImeTracker|InputDispatcher|ActivityTaskManager" | tail -60'));
+}
+
 async function giftCard() {
   go(`passes/${CARD}`);
+  await look();
+  if (there('pass-sheet')) {
+    shell('input keyevent 4');
+    await wait(1000);
+    if (there('pass-sheet')) shell('input keyevent 4');
+    await wait(1000);
+  }
   press(await scrollTo('pass-edit'));
   await find('pass-sheet');
   const field = await scrollTo('pass-pin');
