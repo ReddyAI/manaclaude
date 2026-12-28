@@ -94,7 +94,7 @@ export type ChangeWhat =
   | 'new_codes';
 
 export interface ChangeDetail {
-  /** What you told the app's assistant. */
+  /** What you told the app's assistant, as far as it is kept (`saidToKeep`). */
   said?: string;
   /** Which AI chose it, how sure it was from 0 to 1, and why. */
   model?: string;
@@ -139,5 +139,25 @@ export const CHANGE_DAYS = 180;
 export const BY_HEADER = 'x-passbook-by';
 /** The sentence you gave it, percent-encoded. */
 export const SAID_HEADER = 'x-passbook-said';
+/** Longest of it that is kept, in characters. */
+const SAID_MAX = 300;
+/** Words a secret comes with. It can stand anywhere in the sentence, also spelled out. */
+const SECRET =
+  /\b(?:pins?|pass ?(?:codes?|words?)|codes?|cvv|cvc|otp|gift ?cards?|(?:card|account|routing) numbers?)\b/i;
+/** More digits than an amount has, however they are grouped. */
+const LONG_NUMBER = /\d(?:[ -]?\d){7,}/g;
+const DAY = /^(?:\d{4}-\d\d?-\d\d?|\d\d?-\d\d?-\d{4})$/;
+
+/**
+ * What the record keeps of a sentence the assistant was told, or null for nothing: the
+ * record is shown for months and goes into the backups. A sentence about a gift card or
+ * pass isn't kept at all where that card is saved (the Worker's noteAssistant).
+ */
+export function saidToKeep(said: string): string | null {
+  if (SECRET.test(said)) return null;
+  const plain = said.replace(LONG_NUMBER, (n) => (DAY.test(n) ? n : '•••'));
+  // By whole characters: half an emoji can't be encoded.
+  return Array.from(plain).slice(0, SAID_MAX).join('');
+}
 /** A Worker that keeps a record says so with every answer: an older one refuses the two above in a browser. */
 export const RECORD_HEADER = 'x-passbook-record';

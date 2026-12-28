@@ -255,6 +255,63 @@ describe('who made it', () => {
     expect(asks.headers.get('access-control-allow-headers')).toContain(SAID_HEADER);
   });
 
+  it('keeps no number or PIN of a card the assistant was told', async () => {
+    const account = await addAccount({ type: 'checking' });
+    const txn = await addTxn(account);
+    const asked = (method: string, path: string, said: string, body?: unknown) =>
+      raw(path, {
+        method,
+        headers: {
+          authorization: `Bearer ${TOKEN}`,
+          'content-type': 'application/json',
+          [BY_HEADER]: 'assistant',
+          [SAID_HEADER]: encodeURIComponent(said),
+        },
+        body: JSON.stringify(body),
+      });
+    const card = {
+      kind: 'gift_card',
+      name: 'Target',
+      merchant: 'Target',
+      expiresOn: null,
+      notes: null,
+      currency: 'USD',
+      startingBalance: 5000,
+      entries: [],
+      code: '6006491234567890',
+      codeFormat: 'code128',
+      archived: false,
+    };
+    const written = async () =>
+      JSON.stringify(
+        await db.batch([
+          db.prepare('SELECT * FROM change_log'),
+          // What stands ready for the next change goes into a backup as well.
+          db.prepare('SELECT * FROM change_context'),
+        ]),
+      );
+    // A new card, the same one changed, and the one it is taken away with.
+    for (const [method, said, body] of [
+      ['PUT', 'Add my $50 Target card, 6006491234567890 and then 48151623', card],
+      ['PUT', 'My Target one is 6006 4912 3456 7890, four eight one five', { ...card, name: 'T' }],
+      ['DELETE', 'Take away the 48151623 one', undefined],
+    ] as const) {
+      expect((await asked(method, '/v1/passes/pass_x', said, body)).ok).toBe(true);
+      expect(await written()).not.toMatch(/48151623|6006.?4912|four eight/);
+      expect((await all())[0]).toMatchObject({ who: 'assistant', kind: 'pass', detail: null });
+    }
+    // The same sentence can change something else as well.
+    await clear();
+    for (const [said, kept] of [
+      ['Note the PIN 4815 of the card on it', null],
+      ['It was paid with 6006 4912-3456 7890 for $50', 'It was paid with ••• for $50'],
+    ]) {
+      const res = await asked('PATCH', `/v1/transactions/${txn.id}`, said!, { name: said });
+      expect(res.status).toBe(200);
+      expect((await all())[0]!.detail).toEqual(kept === null ? null : { said: kept });
+    }
+  });
+
   it('is the connected app by its name, and letting it in is written down too', async () => {
     await updateSettings(db, { mcpWriteToolsEnabled: true });
     const account = await addAccount({ type: 'checking' });

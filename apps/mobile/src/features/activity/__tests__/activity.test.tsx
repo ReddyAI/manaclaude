@@ -340,6 +340,19 @@ describe('what the assistant sends along with a change', () => {
     expect(decodeURIComponent(sent[1]!['x-passbook-said']!)).toBe(`${'a'.repeat(299)}🎉`);
   });
 
+  it('is no sentence with a PIN in it, and no card number', async () => {
+    setBackendConfigForTests({ url: 'https://card.demo.test', token: 'demo-token' });
+    const sent = headersFrom(true);
+    await api('GET', '/v1/settings');
+    work('acting', 'Add my Target gift card, PIN 48151623');
+    await api('PATCH', '/v1/settings', {});
+    expect(sent[1]).toMatchObject({ 'x-passbook-by': 'assistant' });
+    expect(sent[1]).not.toHaveProperty('x-passbook-said');
+    work('acting', 'It was paid with 6006 4912 3456 7890');
+    await api('PATCH', '/v1/settings', {});
+    expect(decodeURIComponent(sent[2]!['x-passbook-said']!)).toBe('It was paid with •••');
+  });
+
   it('is nothing to an older one, which a browser would refuse', async () => {
     setBackendConfigForTests({ url: 'https://old.demo.test', token: 'demo-token' });
     const sent = headersFrom(false);
