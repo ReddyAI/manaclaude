@@ -133,6 +133,9 @@ describe('a change in words', () => {
     const text = (patch: Partial<Change>) => changeText(change(1, patch));
     expect(text({})).toBe('Changed Greenleaf Florist');
     expect(text({ what: 'added', kind: 'bill', title: 'Rent' })).toBe('Added the bill Rent');
+    expect(text({ kind: 'budget', title: 'Groceries 2026-12' })).toBe(
+      'Changed budget Groceries for December 2026',
+    );
     expect(text({ what: 'deleted', kind: 'rule', title: 'Gas' })).toBe('Deleted rule Gas');
     expect(text({ what: 'ran', kind: 'run', who: 'sync', title: 'Demo Bank' })).toBe(
       'Synced Demo Bank',
