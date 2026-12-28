@@ -461,7 +461,7 @@ Two lists that fill themselves, for you and for whoever helps you.
 - Settings, Your data, "Activity": every change of the last 180 days, with who made it: you, the app's assistant, Claude or another app you connected, a bank's sync, the night jobs or an import. The filters and the search narrow it down. A transaction's own page has the same under "History".
 - Settings, "Status and updates", Problems: when a page breaks, the app closes by itself or your backend has an error, it is listed there for 90 days. "Copy for Claude" copies one as text, to paste into a chat with Claude or an issue on GitHub. It holds the place in the code and your last steps (pages, buttons, requests), and never an amount, a name or anything you typed. It goes to your own backend and to nobody else.
 
-Cloudflare also keeps what the Worker logs for a few days, in its dashboard under Workers, manaclaude-api, Logs. It holds the names and places of errors only.
+Cloudflare also keeps what the Worker logs for seven days, in its dashboard under Workers, manaclaude-api, Logs. It holds the names and places of errors only.
 
 ## What can go wrong
 

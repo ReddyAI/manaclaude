@@ -37,7 +37,7 @@ const adb = (...args) => execFileSync('adb', args).toString();
 const go = (path) =>
   shell(`am start -W -a android.intent.action.VIEW -d 'passbook://${path}' ${APP}`);
 
-/** Between the phone and the Worker: while `broken`, one rule of your data has nothing inside. */
+/** Between the phone and the Worker: while `broken`, a rule comes with nothing inside. */
 let broken = false;
 const between = http.createServer(async (req, res) => {
   const parts = [];
@@ -49,8 +49,7 @@ const between = http.createServer(async (req, res) => {
     body: parts.length ? Buffer.concat(parts) : undefined,
   });
   let body = Buffer.from(await answer.arrayBuffer());
-  if (broken && req.url === '/v1/dataset')
-    body = Buffer.from(JSON.stringify({ ...JSON.parse(body), rules: [null] }));
+  if (broken && req.url === '/v1/rules') body = Buffer.from('{"rules":[null]}');
   const said = Object.fromEntries(answer.headers);
   for (const h of ['content-length', 'content-encoding', 'transfer-encoding']) delete said[h];
   res.writeHead(answer.status, said).end(body);
