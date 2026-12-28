@@ -141,18 +141,23 @@ export async function still(what, seconds = 10) {
 
 /**
  * Further down the page or the sheet, until it is well above the bottom. Android also names
- * what lies under the button at the foot of a sheet, and a press there would hit the button.
+ * what lies under the button at the foot of a sheet, or under the keyboard, and a press there
+ * would hit the button or write a letter.
  */
 export async function scrollTo(what) {
   const [, height] = size();
+  if (/mInputShown=true/.test(shell('dumpsys input_method'))) {
+    // Back, which only puts the keyboard away.
+    shell('input keyevent 4');
+    await wait(800);
+  }
   let before;
   for (let i = 0; i < 12; i += 1) {
     const node = page().find((n) => [n.id, n.name, n.text].includes(what));
     // One that stays where it is after a drag is as high as it gets.
     if (node && (node.y < height * 0.7 || node.y === before)) break;
     before = node?.y;
-    // From above the keyboard, where a finger would write something.
-    drag(0.5, 0.2, 300);
+    drag(0.67, 0.37, 300);
     await wait(500);
   }
   return still(what, 2);
