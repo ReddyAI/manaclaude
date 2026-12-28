@@ -8,7 +8,8 @@ import { expect, open, picture, test } from './fixtures';
 
 test('a change is in Activity and in the History of its transaction', async ({ page, api }) => {
   const { transactions } = await api.dataset();
-  const txn = transactions.find((t) => t.amount < 0 && !t.isSplitParent)!;
+  // Not one that another test looks for by its name; it gets its own back in the end.
+  const txn = transactions.find((t) => t.name === 'Farmers market')!;
   await api.send('PATCH', `/v1/transactions/${txn.id}`, { name: 'E2E Corner Florist' });
   await api.send('PATCH', `/v1/transactions/${txn.id}`, { notes: 'Tulips for the hall' });
 
@@ -39,4 +40,5 @@ test('a change is in Activity and in the History of its transaction', async ({ p
   await expect(history.getByText('Name: E2E Corner Florist', { exact: false })).toBeVisible();
   await history.scrollIntoViewIfNeeded();
   await picture(page, 'transaction-history', sheet);
+  await api.send('PATCH', `/v1/transactions/${txn.id}`, { name: txn.name, notes: null });
 });

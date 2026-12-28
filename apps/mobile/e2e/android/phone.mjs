@@ -139,9 +139,18 @@ export async function still(what, seconds = 10) {
   throw new Error(`"${what}" never stops moving.`);
 }
 
-/** Further down the page. */
+/**
+ * Further down the page or the sheet, until it is well above the bottom. Android also names
+ * what lies under the button at the foot of a sheet, and a press there would hit the button.
+ */
 export async function scrollTo(what) {
-  for (let i = 0; i < 12 && !there(what); i += 1) {
+  const [, height] = size();
+  let before;
+  for (let i = 0; i < 12; i += 1) {
+    const node = page().find((n) => [n.id, n.name, n.text].includes(what));
+    // One that stays where it is after a drag is as high as it gets.
+    if (node && (node.y < height * 0.7 || node.y === before)) break;
+    before = node?.y;
     drag(0.67, 0.37, 300);
     await wait(500);
   }

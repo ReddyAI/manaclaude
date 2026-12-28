@@ -1,5 +1,6 @@
 import {
   formatMoney,
+  formatMonth,
   formatShortDate,
   todayLocal,
   type Change,
@@ -143,7 +144,14 @@ export function changeText(change: Change): string {
   if (what !== 'added' && what !== 'changed' && what !== 'deleted') return NOUN[kind];
   // "Changed Greenleaf Florist" says enough: the icon says what it is.
   if (kind === 'transaction' && what === 'changed') return `Changed ${title ?? 'a transaction'}`;
-  return [VERB[what], what === 'added' ? 'the' : null, NOUN[kind], title].filter(Boolean).join(' ');
+  // A budget's title ends in its month, as "Groceries 2026-12".
+  const called =
+    kind === 'budget'
+      ? title?.replace(/ (\d{4}-\d{2})$/, (_, m: string) => ` for ${formatMonth(m)}`)
+      : title;
+  return [VERB[what], what === 'added' ? 'the' : null, NOUN[kind], called]
+    .filter(Boolean)
+    .join(' ');
 }
 
 const COUNTS: Record<string, [one: string, many: string]> = {

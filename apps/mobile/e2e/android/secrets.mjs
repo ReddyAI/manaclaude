@@ -118,7 +118,6 @@ async function giftCard() {
   shell(`input text ${CARD_PIN}`);
   await wait(800);
   if (pictures) picture(`${pictures}/card-pin-typed.png`);
-  // A press that missed the field may have closed the sheet, and nothing was typed.
   const typed = (await find('pass-pin', 5)).text;
   must(typed.length === CARD_PIN.length, `The field holds ${typed.length} characters of the PIN.`);
   must(!typed.includes(CARD_PIN), 'The field shows the PIN.');
