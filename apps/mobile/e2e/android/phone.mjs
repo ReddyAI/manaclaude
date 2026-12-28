@@ -127,13 +127,25 @@ export async function gone(what, seconds = 20) {
   }
 }
 
+/** Where something is once it has stopped moving: a sheet that slides in takes it along. */
+export async function still(what, seconds = 10) {
+  let before = await find(what, seconds);
+  for (let tries = 0; tries < 10; tries += 1) {
+    await wait(200);
+    const now = await find(what, seconds);
+    if (now.x === before.x && now.y === before.y) return now;
+    before = now;
+  }
+  throw new Error(`"${what}" never stops moving.`);
+}
+
 /** Further down the page. */
 export async function scrollTo(what) {
   for (let i = 0; i < 12 && !there(what); i += 1) {
     drag(0.67, 0.37, 300);
     await wait(500);
   }
-  return find(what, 2);
+  return still(what, 2);
 }
 
 /** A PIN on the keys of the lock. */
