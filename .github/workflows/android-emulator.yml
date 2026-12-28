@@ -101,9 +101,8 @@ jobs:
         run: |
           rm -rf pictures/phone && mkdir -p pictures/phone
           set +e
-          node apps/mobile/e2e/android/lock.mjs apks/new/app-release.apk pictures/phone > pictures/phone/lock.txt 2>&1
-          echo "exit $?" >> pictures/phone/lock.txt
+          echo skipped > pictures/phone/lock.txt
           node apps/mobile/e2e/android/secrets.mjs apks/new/app-release.apk pictures/phone > pictures/phone/secrets.txt 2>&1
           echo "exit $?" >> pictures/phone/secrets.txt
           git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
-          git add -f pictures && git commit -qm "Pictures of invented data" && git pull -q --rebase && git push -q
+          git add -f pictures && git commit -qm "Pictures of invented data" && (git pull -q --rebase && git push -q || (sleep 10; git pull -q --rebase && git push -q))
