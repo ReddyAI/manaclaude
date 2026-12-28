@@ -288,10 +288,10 @@ describe('the History of a transaction', () => {
 });
 
 describe('what the assistant sends along with a change', () => {
-  const work = (phase: 'acting' | 'yours') =>
+  const work = (phase: 'acting' | 'yours', goal = 'Rename it to Café') =>
     setAssistant({
       phase,
-      goal: 'Rename it to Café',
+      goal,
       line: '',
       choices: [],
       low: false,
@@ -329,6 +329,15 @@ describe('what the assistant sends along with a change', () => {
       undefined,
     ]);
     expect(decodeURIComponent(sent[1]!['x-passbook-said']!)).toBe('Rename it to Café');
+  });
+
+  it('is cut between two characters, never inside an emoji', async () => {
+    setBackendConfigForTests({ url: 'https://long.demo.test', token: 'demo-token' });
+    const sent = headersFrom(true);
+    await api('GET', '/v1/settings');
+    work('acting', `${'a'.repeat(299)}🎉🎉`);
+    await api('PATCH', '/v1/settings', {});
+    expect(decodeURIComponent(sent[1]!['x-passbook-said']!)).toBe(`${'a'.repeat(299)}🎉`);
   });
 
   it('is nothing to an older one, which a browser would refuse', async () => {

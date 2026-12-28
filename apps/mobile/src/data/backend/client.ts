@@ -137,7 +137,9 @@ function byAssistant(method: string, scope: string): Record<string, string> {
   if (method === 'GET' || !keepsRecord.has(scope)) return {};
   const said = assistantAtWork();
   if (said === null) return {};
-  return { [BY_HEADER]: 'assistant', [SAID_HEADER]: encodeURIComponent(said.slice(0, 300)) };
+  // By whole characters: half an emoji can't be encoded.
+  const start = Array.from(said).slice(0, 300).join('');
+  return { [BY_HEADER]: 'assistant', [SAID_HEADER]: encodeURIComponent(start) };
 }
 
 /** A step for a crash report, but for the requests that carry one. */
