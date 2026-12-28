@@ -18,8 +18,8 @@ import { newTotpKey, stepOfCode, totpUri } from './totp';
  * (mcp/authorize.ts).
  *
  * The way out when the phone and the codes are both lost is the GitHub workflow
- * "Turn off two-step sign-in" (backend/recovery/two-step.ts), which empties the
- * same tables.
+ * "Turn off two-step sign-in" (turnOffTwoStep in backend/recovery/operations.ts),
+ * which empties the same tables.
  */
 
 /** Rows of connection_credentials: the key in use, and the one being set up. */
@@ -284,13 +284,13 @@ export async function checkCode(env: Env, typed: string, now: Date): Promise<voi
       `Too many wrong codes. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
     );
   }
-  if (digits) await useAuthenticatorCode(env, code, now);
-  else await useBackupCode(db, code, at);
+  if (digits) await takeAuthenticatorCode(env, code, now);
+  else await takeBackupCode(db, code, at);
 }
 
 const RIGHT = 'tries = 0, locked_until = NULL';
 
-async function useAuthenticatorCode(env: Env, code: string, now: Date): Promise<void> {
+async function takeAuthenticatorCode(env: Env, code: string, now: Date): Promise<void> {
   const { key } = await loadCredentials(env, KEY).catch((): { key?: string } => ({}));
   if (!key)
     throw new ApiError(
@@ -313,7 +313,7 @@ async function useAuthenticatorCode(env: Env, code: string, now: Date): Promise<
     );
 }
 
-async function useBackupCode(db: D1Database, code: string, at: string): Promise<void> {
+async function takeBackupCode(db: D1Database, code: string, at: string): Promise<void> {
   const used = await db
     .prepare(
       'UPDATE two_step_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL RETURNING code_hash',

@@ -72,7 +72,7 @@ export function PinField({
         label="PIN (optional)"
         note={
           {
-            browser: "Open this on your phone to add the card's PIN. A browser has no lock.",
+            browser: `Open this on your phone to ${saved ? 'change' : 'add'} the card's PIN. A browser has no lock.`,
             backend: "To keep the card's PIN here, your backend needs an update first.",
             lock: "To keep the card's PIN here, turn on the lock first. Without it, whoever picks up the phone could read it.",
           }[block]
