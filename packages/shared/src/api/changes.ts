@@ -125,7 +125,7 @@ export interface Change {
   detail: ChangeDetail | null;
 }
 
-/** GET /v1/changes?before=&who=&kind=&item=&q=, newest first. */
+/** GET /v1/changes?before=&who=&kind=&item=&q=, newest first. `kind` can be several with commas. */
 export interface ChangesResponse {
   changes: Change[];
   /** Send it as `before` for older ones; null when there are none. */

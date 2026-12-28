@@ -610,6 +610,7 @@ describe('the list', () => {
     const get = async (query: string) =>
       (await api<ChangesResponse>('GET', `/v1/changes?${query}`)).body.changes.map((c) => c.item);
     expect(await get('who=sync&kind=bill')).toEqual(['txn_6', 'txn_0']);
+    expect(await get('who=you&kind=bill,transaction')).toHaveLength(6);
     expect(await get('item=txn_4')).toEqual(['txn_4']);
     expect(await get('q=SHOP%2011')).toEqual(['txn_11']);
     // The sentence too, and a % is only a %.
@@ -618,6 +619,7 @@ describe('the list', () => {
     const long = 'a longer search than the fifty bytes that D1 takes for a pattern';
     expect(await get(`q=${encodeURIComponent(long)}`)).toEqual([]);
     expect((await api('GET', '/v1/changes?who=nobody')).status).toBe(400);
+    expect((await api('GET', '/v1/changes?kind=bill,secret')).status).toBe(400);
     expect((await api('GET', '/v1/changes', undefined, null)).status).toBe(401);
   });
 

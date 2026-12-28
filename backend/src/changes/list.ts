@@ -52,7 +52,8 @@ function toChange(row: Row): Change {
 export interface ChangesQuery {
   before?: number;
   who?: string;
-  kind?: string;
+  /** One kind or more. */
+  kinds?: readonly string[];
   item?: Id;
   q?: string;
   limit?: number;
@@ -60,7 +61,7 @@ export interface ChangesQuery {
 
 export async function listChanges(
   db: D1Database,
-  { before, who, kind, item, q, limit = PAGE }: ChangesQuery,
+  { before, who, kinds, item, q, limit = PAGE }: ChangesQuery,
 ): Promise<ChangesResponse> {
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -70,7 +71,7 @@ export async function listChanges(
   };
   if (before !== undefined) add('id < ?', before);
   if (who) add('who = ?', who);
-  if (kind) add('kind = ?', kind);
+  if (kinds?.length) add('kind IN (SELECT value FROM json_each(?))', JSON.stringify(kinds));
   if (item) add('item = ?', item);
   if (q?.trim())
     // Not LIKE: D1 takes no pattern over 50 bytes.

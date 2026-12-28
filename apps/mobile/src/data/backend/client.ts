@@ -1,4 +1,4 @@
-import type { AiTrouble } from '@manaclaude/shared';
+import { BY_HEADER, RECORD_HEADER, SAID_HEADER, type AiTrouble } from '@manaclaude/shared';
 import { countKept } from '../kept';
 import {
   bearer,
@@ -116,6 +116,23 @@ function message(status: number, code: string, fallback: string): string {
 const KEEPS_NOTHING =
   /^\/v1\/(assistant\/step|ai\/(ask|try|plan\/start)|fx\/refresh|two-step\/setup|link\/(plaid\/link-token|sophtron\/institutions)|settings$)|\/preview$/;
 
+/** The sentence the app's assistant is carrying out right now, or null when it isn't pressing anything. */
+let assistantAtWork: () => string | null = () => null;
+export function tellAssistantAtWork(read: () => string | null): void {
+  assistantAtWork = read;
+}
+
+/** The backends (by scope) that keep a record of changes. A browser may send no unknown header to an older one. */
+const keepsRecord = new Set<string>();
+
+/** For the record of changes: that the assistant makes this one, and what it was told. */
+function byAssistant(method: string, scope: string): Record<string, string> {
+  if (method === 'GET' || !keepsRecord.has(scope)) return {};
+  const said = assistantAtWork();
+  if (said === null) return {};
+  return { [BY_HEADER]: 'assistant', [SAID_HEADER]: encodeURIComponent(said.slice(0, 300)) };
+}
+
 interface ApiOptions {
   timeoutMs?: number;
   url?: string;
@@ -144,7 +161,10 @@ async function call<T>(method: string, path: string, body: unknown, opts: ApiOpt
   // Settings) is not tied to the saved backend.
   const scoped = opts.url === undefined && opts.token === undefined;
   const stale = () => scoped && getBackendConfig().scope !== cfg.scope;
-  const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${token}`,
+    ...(scoped ? byAssistant(method, cfg.scope) : {}),
+  };
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) {
@@ -188,6 +208,7 @@ async function call<T>(method: string, path: string, body: unknown, opts: ApiOpt
     if (controller) pending.delete(controller);
   }
   if (stale()) throw supersededError();
+  if (scoped && res.headers?.get?.(RECORD_HEADER)) keepsRecord.add(cfg.scope);
   let parsed: unknown = null;
   try {
     parsed = text ? JSON.parse(text) : null;
