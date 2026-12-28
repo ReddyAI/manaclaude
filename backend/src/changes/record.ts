@@ -12,6 +12,9 @@ import { CONTEXT, NOW } from './recorded';
  * Who changes the books, for the record of changes. Triggers in the database write
  * the record (changes/recorded.ts). A trigger can't know who asked, so recordDb()
  * puts one statement in front of every write, in the same batch, that notes it.
+ *
+ * What the triggers write counts in D1's meta.changes too. To know how many rows a write
+ * itself changed, let it return them (RETURNING id).
  */
 
 /** Which changes get no row of their own. */

@@ -54,18 +54,28 @@ async function fetchDay(quote: string, date: string, fetcher: FetchFn, signal: A
   return parseFrankfurter(json, [quote])[0]!;
 }
 
-/** One indexed minimum per source, one currency per invocation, cyclically. */
+/** Everything that has an amount in a currency of its own. All but the entries are small. */
+const WITH_AMOUNTS = [
+  'transactions',
+  'accounts',
+  'holdings',
+  'passes',
+  'goals',
+  'budgets',
+  'recurring_items',
+];
+
+/** The next currency in use, by the alphabet: a run takes one, the next run the one after it. */
 export async function nextQuote(db: D1Database, after: string): Promise<string | null> {
+  // A minimum of each, the entries' from their index. Not a UNION: D1 takes no more than five.
+  const next = WITH_AMOUNTS.map((t) => `(SELECT min(currency) FROM ${t} WHERE currency > ?1)`);
   return db
     .prepare(
-      `SELECT min(quote) FROM (
-        SELECT min(currency) AS quote FROM accounts WHERE currency > ?
-        UNION ALL SELECT min(currency) FROM transactions WHERE currency > ?
-        UNION ALL SELECT min(value) FROM json_each(?) WHERE value > ?
-      )`,
+      `SELECT min(value) FROM json_each(json_array(${next.join(', ')},
+         (SELECT min(value) FROM json_each(?2) WHERE value > ?1)))`,
     )
-    .bind(after, after, JSON.stringify(DEFAULT_FX_QUOTES), after)
-    .first<string>('min(quote)');
+    .bind(after, JSON.stringify(DEFAULT_FX_QUOTES))
+    .first<string>('min(value)');
 }
 
 /**

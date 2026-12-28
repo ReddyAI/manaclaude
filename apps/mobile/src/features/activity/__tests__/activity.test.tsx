@@ -85,6 +85,7 @@ describe('a change in words', () => {
       fields: {
         categoryId: ['cat_that_is_gone', groceries.id],
         amount: [-1250, -1500],
+        currency: ['USD', 'USD'],
         excluded: [false, true],
         notes: [null, 'For Rosa'],
         tagIds: [[], ['tag_tax']],
@@ -102,6 +103,32 @@ describe('a change in words', () => {
       'Left out of reports: Yes, before No',
       'Receipt: None, before Linked',
     ]);
+  });
+
+  it('says an amount in its currency, of whatever it is', () => {
+    // As the record holds it: a changed amount with the currency beside it.
+    const currency = ['INR', 'INR'] as [string, string];
+    for (const [kind, field, line] of [
+      ['budget', 'amount', 'Amount: ₹500.00, before ₹400.00'],
+      ['goal', 'targetAmount', 'Target: ₹500.00, before ₹400.00'],
+      ['bill', 'expectedAmount', 'Amount: ₹500.00, before ₹400.00'],
+      ['pass', 'startingBalance', 'Starting balance: ₹500.00, before ₹400.00'],
+      ['money_back', 'amount', 'Amount: ₹500.00, before ₹400.00'],
+      ['account', 'balance', 'Balance: ₹500.00, before ₹400.00'],
+    ] as const)
+      expect([
+        kind,
+        said(change(1, { kind, item: 'x', fields: { [field]: [40_000, 50_000], currency } })),
+      ]).toEqual([kind, [line]]);
+  });
+
+  it('says interest as a rate, and the first day of the week by its name', () => {
+    expect(
+      said(change(1, { kind: 'account', fields: { interestRate: ['19.99', '24.99'] } })),
+    ).toEqual(['Interest: 24.99%, before 19.99%']);
+    const starts = (fields: Change['fields']) => said(change(1, { kind: 'settings', fields }));
+    expect(starts({ weekStartsOn: [0, 1] })).toEqual(['Week starts on: Monday, before Sunday']);
+    expect(starts({ weekStartsOn: [null, 0] })).toEqual(['Week starts on: Sunday, before none']);
   });
 
   it("never shows a card's code or PIN, only that it changed", () => {
@@ -338,6 +365,19 @@ describe('what the assistant sends along with a change', () => {
     work('acting', `${'a'.repeat(299)}🎉🎉`);
     await api('PATCH', '/v1/settings', {});
     expect(decodeURIComponent(sent[1]!['x-passbook-said']!)).toBe(`${'a'.repeat(299)}🎉`);
+  });
+
+  it('is no sentence with a PIN in it, and no card number', async () => {
+    setBackendConfigForTests({ url: 'https://card.demo.test', token: 'demo-token' });
+    const sent = headersFrom(true);
+    await api('GET', '/v1/settings');
+    work('acting', 'Add my Target gift card, PIN 48151623');
+    await api('PATCH', '/v1/settings', {});
+    expect(sent[1]).toMatchObject({ 'x-passbook-by': 'assistant' });
+    expect(sent[1]).not.toHaveProperty('x-passbook-said');
+    work('acting', 'It was paid with 6006 4912 3456 7890');
+    await api('PATCH', '/v1/settings', {});
+    expect(decodeURIComponent(sent[2]!['x-passbook-said']!)).toBe('It was paid with •••');
   });
 
   it('is nothing to an older one, which a browser would refuse', async () => {

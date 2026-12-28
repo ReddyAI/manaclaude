@@ -42,3 +42,31 @@ test('a change is in Activity and in the History of its transaction', async ({ p
   await picture(page, 'transaction-history', sheet);
   await api.send('PATCH', `/v1/transactions/${txn.id}`, { name: txn.name, notes: null });
 });
+
+test('an amount that changed is said in its currency, and found the way it is shown', async ({
+  page,
+  api,
+}) => {
+  // Years ahead, where no other test looks.
+  const month = '2031-01';
+  const budget = (amount: number) =>
+    api.send('PUT', '/v1/budgets', {
+      ...{ categoryId: 'cat_groceries', month, amount, currency: 'USD' },
+      ...{ rollover: false, flexType: null },
+    });
+  await budget(40_000);
+  await budget(51_250);
+
+  await open(page, '/activity', 'screen-activity');
+  const list = page.getByTestId('screen-activity');
+  const line = list.getByText('Amount: $512.50, before $400.00');
+  // The row of when it was added holds only the first amount.
+  const added = list.getByText('Amount: $400.00', { exact: true });
+  await expect(line).toBeVisible();
+  await expect(added).toBeVisible();
+  await page.getByTestId('activity-search').fill('$512.50');
+  await expect(added).toHaveCount(0);
+  await expect(line).toBeVisible();
+  await picture(page, 'activity-amount');
+  await api.send('DELETE', `/v1/budgets/${month}/cat_groceries`);
+});

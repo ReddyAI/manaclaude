@@ -58,7 +58,8 @@ jobs:
     needs: bootstrap
     if: always() && github.ref == 'refs/heads/main' && !inputs.install_maintenance && needs.bootstrap.result == 'skipped'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # It may wait 22 minutes for the last saves before it pauses, and 30 after that.
+    timeout-minutes: 75
     outputs:
       ready: ${{ steps.gate.outputs.ready }}
       worker_url: ${{ steps.prepare.outputs.worker_url }}

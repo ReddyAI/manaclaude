@@ -40,3 +40,14 @@ test('nonsense says that there is nothing, and a cross brings the list back', as
   if (isPhone(page)) await expect(page.getByTestId('look-warm').last()).toBeVisible();
   await picture(page, 'settings-top');
 });
+
+test('Activity is found, and Status by what it shows', async ({ page }) => {
+  await open(page, '/settings', 'screen-settings');
+  const field = page.getByTestId('settings-search').last();
+  await field.fill('activity');
+  await expect(page.getByTestId('settings-found-activity')).toBeVisible();
+  await picture(page, 'settings-search-activity');
+  await field.fill('problems');
+  await page.getByTestId('settings-found-status').click();
+  await expect(page.getByTestId('screen-status')).toBeVisible();
+});

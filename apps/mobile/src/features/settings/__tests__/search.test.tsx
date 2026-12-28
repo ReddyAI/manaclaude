@@ -13,7 +13,7 @@ import { aiStatusStore } from '../../ask/aiStatus';
 import { placeNamed } from '../../assistant/places';
 import { loadLock, resetLockForTests } from '../../lock/lock';
 import { aiModelStores } from '../ai/aiApi';
-import { distance, searchSettings } from '../find/search';
+import { distance, FINDABLE, searchSettings } from '../find/search';
 import { SETTING_IDS, settingOf } from '../find/settingsIndex';
 import { SettingsScreen } from '../SettingsScreen';
 
@@ -85,6 +85,24 @@ describe('what the search finds', () => {
     expect(names('retirement assumptions')).toEqual(['Planning']);
     expect(names('budgets')[0]).toBe('Budgets');
     expect(placeNamed('budgets')?.path).toBe('/budgets');
+  });
+
+  it('finds the record of changes, and all that Status shows', () => {
+    for (const typed of ['activity', 'record', 'who changed', 'changes', 'change history'])
+      expect({ typed, found: names(typed) }).toEqual({
+        typed,
+        found: expect.arrayContaining(['Activity']),
+      });
+    expect(names('activity')[0]).toBe('Activity');
+    for (const typed of ['problems', 'crash', 'crash reports', 'error'])
+      expect({ typed, found: names(typed)[0] }).toEqual({ typed, found: 'Status and updates' });
+    for (const typed of ['version', 'night jobs'])
+      expect(names(typed)).toContain('Status and updates');
+    // A backup is made there by itself. The others are ways to keep a copy, and codes.
+    expect(names('backup').slice(0, 4)).toEqual(
+      expect.arrayContaining(['Backup codes', 'Export your data', 'Status and updates']),
+    );
+    expect(placeNamed('crash reports')?.path).toBe('/status');
   });
 
   it('puts the best fit first', () => {
@@ -274,6 +292,16 @@ describe('every setting is in the index', () => {
       expect(strays()).toEqual([]);
       await unmount();
     }
+  });
+
+  it('and so is every other screen the list leads to', async () => {
+    await render(<SettingsScreen />);
+    await act(() => settle(30));
+    jest.mocked(goTo).mockClear();
+    for (const row of screen.getAllByTestId(/^settings-[a-z-]+$/)) await fireEvent.press(row);
+    const paths = jest.mocked(goTo).mock.calls.map(([path]) => path as string);
+    expect(paths).toEqual(expect.arrayContaining(['/activity', '/status', '/categories']));
+    expect(paths.filter((path) => !FINDABLE.some((f) => f.path === path))).toEqual([]);
   });
 
   it('and everything in the index is on a page', () => {

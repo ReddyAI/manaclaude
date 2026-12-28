@@ -517,7 +517,7 @@ describe('resumable nightly work', () => {
     await setPhase('index');
     await complete();
     expect(await db.prepare('SELECT count(*) AS n FROM recurring_items').first('n')).toBe(0);
-  });
+  }, 30_000);
 
   it('replays recap accumulation without double-counting after a lost response', async () => {
     const account = await addAccount({ type: 'checking' });

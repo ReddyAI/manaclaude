@@ -11,7 +11,7 @@ CREATE TABLE change_log (
   kind TEXT NOT NULL,
   item TEXT,
   title TEXT,
-  -- {"field": [before, after]}
+  -- {"field": [before, after]}, with the currency beside an amount
   fields TEXT NOT NULL,
   -- What you told the assistant; the AI's model, how sure it was and why; a run's counts.
   detail TEXT
@@ -96,7 +96,7 @@ BEGIN
         JOIN json_each(json_object('tagIds', new."tag_ids", 'excluded', new."excluded", 'transferLinkId', new."transfer_link_id", 'receiptId', new."receipt_id", 'recurringId', new."recurring_id", 'splitParentId', new."split_parent_id", 'isSplitParent', new."is_split_parent", 'reviewed', new."reviewed", 'reviewedAt', new."reviewed_at", 'userEditedFields', new."user_edited_fields", 'source', new."source", 'connectionId', new."connection_id", 'externalId', new."external_id", 'pendingExternalId', new."pending_external_id", 'importId', new."import_id")) a ON a.key = b.key
       UNION ALL SELECT b.key AS key, b.value AS was, a.value AS now
         FROM json_each(json_object('importFingerprint', old."import_fingerprint", 'kindBeforeConfirmation', old."kind_before_confirmation")) b
-        JOIN json_each(json_object('importFingerprint', new."import_fingerprint", 'kindBeforeConfirmation', new."kind_before_confirmation")) a ON a.key = b.key) WHERE was IS NOT now),
+        JOIN json_each(json_object('importFingerprint', new."import_fingerprint", 'kindBeforeConfirmation', new."kind_before_confirmation")) a ON a.key = b.key) WHERE was IS NOT now OR (key = 'currency' AND (old."amount" IS NOT new."amount" OR old."original_amount" IS NOT new."original_amount"))),
     nullif(json_patch(coalesce(c.detail, '{}'),
       coalesce((SELECT value FROM json_each(c.about) WHERE key = new.id), '{}')), '{}')
   FROM (SELECT 1) LEFT JOIN change_context c ON c.id = 1
@@ -164,7 +164,7 @@ BEGIN
         JOIN json_each(json_object('name', new."name", 'institutionName', new."institution_name", 'type', new."type", 'subtype', new."subtype", 'currency', new."currency", 'balance', new."balance", 'balanceAsOf', new."balance_as_of", 'availableBalance', new."available_balance", 'creditLimit', new."credit_limit", 'mask', new."mask", 'connectionId', new."connection_id", 'externalId', new."external_id", 'includeInNetWorth', new."include_in_net_worth", 'hidden', new."hidden", 'isDefaultCash', new."is_default_cash")) a ON a.key = b.key
       UNION ALL SELECT b.key AS key, b.value AS was, a.value AS now
         FROM json_each(json_object('interestRate', old."interest_rate", 'nextPaymentDue', old."next_payment_due", 'minimumPayment', old."minimum_payment", 'statementBalance', old."statement_balance", 'statementDate', old."statement_date", 'openedOn', old."opened_on", 'bankSyncFrom', old."bank_sync_from")) b
-        JOIN json_each(json_object('interestRate', new."interest_rate", 'nextPaymentDue', new."next_payment_due", 'minimumPayment', new."minimum_payment", 'statementBalance', new."statement_balance", 'statementDate', new."statement_date", 'openedOn', new."opened_on", 'bankSyncFrom', new."bank_sync_from")) a ON a.key = b.key) WHERE was IS NOT now),
+        JOIN json_each(json_object('interestRate', new."interest_rate", 'nextPaymentDue', new."next_payment_due", 'minimumPayment', new."minimum_payment", 'statementBalance', new."statement_balance", 'statementDate', new."statement_date", 'openedOn', new."opened_on", 'bankSyncFrom', new."bank_sync_from")) a ON a.key = b.key) WHERE was IS NOT now OR (key = 'currency' AND (old."balance" IS NOT new."balance" OR old."available_balance" IS NOT new."available_balance" OR old."credit_limit" IS NOT new."credit_limit" OR old."minimum_payment" IS NOT new."minimum_payment" OR old."statement_balance" IS NOT new."statement_balance"))),
     nullif(json_patch(coalesce(c.detail, '{}'),
       coalesce((SELECT value FROM json_each(c.about) WHERE key = new.id), '{}')), '{}')
   FROM (SELECT 1) LEFT JOIN change_context c ON c.id = 1
@@ -267,7 +267,7 @@ BEGIN
   SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), c.request, coalesce(c.who, 'outside'), c.by_name, 'changed', 'money_back', new.id, (SELECT name FROM transactions WHERE id = coalesce(new.purchase_id, new.credit_id)),
     (SELECT json_group_object(key, json_array(was, now)) FROM (SELECT b.key AS key, b.value AS was, a.value AS now
         FROM json_each(json_object('purchaseId', old."purchase_id", 'creditId', old."credit_id", 'kind', old."kind", 'status', old."status", 'amount', old."amount", 'currency', old."currency", 'matchScore', old."match_score", 'matchedBy', old."matched_by", 'expectedAmount', old."expected_amount")) b
-        JOIN json_each(json_object('purchaseId', new."purchase_id", 'creditId', new."credit_id", 'kind', new."kind", 'status', new."status", 'amount', new."amount", 'currency', new."currency", 'matchScore', new."match_score", 'matchedBy', new."matched_by", 'expectedAmount', new."expected_amount")) a ON a.key = b.key) WHERE was IS NOT now),
+        JOIN json_each(json_object('purchaseId', new."purchase_id", 'creditId', new."credit_id", 'kind', new."kind", 'status', new."status", 'amount', new."amount", 'currency', new."currency", 'matchScore', new."match_score", 'matchedBy', new."matched_by", 'expectedAmount', new."expected_amount")) a ON a.key = b.key) WHERE was IS NOT now OR (key = 'currency' AND (old."amount" IS NOT new."amount" OR old."expected_amount" IS NOT new."expected_amount"))),
     nullif(json_patch(coalesce(c.detail, '{}'),
       coalesce((SELECT value FROM json_each(c.about) WHERE key = new.id), '{}')), '{}')
   FROM (SELECT 1) LEFT JOIN change_context c ON c.id = 1
@@ -526,7 +526,7 @@ BEGIN
   SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), c.request, coalesce(c.who, 'outside'), c.by_name, 'changed', 'budget', new.id, coalesce((SELECT name FROM categories WHERE id = new.category_id), '') || ' ' || new.month,
     (SELECT json_group_object(key, json_array(was, now)) FROM (SELECT b.key AS key, b.value AS was, a.value AS now
         FROM json_each(json_object('categoryId', old."category_id", 'month', old."month", 'amount', old."amount", 'currency', old."currency", 'rollover', old."rollover", 'flexType', old."flex_type")) b
-        JOIN json_each(json_object('categoryId', new."category_id", 'month', new."month", 'amount', new."amount", 'currency', new."currency", 'rollover', new."rollover", 'flexType', new."flex_type")) a ON a.key = b.key) WHERE was IS NOT now),
+        JOIN json_each(json_object('categoryId', new."category_id", 'month', new."month", 'amount', new."amount", 'currency', new."currency", 'rollover', new."rollover", 'flexType', new."flex_type")) a ON a.key = b.key) WHERE was IS NOT now OR (key = 'currency' AND (old."amount" IS NOT new."amount"))),
     nullif(json_patch(coalesce(c.detail, '{}'),
       coalesce((SELECT value FROM json_each(c.about) WHERE key = new.id), '{}')), '{}')
   FROM (SELECT 1) LEFT JOIN change_context c ON c.id = 1
@@ -575,7 +575,7 @@ BEGIN
   SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), c.request, coalesce(c.who, 'outside'), c.by_name, 'changed', 'goal', new.id, new.name,
     (SELECT json_group_object(key, json_array(was, now)) FROM (SELECT b.key AS key, b.value AS was, a.value AS now
         FROM json_each(json_object('name', old."name", 'kind', old."kind", 'targetAmount', old."target_amount", 'currency', old."currency", 'targetDate', old."target_date", 'accountIds', old."account_ids", 'manualProgress', old."manual_progress", 'color', old."color")) b
-        JOIN json_each(json_object('name', new."name", 'kind', new."kind", 'targetAmount', new."target_amount", 'currency', new."currency", 'targetDate', new."target_date", 'accountIds', new."account_ids", 'manualProgress', new."manual_progress", 'color', new."color")) a ON a.key = b.key) WHERE was IS NOT now),
+        JOIN json_each(json_object('name', new."name", 'kind', new."kind", 'targetAmount', new."target_amount", 'currency', new."currency", 'targetDate', new."target_date", 'accountIds', new."account_ids", 'manualProgress', new."manual_progress", 'color', new."color")) a ON a.key = b.key) WHERE was IS NOT now OR (key = 'currency' AND (old."target_amount" IS NOT new."target_amount" OR old."manual_progress" IS NOT new."manual_progress"))),
     nullif(json_patch(coalesce(c.detail, '{}'),
       coalesce((SELECT value FROM json_each(c.about) WHERE key = new.id), '{}')), '{}')
   FROM (SELECT 1) LEFT JOIN change_context c ON c.id = 1
@@ -638,7 +638,7 @@ BEGIN
         JOIN json_each(json_object('name', new."name", 'merchantId', new."merchant_id", 'categoryId', new."category_id", 'accountId', new."account_id", 'kind', new."kind", 'frequency', new."frequency", 'expectedAmount', new."expected_amount", 'currency', new."currency", 'isVariable', new."is_variable", 'lastDate', new."last_date", 'nextDueDate', new."next_due_date", 'status', new."status", 'decision', new."decision", 'priceHistory', new."price_history", 'detectedBy', new."detected_by")) a ON a.key = b.key
       UNION ALL SELECT b.key AS key, b.value AS was, a.value AS now
         FROM json_each(json_object('aiConfidence', old."ai_confidence", 'edits', old."edits", 'matches', old."matches")) b
-        JOIN json_each(json_object('aiConfidence', new."ai_confidence", 'edits', new."edits", 'matches', new."matches")) a ON a.key = b.key) WHERE was IS NOT now),
+        JOIN json_each(json_object('aiConfidence', new."ai_confidence", 'edits', new."edits", 'matches', new."matches")) a ON a.key = b.key) WHERE was IS NOT now OR (key = 'currency' AND (old."expected_amount" IS NOT new."expected_amount"))),
     nullif(json_patch(coalesce(c.detail, '{}'),
       coalesce((SELECT value FROM json_each(c.about) WHERE key = new.id), '{}')), '{}')
   FROM (SELECT 1) LEFT JOIN change_context c ON c.id = 1
@@ -693,7 +693,7 @@ BEGIN
   SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), c.request, coalesce(c.who, 'outside'), c.by_name, 'changed', 'pass', new.id, new.name,
     (SELECT json_group_object(key, json_array(was, now)) FROM (SELECT b.key AS key, b.value AS was, a.value AS now
         FROM json_each(json_object('kind', old."kind", 'name', old."name", 'merchant', old."merchant", 'currency', old."currency", 'startingBalance', old."starting_balance", 'entries', old."entries", 'code', iif(old."code" IS NULL, NULL, 'set'), 'codeFormat', old."code_format", 'codeKind', old."code_kind", 'sealedPin', iif(old."sealed_pin" IS NULL, NULL, 'set'), 'expiresOn', old."expires_on", 'notes', iif(old."notes" IS NULL, NULL, 'set'), 'archived', old."archived")) b
-        JOIN json_each(json_object('kind', new."kind", 'name', new."name", 'merchant', new."merchant", 'currency', new."currency", 'startingBalance', new."starting_balance", 'entries', new."entries", 'code', iif(new."code" IS NULL, NULL, iif(old."code" IS NULL OR old."code" IS new."code", 'set', 'another')), 'codeFormat', new."code_format", 'codeKind', new."code_kind", 'sealedPin', iif(new."sealed_pin" IS NULL, NULL, iif(old."sealed_pin" IS NULL OR old."sealed_pin" IS new."sealed_pin", 'set', 'another')), 'expiresOn', new."expires_on", 'notes', iif(new."notes" IS NULL, NULL, iif(old."notes" IS NULL OR old."notes" IS new."notes", 'set', 'another')), 'archived', new."archived")) a ON a.key = b.key) WHERE was IS NOT now),
+        JOIN json_each(json_object('kind', new."kind", 'name', new."name", 'merchant', new."merchant", 'currency', new."currency", 'startingBalance', new."starting_balance", 'entries', new."entries", 'code', iif(new."code" IS NULL, NULL, iif(old."code" IS NULL OR old."code" IS new."code", 'set', 'another')), 'codeFormat', new."code_format", 'codeKind', new."code_kind", 'sealedPin', iif(new."sealed_pin" IS NULL, NULL, iif(old."sealed_pin" IS NULL OR old."sealed_pin" IS new."sealed_pin", 'set', 'another')), 'expiresOn', new."expires_on", 'notes', iif(new."notes" IS NULL, NULL, iif(old."notes" IS NULL OR old."notes" IS new."notes", 'set', 'another')), 'archived', new."archived")) a ON a.key = b.key) WHERE was IS NOT now OR (key = 'currency' AND (old."starting_balance" IS NOT new."starting_balance"))),
     nullif(json_patch(coalesce(c.detail, '{}'),
       coalesce((SELECT value FROM json_each(c.about) WHERE key = new.id), '{}')), '{}')
   FROM (SELECT 1) LEFT JOIN change_context c ON c.id = 1

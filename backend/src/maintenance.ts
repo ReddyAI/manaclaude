@@ -24,7 +24,21 @@ interface Control {
 /** Longest a backup may hold saving, in minutes. */
 const LONGEST_BACKUP = 60;
 
-/** A durable admission ledger. Entries NEVER expire: a crash must block, not fake, drain. */
+/** How often a writer says that it still runs. Few run long enough to say it once. */
+const ALIVE_EVERY = 5 * 60_000;
+/**
+ * A writer not heard of for this long is dead: Cloudflare ends a scheduled run after 15
+ * minutes and retires a Worker's old version within 20. A release waits 30 for the last
+ * writers, so a dead one no longer stops it.
+ */
+const DEAD_AFTER = 21 * 60_000;
+
+/**
+ * A durable admission ledger: who is writing, and when each was last heard of. An entry
+ * goes when its writer is done. One that still runs is never dropped, however long it
+ * takes, because it says so every few minutes; a crash blocks a drain until it is certain
+ * that nothing is left of the writer, and then no longer.
+ */
 export class MaintenanceCoordinator {
   constructor(
     private state: DurableObjectState,
@@ -48,11 +62,13 @@ export class MaintenanceCoordinator {
         on: !testing,
         generation: 0,
         allowedRelease: this.env.RELEASE_COMMIT ?? '',
-        // Initial installation also quarantines pre-instrumentation invocations:
-        // Cover the platform's 20-minute runtime retirement grace as well as
-        // 15-minute scheduled invocations. Never expire actual ledger entries.
-        readyAt: Date.now() + (testing ? 0 : 21 * 60_000),
+        // Initial installation also quarantines pre-instrumentation invocations.
+        readyAt: Date.now() + (testing ? 0 : DEAD_AFTER),
       };
+      for (const [entry, heard] of await storage.list<number | true>({ prefix: 'writer:' }))
+        // `true` was written by a Worker released before December 28, 2026, which gave no time.
+        if (heard === true) await storage.put(entry, Date.now());
+        else if (Date.now() - heard > DEAD_AFTER) await storage.delete(entry);
       // Whatever became of the run that made a backup, saving comes back.
       if (control.on && control.until !== undefined && Date.now() >= control.until) {
         control.on = false;
@@ -83,7 +99,11 @@ export class MaintenanceCoordinator {
       } else if (input.action === 'admit') {
         if (control.on || input.release !== control.allowedRelease) return maintenanceResponse();
         if (!input.token) return new Response(null, { status: 400 });
-        await storage.put('writer:' + input.token, true);
+        await storage.put('writer:' + input.token, Date.now());
+      } else if (input.action === 'alive') {
+        // One that is done meanwhile stays gone.
+        if (input.token && (await storage.get('writer:' + input.token)) !== undefined)
+          await storage.put('writer:' + input.token, Date.now());
       } else if (input.action === 'finish') {
         if (!input.token) return new Response(null, { status: 400 });
         await storage.delete('writer:' + input.token);
@@ -175,6 +195,10 @@ export async function tracked<T>(
   const token = crypto.randomUUID();
   const admitted = await coordinator(env, 'admit', { token });
   if (!admitted.ok) return maintenanceResponse();
+  const alive = setInterval(
+    () => void coordinator(env, 'alive', { token }).catch(() => undefined),
+    ALIVE_EVERY,
+  );
   const pending: Promise<unknown>[] = [];
   const wrapped = Object.create(ctx) as ExecutionContext;
   wrapped.waitUntil = (promise) => {
@@ -187,6 +211,7 @@ export async function tracked<T>(
     ctx.waitUntil(
       (async () => {
         for (let i = 0; i < pending.length; i++) await pending[i]!.catch(() => undefined);
+        clearInterval(alive);
         await coordinator(env, 'finish', { token });
       })(),
     );
@@ -194,6 +219,7 @@ export async function tracked<T>(
   }
   const finish = async () => {
     for (let i = 0; i < pending.length; i++) await pending[i]!.catch(() => undefined);
+    clearInterval(alive);
     const response = await coordinator(env, 'finish', { token });
     if (!response.ok) throw new Error('Writer release failed');
   };

@@ -2469,3 +2469,38 @@ Chunk 2 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/updat
 
 - Migrations 0028 to 0032, all in the one release. Nothing else has to be set: no secret, no variable.
 - The first Sunday before the release the weekly backup finds a Worker that can't end a pause by itself. It then skips itself with a notice and pauses nothing.
+
+## 2026-12-28: Eight bugs fixed, found in a review of the three chunks
+
+Sankar asked for a second look at chunks 1 to 3 before the one backend release, and then for all eight bugs it found to be fixed in one pull request, which Sankar merges. They are on the branch `claude/fix-review-bugs`, one commit for each. Every fix began with a test that failed.
+
+### What is fixed
+
+- A save that Cloudflare cut off half-way counted as running for good. A release pauses saving and waits for such a save, so it would have stopped with saving off, and "Maintenance" with mode off refused as well. Now a save that still runs says so every 5 minutes (`tracked` in `backend/src/maintenance.ts`), and one not heard of for 21 minutes is forgotten. The Worker that runs today can't do that, so "Deploy to Cloudflare" first waits for a moment without a save. When there is none within 22 minutes, it stops with nothing paused.
+- What the assistant was told is kept in the record of changes, and so in the backups. A card's number or PIN could be in it. `saidToKeep` in `packages/shared/src/api/changes.ts` says what is kept now: nothing of a sentence with a PIN, code, password, gift card or card number in it, and "•••" for any long number. The Worker keeps no sentence at all with a card that is added, changed or deleted.
+- "Amount: none, before none" for a changed budget, goal, bill, gift card or money back. The triggers of the record write the currency beside a changed amount now.
+- Activity finds "512.50" and "$512.50", not only 51250.
+- The search in Settings finds Activity, and leads to Status for problems, crashes, versions and backups.
+- A house kept by hand is named on its price service's connection when it is linked, not after the first sync.
+- New exchange rates come for every currency that something has an amount in: holdings, gift cards, goals, budgets and bills too.
+- Activity says "Monday" or "Sunday" for the first day of the week, and "24.99%" for interest.
+
+### What to know about it
+
+- Migration 0031 was changed in place, because it has never run in production: the last release, on December 26, was before it. After the next release a change to a trigger needs a new migration, as `changes.test.ts` says.
+- The test "never expires a crashed writer" promised that a crashed save blocks a release for ever. That promise is gone on purpose. The reason for it stays: a release never starts beside a save that still runs, and a new test lets one run for two hours. 21 minutes is longer than the 15 a scheduled run may take and the 20 that Cloudflare gives a Worker's old version. A request has no such limit while the app is connected, which is why a running save has to say so.
+- D1's `meta.changes` counts what triggers write too. To know how many rows a write itself changed, let it return them (RETURNING). `reorder` in `services/categories.ts` still compares the count, and may: the order of categories isn't recorded.
+- D1 takes no more than five SELECTs joined by UNION.
+- Crash reports never held what was told or typed, and the assistant's own memory of the last five requests is gone when the app closes. Neither was changed. The AI you chose does get the whole sentence, since it has to act on it.
+- Tried beside the tests, on a local copy with invented data: a release from the backend that runs today to this one, a weekly backup, and an older app. The changed screens were looked at at 412 and 1280 px. Nothing of it was tried on Cloudflare or on a phone.
+- One slow test of the nightly jobs has 30 seconds now, like others in that file. It had timed out once on GitHub.
+
+### Left for after the release
+
+- One reader for a JSON body: the same few lines are in seven files (`api/{ai,app,edits,link,orders,passes,two-step}.ts`).
+- What nothing uses: `currencyNoRateText`, `fetchOpenExchangeRates`, `fetchFrankfurterLatest`, `runDailyJobs`, `DonutChart`, `Spacer`, `listGroups`, `isActiveLink`, a few money helpers and `GET /v1/fx/backfill/progress`.
+- `ago()` and `timeAgo()` do the same, and `newId()` is there three times.
+
+### For the release
+
+- Migrations 0028 to 0032, as before.
