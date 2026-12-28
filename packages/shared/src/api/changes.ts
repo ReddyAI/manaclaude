@@ -118,8 +118,9 @@ export interface Change {
   /** What it was called then. */
   title: string | null;
   /**
-   * Each field that changed: what it was, and what it became. Of a card's code, PIN
-   * and notes it only says "set" or "another".
+   * Each field that changed: what it was, and what it became. A changed amount has its
+   * currency beside it, changed or not. Of a card's code, PIN and notes it only says
+   * "set" or "another".
    */
   fields: Record<string, [before: unknown, after: unknown]>;
   detail: ChangeDetail | null;

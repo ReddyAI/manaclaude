@@ -194,6 +194,50 @@ describe('a change in the app', () => {
     expect(fields.moneyPolicies![1]).toMatchObject({ refunds: 'count_as_income' });
   });
 
+  it('has the currency beside every amount that changed, and only there', async () => {
+    const cash = await addAccount({ type: 'cash', balance: 100 });
+    const { id } = await addTxn(cash, { amount: -5000 });
+    const at = "'2026-12-01T00:00:00.000Z'";
+    await db.batch(
+      [
+        `budgets (id, category_id, month, amount, currency)
+          VALUES ('x', 'cat_groceries', '2026-12', 1, 'USD')`,
+        `goals (id, name, kind, target_amount, currency, color)
+          VALUES ('x', 'Kite', 'save_up', 1, 'USD', 'c1')`,
+        `recurring_items (id, name, kind, frequency, expected_amount, currency, status, detected_by)
+          VALUES ('x', 'Kite club', 'bill', 'monthly', 1, 'USD', 'active', 'user')`,
+        `passes (id, kind, name, currency, starting_balance, created_at, updated_at)
+          VALUES ('x', 'gift_card', 'Kite shop', 'USD', 1, ${at}, ${at})`,
+        `money_back (id, purchase_id, kind, status, amount, currency, matched_by, created_at, updated_at)
+          VALUES ('x', '${id}', 'refund', 'expected', 1, 'USD', 'user', ${at}, ${at})`,
+      ].map((row) => db.prepare(`INSERT INTO ${row}`)),
+    );
+    const fieldsAfter = async (table: string, set: string, of = 'x') => {
+      await clear();
+      await db.prepare(`UPDATE ${table} SET ${set} WHERE id = ?`).bind(of).run();
+      return (await all())[0]!.fields;
+    };
+    for (const [table, field, of] of [
+      ['budgets', 'amount'],
+      ['goals', 'targetAmount'],
+      ['recurring_items', 'expectedAmount'],
+      ['passes', 'startingBalance'],
+      ['money_back', 'amount'],
+      ['accounts', 'balance', cash.id],
+      ['transactions', 'amount', id],
+    ] as const)
+      expect({
+        table,
+        fields: await fieldsAfter(table, `${snake(field)} = 4200`, of),
+      }).toEqual({
+        table,
+        fields: { [field]: [expect.any(Number), 4200], currency: ['USD', 'USD'] },
+      });
+    // Another field alone needs none.
+    expect(await fieldsAfter('goals', "name = 'Kites'")).toEqual({ name: ['Kite', 'Kites'] });
+    expect(await fieldsAfter('goals', "currency = 'INR'")).toEqual({ currency: ['USD', 'INR'] });
+  });
+
   it('is there with its row or not at all', async () => {
     const account = await addAccount({ type: 'checking' });
     const txn = await addTxn(account, { name: 'Before' });

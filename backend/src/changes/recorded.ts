@@ -179,6 +179,15 @@ function alone(r: Recorded, field: string, row: Row): string {
 const object = (fields: readonly string[], value: (field: string) => string) =>
   `json_object(${fields.map((f) => `'${f}', ${value(f)}`).join(', ')})`;
 
+/** An amount says nothing without its currency, so a changed one takes that along. */
+function besideAmount(r: Recorded): string {
+  if (!r.fields.currency) return '';
+  const amounts = Object.keys(r.fields).filter((f) => r.fields[f] === 'int');
+  return ` OR (key = 'currency' AND (${changedAny(amounts)}))`;
+}
+const changedAny = (fields: readonly string[], or = ' OR ') =>
+  fields.map((f) => `old.${column(f)} IS NOT new.${column(f)}`).join(or);
+
 /** Name, drop and definition of each trigger of one table. */
 function triggersOf(r: Recorded): { name: string; sql: string }[] {
   const fields = Object.keys(r.fields);
@@ -195,7 +204,7 @@ function triggersOf(r: Recorded): { name: string; sql: string }[] {
         FROM json_each(${object(p, (f) => shown(r, f, 'old'))}) b
         JOIN json_each(${object(p, (f) => shown(r, f, 'new'))}) a ON a.key = b.key`,
     )
-    .join('\n      UNION ALL ')}) WHERE was IS NOT now)`;
+    .join('\n      UNION ALL ')}) WHERE was IS NOT now${besideAmount(r)})`;
   const counts = fields.filter((f) => !r.quiet?.includes(f));
   const trigger = (op: string, when: string, body: string) => ({
     name: `change_log_${r.table}_${op.toLowerCase()}`,
@@ -213,7 +222,7 @@ END`,
       : [
           trigger(
             'UPDATE',
-            `\nWHEN ${counts.map((f) => `old.${column(f)} IS NOT new.${column(f)}`).join('\n  OR ')}`,
+            `\nWHEN ${changedAny(counts, '\n  OR ')}`,
             insert('changed', 'new', r, 'new.id')(both),
           ),
         ]),
