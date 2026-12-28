@@ -6,10 +6,10 @@ import {
   type Change,
   type ChangeKind,
   type ChangeWho,
-  type CurrencyCode,
 } from '@manaclaude/shared';
 import type { IconName } from '../../design/components/Icon';
 import type { Lookups } from '../../data/selectors';
+import { rateText } from '../debts/debtText';
 import { kindLabel } from '../transactions/edit';
 
 /** The record of changes in words: who, what, and each field with what it was before. */
@@ -240,7 +240,7 @@ const FIELDS: Partial<Record<ChangeKind, Fields>> = {
     type: ['Type', 'text'],
     balance: ['Balance', 'money'],
     creditLimit: ['Limit', 'money'],
-    interestRate: ['Interest', 'text'],
+    interestRate: ['Interest', 'percent'],
     nextPaymentDue: ['Next payment', 'date'],
     includeInNetWorth: ['In net worth', 'yes'],
     hidden: ['Hidden', 'yes'],
@@ -353,24 +353,28 @@ const plainWord = (value: unknown) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-/** The currency an amount is in: the entry's own, or the one it had when it was written down. */
-function currencyOf({ item, kind, fields }: Change, names: Names): CurrencyCode | undefined {
-  const [was, now] = fields.currency ?? [];
-  const known = now ?? was;
-  if (typeof known === 'string') return known;
-  if (!item) return undefined;
-  if (kind === 'transaction') return names.transactionsById.get(item)?.currency;
-  return kind === 'account' ? names.accountsById.get(item)?.currency : undefined;
+function settingWord(field: string, value: unknown): string | null {
+  if (value === null) return null;
+  if (field === 'weekStartsOn') return value === 1 ? 'Monday' : 'Sunday';
+  if (value === true || value === 1) return 'On';
+  return value === false || value === 0 ? 'Off' : plainWord(value);
 }
 
-function say(shows: Shows, value: unknown, change: Change, names: Names): string | null {
+/** What a field was, or what it became, in words. An amount's currency stands beside it. */
+function say(
+  shows: Shows,
+  value: unknown,
+  currency: unknown,
+  { kind }: Change,
+  names: Names,
+): string | null {
   if (value === null || value === undefined || value === '') return null;
   const gone = 'one deleted since';
   switch (shows) {
-    case 'money': {
-      const currency = currencyOf(change, names);
-      return currency ? formatMoney(Number(value), currency) : null;
-    }
+    case 'money':
+      return typeof currency === 'string' ? formatMoney(Number(value), currency) : null;
+    case 'percent':
+      return rateText(Number(value));
     case 'date':
       return formatShortDate(String(value), todayLocal());
     case 'yes':
@@ -392,7 +396,7 @@ function say(shows: Shows, value: unknown, change: Change, names: Names): string
     case 'kind':
       return kindLabel(value as never);
     default:
-      return change.kind === 'transaction' || typeof value !== 'string' || /[A-Z ]/.test(value)
+      return kind === 'transaction' || typeof value !== 'string' || /[A-Z ]/.test(value)
         ? String(value)
         : plainWord(value);
   }
@@ -414,14 +418,7 @@ export function fieldLines(change: Change, names: Names): FieldLine[] {
   if (kind === 'settings')
     return Object.entries(fields).map(([field, [was, now]]) => {
       const simple = [was, now].every((v) => v === null || typeof v !== 'object');
-      const word = (v: unknown) =>
-        v === null
-          ? null
-          : v === true || v === 1
-            ? 'On'
-            : v === false || v === 0
-              ? 'Off'
-              : plainWord(v);
+      const word = (v: unknown) => settingWord(field, v);
       return {
         field,
         label: SETTING_LABEL[field] ?? field,
@@ -441,7 +438,9 @@ export function fieldLines(change: Change, names: Names): FieldLine[] {
         { field, label, only: shows === 'only', now: there(values[1]), was: there(values[0]) },
       ];
     }
-    const [was, now] = values.map((v) => say(shows, v, change, names));
+    const [was, now] = values.map((v, side) =>
+      say(shows, v, fields.currency?.[side], change, names),
+    );
     return [{ field, label, only: false, now: now ?? null, was: was ?? null }];
   });
   if (what === 'changed') return lines;

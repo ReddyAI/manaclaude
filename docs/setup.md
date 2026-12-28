@@ -116,7 +116,7 @@ docs/handoff/production-backup-rollout.md has the same steps with more detail on
 ### Every release after that
 
 1. Actions, "Deploy to Cloudflare", Run workflow, branch main, leave install_maintenance unticked, press the green button.
-2. The first job pauses writes, waits for anything in progress to finish, makes an encrypted backup, checks it and keeps it for 90 days (download it from the run's Summary if you want a copy).
+2. The first job waits for a moment when nothing is being saved, pauses writes, makes an encrypted backup, checks it and keeps it for 90 days (download it from the run's Summary if you want a copy).
 3. The run then waits for you: press Review deployments, tick production-migrations, Approve and deploy.
 4. It applies any new database migrations, deploys the Worker from main, copies the secrets, checks the Worker answers from the new code, turns writes back on and deploys the web app to Cloudflare Pages. The run summary lists the addresses.
 
@@ -129,6 +129,8 @@ Run a release whenever you add or change a GitHub secret, because that is when t
 ### If a release stops
 
 A backup that stops turns saving on again by itself, because it changed nothing. A release that stops after the pause leaves writes paused on purpose. Open Actions, "Maintenance", Run workflow, mode status: "maintenance: 1, activeWriters: 0, drained: 1" means paused and quiet. Read the error in the failed run first. Only when you know why it stopped and nothing needs repair, run Maintenance with mode off; it prints "maintenance: 0".
+
+If it says "The release did not begin", nothing was paused and saving works as before. It found a save that Cloudflare cut off half-way, which only a Worker released before December 28, 2026 never forgets. Don't turn maintenance on by hand then; ask Claude for the way on.
 
 Check 3d prints how many History sources settings, bank reviews and archived holdings your Worker has. Once you use History sources it says "3d reported" instead of "3d passed"; that is normal and doesn't stop the run. (Until December 6, 2026 any of those stopped every backup and release with "3d failed". If a run built from an older main stops that way, the encrypted backup was still uploaded: download it, turn maintenance off as above, and run the release again from the current main.)
 

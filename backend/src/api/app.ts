@@ -25,6 +25,7 @@ import {
   PALETTES,
   RECORD_HEADER,
   SAID_HEADER,
+  saidToKeep,
   safePath,
   type CsvMapping,
   type ImportFormat,
@@ -319,16 +320,19 @@ const settingsSchema = z
   .partial()
   .strict();
 
-/** Longest sentence kept of what the app's assistant was told. */
-const SAID_MAX = 300;
-
-/** A change the app's assistant makes for you says so, and what you told it. */
-function noteAssistant(db: D1Database, by: string | undefined, said: string | undefined): void {
-  const actor = actorOf(db);
-  if (!actor || by !== 'assistant') return;
+/**
+ * A change the app's assistant makes for you says so, and what you told it. Of a gift card
+ * or pass it doesn't: its number or PIN is easily told along with it.
+ */
+function noteAssistant(c: Context<AppEnv>): void {
+  const actor = actorOf(c.env.DB);
+  if (!actor || c.req.header(BY_HEADER) !== 'assistant') return;
   actor.who = 'assistant';
+  const said = c.req.header(SAID_HEADER);
+  if (!said || c.req.path.startsWith('/v1/passes')) return;
   try {
-    if (said) actor.detail = { said: decodeURIComponent(said).slice(0, SAID_MAX) };
+    const kept = saidToKeep(decodeURIComponent(said));
+    if (kept) actor.detail = { said: kept };
   } catch {
     // Not percent-encoded: the change matters more than the sentence.
   }
@@ -386,7 +390,7 @@ export function createApp(deps: AppDeps = {}) {
     })(c, next);
   });
   app.use('/v1/*', async (c, next) => {
-    noteAssistant(c.env.DB, c.req.header(BY_HEADER), c.req.header(SAID_HEADER));
+    noteAssistant(c);
     await next();
     c.header(RECORD_HEADER, '1');
   });

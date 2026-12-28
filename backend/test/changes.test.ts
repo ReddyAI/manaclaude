@@ -194,6 +194,50 @@ describe('a change in the app', () => {
     expect(fields.moneyPolicies![1]).toMatchObject({ refunds: 'count_as_income' });
   });
 
+  it('has the currency beside every amount that changed, and only there', async () => {
+    const cash = await addAccount({ type: 'cash', balance: 100 });
+    const { id } = await addTxn(cash, { amount: -5000 });
+    const at = "'2026-12-01T00:00:00.000Z'";
+    await db.batch(
+      [
+        `budgets (id, category_id, month, amount, currency)
+          VALUES ('x', 'cat_groceries', '2026-12', 1, 'USD')`,
+        `goals (id, name, kind, target_amount, currency, color)
+          VALUES ('x', 'Kite', 'save_up', 1, 'USD', 'c1')`,
+        `recurring_items (id, name, kind, frequency, expected_amount, currency, status, detected_by)
+          VALUES ('x', 'Kite club', 'bill', 'monthly', 1, 'USD', 'active', 'user')`,
+        `passes (id, kind, name, currency, starting_balance, created_at, updated_at)
+          VALUES ('x', 'gift_card', 'Kite shop', 'USD', 1, ${at}, ${at})`,
+        `money_back (id, purchase_id, kind, status, amount, currency, matched_by, created_at, updated_at)
+          VALUES ('x', '${id}', 'refund', 'expected', 1, 'USD', 'user', ${at}, ${at})`,
+      ].map((row) => db.prepare(`INSERT INTO ${row}`)),
+    );
+    const fieldsAfter = async (table: string, set: string, of = 'x') => {
+      await clear();
+      await db.prepare(`UPDATE ${table} SET ${set} WHERE id = ?`).bind(of).run();
+      return (await all())[0]!.fields;
+    };
+    for (const [table, field, of] of [
+      ['budgets', 'amount'],
+      ['goals', 'targetAmount'],
+      ['recurring_items', 'expectedAmount'],
+      ['passes', 'startingBalance'],
+      ['money_back', 'amount'],
+      ['accounts', 'balance', cash.id],
+      ['transactions', 'amount', id],
+    ] as const)
+      expect({
+        table,
+        fields: await fieldsAfter(table, `${snake(field)} = 4200`, of),
+      }).toEqual({
+        table,
+        fields: { [field]: [expect.any(Number), 4200], currency: ['USD', 'USD'] },
+      });
+    // Another field alone needs none.
+    expect(await fieldsAfter('goals', "name = 'Kites'")).toEqual({ name: ['Kite', 'Kites'] });
+    expect(await fieldsAfter('goals', "currency = 'INR'")).toEqual({ currency: ['USD', 'INR'] });
+  });
+
   it('is there with its row or not at all', async () => {
     const account = await addAccount({ type: 'checking' });
     const txn = await addTxn(account, { name: 'Before' });
@@ -253,6 +297,63 @@ describe('who made it', () => {
       headers: { origin: 'https://app.example', 'access-control-request-method': 'PATCH' },
     });
     expect(asks.headers.get('access-control-allow-headers')).toContain(SAID_HEADER);
+  });
+
+  it('keeps no number or PIN of a card the assistant was told', async () => {
+    const account = await addAccount({ type: 'checking' });
+    const txn = await addTxn(account);
+    const asked = (method: string, path: string, said: string, body?: unknown) =>
+      raw(path, {
+        method,
+        headers: {
+          authorization: `Bearer ${TOKEN}`,
+          'content-type': 'application/json',
+          [BY_HEADER]: 'assistant',
+          [SAID_HEADER]: encodeURIComponent(said),
+        },
+        body: JSON.stringify(body),
+      });
+    const card = {
+      kind: 'gift_card',
+      name: 'Target',
+      merchant: 'Target',
+      expiresOn: null,
+      notes: null,
+      currency: 'USD',
+      startingBalance: 5000,
+      entries: [],
+      code: '6006491234567890',
+      codeFormat: 'code128',
+      archived: false,
+    };
+    const written = async () =>
+      JSON.stringify(
+        await db.batch([
+          db.prepare('SELECT * FROM change_log'),
+          // What stands ready for the next change goes into a backup as well.
+          db.prepare('SELECT * FROM change_context'),
+        ]),
+      );
+    // A new card, the same one changed, and the one it is taken away with.
+    for (const [method, said, body] of [
+      ['PUT', 'Add my $50 Target card, 6006491234567890 and then 48151623', card],
+      ['PUT', 'My Target one is 6006 4912 3456 7890, four eight one five', { ...card, name: 'T' }],
+      ['DELETE', 'Take away the 48151623 one', undefined],
+    ] as const) {
+      expect((await asked(method, '/v1/passes/pass_x', said, body)).ok).toBe(true);
+      expect(await written()).not.toMatch(/48151623|6006.?4912|four eight/);
+      expect((await all())[0]).toMatchObject({ who: 'assistant', kind: 'pass', detail: null });
+    }
+    // The same sentence can change something else as well.
+    await clear();
+    for (const [said, kept] of [
+      ['Note the PIN 4815 of the card on it', null],
+      ['It was paid with 6006 4912-3456 7890 for $50', 'It was paid with ••• for $50'],
+    ]) {
+      const res = await asked('PATCH', `/v1/transactions/${txn.id}`, said!, { name: said });
+      expect(res.status).toBe(200);
+      expect((await all())[0]!.detail).toEqual(kept === null ? null : { said: kept });
+    }
   });
 
   it('is the connected app by its name, and letting it in is written down too', async () => {
@@ -621,6 +722,36 @@ describe('the list', () => {
     expect((await api('GET', '/v1/changes?who=nobody')).status).toBe(400);
     expect((await api('GET', '/v1/changes?kind=bill,secret')).status).toBe(400);
     expect((await api('GET', '/v1/changes', undefined, null)).status).toBe(401);
+  });
+
+  it('finds an amount the way the app shows it', async () => {
+    const row = (item: string, fields: object) =>
+      db
+        .prepare(
+          `INSERT INTO change_log (at, who, what, kind, item, fields)
+           VALUES ('2026-12-01T00:00:00.000Z', 'you', 'changed', 'budget', ?, ?)`,
+        )
+        .bind(item, JSON.stringify(fields));
+    await db.batch([
+      row('became', { amount: [40000, 51250] }),
+      row('was', { amount: [51250, 40000], currency: ['USD', 'USD'] }),
+      row('spent', { amount: [null, -51250] }),
+      row('round', { amount: [400, 51200] }),
+      row('longer', { amount: [40000, 151250] }),
+      row('large', { amount: [null, 12345600] }),
+      row('named', { name: ['Shop', 'Shop 512.50'] }),
+    ]);
+    const find = async (q: string) =>
+      (await listChanges(db, { q })).changes.map((c) => c.item).reverse();
+    const same = ['became', 'was', 'spent'];
+    expect(await find('512.50')).toEqual([...same, 'named']);
+    for (const q of ['$512.50', '512.5', '-$512.50', '−$512.50', ' ₹512.50 '])
+      expect({ q, found: await find(q) }).toMatchObject({ q, found: expect.arrayContaining(same) });
+    expect(await find('$512.00')).toEqual(['round']);
+    for (const q of ['₹1,23,456', '$123,456.00', '123456'])
+      expect({ q, found: await find(q) }).toEqual({ q, found: ['large'] });
+    // A word with a number in it is a name.
+    expect(await find('Shop 512')).toEqual(['named']);
   });
 
   it('goes back half a year, and loses the rest in small steps', async () => {

@@ -822,11 +822,11 @@ export function registerLinkRoutes<E extends AppEnv>(hono: Hono<E>): void {
     if (b.accountId) {
       const now = nowIso(nowOf(c));
       const bound = await c.env.DB.prepare(
-        'UPDATE accounts SET connection_id = ?, external_id = ?, updated_at = ? WHERE id = ? AND connection_id IS NULL',
+        'UPDATE accounts SET connection_id = ?, external_id = ?, updated_at = ? WHERE id = ? AND connection_id IS NULL RETURNING id',
       )
         .bind(done.connectionId, externalId, now, b.accountId)
-        .run();
-      if ((bound.meta.changes ?? 0) === 1) {
+        .first();
+      if (bound) {
         await c.env.DB.prepare('UPDATE connections SET account_ids = ? WHERE id = ?')
           .bind(JSON.stringify([b.accountId]), done.connectionId)
           .run();

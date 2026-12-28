@@ -2424,7 +2424,7 @@ Chunk 2 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/updat
 
 ### What there is
 
-- Step 0, the test of chunk 3 on an emulated phone (`e2e/android/secrets.mjs`). PHONE_RESULT
+- Step 0, the test of chunk 3 on an emulated phone (`e2e/android/secrets.mjs`). It passes to its end on December 28, on an emulated Android 16 phone: a card's PIN is sealed there and opened again on a new phone with the recovery code, two-step sign-in is turned on, and a phone that was signed out comes back with a code. What stopped it before was the test: the card wasn't on the backend when the app connected, and it pressed Save or the keyboard where Android named a field under them. The app had no fault there.
 - 2.1, Backups. "Back up production (encrypted)" runs every Sunday, on the commit the Worker says it runs, and keeps the file for 90 days. Saving is paused meanwhile and comes back by itself, also when the run is killed: the hold has an end (`maintenance.ts`). "Restore production from a backup" (`restore-production.yml`, `backend/recovery/production.ts`) puts one back, after typed words and the approval a release needs, and backs up what is there first. Status says when the last one was made, and after ten days without one an alert comes (migration 0030). Android no longer copies the app's files to the Google account (`allowBackup`). setup.md section 13 has the steps.
 - 2.2, The record of changes (`backend/src/changes/`, migration 0031). Settings, Your data, "Activity" lists the last 180 days with filters and a search, and a transaction's page has "History" (`features/activity/`).
 - 2.3, Crash and error reports (`packages/shared/src/api/problems.ts`, `backend/src/problems/`, `features/problems/`, `modules/exit-reasons`, migration 0032). A page that can't be drawn says "Something went wrong here" with "Try again" and "Go home", and everything around it goes on. Status, "Problems" lists what went wrong in the last 90 days, and "Copy for Claude" copies one as text. Workers Logs are on.
@@ -2454,15 +2454,52 @@ Chunk 2 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/updat
 
 ### What was tried outside the tests
 
-PROBLEMS_RESULT
+- Crashes on an emulated Android 16 phone (`e2e/android/problems.mjs`, now part of "Android frames"). A page that breaks leaves the app going. An app that was made to crash, to crash in native code or to hang reported each of them after its next start, with the steps before it. Only the first of the three says where in the code, since Android gives no place for the other two there.
+- Errors in a press, in a timer and in work nobody waited for, on the same phone, with a page made for it on a scratch branch. The app went on after each, and all three were reported.
+- All 178 browser tests, and the pictures of every new screen at 412 and 1280 px.
 
 ### What isn't known
 
+- The branch `claude/pictures-chunk-3` is only for running tests by hand. It has a page with errors made on purpose, so it must not be merged. It can be deleted.
 - Nobody has run the weekly backup or the restore on Cloudflare. Both were tried against a local database and local files with invented data.
-- Whether an old APK can be told apart in a report's stack: a place reads "index.android.bundle:1:1234567". To find the line, build that commit with `npx expo export --platform android --source-maps` and look it up in the map.
+- A place in a report's stack reads "index.android.bundle:1:1234567". To find the line, build that commit with `npx expo export --platform android --source-maps` and look it up in the map.
 - How the record grows with Sankar's own use. A row is a few hundred bytes, and a database on the free plan holds 500 MB. 1,000 changes a day for 180 days would be about 60 MB.
 
 ### For the release
 
 - Migrations 0028 to 0032, all in the one release. Nothing else has to be set: no secret, no variable.
 - The first Sunday before the release the weekly backup finds a Worker that can't end a pause by itself. It then skips itself with a notice and pauses nothing.
+
+## 2026-12-28: Eight bugs fixed, found in a review of the three chunks
+
+Sankar asked for a second look at chunks 1 to 3 before the one backend release, and then for all eight bugs it found to be fixed in one pull request, which Sankar merges. They are on the branch `claude/fix-review-bugs`, one commit for each. Every fix began with a test that failed.
+
+### What is fixed
+
+- A save that Cloudflare cut off half-way counted as running for good. A release pauses saving and waits for such a save, so it would have stopped with saving off, and "Maintenance" with mode off refused as well. Now a save that still runs says so every 5 minutes (`tracked` in `backend/src/maintenance.ts`), and one not heard of for 21 minutes is forgotten. The Worker that runs today can't do that, so "Deploy to Cloudflare" first waits for a moment without a save. When there is none within 22 minutes, it stops with nothing paused.
+- What the assistant was told is kept in the record of changes, and so in the backups. A card's number or PIN could be in it. `saidToKeep` in `packages/shared/src/api/changes.ts` says what is kept now: nothing of a sentence with a PIN, code, password, gift card or card number in it, and "•••" for any long number. The Worker keeps no sentence at all with a card that is added, changed or deleted.
+- "Amount: none, before none" for a changed budget, goal, bill, gift card or money back. The triggers of the record write the currency beside a changed amount now.
+- Activity finds "512.50" and "$512.50", not only 51250.
+- The search in Settings finds Activity, and leads to Status for problems, crashes, versions and backups.
+- A house kept by hand is named on its price service's connection when it is linked, not after the first sync.
+- New exchange rates come for every currency that something has an amount in: holdings, gift cards, goals, budgets and bills too.
+- Activity says "Monday" or "Sunday" for the first day of the week, and "24.99%" for interest.
+
+### What to know about it
+
+- Migration 0031 was changed in place, because it has never run in production: the last release, on December 26, was before it. After the next release a change to a trigger needs a new migration, as `changes.test.ts` says.
+- The test "never expires a crashed writer" promised that a crashed save blocks a release for ever. That promise is gone on purpose. The reason for it stays: a release never starts beside a save that still runs, and a new test lets one run for two hours. 21 minutes is longer than the 15 a scheduled run may take and the 20 that Cloudflare gives a Worker's old version. A request has no such limit while the app is connected, which is why a running save has to say so.
+- D1's `meta.changes` counts what triggers write too. To know how many rows a write itself changed, let it return them (RETURNING). `reorder` in `services/categories.ts` still compares the count, and may: the order of categories isn't recorded.
+- D1 takes no more than five SELECTs joined by UNION.
+- Crash reports never held what was told or typed, and the assistant's own memory of the last five requests is gone when the app closes. Neither was changed. The AI you chose does get the whole sentence, since it has to act on it.
+- One slow test of the nightly jobs has 30 seconds now, like others in that file. It had timed out once on GitHub.
+
+### Left for after the release
+
+- One reader for a JSON body: the same few lines are in seven files (`api/{ai,app,edits,link,orders,passes,two-step}.ts`).
+- What nothing uses: `currencyNoRateText`, `fetchOpenExchangeRates`, `fetchFrankfurterLatest`, `runDailyJobs`, `DonutChart`, `Spacer`, `listGroups`, `isActiveLink`, a few money helpers and `GET /v1/fx/backfill/progress`.
+- `ago()` and `timeAgo()` do the same, and `newId()` is there three times.
+
+### For the release
+
+- Migrations 0028 to 0032, as before.

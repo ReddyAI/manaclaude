@@ -231,6 +231,10 @@ describe('property values', () => {
     });
     expect(res.status).toBe(201);
     const id = res.body.connectionIds[0]!;
+    // Both know of each other at once, not only after the first sync.
+    expect(await selectOne(db, connectionsTable, 'id = ?', [id])).toMatchObject({
+      accountIds: [home.id],
+    });
     await a.call('POST', `/v1/connections/${id}/sync`);
     const accounts = await selectAll(db, accountsTable);
     expect(accounts).toHaveLength(1);
