@@ -1,13 +1,1 @@
-A finger is set up on the phone
-Started in 3343 ms
-A PIN is chosen
-Warning: Activity not started, its current task has been brought to the front
-It asks after an absence. A wrong PIN stays out, the right one opens the page you were on
-It asks when the app starts
-How long a PIN takes: 600000 rounds took 1279 ms, 600000 rounds took 1291 ms, 600000 rounds took 1268 ms, 600000 rounds took 1350 ms
-Warning: Activity not started, its current task has been brought to the front
-Another finger doesn't open it, yours does
-Warning: Activity not started, its current task has been brought to the front
-Warning: Activity not started, its current task has been brought to the front
-After a finger is added the PIN comes first, and then fingers open it again
-exit 0
+skipped
