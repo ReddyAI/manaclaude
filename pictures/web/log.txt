@@ -1,22 +1,14 @@
 
 > @manaclaude/mobile@0.1.0 e2e
-> playwright test -c e2e/playwright.config.ts activity settings-search
+> playwright test -c e2e/playwright.config.ts activity
 
 
-Running 12 tests using 1 worker
+Running 4 tests using 1 worker
 
-  ✓   1 [phone-412] › e2e/activity.spec.ts:9:5 › a change is in Activity and in the History of its transaction (4.3s)
-  ✓   2 [phone-412] › e2e/activity.spec.ts:46:5 › an amount that changed is said in its currency, and found the way it is shown (1.2s)
-  ✓   3 [phone-412] › e2e/settings-search.spec.ts:5:5 › a setting is found by another word, opened, scrolled to and tinted (2.2s)
-  ✓   4 [phone-412] › e2e/settings-search.spec.ts:23:5 › it scrolls to one far down on its page (1.6s)
-  ✓   5 [phone-412] › e2e/settings-search.spec.ts:33:5 › nonsense says that there is nothing, and a cross brings the list back (1.9s)
-  ✓   6 [phone-412] › e2e/settings-search.spec.ts:44:5 › Activity is found, and Status by what it shows (1.3s)
-  ✓   7 [wide-1280] › e2e/activity.spec.ts:9:5 › a change is in Activity and in the History of its transaction (4.6s)
-  ✓   8 [wide-1280] › e2e/activity.spec.ts:46:5 › an amount that changed is said in its currency, and found the way it is shown (1.4s)
-  ✓   9 [wide-1280] › e2e/settings-search.spec.ts:5:5 › a setting is found by another word, opened, scrolled to and tinted (2.2s)
-  ✓  10 [wide-1280] › e2e/settings-search.spec.ts:23:5 › it scrolls to one far down on its page (1.7s)
-  ✓  11 [wide-1280] › e2e/settings-search.spec.ts:33:5 › nonsense says that there is nothing, and a cross brings the list back (1.9s)
-  ✓  12 [wide-1280] › e2e/settings-search.spec.ts:44:5 › Activity is found, and Status by what it shows (1.4s)
+  ✓  1 [phone-412] › e2e/activity.spec.ts:9:5 › a change is in Activity and in the History of its transaction (4.6s)
+  ✓  2 [phone-412] › e2e/activity.spec.ts:46:5 › an amount that changed is said in its currency, and found the way it is shown (2.1s)
+  ✓  3 [wide-1280] › e2e/activity.spec.ts:9:5 › a change is in Activity and in the History of its transaction (4.7s)
+  ✓  4 [wide-1280] › e2e/activity.spec.ts:46:5 › an amount that changed is said in its currency, and found the way it is shown (2.1s)
 
-  12 passed (1.5m)
+  4 passed (1.3m)
 exit 0
