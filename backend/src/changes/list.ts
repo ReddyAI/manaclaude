@@ -1,5 +1,6 @@
 import {
   CHANGE_DAYS,
+  parseMoneyInput,
   type Change,
   type ChangeDetail,
   type ChangeKind,
@@ -59,6 +60,10 @@ export interface ChangesQuery {
   limit?: number;
 }
 
+/** "−$1,512.50" as 151250. null for text that is no amount, or has a word in it. */
+const amountIn = (q: string): number | null =>
+  /\p{L}/u.test(q) ? null : parseMoneyInput(q.replace(/^[^\d.]+/, ''), 'USD');
+
 export async function listChanges(
   db: D1Database,
   { before, who, kinds, item, q, limit = PAGE }: ChangesQuery,
@@ -73,12 +78,18 @@ export async function listChanges(
   if (who) add('who = ?', who);
   if (kinds?.length) add('kind IN (SELECT value FROM json_each(?))', JSON.stringify(kinds));
   if (item) add('item = ?', item);
-  if (q?.trim())
+  if (q?.trim()) {
     // Not LIKE: D1 takes no pattern over 50 bytes.
-    add(
-      `(${['title', 'by_name', 'fields', 'detail'].map((c) => `instr(lower(${c}), lower(?)) > 0`).join(' OR ')})`,
-      q.trim(),
+    const found = ['title', 'by_name', 'fields', 'detail'].map(
+      (c) => `instr(lower(${c}), lower(?)) > 0`,
     );
+    const amount = amountIn(q);
+    // It stands in the fields as [was,now], in cents or paise, and money out is negative.
+    if (amount)
+      for (const n of [amount, -amount])
+        found.push(`instr(fields, '[${n},') > 0`, `instr(fields, ',${n}]') > 0`);
+    add(`(${found.join(' OR ')})`, q.trim());
+  }
   const { results } = await db
     .prepare(
       `SELECT * FROM change_log ${where.length ? `WHERE ${where.join(' AND ')}` : ''}

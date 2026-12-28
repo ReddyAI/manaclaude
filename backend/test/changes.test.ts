@@ -724,6 +724,36 @@ describe('the list', () => {
     expect((await api('GET', '/v1/changes', undefined, null)).status).toBe(401);
   });
 
+  it('finds an amount the way the app shows it', async () => {
+    const row = (item: string, fields: object) =>
+      db
+        .prepare(
+          `INSERT INTO change_log (at, who, what, kind, item, fields)
+           VALUES ('2026-12-01T00:00:00.000Z', 'you', 'changed', 'budget', ?, ?)`,
+        )
+        .bind(item, JSON.stringify(fields));
+    await db.batch([
+      row('became', { amount: [40000, 51250] }),
+      row('was', { amount: [51250, 40000], currency: ['USD', 'USD'] }),
+      row('spent', { amount: [null, -51250] }),
+      row('round', { amount: [400, 51200] }),
+      row('longer', { amount: [40000, 151250] }),
+      row('large', { amount: [null, 12345600] }),
+      row('named', { name: ['Shop', 'Shop 512.50'] }),
+    ]);
+    const find = async (q: string) =>
+      (await listChanges(db, { q })).changes.map((c) => c.item).reverse();
+    const same = ['became', 'was', 'spent'];
+    expect(await find('512.50')).toEqual([...same, 'named']);
+    for (const q of ['$512.50', '512.5', '-$512.50', '−$512.50', ' ₹512.50 '])
+      expect({ q, found: await find(q) }).toMatchObject({ q, found: expect.arrayContaining(same) });
+    expect(await find('$512.00')).toEqual(['round']);
+    for (const q of ['₹1,23,456', '$123,456.00', '123456'])
+      expect({ q, found: await find(q) }).toEqual({ q, found: ['large'] });
+    // A word with a number in it is a name.
+    expect(await find('Shop 512')).toEqual(['named']);
+  });
+
   it('goes back half a year, and loses the rest in small steps', async () => {
     await db
       .prepare(
