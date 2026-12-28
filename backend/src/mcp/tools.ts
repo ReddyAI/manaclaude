@@ -97,6 +97,8 @@ const NO_CHANGES =
 export interface McpAuthProps {
   userId: string;
   scopes: string[];
+  /** What the app calls itself, for the record of changes. Not there for one that was let in before. */
+  client?: string;
 }
 
 /**
@@ -186,7 +188,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
       annotations: READ,
     },
     (args) =>
-      answer(async () => {
+      answer('search_transactions', async () => {
         const names = await openNames(db);
         if (args.toReview) return waitingFor(names, args);
         const txns = await listTransactions(db, {
@@ -345,7 +347,7 @@ export async function buildMcpServer(env: Env, props: McpAuthProps): Promise<Mcp
       annotations: READ,
     },
     (args) =>
-      answer(async () => {
+      answer('holdings_with_lots', async () => {
         const accountId = args.accountId && (await openNames(db)).account(args.accountId).id;
         const [holdings, securities, lots] = await Promise.all([
           selectAll(

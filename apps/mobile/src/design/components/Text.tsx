@@ -6,6 +6,7 @@ import {
   type TextProps as RNTextProps,
 } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { notePress } from '../../data/steps';
 import { useReach } from '../reach';
 import type { AppTheme } from '../themes';
 import type { TypeVariant } from '../tokens';
@@ -74,8 +75,15 @@ export function Text({
 }
 
 /** Words that can be pressed ("See all"), which the assistant can press too. */
-function WordLink(props: RNTextProps) {
+function WordLink({ onPress, ...rest }: RNTextProps) {
   const ref = useRef<TextInstance>(null);
+  const props: RNTextProps = {
+    ...rest,
+    onPress: (e) => {
+      notePress(rest.testID);
+      onPress?.(e);
+    },
+  };
   useReach(ref, () => ({
     kind: 'button',
     id: props.testID,

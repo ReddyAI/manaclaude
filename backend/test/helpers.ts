@@ -90,6 +90,11 @@ const TABLES = [
   'two_step',
   'two_step_codes',
   'devices',
+  'backups',
+  'change_context',
+  // Last: deleting from the others writes here.
+  'change_log',
+  'problem_reports',
 ];
 
 /** Migrated, empty database with the default categories. */

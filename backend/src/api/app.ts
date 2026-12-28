@@ -17,11 +17,15 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import {
   AI_PROVIDERS,
+  BY_HEADER,
   DEFAULT_FX_QUOTES,
   DISPLAY_CURRENCY_MODES,
   IMPORT_FORMATS,
   LOOKS,
   PALETTES,
+  RECORD_HEADER,
+  SAID_HEADER,
+  safePath,
   type CsvMapping,
   type ImportFormat,
   type FxLatestResponse,
@@ -89,7 +93,7 @@ import {
   runMatchers,
   answerCredit,
 } from '../services/money-back';
-import { isOrderKey } from '../services/order-key';
+import { EXTENSION, isOrderKey } from '../services/order-key';
 import { DEVICE_TOKEN_PREFIX, deviceOf, isTwoStepOn } from '../services/two-step';
 import { previewRule, runRules, saveRule } from '../services/rules';
 import { ensureDefaultCategories, loadDatasetIntoDb } from '../services/seed';
@@ -111,6 +115,10 @@ import {
   backfillCommitSchema,
   backfillPreviewSchema,
 } from '../history/backfill';
+import { actingAs, actorOf } from '../changes/record';
+import { registerChangeRoutes } from './changes';
+import { registerProblemRoutes } from './problems';
+import { noteProblem } from '../problems/own';
 import { registerEditRoutes } from './edits';
 import { registerOrderRoutes } from './orders';
 import { registerPassRoutes } from './passes';
@@ -311,6 +319,21 @@ const settingsSchema = z
   .partial()
   .strict();
 
+/** Longest sentence kept of what the app's assistant was told. */
+const SAID_MAX = 300;
+
+/** A change the app's assistant makes for you says so, and what you told it. */
+function noteAssistant(db: D1Database, by: string | undefined, said: string | undefined): void {
+  const actor = actorOf(db);
+  if (!actor || by !== 'assistant') return;
+  actor.who = 'assistant';
+  try {
+    if (said) actor.detail = { said: decodeURIComponent(said).slice(0, SAID_MAX) };
+  } catch {
+    // Not percent-encoded: the change matters more than the sentence.
+  }
+}
+
 async function body<T extends z.ZodTypeAny>(c: Context<AppEnv>, schema: T): Promise<z.infer<T>> {
   let json: unknown;
   try {
@@ -356,11 +379,16 @@ export function createApp(deps: AppDeps = {}) {
     const origin = c.env.APP_ORIGIN ?? '*';
     return cors({
       origin: origin === '*' ? '*' : origin.split(',').map((o) => o.trim()),
-      allowHeaders: ['authorization', 'content-type'],
-      exposeHeaders: ['Retry-After'],
+      allowHeaders: ['authorization', 'content-type', BY_HEADER, SAID_HEADER],
+      exposeHeaders: ['Retry-After', RECORD_HEADER],
       allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
       maxAge: 600,
     })(c, next);
+  });
+  app.use('/v1/*', async (c, next) => {
+    noteAssistant(c.env.DB, c.req.header(BY_HEADER), c.req.header(SAID_HEADER));
+    await next();
+    c.header(RECORD_HEADER, '1');
   });
   app.use('/v1/*', async (c, next) => {
     if (c.req.method === 'OPTIONS') return next();
@@ -392,6 +420,8 @@ export function createApp(deps: AppDeps = {}) {
       const device = await deviceOf(c.env.DB, got, { now, mayWrite: !c.env.MAINTENANCE_READ });
       if (device) {
         c.set('device', device);
+        const actor = actorOf(c.env.DB);
+        if (actor) actor.device = device;
         return next();
       }
       if (await isTwoStepOn(c.env.DB))
@@ -399,10 +429,10 @@ export function createApp(deps: AppDeps = {}) {
     }
     if (!asks('POST', '/v1/orders/import') || !(await isOrderKey(c.env.DB, got, now)))
       return c.json({ error: 'unauthorized', message: 'Missing or wrong API token.' }, 401);
-    await next();
+    await actingAs(c.env.DB, { who: 'app', name: EXTENSION }, next);
   });
 
-  app.onError((err, c) => {
+  app.onError(async (err, c) => {
     if (err instanceof ApiError)
       return c.json({ error: err.code, message: err.message }, err.status as 400);
     // Provider trouble while linking or syncing: short messages that never carry a provider body or a credential.
@@ -434,9 +464,9 @@ export function createApp(deps: AppDeps = {}) {
       return c.json({ error: 'ai_disabled', message: err.message }, 409);
     if (err instanceof AiUnavailableError)
       return c.json({ error: 'ai_unavailable', message: err.message, trouble: err.trouble }, 503);
-    // The name only: a message could quote input, and input may be a credential.
-    console.error('Unhandled error', err instanceof Error ? err.name : 'unknown');
-    return c.json({ error: 'internal', message: 'Something went wrong on the server.' }, 500);
+    const problem = await noteProblem(err, `${c.req.method} ${safePath(c.req.path)}`);
+    const said = `Something went wrong on the server${problem ? `. It's problem ${problem} in Status` : ''}.`;
+    return c.json({ error: 'internal', message: said, ...(problem && { problem }) }, 500);
   });
   app.notFound((c) => c.json({ error: 'not_found', message: 'Not found.' }, 404));
 
@@ -454,6 +484,8 @@ export function createApp(deps: AppDeps = {}) {
   // ---- Account-linking callbacks (public paths, built by session E2) ----
   registerLinkRoutes(app);
   registerEditRoutes(app);
+  registerChangeRoutes(app);
+  registerProblemRoutes(app);
   registerOrderRoutes(app);
   registerPassRoutes(app);
   registerTwoStepRoutes(app);

@@ -13,6 +13,7 @@ const HOME_TAB: Record<string, string> = {
   history: 'settings',
   assistants: 'settings',
   status: 'settings',
+  activity: 'settings',
   categories: 'settings',
   rules: 'settings',
   passes: 'accounts',

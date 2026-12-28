@@ -65,6 +65,7 @@ jobs:
       mcp_url: ${{ steps.prepare.outputs.mcp_url }}
       web_url: ${{ steps.prepare.outputs.web_url }}
       proof: ${{ steps.backup.outputs.proof }}
+      made_at: ${{ steps.backup.outputs.made_at }}
     env:
       GITHUB_TOKEN: ${{ github.token }}
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
@@ -110,13 +111,13 @@ jobs:
         if: steps.gate.outputs.ready == 'true'
         run: node backend/recovery/operations.ts release-backup
 
-      - name: Keep the encrypted pre-migration backup for seven days
+      - name: Keep the encrypted pre-migration backup for 90 days
         if: always() && steps.backup.outputs.encrypted == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: passbook-backup-encrypted
           path: ${{ steps.backup.outputs.encrypted_file }}
-          retention-days: 7
+          retention-days: 90
           if-no-files-found: error
           compression-level: 0
 
@@ -215,6 +216,8 @@ jobs:
         run: node backend/recovery/operations.ts cleanup
 
       - name: Confirm deployed main provenance and resume
+        env:
+          BACKUP_MADE_AT: ${{ needs.prepare.outputs.made_at }}
         run: node backend/recovery/operations.ts release-resume
       - name: Retain the failure hold
         if: failure() || cancelled()

@@ -12,6 +12,7 @@ import { backup, restoreLocal, verify } from './cli.ts';
 import { inventory, type BucketEntry, type BucketSource } from './bucket.ts';
 import { canonical, RecoveryError, sha256, MAX_FILE_BYTES } from './data.ts';
 import { decryptBackup, encryptBackup, fileHash } from './encryption.ts';
+import { REPLACING, restoreInto } from './production.ts';
 import { gitIn, installSource } from './source.ts';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
@@ -36,7 +37,16 @@ export interface Status {
   generation: number;
   release: string;
   proof?: string;
+  /** When this hold ends by itself: a backup's does. */
+  until?: number;
+  /** The Worker can end a hold by itself, and put files of a backup back. */
+  timedHolds?: boolean;
+  restores?: boolean;
 }
+/** A backup takes a few minutes. After this long saving comes back, whatever became of the run. */
+const BACKUP_MINUTES = 45;
+/** Saves that were on their way when a backup began. It gives up on them long before its hold ends. */
+const BACKUP_DRAIN_MS = 10 * 60_000;
 export class OperatorClient implements BucketSource {
   readonly origin: string;
   readonly token: string;
@@ -71,8 +81,10 @@ export class OperatorClient implements BucketSource {
   async status() {
     return (await (await this.request('status')).json()) as Status;
   }
-  async maintenance(on: boolean) {
-    const body = on ? { on } : { on, generation: (await this.status()).generation };
+  async maintenance(on: boolean, minutes?: number) {
+    const body = on
+      ? { on, ...(minutes === undefined ? {} : { minutes }) }
+      : { on, generation: (await this.status()).generation };
     return (await (await this.request('maintenance', body)).json()) as Status;
   }
   async drain(maxMs = 30 * 60_000, delayMs = 5_000) {
@@ -82,7 +94,8 @@ export class OperatorClient implements BucketSource {
       if (!status.on || status.protocol !== 1)
         throw new RecoveryError('Maintenance hold is missing.');
       if (status.drained && status.active === 0) return status;
-      if (Date.now() >= end) throw new RecoveryError('Drain timed out; maintenance remains on.');
+      if (Date.now() >= end)
+        throw new RecoveryError('Drain timed out: a save that began before never finished.');
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }
@@ -117,6 +130,28 @@ export class OperatorClient implements BucketSource {
       chunks.push(chunk);
     }
     return Buffer.concat(chunks);
+  }
+  /** The app shows when the newest backup was made. */
+  async backedUp(at: string) {
+    await this.request('backed-up', { at, run: process.env.GITHUB_RUN_ID });
+  }
+  /** Puts one file of a backup back, with all that was known about it. */
+  async write(entry: BucketEntry, bytes: Uint8Array) {
+    const { key, httpMetadata, customMetadata } = entry;
+    const response = await this.transport(new URL('/__recovery/put-object', this.origin), {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${this.token}`,
+        'content-type': 'application/octet-stream',
+        'x-recovery-object': encodeURIComponent(
+          JSON.stringify({ key, httpMetadata, customMetadata }),
+        ),
+      },
+      body: Buffer.from(bytes),
+      redirect: 'error',
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) throw new RecoveryError('A file could not be put back.');
   }
 }
 
@@ -198,12 +233,14 @@ async function existing(api: CloudflareApi) {
  * API token opens the backend again and every device connects with that.
  */
 export async function turnOffTwoStep(api: CloudflareApi, database: string): Promise<boolean> {
-  const tables = await query(
-    api,
-    database,
-    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'two_step'",
-  );
-  if (tables.length !== 1)
+  const tables = (
+    await query(
+      api,
+      database,
+      "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('two_step', 'change_log')",
+    )
+  ).map((t) => t.name);
+  if (!tables.includes('two_step'))
     throw new RecoveryError('This backend is from before two-step sign-in, so there is none.');
   const count = async () =>
     Number((await query(api, database, 'SELECT COUNT(*) AS n FROM two_step'))[0]?.n);
@@ -212,6 +249,14 @@ export async function turnOffTwoStep(api: CloudflareApi, database: string): Prom
     api,
     database,
     [
+      // This goes round the backend, so it writes its own row in the record of changes.
+      ...(tables.includes('change_log')
+        ? [
+            `INSERT INTO change_log (at, who, by_name, what, kind, fields)
+             SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'outside', 'GitHub', 'turned_off', 'sign_in', '{}'
+             FROM two_step`,
+          ]
+        : []),
       'DELETE FROM two_step',
       'DELETE FROM two_step_codes',
       'DELETE FROM devices',
@@ -221,12 +266,16 @@ export async function turnOffTwoStep(api: CloudflareApi, database: string): Prom
   if ((await count()) !== 0) throw new RecoveryError('Two-step sign-in is still on.');
   return wasOn;
 }
-async function assertMain() {
-  if (
-    process.env.GITHUB_REF !== 'refs/heads/main' ||
-    process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch'
-  )
+/** What a backup does by itself every Sunday. Everything else is started by hand. */
+const SCHEDULED = ['backup', 'note-backup'];
+async function assertMain(action: string) {
+  const ref = process.env.GITHUB_REF;
+  const event = process.env.GITHUB_EVENT_NAME;
+  const scheduled = event === 'schedule' && SCHEDULED.includes(action);
+  if (ref !== 'refs/heads/main' || (event !== 'workflow_dispatch' && !scheduled))
     throw new RecoveryError('Use the manual workflow on main.');
+  // Something merged meanwhile changes nothing about a backup: it reads what the Worker runs.
+  if (SCHEDULED.includes(action)) return;
   const response = await fetch(
     `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/git/ref/heads/main`,
     {
@@ -516,7 +565,7 @@ export async function run(action: string) {
     report('Restore drill passed; disposable copy deleted.');
     return;
   }
-  await assertMain();
+  await assertMain(action);
   const token = process.env.CLOUDFLARE_API_TOKEN,
     account = process.env.CLOUDFLARE_ACCOUNT_ID;
   if (!token || !account)
@@ -581,6 +630,13 @@ export async function run(action: string) {
     const state = await client.maintenance(false);
     if (state.on) throw new RecoveryError('Maintenance did not turn off.');
     report('Maintenance off');
+    // Only now the Worker that keeps this is there. The release is done either way.
+    if (action === 'release-resume' && process.env.BACKUP_MADE_AT)
+      await client
+        .backedUp(process.env.BACKUP_MADE_AT)
+        .catch(() =>
+          report('::warning::The app could not be told about the backup of this release.'),
+        );
     return;
   }
   if (action === 'two-step-off') {
@@ -641,6 +697,12 @@ export async function run(action: string) {
     if (!s.drained || !s.on || !s.proof || s.proof !== process.env.RECOVERY_PROOF)
       throw new RecoveryError('Verified backup proof for this maintenance hold is missing.');
     report('Verified backup and drained maintenance hold passed');
+    return;
+  }
+  if (action === 'note-backup') {
+    phase = 'tell the app';
+    await client.backedUp(process.env.BACKUP_MADE_AT ?? '');
+    report('Backup noted for the app.');
     return;
   }
   const root = await mkdtemp(join(process.env.RUNNER_TEMP ?? tmpdir(), 'passbook-recovery-'));
@@ -753,20 +815,96 @@ export async function run(action: string) {
     report('Release preparation passed; maintenance is on.');
     return;
   }
-  if (action !== 'backup' && action !== 'release-backup')
+  if (action === 'restore-apply') {
+    phase = 'recorded approval';
+    await protection();
+    await putBack(api, client, values.database, root);
+    return;
+  }
+  if (!['backup', 'release-backup', 'restore-backup'].includes(action))
     throw new RecoveryError('Unknown recovery operation.');
   if (!process.env.BACKUP_PASSPHRASE || Buffer.byteLength(process.env.BACKUP_PASSPHRASE) < 20)
     throw new RecoveryError('Set BACKUP_PASSPHRASE first.');
+  if (action === 'restore-backup') {
+    phase = 'recorded approval';
+    if (process.env.RESTORE_CONFIRM !== CONFIRM)
+      throw new RecoveryError(`Type "${CONFIRM}" to go on.`);
+    await protection();
+    const { restores, on } = await client.status();
+    if (!restores)
+      throw new RecoveryError(
+        'The backend that runs is from before restores. Release main first, then restore.',
+      );
+    // A pause that was there before belongs to somebody else, if this stops early.
+    await outputs({ was_paused: String(on) });
+  }
+  // A backup by itself changes nothing, so its hold ends whatever happens. A release and a
+  // restore go on under theirs.
+  const alone = action === 'backup';
   phase = 'maintenance on';
-  await client.maintenance(true);
+  await client.maintenance(true, alone ? BACKUP_MINUTES : undefined);
+  try {
+    await capture(api, client, values.database, root, alone ? BACKUP_DRAIN_MS : undefined);
+  } finally {
+    // The workflow tries again after this, and the Worker ends the hold itself in the end.
+    if (alone) await client.maintenance(false).catch(() => undefined);
+  }
+}
+
+/** What has to be typed before a backup replaces what is there. */
+const CONFIRM = 'replace my data';
+
+/** Runs wrangler on the database in use. What it prints stays private. */
+async function wranglerD1(root: string, database: string, args: string[]) {
+  const config = join(root, 'd1.json');
+  await writeFile(
+    config,
+    JSON.stringify({
+      name: worker,
+      compatibility_date: '2026-10-15',
+      d1_databases: [{ binding: 'DB', database_name: 'manaclaude', database_id: database }],
+    }),
+    { mode: 0o600 },
+  );
+  await privateCommand(root, process.execPath, [
+    join(repo, 'node_modules/wrangler/bin/wrangler.js'),
+    'd1',
+    args[0]!,
+    'manaclaude',
+    '--remote',
+    '--config',
+    config,
+    ...args.slice(1),
+  ]);
+}
+
+async function exportDatabase(root: string, database: string, name: string) {
+  const sql = join(root, name);
+  await wranglerD1(root, database, ['export', '--skip-confirmation', '--output', sql]);
+  return sql;
+}
+
+const journalOf = async (api: CloudflareApi, database: string) =>
+  (await query(api, database, 'SELECT name FROM d1_migrations ORDER BY name')).map((r) =>
+    String(r.name),
+  );
+
+/** Everything there is, checked, tried out and encrypted, while saving is paused. */
+async function capture(
+  api: CloudflareApi,
+  client: OperatorClient,
+  database: string,
+  root: string,
+  drainMs?: number,
+) {
   phase = 'drain';
-  const sourceHold = await client.drain();
+  const sourceHold = await client.drain(drainMs);
   phase = 'source release provenance';
-  const expected =
-    action === 'release-backup' ? (await client.status()).release : process.env.GITHUB_SHA!;
+  // The Worker says which commit it runs. Main may be ahead of that.
+  const expected = (await client.status()).release;
   if (!/^[a-f0-9]{40}$/.test(expected))
     throw new RecoveryError('Production release provenance is missing.');
-  await activeRelease(api, client, expected, values.database);
+  await activeRelease(api, client, expected, database);
   if (expected !== process.env.GITHUB_SHA) {
     const compared = await fetch(
       `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/compare/${expected}...${process.env.GITHUB_SHA}`,
@@ -785,41 +923,23 @@ export async function run(action: string) {
       throw new RecoveryError('Deployed source is not an ancestor of the approved main release.');
   }
   phase = 'export';
-  const config = join(root, 'd1.json');
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: worker,
-      compatibility_date: '2026-10-15',
-      d1_databases: [{ binding: 'DB', database_name: 'manaclaude', database_id: values.database }],
-    }),
-    { mode: 0o600 },
-  );
-  const sql = join(root, 'source.sql');
-  await privateCommand(root, process.execPath, [
-    join(repo, 'node_modules/wrangler/bin/wrangler.js'),
-    'd1',
-    'export',
-    'manaclaude',
-    '--remote',
-    '--skip-confirmation',
-    '--config',
-    config,
-    '--output',
-    sql,
-  ]);
+  const sql = await exportDatabase(root, database, 'source.sql');
   phase = 'capture verify restore-local inventory';
-  const schemaMigrations = (
-    await query(api, values.database, 'SELECT name FROM d1_migrations ORDER BY name')
-  ).map((r) => String(r.name));
-  const captured = await captureAndDrill(client, sql, root, schemaMigrations, sourceHold);
+  const captured = await captureAndDrill(
+    client,
+    sql,
+    root,
+    await journalOf(api, database),
+    sourceHold,
+  );
   phase = 'encrypt';
   const encrypted = join(root, 'backup.enc');
-  const summary = await encryptBackup(root, encrypted, process.env.BACKUP_PASSPHRASE);
+  const summary = await encryptBackup(root, encrypted, process.env.BACKUP_PASSPHRASE!);
   await outputs({
     encrypted: 'true',
     encrypted_file: encrypted,
     proof: captured.result.manifestSha256,
+    made_at: new Date().toISOString(),
   });
   report(
     JSON.stringify({
@@ -839,13 +959,79 @@ export async function run(action: string) {
     '3c: Complete retained versioned logs with write/row IDs can establish past write impact; missing, sampled or expired logs and a new tail cannot rule it out. Historical impact is not certified by this backup.',
   );
   phase = 'rollout checks';
-  // During a release, the current deployed main can precede this approved release.
-  await rolloutChecks(api, values.database, client, expected, captured);
+  // The Worker that runs can precede this main.
+  await rolloutChecks(api, database, client, expected, captured);
   phase = 'record verified proof';
   await client.request('proof', {
     proof: captured.result.manifestSha256,
     generation: captured.hold.generation,
   });
+}
+
+/** Opens a bundle that a step of this run left behind or unpacked, and checks all of it again. */
+async function openBundle(root: string) {
+  const { manifestSha256 } = JSON.parse(await readFile(join(root, 'capture.json'), 'utf8')) as {
+    manifestSha256: string;
+  };
+  const { image, manifest } = await verify(join(root, 'bundle'), manifestSha256);
+  if (!manifest.bucket || !manifest.schemaMigrations)
+    throw new RecoveryError('Only a backup made by these workflows can be put back.');
+  return {
+    bundle: join(root, 'bundle'),
+    manifestSha256,
+    image,
+    bucket: manifest.bucket,
+    migrations: manifest.schemaMigrations,
+    madeAt: manifest.createdAt,
+  };
+}
+
+/** Replaces what is in production with a backup. What was there is in the backup made just before. */
+async function putBack(api: CloudflareApi, client: OperatorClient, database: string, root: string) {
+  phase = 'open the backup';
+  const input = process.env.RECOVERY_INPUT;
+  const before = process.env.PRESENT_ROOT;
+  const passphrase = process.env.BACKUP_PASSPHRASE;
+  if (!input || !before || !passphrase)
+    throw new RecoveryError('The backup, the state before it and the passphrase are required.');
+  const wanted = await openBundle(await decryptBackup(input, join(root, 'wanted'), passphrase));
+  phase = 'the state before the restore';
+  const present = await openBundle(before);
+  const hold = await client.status();
+  if (!hold.on || !hold.drained || hold.until || hold.proof !== present.manifestSha256)
+    throw new RecoveryError('The backup of what is there now does not belong to this pause.');
+  if (canonical(await journalOf(api, database)) !== canonical(present.migrations))
+    throw new RecoveryError('The database changed after its backup.');
+  const done = await restoreInto(
+    {
+      client,
+      execute: (sql) => wranglerD1(root, database, ['execute', '--yes', '--file', sql]),
+      dump: async () => readFile(await exportDatabase(root, database, 'after.sql'), 'utf8'),
+    },
+    present,
+    wanted,
+    root,
+    async (next) => {
+      phase = next;
+      if (next === REPLACING) await outputs({ replacing: 'true' });
+    },
+  );
+  report(JSON.stringify(done));
+  report('Restored: every table and every file equals the backup.');
+}
+
+/** What a stopped run leaves behind, in words for whoever reads it on GitHub. */
+export function failure(action: string, at: string, reason: string) {
+  if (action === 'two-step-off') return `Two-step sign-in was not turned off (${at}). ${reason}`;
+  if (action === 'backup')
+    return `No backup this time (${at}). ${reason} Nothing was changed, and saving is on again within minutes.`;
+  if (action === 'note-backup')
+    return `The backup is made and kept, but the app could not be told (${at}). ${reason}`;
+  if (action === 'restore-backup')
+    return `Nothing was restored (${at}). ${reason} Nothing was changed.`;
+  if (action === 'restore-apply')
+    return `The restore stopped (${at}). ${reason} The step "Say how things stand" says what to do now.`;
+  return `Recovery failed during ${at}. ${reason} Maintenance is not automatically resumed. Use Maintenance status; do not assume writers are enabled or drained.`;
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
@@ -878,11 +1064,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
         error instanceof RecoveryError
           ? error.message
           : 'The operation did not complete; private diagnostic details were not published.';
-      publicError(
-        process.argv[2] === 'two-step-off'
-          ? `::error::Two-step sign-in was not turned off (${phase}). ${reason}\n`
-          : `::error::Recovery failed during ${phase}. ${reason} Maintenance is not automatically resumed. Use Maintenance status; do not assume writers are enabled or drained.\n`,
-      );
+      publicError(`::error::${failure(process.argv[2] ?? '', phase, reason)}\n`);
       process.exitCode = 1;
     })
     .finally(async () => {

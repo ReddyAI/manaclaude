@@ -8,7 +8,8 @@ import {
   type Merchant,
 } from '@manaclaude/shared';
 import type { Env } from '../../env';
-import { batchInChunks, selectAll } from '../../db/table';
+import { selectAll } from '../../db/table';
+import { explain } from '../../changes/record';
 import {
   categoriesTable,
   merchantsTable,
@@ -34,8 +35,9 @@ const SCHEMA: JsonSchema = {
           id: { type: 'string' },
           category: { type: 'string' },
           confidence: { type: 'number' },
+          reason: { type: 'string' },
         },
-        required: ['id', 'category', 'confidence'],
+        required: ['id', 'category', 'confidence', 'reason'],
       },
     },
   },
@@ -47,6 +49,26 @@ export const LEARNED_CONFIDENCE = 0.95;
 /** The same, when an order or a note says what it was for and only the AI could tell from that. */
 const SHOP_ONLY_CONFIDENCE = 0.5;
 const BATCH = 40;
+const SAVED_AT_ONCE = 50;
+
+/** A category for one transaction, with what the record of changes says about it. */
+export interface Proposal {
+  categoryId: Id;
+  confidence: number;
+  reason?: string;
+  /** Left out when no AI was asked. */
+  model?: string;
+}
+const REASON_MAX = 120;
+
+/** Goes in front of the changes themselves, in the same batch. */
+export const whyChosen = (db: D1Database, chosen: ReadonlyMap<Id, Proposal>) =>
+  explain(
+    db,
+    new Map(
+      [...chosen].map(([id, { model, confidence, reason }]) => [id, { model, confidence, reason }]),
+    ),
+  );
 
 export interface CategorizeScope {
   candidates: Transaction[];
@@ -56,11 +78,7 @@ export interface CategorizeScope {
   examples: { normalized_name: string; raw_name: string; category_id: string; amount: number }[];
   /** What it was for, by transaction, where a shop order or a Venmo note says so. */
   bought: ReadonlyMap<Id, string>;
-  proposed?: (
-    values: Map<Id, { categoryId: Id; confidence: number }>,
-    authoritative: Set<Id>,
-  ) => void;
-  save: (statements: D1PreparedStatement[]) => Promise<void>;
+  proposed: (values: Map<Id, Proposal>, authoritative: Set<Id>) => void;
 }
 
 export interface CategorizeOptions {
@@ -155,7 +173,7 @@ export async function runCategorization(
 
   const ai = await tryGetAi(env, settings, deps);
   const bought = scope?.bought ?? (await boughtFor(db, candidates));
-  const proposals = new Map<Id, { categoryId: Id; confidence: number }>();
+  const proposals = new Map<Id, Proposal>();
   const forAi: Transaction[] = [];
   const authoritative = new Set<Id>();
   for (const t of candidates) {
@@ -165,14 +183,26 @@ export async function runCategorization(
       const usual = fromLearned ?? (t.merchantId ? merchantDefault.get(t.merchantId) : undefined);
       // A line keeps the category of its charge until the AI knows better.
       if (usual && !t.categoryId)
-        proposals.set(t.id, { categoryId: usual, confidence: SHOP_ONLY_CONFIDENCE });
+        proposals.set(t.id, {
+          categoryId: usual,
+          confidence: SHOP_ONLY_CONFIDENCE,
+          reason: 'The usual one for this shop, until its order is read.',
+        });
       forAi.push(t);
     } else if (fromLearned) {
       authoritative.add(t.id);
-      proposals.set(t.id, { categoryId: fromLearned, confidence: LEARNED_CONFIDENCE });
+      proposals.set(t.id, {
+        categoryId: fromLearned,
+        confidence: LEARNED_CONFIDENCE,
+        reason: 'You chose this one for the same shop before.',
+      });
     } else if (t.merchantId && merchantDefault.has(t.merchantId)) {
       authoritative.add(t.id);
-      proposals.set(t.id, { categoryId: merchantDefault.get(t.merchantId)!, confidence: 0.9 });
+      proposals.set(t.id, {
+        categoryId: merchantDefault.get(t.merchantId)!,
+        confidence: 0.9,
+        reason: 'The usual one for this shop.',
+      });
     } else if (!t.userEditedFields.includes('categoryId')) {
       forAi.push(t);
     }
@@ -191,12 +221,16 @@ export async function runCategorization(
       .join('\n');
     for (let i = 0; i < forAi.length; i += BATCH) {
       const batch = forAi.slice(i, i + BATCH);
+      let model: string | undefined;
       try {
         const reply = await completeJson<{
-          results: { id: string; category: string; confidence: number }[];
+          results: { id: string; category: string; confidence: number; reason?: string }[];
         }>(ai, {
+          onUsed: (used) => {
+            model = used.model;
+          },
           system:
-            'You categorize personal bank and card transactions. Pick exactly one category name from the list for each transaction. Give a confidence from 0 to 1; use below 0.6 when you are guessing. Money in (positive amounts) is usually income or a refund. Return JSON only.',
+            'You categorize personal bank and card transactions. Pick exactly one category name from the list for each transaction. Give a confidence from 0 to 1; use below 0.6 when you are guessing. Say why in at most eight plain words. Money in (positive amounts) is usually income or a refund. Return JSON only.',
           prompt: `Categories: ${categories.map((c) => `${c.name} (${c.kind})`).join(', ')}\n\n${
             fewShot ? `The user corrected these before:\n${fewShot}\n\n` : ''
           }Transactions (id | description | signed amount${
@@ -219,6 +253,10 @@ export async function runCategorization(
           proposals.set(r.id, {
             categoryId: cat.id,
             confidence: Math.max(0, Math.min(1, Number(r.confidence) || 0)),
+            model: model ?? ai.provider,
+            ...(typeof r.reason === 'string' && r.reason.trim()
+              ? { reason: r.reason.trim().slice(0, REASON_MAX) }
+              : {}),
           });
         }
       } catch (e) {
@@ -228,9 +266,9 @@ export async function runCategorization(
     }
   }
 
-  scope?.proposed?.(proposals, authoritative);
+  scope?.proposed(proposals, authoritative);
   const now = nowIso();
-  const statements: D1PreparedStatement[] = [];
+  const statements: { id: Id; stmt: D1PreparedStatement }[] = [];
   const byId = new Map(candidates.map((t) => [t.id, t]));
   for (const [id, p] of proposals) {
     const t = byId.get(id);
@@ -248,8 +286,9 @@ export async function runCategorization(
       continue;
     }
     // The AI can take a while: a change made in the meantime wins.
-    statements.push(
-      db
+    statements.push({
+      id,
+      stmt: db
         .prepare(
           `UPDATE transactions SET category_id = ?, category_source = ?, ai_category_confidence = ?,
              updated_at = ? WHERE id = ? AND updated_at = ?`,
@@ -262,8 +301,14 @@ export async function runCategorization(
           id,
           t.updatedAt,
         ),
-    );
+    });
   }
-  await (scope?.save ?? ((statements) => batchInChunks(db, statements)))(statements);
+  // The night keeps what is proposed until it has seen every category, and saves it itself.
+  if (!scope)
+    for (let i = 0; i < statements.length; i += SAVED_AT_ONCE) {
+      const some = statements.slice(i, i + SAVED_AT_ONCE);
+      const why = new Map(some.map(({ id }) => [id, proposals.get(id)!]));
+      await db.batch([whyChosen(db, why), ...some.map((s) => s.stmt)]);
+    }
   return { job: 'categorize', changed: statements.length, usedAi, note };
 }

@@ -5,6 +5,7 @@ import { Platform, useWindowDimensions } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import { whenStill } from '../../design/scrolling';
 import { breakpoints } from '../../design/themes';
+import { pageLayout } from '../../features/problems/Boundaries';
 import { SidebarCashButton } from '../../features/transactions/CashQuickAdd';
 import { TabBar } from '../../navigation/TabBar';
 import { TABS } from '../../navigation/tabs';
@@ -62,6 +63,7 @@ export default function TabsLayout() {
             sidebarAction={<SidebarCashButton />}
           />
         )}
+        screenLayout={pageLayout}
         screenOptions={{
           headerShown: false,
           tabBarPosition: wide ? 'left' : 'bottom',

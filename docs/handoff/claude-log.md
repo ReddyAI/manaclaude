@@ -2417,3 +2417,55 @@ Chunk 3 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/updat
 ### For the release
 
 - Migrations 0028 and 0029. Nothing else has to be set.
+
+## 2026-12-28: Chunk 2, backups, a record of every change, and crash reports
+
+Chunk 2 of [plan-2026-12-27.md](plan-2026-12-27.md), on the branch `claude/update-chunk-2`. It is the last of the three. Sankar asked for its pull request to be opened, and merges it. Sankar then releases the backend once for all three chunks. Until then the app has to work with the older backend, and does: what needs the newer one says so.
+
+### What there is
+
+- Step 0, the test of chunk 3 on an emulated phone (`e2e/android/secrets.mjs`). It passes to its end on December 28, on an emulated Android 16 phone: a card's PIN is sealed there and opened again on a new phone with the recovery code, two-step sign-in is turned on, and a phone that was signed out comes back with a code. What stopped it before was the test: the card wasn't on the backend when the app connected, and it pressed Save or the keyboard where Android named a field under them. The app had no fault there.
+- 2.1, Backups. "Back up production (encrypted)" runs every Sunday, on the commit the Worker says it runs, and keeps the file for 90 days. Saving is paused meanwhile and comes back by itself, also when the run is killed: the hold has an end (`maintenance.ts`). "Restore production from a backup" (`restore-production.yml`, `backend/recovery/production.ts`) puts one back, after typed words and the approval a release needs, and backs up what is there first. Status says when the last one was made, and after ten days without one an alert comes (migration 0030). Android no longer copies the app's files to the Google account (`allowBackup`). setup.md section 13 has the steps.
+- 2.2, The record of changes (`backend/src/changes/`, migration 0031). Settings, Your data, "Activity" lists the last 180 days with filters and a search, and a transaction's page has "History" (`features/activity/`).
+- 2.3, Crash and error reports (`packages/shared/src/api/problems.ts`, `backend/src/problems/`, `features/problems/`, `modules/exit-reasons`, migration 0032). A page that can't be drawn says "Something went wrong here" with "Try again" and "Go home", and everything around it goes on. Status, "Problems" lists what went wrong in the last 90 days, and "Copy for Claude" copies one as text. Workers Logs are on.
+
+### Where the code differs from the plan
+
+- The record is written by triggers in the database, not by each save. So every way a row can change is covered, the row for it is in the same batch by itself, and it costs no query of its own. One statement in front of each batch says who is at it (`changes/record.ts`). The plan wanted the rows as one JSON value like `db/bulk.ts`; there is nothing to send that way now.
+- After adding a column to a recorded table, name it in `changes/recorded.ts` and make its triggers again in a new migration. `backend/test/changes.test.ts` fails until then and prints the SQL.
+- What an error says is kept only when it is one of the sentences the engines, React or D1 use, which can quote nothing but names from the code (`safeMessage`). Any other is left out, since it could hold a name or an amount. The Worker checks a report again and refuses one that holds anything else.
+- In a step, a button's test id is cut where it begins to say which one it is, and the keys of the lock and of an amount aren't noted at all. `features/problems/__tests__/steps.test.ts` looks for new test ids that end in a name.
+- The module that asks Android why the app ended also writes down the class and the stack of a crash while the app goes down, because Android itself only says that there was one.
+- An error in a press, a timer or work nobody waited for used to close the app. Now it is reported and the app goes on. Before the first page is there it still closes, since there is nothing to go on with.
+
+### Defaults picked
+
+- Not in the record: the order of categories, the moment an account's balance was read, holdings, receipts and shop orders themselves, and wrong codes while two-step sign-in is locked. A pass's notes are hidden like its code and PIN, because people write PINs there. Undoing an import is one row.
+- "Copy for Claude" and "Problems" are in Status, also for reports that still wait on the phone.
+- The same trouble in the Worker counts once a day, with how often. A bank or a source of exchange rates that is down is no problem of ours: it is a line in the log.
+- At most ten reports wait on the phone and 500 are kept on the backend.
+- An assistant that was connected before this release is "A connected app" until it renews its sign-in, within the hour.
+
+### What was found on the way
+
+- D1 takes no `LIKE` pattern over 50 bytes, so the search uses `instr`.
+- On the emulated phone the title "Change pass" of a sheet showed as "Change". The title now has the whole width of the sheet.
+- A save that is killed half-way leaves its entry in the maintenance ledger, and nothing takes it out. That is how it was built, so that a release never starts beside a save. A weekly backup can't be stopped by it for good, but a release would wait. "Maintenance", mode status, shows it as an active writer.
+
+### What was tried outside the tests
+
+- Crashes on an emulated Android 16 phone (`e2e/android/problems.mjs`, now part of "Android frames"). A page that breaks leaves the app going. An app that was made to crash, to crash in native code or to hang reported each of them after its next start, with the steps before it. Only the first of the three says where in the code, since Android gives no place for the other two there.
+- Errors in a press, in a timer and in work nobody waited for, on the same phone, with a page made for it on a scratch branch. The app went on after each, and all three were reported.
+- All 178 browser tests, and the pictures of every new screen at 412 and 1280 px.
+
+### What isn't known
+
+- The branch `claude/pictures-chunk-3` is only for running tests by hand. It has a page with errors made on purpose, so it must not be merged. It can be deleted.
+- Nobody has run the weekly backup or the restore on Cloudflare. Both were tried against a local database and local files with invented data.
+- A place in a report's stack reads "index.android.bundle:1:1234567". To find the line, build that commit with `npx expo export --platform android --source-maps` and look it up in the map.
+- How the record grows with Sankar's own use. A row is a few hundred bytes, and a database on the free plan holds 500 MB. 1,000 changes a day for 180 days would be about 60 MB.
+
+### For the release
+
+- Migrations 0028 to 0032, all in the one release. Nothing else has to be set: no secret, no variable.
+- The first Sunday before the release the weekly backup finds a Worker that can't end a pause by itself. It then skips itself with a notice and pauses nothing.

@@ -1,0 +1,151 @@
+# Puts a backup back into the app that is in use. Sankar starts it, by hand, and it
+# needs the typed words and the same approval as a release.
+#
+# First the backup is opened and tried out on GitHub's computer, before anything in
+# production is touched. After the approval it makes a backup of what is there now,
+# so this restore can be taken back with the number of its own run. Then it puts the
+# files and the rows back, reads all of it again, and turns saving on.
+# Steps: docs/setup.md, "Backups".
+name: Restore production from a backup
+on:
+  workflow_dispatch:
+    inputs:
+      backup_run_id:
+        description: Number of the backup's or release's run, from its address (within 90 days). Leave blank for a file of your own
+        type: string
+      uploaded_release_tag:
+        description: For a backup.enc of your own, the tag of the unpublished draft release that holds it
+        type: string
+      confirm:
+        description: 'Everything saved after that backup goes. Type: replace my data'
+        type: string
+        required: true
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+  BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+  BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+  UPLOADED_RELEASE_TAG: ${{ inputs.uploaded_release_tag }}
+  RESTORE_CONFIRM: ${{ inputs.confirm }}
+jobs:
+  try:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the typed words
+        run: |
+          if [ "$RESTORE_CONFIRM" != 'replace my data' ]; then
+            echo '::error::Type "replace my data" in the last field to go on. Nothing was changed.'
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci >"$RUNNER_TEMP/recovery-install.private" 2>&1
+      - name: Validate the selected encrypted backup source
+        run: node backend/recovery/download.ts validate
+      - name: Download encrypted artifact
+        if: inputs.backup_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-backup-encrypted'
+          merge-multiple: true
+          run-id: ${{ inputs.backup_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/recovery-input
+      - name: Download encrypted file from an unpublished draft
+        if: inputs.uploaded_release_tag != ''
+        run: node backend/recovery/download.ts uploaded
+      - name: Decrypt it, verify it and restore it to disposable local storage
+        env:
+          RECOVERY_INPUT: ${{ runner.temp }}/recovery-input/backup.enc
+        run: node backend/recovery/operations.ts restore
+      - name: Delete downloaded encrypted input
+        if: always()
+        run: node backend/recovery/download.ts cleanup
+
+  restore:
+    needs: try
+    environment: production-migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci >"$RUNNER_TEMP/recovery-install.private" 2>&1
+      - name: Validate the selected encrypted backup source
+        run: node backend/recovery/download.ts validate
+      - name: Download encrypted artifact
+        if: inputs.backup_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-backup-encrypted'
+          merge-multiple: true
+          run-id: ${{ inputs.backup_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/recovery-input
+      - name: Download encrypted file from an unpublished draft
+        if: inputs.uploaded_release_tag != ''
+        run: node backend/recovery/download.ts uploaded
+      - name: Pause, drain and back up what is there now
+        id: before
+        run: node backend/recovery/operations.ts restore-backup
+      - name: Keep the encrypted backup of what is there now for 90 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: passbook-backup-encrypted
+          path: ${{ steps.before.outputs.encrypted_file }}
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0
+      - name: Put the backup in its place and compare all of it
+        id: replace
+        env:
+          RECOVERY_INPUT: ${{ runner.temp }}/recovery-input/backup.enc
+          PRESENT_ROOT: ${{ steps.before.outputs.private_root }}
+        run: node backend/recovery/operations.ts restore-apply
+      - name: Turn saving on again
+        run: node backend/recovery/operations.ts off
+      - name: Tell the app when the backup before this was made
+        env:
+          BACKUP_MADE_AT: ${{ steps.before.outputs.made_at }}
+        run: node backend/recovery/operations.ts note-backup
+      - name: Say how things stand
+        if: failure() || cancelled()
+        env:
+          REPLACING: ${{ steps.replace.outputs.replacing }}
+          WAS_PAUSED: ${{ steps.before.outputs.was_paused }}
+        run: |
+          if [ "$REPLACING" = 'true' ]; then
+            node backend/recovery/control.mjs pause || true
+            echo "::error::The rows were being replaced when this stopped, so saving stays paused. The app still shows what is there. Run this workflow again: with the same number to try once more, or with this run's own number ($GITHUB_RUN_ID) to get back what was there before. Saving comes back when one of them finishes."
+          elif [ "$WAS_PAUSED" = 'true' ]; then
+            echo '::error::Nothing in the database was replaced. Saving was paused before this began, and still is.'
+          else
+            node backend/recovery/control.mjs off || true
+            echo '::error::Nothing in the database was replaced. Look with Maintenance, mode status, whether saving is on again.'
+          fi
+      - name: Delete what was opened on this computer
+        if: always()
+        env:
+          BEFORE_ROOT: ${{ steps.before.outputs.private_root }}
+          REPLACE_ROOT: ${{ steps.replace.outputs.private_root }}
+        run: |
+          node backend/recovery/download.ts cleanup
+          for root in "$BEFORE_ROOT" "$REPLACE_ROOT"; do
+            RECOVERY_PRIVATE_ROOT="$root" node backend/recovery/operations.ts cleanup
+          done

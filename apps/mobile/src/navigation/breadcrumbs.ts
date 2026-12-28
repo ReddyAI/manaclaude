@@ -61,6 +61,7 @@ const PAGES: Readonly<Record<string, PageDef>> = {
   'history/reviews': { label: 'Bank reviews', parent: 'history' },
   'history/fetch': { label: 'Fetch a month', parent: 'history' },
   assistants: { label: 'Connect an assistant', parent: 'tab:settings' },
+  activity: { label: 'Activity', parent: 'tab:settings' },
   status: { label: 'Status and updates', parent: 'tab:settings' },
   categories: { label: 'Categories', parent: 'tab:settings' },
   rules: { label: 'Rules', parent: 'tab:settings' },

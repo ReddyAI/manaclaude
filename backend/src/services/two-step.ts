@@ -1,4 +1,5 @@
 import type { Device, TwoStepSetup, TwoStepStatus } from '@manaclaude/shared';
+import { noteStatement, type Note } from '../changes/record';
 import type { Env } from '../env';
 import {
   deleteCredentials,
@@ -18,8 +19,8 @@ import { newTotpKey, stepOfCode, totpUri } from './totp';
  * (mcp/authorize.ts).
  *
  * The way out when the phone and the codes are both lost is the GitHub workflow
- * "Turn off two-step sign-in" (backend/recovery/two-step.ts), which empties the
- * same tables.
+ * "Turn off two-step sign-in" (turnOffTwoStep in backend/recovery/operations.ts),
+ * which empties the same tables.
  */
 
 /** Rows of connection_credentials: the key in use, and the one being set up. */
@@ -42,6 +43,10 @@ function base64Url(bytes: Uint8Array): string {
     .replaceAll('/', '_')
     .replace(/=+$/, '');
 }
+
+/** A row for the record of changes. It never holds a code, a key or a token. */
+const noted = (db: D1Database, what: Note['what'], title: string | null = null) =>
+  noteStatement(db, { what, kind: 'sign_in', title });
 
 // -- backup codes ---------------------------------------------------------------------
 
@@ -192,6 +197,7 @@ export async function turnOn(
       env.DB.prepare('DELETE FROM devices'),
       device.write,
       ...backup.writes,
+      noted(env.DB, 'turned_on', input.deviceName),
     ]);
   } catch (e) {
     if (await isTwoStepOn(env.DB)) throw alreadyOn();
@@ -207,6 +213,7 @@ export async function turnOff(env: Env, code: string, now: Date): Promise<void> 
     env.DB.prepare('DELETE FROM two_step'),
     env.DB.prepare('DELETE FROM two_step_codes'),
     env.DB.prepare('DELETE FROM devices'),
+    noted(env.DB, 'turned_off'),
   ]);
   await deleteCredentials(env, KEY);
 }
@@ -214,7 +221,7 @@ export async function turnOff(env: Env, code: string, now: Date): Promise<void> 
 export async function replaceBackupCodes(env: Env, code: string, now: Date): Promise<string[]> {
   await checkCode(env, code, now);
   const backup = await newBackupCodes(env.DB);
-  await env.DB.batch(backup.writes);
+  await env.DB.batch([...backup.writes, noted(env.DB, 'new_codes')]);
   return backup.codes;
 }
 
@@ -225,15 +232,22 @@ export async function connectDevice(
   input: { code: string; deviceName: string },
   now: Date,
 ): Promise<{ token: string }> {
-  await checkCode(env, input.code, now);
+  await checkCode(env, input.code, now, input.deviceName);
   const device = await newDevice(env.DB, input.deviceName, now);
-  await device.write.run();
+  await env.DB.batch([device.write, noted(env.DB, 'signed_in', input.deviceName)]);
   return { token: device.token };
 }
 
 export async function signOutDevice(db: D1Database, id: string): Promise<void> {
-  const gone = await db.prepare('DELETE FROM devices WHERE id = ?').bind(id).run();
-  if (!gone.meta.changes) throw notFound('That device is signed out already.');
+  const name = await db
+    .prepare('SELECT name FROM devices WHERE id = ?')
+    .bind(id)
+    .first<string>('name');
+  if (name === null) throw notFound('That device is signed out already.');
+  await db.batch([
+    db.prepare('DELETE FROM devices WHERE id = ?').bind(id),
+    noted(db, 'signed_out', name),
+  ]);
 }
 
 // -- checking a code -----------------------------------------------------------------------
@@ -252,7 +266,23 @@ const wrongCode = () =>
  * looked at for a quarter of an hour. Only someone who gave the API token or the
  * owner password gets this far, so a stranger can't lock you out.
  */
-export async function checkCode(env: Env, typed: string, now: Date): Promise<void> {
+export async function checkCode(
+  env: Env,
+  typed: string,
+  now: Date,
+  /** What wants to come in, for the record of changes. */
+  by: string | null = null,
+): Promise<void> {
+  try {
+    await takeCode(env, typed, now);
+  } catch (e) {
+    // While no code is looked at (429) there is nothing new to write down.
+    if (e instanceof ApiError && e.status === 403) await noted(env.DB, 'refused', by).run();
+    throw e;
+  }
+}
+
+async function takeCode(env: Env, typed: string, now: Date): Promise<void> {
   const code = plain(typed);
   const digits = /^\d{6}$/.test(code);
   if (!digits && !(code.length === CODE_LETTERS && /^[A-Z]+$/.test(code)))

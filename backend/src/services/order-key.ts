@@ -1,4 +1,5 @@
 import { ORDER_KEY_PREFIX, type OrderKey } from '@manaclaude/shared';
+import { noteStatement } from '../changes/record';
 import { nowIso, safeEqual, sha256Hex } from '../util/ids';
 
 /**
@@ -13,6 +14,9 @@ interface Row {
   created_at: string;
   last_used_at: string | null;
 }
+
+/** What the record of changes calls whoever comes in with it. */
+export const EXTENSION = 'Chrome extension';
 
 const hashOf = (token: string) => sha256Hex(new TextEncoder().encode(token));
 
@@ -38,19 +42,24 @@ export async function createOrderKey(
     .replaceAll('/', '_')
     .replace(/=+$/, '')}`;
   const createdAt = nowIso(now);
-  await db
-    .prepare(
-      `INSERT INTO order_import_key (id, key_hash, created_at, last_used_at) VALUES (1, ?, ?, NULL)
-       ON CONFLICT (id) DO UPDATE SET
-         key_hash = excluded.key_hash, created_at = excluded.created_at, last_used_at = NULL`,
-    )
-    .bind(await hashOf(token), createdAt)
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO order_import_key (id, key_hash, created_at, last_used_at) VALUES (1, ?, ?, NULL)
+         ON CONFLICT (id) DO UPDATE SET
+           key_hash = excluded.key_hash, created_at = excluded.created_at, last_used_at = NULL`,
+      )
+      .bind(await hashOf(token), createdAt),
+    noteStatement(db, { what: 'added', kind: 'key', title: EXTENSION }),
+  ]);
   return { key: { createdAt, lastUsedAt: null }, token };
 }
 
 export async function deleteOrderKey(db: D1Database): Promise<void> {
-  await db.prepare('DELETE FROM order_import_key').run();
+  await db.batch([
+    db.prepare('DELETE FROM order_import_key'),
+    noteStatement(db, { what: 'deleted', kind: 'key', title: EXTENSION }),
+  ]);
 }
 
 /** Whether this is the key in use, and notes when it was used. */

@@ -16,6 +16,7 @@ import {
   scrollTo,
   shell,
   start,
+  still,
   tap,
   there,
   turnOnLock,
@@ -84,8 +85,12 @@ async function setUp() {
 }
 const connected = () => find('Connected. Loading your data.', 60);
 
-async function giftCard() {
-  await ask('PUT', `/v1/passes/${CARD}`, {
+/**
+ * A gift card on the backend. It has to be there before the app connects: once
+ * connected the app has read its list of cards, and wouldn't know this one.
+ */
+async function putCard() {
+  const { status } = await ask('PUT', `/v1/passes/${CARD}`, {
     body: {
       kind: 'gift_card',
       name: 'Invented Market',
@@ -100,6 +105,10 @@ async function giftCard() {
       archived: false,
     },
   });
+  must(status === 201, `The backend didn't take the card: ${status}`);
+}
+
+async function giftCard() {
   go(`passes/${CARD}`);
   press(await scrollTo('pass-edit'));
   await find('pass-sheet');
@@ -107,7 +116,12 @@ async function giftCard() {
   press(field);
   await wait(500);
   shell(`input text ${CARD_PIN}`);
-  await tap('pass-save');
+  await wait(800);
+  if (pictures) picture(`${pictures}/card-pin-typed.png`);
+  const typed = (await find('pass-pin', 5)).text;
+  must(typed.length === CARD_PIN.length, `The field holds ${typed.length} characters of the PIN.`);
+  must(!typed.includes(CARD_PIN), 'The field shows the PIN.');
+  press(await still('pass-save'));
   await find('recovery-new');
   await wait(800);
   const code = (await find('recovery-code')).name;
@@ -207,6 +221,7 @@ const stop = await startBackend();
 install(apk);
 shell('logcat -b all -c');
 try {
+  await putCard();
   await setUp();
   await connected();
   const code = await giftCard();

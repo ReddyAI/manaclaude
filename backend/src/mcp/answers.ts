@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { formatMoney, type CurrencyCode, type Settings } from '@manaclaude/shared';
+import { noteProblem } from '../problems/own';
 import { ApiError } from '../util/errors';
 
 /** What the tools take and answer with, the same for reading and for changing. */
@@ -42,14 +43,14 @@ export function amount(value: number, currency: string) {
 /**
  * Runs a tool and answers with what it gives. What can be put right comes back
  * in plain words, so the assistant tries again or asks. Anything else is
- * logged, and the assistant is told to look before it repeats a change.
+ * noted in Status, and the assistant is told to look before it repeats a change.
  */
-export async function answer(work: () => Promise<unknown>) {
+export async function answer(tool: string, work: () => Promise<unknown>) {
   try {
     return result(await work());
   } catch (e) {
     if (e instanceof ApiError) return error(e.message);
-    console.error('An MCP tool failed', e);
+    await noteProblem(e, `the tool ${tool}`);
     return error(
       'Something went wrong, and a change may or may not have been saved. Look it up before trying again.',
     );
@@ -107,7 +108,7 @@ export function tool<Shape extends z.ZodRawShape>(
   return {
     addTo: (server, ctx) =>
       void server.registerTool(name, { ...about, inputSchema: schema }, (args) =>
-        answer(() => run(args as Args, ctx)),
+        answer(name, () => run(args as Args, ctx)),
       ),
   };
 }

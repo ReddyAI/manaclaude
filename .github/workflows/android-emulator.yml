@@ -1,5 +1,5 @@
 # Runs the Android app on an emulated phone with a 120 Hz screen: opens its main
-# pages, tries the lock, a gift card's PIN and two-step sign-in, then scrolls and
+# pages, tries the lock, a gift card's PIN, two-step sign-in and crash reports, then scrolls and
 # prints how the frames came out, next to those of another commit and of Android's
 # own Settings app. Started by hand, for any branch. Takes about half an hour.
 name: Android frames
@@ -133,6 +133,10 @@ jobs:
         run: bash apps/mobile/e2e/android/emulator.sh
       - name: Try a gift card's PIN and two-step sign-in
         run: node apps/mobile/e2e/android/secrets.mjs apks/new/app-release.apk
+      - name: Break a page and crash the app, and look for the reports
+        # Also when the step before found something.
+        if: success() || failure()
+        run: node apps/mobile/e2e/android/problems.mjs apks/new/app-release.apk
 
   # On a phone of its own too.
   trace:

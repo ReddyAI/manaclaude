@@ -4,6 +4,7 @@ import { cleanMerchantName, merchantKey } from '../ai/merchant';
 import { runRecurringDetection, usableForRecurring } from '../ai/jobs/recurring';
 import { selectAll } from '../db/table';
 import { recurringTable, transactionsTable } from '../db/tables';
+import { lateBackup } from '../services/backups';
 import { newId } from '../util/ids';
 import type { Env } from '../env';
 import { alertKey, duplicateKey, recurringKey, recurringNameKey } from './transactions';
@@ -69,7 +70,8 @@ export async function recurringStep(env: Env, after: string, today: string) {
     .bind(after)
     .first<string>('recurring_key');
   const writes: D1PreparedStatement[] = [];
-  if (!key) return { key, writes, transactions: [] };
+  let found = 0;
+  if (!key) return { key, writes, transactions: [], found };
   // In an 800-day window a qualifying series has at most 214 gaps: >=75%
   // must be >=5 days (weekly's widest tolerance). 216 usable rows therefore
   // proves the group cannot pass detectRecurringSeries. Never accept a prefix.
@@ -80,7 +82,7 @@ export async function recurringStep(env: Env, after: string, today: string) {
   )
     .bind(key)
     .all<{ data: string }>();
-  if (rows.results.length === 216) return { key, writes, transactions: [] };
+  if (rows.results.length === 216) return { key, writes, transactions: [], found };
   const snapshot = rows.results.map((r) => JSON.parse(r.data) as Transaction);
   const transactions = await byIds(
     env.DB,
@@ -93,7 +95,7 @@ export async function recurringStep(env: Env, after: string, today: string) {
     transactions.length !== snapshot.length ||
     transactions.some((t) => JSON.stringify(t) !== snapshots.get(t.id) || t.date > today)
   ) {
-    return { key, writes, transactions: [] };
+    return { key, writes, transactions: [], found };
   }
   const t = transactions[0];
   const byName = t
@@ -133,17 +135,19 @@ export async function recurringStep(env: Env, after: string, today: string) {
     transactions,
     existing,
     tied,
-    touched: (r) =>
+    touched: (r) => {
+      if (!existing.some((e) => e.id === r.id)) found += 1;
       writes.push(
         ...nameWrites(env.DB, 'recurring', [
           { id: r.id, key: recurringNameKey(r.accountId ?? '', r.name, r.expectedAmount) },
         ]),
-      ),
+      );
+    },
     save: async (statements) => {
       writes.push(...statements);
     },
   });
-  return { key, writes, transactions };
+  return { key, writes, transactions, found };
 }
 
 export interface AlertCursor {
@@ -170,7 +174,10 @@ export async function alertStep(
       .bind(after)
       .first<{ key: string; history_count: number }>();
     if (!next) {
-      writes.push(...(await lateMoneyBack(env.DB, today, `${today}T06:30:00.000Z`)));
+      writes.push(
+        ...(await lateMoneyBack(env.DB, today, `${today}T06:30:00.000Z`)),
+        ...(await lateBackup(env.DB, today)),
+      );
       return { after, cursor: null, done: true, writes };
     }
     cursor = { key: next.key, count: next.history_count, seen: 0, amount: -1, id: '' };

@@ -12,7 +12,7 @@ import { selectAll } from '../db/table';
 import { fxRatesTable } from '../db/tables';
 
 import { FRANKFURTER_URL } from './backfill';
-import { latestQuotes, rateBody, validDay, validRateTable } from './responses';
+import { latestQuotes, rateBody, RatesUnavailable, validDay, validRateTable } from './responses';
 import { ApiError, badRequest } from '../util/errors';
 
 export const OXR_LATEST_URL = 'https://openexchangerates.org/api/latest.json';
@@ -54,7 +54,7 @@ export async function fetchOpenExchangeRates(env: Env, doFetch: FetchFn = fetch)
   const res = await doFetch(`${OXR_LATEST_URL}?app_id=${encodeURIComponent(env.OXR_APP_ID)}`, {
     headers: { accept: 'application/json' },
   });
-  if (!res.ok) throw new Error(`Open Exchange Rates returned HTTP ${res.status}`);
+  if (!res.ok) throw new RatesUnavailable(`Open Exchange Rates returned HTTP ${res.status}`);
   const rates = await latestQuotes(res, true, await quoteCurrencies(env.DB), new Date());
   return storeRates(env.DB, rates);
 }
@@ -63,7 +63,7 @@ export async function fetchOpenExchangeRates(env: Env, doFetch: FetchFn = fetch)
 export async function fetchFrankfurterLatest(env: Env, doFetch: FetchFn = fetch): Promise<number> {
   const quotes = await quoteCurrencies(env.DB);
   const res = await doFetch(`${FRANKFURTER_URL}/latest?base=USD&symbols=${quotes.join(',')}`);
-  if (!res.ok) throw new Error(`Frankfurter returned HTTP ${res.status}`);
+  if (!res.ok) throw new RatesUnavailable(`Frankfurter returned HTTP ${res.status}`);
   return storeRates(env.DB, await latestQuotes(res, false, quotes, new Date()));
 }
 

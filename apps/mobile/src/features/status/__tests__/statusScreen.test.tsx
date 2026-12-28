@@ -74,6 +74,34 @@ describe('status screen', () => {
     expect(Linking.openURL).toHaveBeenCalledWith('https://github.com/demo/compare');
   });
 
+  it('says when the last backup was made, opens it on GitHub, and says when one is late', async () => {
+    check.mockResolvedValue({ app: { kind: 'current' }, worker: { kind: 'current' } });
+    const said = async (backup: WorkerStatusResponse['backup']) => {
+      backend?.restore();
+      backend = fakeBackend({ 'GET /v1/status': () => json(200, { ...STATUS, backup }) });
+      const { unmount } = await render(<StatusScreen />);
+      const line = await screen.findByTestId('status-backup');
+      const text = String(line.props.children);
+      const open = screen.queryByTestId('status-open-backup');
+      if (open) await fireEvent.press(open);
+      await unmount();
+      return text;
+    };
+    // A backend from before weekly backups leaves the field out.
+    expect(await said(undefined)).toMatch(/^Your backend needs an update first\./);
+    expect(await said(null)).toMatch(/^No backup is known yet\./);
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    expect(await said({ at: '2026-12-06T09:26:00.000Z', run: '4711' })).toBe(
+      'Your data was last backed up on Dec 6, 24 h ago. It is on GitHub, encrypted, for 90 days.',
+    );
+    expect(Linking.openURL).toHaveBeenCalledWith(
+      'https://github.com/ReddyAI/manaclaude/actions/runs/4711',
+    );
+    expect(await said({ at: '2026-11-27T09:26:00.000Z', run: null })).toMatch(
+      /^Your data was last backed up on Nov 27, .* see why the last run stopped\.$/,
+    );
+  });
+
   it('says all is current, and Check again asks once more', async () => {
     backend = fakeBackend({ 'GET /v1/status': () => json(200, STATUS) });
     check.mockResolvedValue({ app: { kind: 'current' }, worker: { kind: 'current' } });

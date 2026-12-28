@@ -149,6 +149,7 @@ const SCREENS: [name: string, route: (ids: Ids) => string, testId: string][] = [
   ['import', () => '/import', 'screen-import'],
   ['link', () => '/link', 'screen-link'],
   ['status', () => '/status', 'screen-status'],
+  ['activity', () => '/activity', 'screen-activity'],
   ['rules', () => '/rules', 'screen-rules'],
   ['vault', () => '/vault', 'screen-vault'],
   ['history', () => '/history', 'screen-history'],

@@ -1,3 +1,6 @@
+import { clearOldChanges, hasOldChanges, noteNight } from '../changes/list';
+import { actorOf, NOT_NEW } from '../changes/record';
+import { clearOldProblems } from '../problems/store';
 import { cleanImportPreviews } from '../imports/cleanup';
 import {
   addDays,
@@ -37,6 +40,7 @@ const PHASES = [
   'recap_month',
   'clear_rows',
   'clear_groups',
+  'clear_changes',
   'done',
 ] as const;
 type Phase = (typeof PHASES)[number];
@@ -49,6 +53,8 @@ export interface NightlyState {
   recap: RecapCursor | null;
   weeklyEnd?: string;
   monthlyEnd?: string;
+  /** Bills and subscriptions this night found, for its row in the record of changes. */
+  bills?: number;
 }
 
 /** A separate five-minute event: never shares a Free-plan allowance with sync/FX. */
@@ -89,10 +95,14 @@ export async function runNightlyStep(
   const next = () => {
     state.phase = PHASES[PHASES.indexOf(state.phase) + 1] ?? 'done';
     state.after = '';
+    if (state.phase === 'done') writes.push(noteNight(db, state.bills ?? 0));
   };
   try {
     if (state.phase === 'done' && state.day < day)
       state = { ...initial, weeklyEnd: state.weeklyEnd, monthlyEnd: state.monthlyEnd };
+    // One night goes in many small steps, which belong together.
+    const actor = actorOf(db);
+    if (actor) Object.assign(actor, { request: `night-${state.day}`, skip: NOT_NEW });
     if (
       state.phase === 'merchants' ||
       state.phase === 'categorize' ||
@@ -170,6 +180,7 @@ export async function runNightlyStep(
         const result = await recurringStep(env, state.after, state.day);
         transactions = result.transactions;
         writes.push(...result.writes);
+        if (result.found) state.bills = (state.bills ?? 0) + result.found;
         if (result.key) state.after = result.key;
         else next();
         break;
@@ -229,6 +240,13 @@ export async function runNightlyStep(
           );
         break;
       }
+      case 'clear_changes':
+        if (await hasOldChanges(db, now())) writes.push(clearOldChanges(db, now()));
+        else {
+          writes.push(clearOldProblems(db, now()));
+          next();
+        }
+        break;
       case 'done':
         await cleanImportPreviews(env, scheduled);
         await keepPlanLinked(env, deps);
@@ -236,9 +254,9 @@ export async function runNightlyStep(
     }
     const commitTime = now().getTime();
     if (commitTime >= time + LEASE_MS) throw new Error('Nightly lease expired');
-    // Reserve guard, checkpoint and failure cleanup; refuse the whole plan before
-    // any financial write if a future code change exceeds the proven ceiling.
-    if (meter.used() + writes.length + 3 > 38) throw new Error('Nightly query budget exceeded');
+    // Reserve guard, checkpoint, failure cleanup and the note of who writes; refuse the
+    // whole plan before any financial write if a future code change exceeds the proven ceiling.
+    if (meter.used() + writes.length + 4 > 38) throw new Error('Nightly query budget exceeded');
     await db.batch([
       guard(db, token, commitTime, transactions),
       ...writes,

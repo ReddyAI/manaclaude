@@ -205,7 +205,7 @@ const SheetContent = memo(
             <View style={styles.handleArea}>
               <View style={styles.handle} />
               {title ? (
-                <Text variant="headline" align="center">
+                <Text variant="headline" align="center" style={styles.title}>
                   {title}
                 </Text>
               ) : null}
@@ -289,6 +289,8 @@ const styles = StyleSheet.create((theme, rt) => ({
     paddingBottom: theme.space.xs,
     gap: theme.space.md,
   },
+  // As wide as the sheet: in a box of its own width Android can wrap the last word out of sight.
+  title: { alignSelf: 'stretch' },
   handle: {
     width: theme.size.sheetHandleWidth,
     height: theme.size.sheetHandleHeight,

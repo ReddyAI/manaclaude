@@ -54,7 +54,7 @@ describe('deploy workflow', () => {
     const order = [
       'Resolve existing resources and install maintenance on first release',
       'Pause, drain and make a verified encrypted backup',
-      'Keep the encrypted pre-migration backup for seven days',
+      'Keep the encrypted pre-migration backup for 90 days',
       "Require this hold's verified backup immediately before migration",
       'Apply D1 migrations',
       'Deploy the Worker',
@@ -113,20 +113,11 @@ describe('backup and local restore workflows', () => {
   const backup = readFileSync(new URL('.github/workflows/backup-production.yml', root), 'utf8');
   const maintenance = readFileSync(new URL('.github/workflows/maintenance.yml', root), 'utf8');
   const restore = readFileSync(new URL('.github/workflows/restore-drill.yml', root), 'utf8');
-  it('serializes production operations and resumes only after capture and encrypted upload succeed', () => {
+  it('serializes production operations and keeps only what is encrypted, for 90 days', () => {
     for (const workflow of [deploy, backup, maintenance])
       expect(workflow).toContain('group: deploy-cloudflare');
-    expect(backup).toContain('if: success()');
-    expect(backup.indexOf('actions/upload-artifact@v4')).toBeLessThan(
-      backup.indexOf('operations.ts off'),
-    );
-    expect(backup.indexOf('Delete runner plaintext')).toBeLessThan(
-      backup.indexOf('operations.ts off'),
-    );
-    expect(backup).toContain('run: node backend/recovery/control.mjs pause');
-    expect(backup).toContain("if: always() && steps.capture.outputs.encrypted == 'true'");
     for (const workflow of [deploy, backup]) {
-      expect(workflow).toContain('retention-days: 7');
+      expect(workflow).toContain('retention-days: 90');
       expect(workflow).toContain(
         'path: ${{ steps.' +
           (workflow === deploy ? 'backup' : 'capture') +
@@ -134,6 +125,39 @@ describe('backup and local restore workflows', () => {
       );
       expect(workflow).not.toMatch(/path:.*(?:bundle|source\.sql|\.private)/);
     }
+    // A release that stops keeps saving paused.
+    expect(deploy).toContain('run: node backend/recovery/control.mjs pause');
+    expect(deploy).not.toContain('end-backup');
+  });
+  it('runs every Sunday, asks first whether it may, and gives saving back whatever happens', () => {
+    expect(backup).toMatch(/schedule:\n(?: {4}#.*\n)* {4}- cron: '\d+ \d+ \* \* 0'/);
+    const order = [
+      'control.mjs ready',
+      'npm ci',
+      'operations.ts backup',
+      'control.mjs end-backup',
+      'actions/upload-artifact@v4',
+      'operations.ts note-backup',
+    ].map((what) => backup.indexOf(what));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+    expect(step(backup, 'Turn saving on again')).toContain(
+      "if: always() && steps.look.outputs.ready == 'true'",
+    );
+    // Nothing here can leave a pause behind, or lift one that isn't its own.
+    expect(backup.match(/control\.mjs \S+/g)).toEqual([
+      'control.mjs ready',
+      'control.mjs end-backup',
+    ]);
+    expect(backup.match(/operations\.ts \S+/g)).toEqual([
+      'operations.ts backup',
+      'operations.ts cleanup',
+      'operations.ts note-backup',
+    ]);
+    // Every step after the question depends on its answer.
+    for (const name of ['Install tools privately', 'Pause, drain, capture, verify, drill, encrypt'])
+      expect(step(backup, name)).toContain("steps.look.outputs.ready == 'true'");
+    expect(step(backup, 'Tell the app when this backup was made')).not.toContain('always()');
   });
   it('gives the restore runner no production credentials or remote restore command', () => {
     expect(restore).not.toContain('CLOUDFLARE_');
@@ -146,6 +170,51 @@ describe('backup and local restore workflows', () => {
   it('offers button-only maintenance with explicit on/off/status choices', () => {
     expect(maintenance).toContain("options: [status, 'on', 'off']");
     expect(maintenance).toContain('control.mjs "$MAINTENANCE_MODE"');
+  });
+});
+
+describe('the workflow that puts a backup back into production', () => {
+  const restore = readFileSync(new URL('.github/workflows/restore-production.yml', root), 'utf8');
+  const [trying, replacing] = restore.split(/^ {2}restore:$/m) as [string, string];
+  it('runs by hand on main only, one at a time', () => {
+    expect(restore).toMatch(/on:\n {2}workflow_dispatch:/);
+    expect(restore).not.toMatch(/^ {2}(?:push|schedule|pull_request):/m);
+    expect(restore).toContain("if: github.ref == 'refs/heads/main'");
+    expect(restore).toContain('group: deploy-cloudflare');
+    expect(restore).not.toContain(': write');
+  });
+  it('opens and tries the backup before it has any key to production', () => {
+    expect(trying).not.toContain('CLOUDFLARE_');
+    expect(trying).toContain("!= 'replace my data'");
+    expect(trying).toContain('operations.ts restore\n');
+    expect(replacing).toContain('needs: try');
+    expect(replacing).toContain('environment: production-migrations');
+  });
+  it('keeps a backup of what is there before anything is replaced', () => {
+    const order = [
+      'operations.ts restore-backup',
+      'actions/upload-artifact@v4',
+      'operations.ts restore-apply',
+      'operations.ts off',
+      'operations.ts note-backup',
+    ].map((what) => replacing.indexOf(what));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+    const upload = step(restore, 'Keep the encrypted backup of what is there now for 90 days');
+    expect(upload).toContain('if-no-files-found: error');
+    expect(upload).not.toContain('if: always()');
+  });
+  it('gives saving back after an early stop, and not after a late one', () => {
+    const end = step(restore, 'Say how things stand');
+    const [late, early] = end.split('elif') as [string, string];
+    expect(late).toContain('control.mjs pause');
+    expect(late).not.toContain('control.mjs off');
+    expect(early).toContain('control.mjs off');
+    expect(early.indexOf("still is.'")).toBeLessThan(early.indexOf('control.mjs off'));
+  });
+  it('never puts an input or a secret into a command', () => {
+    for (const run of restore.matchAll(/run: ([^\n]*(?:\n {10}[^\n]*)*)/g))
+      expect(run[1]).not.toContain('${{');
   });
 });
 

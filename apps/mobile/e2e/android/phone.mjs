@@ -127,13 +127,40 @@ export async function gone(what, seconds = 20) {
   }
 }
 
-/** Further down the page. */
+/** Where something is once it has stopped moving: a sheet that slides in takes it along. */
+export async function still(what, seconds = 10) {
+  let before = await find(what, seconds);
+  for (let tries = 0; tries < 10; tries += 1) {
+    await wait(200);
+    const now = await find(what, seconds);
+    if (now.x === before.x && now.y === before.y) return now;
+    before = now;
+  }
+  throw new Error(`"${what}" never stops moving.`);
+}
+
+/**
+ * Further down the page or the sheet, until it is well above the bottom. Android also names
+ * what lies under the button at the foot of a sheet, or under the keyboard, and a press there
+ * would hit the button or write a letter.
+ */
 export async function scrollTo(what) {
-  for (let i = 0; i < 12 && !there(what); i += 1) {
+  const [, height] = size();
+  if (/mInputShown=true/.test(shell('dumpsys input_method'))) {
+    // Back, which only puts the keyboard away.
+    shell('input keyevent 4');
+    await wait(800);
+  }
+  let before;
+  for (let i = 0; i < 12; i += 1) {
+    const node = page().find((n) => [n.id, n.name, n.text].includes(what));
+    // One that stays where it is after a drag is as high as it gets.
+    if (node && (node.y < height * 0.7 || node.y === before)) break;
+    before = node?.y;
     drag(0.67, 0.37, 300);
     await wait(500);
   }
-  return find(what, 2);
+  return still(what, 2);
 }
 
 /** A PIN on the keys of the lock. */
