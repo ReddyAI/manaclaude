@@ -8,7 +8,6 @@ import {
 import { runNightlyStep } from '../src/nightly';
 import { named, noteProblem, watched } from '../src/problems/own';
 import { clearOldProblems, listProblems, saveProblem } from '../src/problems/store';
-import { updateSettings } from '../src/services/settings';
 import { recordDb } from '../src/changes/record';
 import { db, freshDb, testEnv } from './helpers';
 import { client } from './worker';

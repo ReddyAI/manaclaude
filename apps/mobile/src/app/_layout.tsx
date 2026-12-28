@@ -26,6 +26,12 @@ import {
 import { BackendStatusBanner } from '../features/backend/BackendStatusBanner';
 import { loadLock } from '../features/lock/lock';
 import { LockHost, LockLayer } from '../features/lock/LockLayer';
+import {
+  AppBoundary,
+  AsideBoundary,
+  PageBoundary,
+  pageLayout,
+} from '../features/problems/Boundaries';
 import { SettingsButton } from '../features/settings/SettingsButton';
 import { ShareKeeper } from '../features/sharing/ShareKeeper';
 import { SidebarCashButton } from '../features/transactions/CashQuickAdd';
@@ -43,7 +49,9 @@ const TOOLS: PageToolSet = {
 };
 const drawOver = (layer: number, drawer?: boolean) => (
   <>
-    <AssistantLayer layer={layer} drawer={drawer} />
+    <AsideBoundary>
+      <AssistantLayer layer={layer} drawer={drawer} />
+    </AsideBoundary>
     <LockLayer layer={layer} />
   </>
 );
@@ -107,36 +115,48 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
-      {/* In a browser only the colours follow a new look by themselves. A new key draws the pages
+      <AppBoundary>
+        {/* In a browser only the colours follow a new look by themselves. A new key draws the pages
           again in its sizes; the router keeps you where you were. */}
-      <ThemeProvider key={Platform.OS === 'web' ? theme.look : undefined} value={navTheme}>
-        <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
-        <LayerOverlay value={drawOver}>
-          <View style={{ flex: 1, flexDirection: 'row' }} ref={setApp}>
-            <PushedSidebar action={<SidebarCashButton />} />
-            <View style={{ flex: 1 }}>
-              <PageTrail value={TRAIL}>
-                <PageTools value={TOOLS}>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      contentStyle: { backgroundColor: theme.colors.canvas },
-                      // The new screen slides over the old one, which moves aside with it.
-                      animation: Platform.OS === 'android' ? 'ios_from_right' : 'default',
-                    }}
-                  />
-                </PageTools>
-              </PageTrail>
+        <ThemeProvider key={Platform.OS === 'web' ? theme.look : undefined} value={navTheme}>
+          <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
+          <LayerOverlay value={drawOver}>
+            <View style={{ flex: 1, flexDirection: 'row' }} ref={setApp}>
+              <AsideBoundary>
+                <PushedSidebar action={<SidebarCashButton />} />
+              </AsideBoundary>
+              <View style={{ flex: 1 }}>
+                <PageTrail value={TRAIL}>
+                  <PageTools value={TOOLS}>
+                    <PageBoundary>
+                      <Stack
+                        screenLayout={pageLayout}
+                        screenOptions={{
+                          headerShown: false,
+                          contentStyle: { backgroundColor: theme.colors.canvas },
+                          // The new screen slides over the old one, which moves aside with it.
+                          animation: Platform.OS === 'android' ? 'ios_from_right' : 'default',
+                        }}
+                      />
+                    </PageBoundary>
+                  </PageTools>
+                </PageTrail>
+              </View>
             </View>
-          </View>
-          <PageName />
-          <ReceiptShareHandler />
-          <ShareKeeper />
-          <BackendStatusBanner />
-          <AssistantHost />
-          <LockHost />
-        </LayerOverlay>
-      </ThemeProvider>
+            <PageName />
+            <AsideBoundary>
+              <ReceiptShareHandler />
+              <ShareKeeper />
+              <BackendStatusBanner />
+            </AsideBoundary>
+            <AsideBoundary>
+              <AssistantHost />
+            </AsideBoundary>
+            {/* Not one of its own: without the lock the pages would be open. */}
+            <LockHost />
+          </LayerOverlay>
+        </ThemeProvider>
+      </AppBoundary>
     </GestureHandlerRootView>
   );
 }

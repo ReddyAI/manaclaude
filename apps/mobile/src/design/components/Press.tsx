@@ -7,6 +7,7 @@ import {
   type PressableProps,
   type ViewInstance,
 } from 'react-native';
+import { notePress } from '../../data/steps';
 import { haptic, tapWith, type HapticEvent } from '../haptics';
 import { useReach, type Control } from '../reach';
 
@@ -71,6 +72,7 @@ export function Press({ reach, pressHaptic, feel, ...given }: PressProps) {
       ((e) => {
         const already = felt.current;
         felt.current = false;
+        notePress(given.testID);
         tapWith(pressHaptic, () => onPress(e), already);
       }),
   };

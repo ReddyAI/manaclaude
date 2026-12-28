@@ -16,6 +16,7 @@ import { useFinance } from '../../data/store';
 import { openOutside } from '../../navigation/outside';
 import { missingRatesText, rateRanges } from '../currency/rateRanges';
 import { useMoneyDisplay } from '../currency/useMoneyDisplay';
+import { ProblemsSection } from '../problems/ProblemsSection';
 import { ScrollingSection } from './ScrollingSection';
 import { backupLine, connectionsLine, nightlyLine, ratesLine, type StatusLine } from './statusText';
 import {
@@ -259,6 +260,8 @@ export function StatusScreen() {
           </Section>
         </>
       ) : null}
+
+      <ProblemsSection ready={ready} request={request} />
 
       {ready && current ? (
         <HStack>
