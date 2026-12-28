@@ -16,6 +16,7 @@ import {
   scrollTo,
   shell,
   start,
+  still,
   tap,
   there,
   turnOnLock,
@@ -115,7 +116,13 @@ async function giftCard() {
   press(field);
   await wait(500);
   shell(`input text ${CARD_PIN}`);
-  await tap('pass-save');
+  await wait(800);
+  if (pictures) picture(`${pictures}/card-pin-typed.png`);
+  // A press that missed the field may have closed the sheet, and nothing was typed.
+  const typed = (await find('pass-pin', 5)).text;
+  must(typed.length === CARD_PIN.length, `The field holds ${typed.length} characters of the PIN.`);
+  must(!typed.includes(CARD_PIN), 'The field shows the PIN.');
+  press(await still('pass-save'));
   await find('recovery-new');
   await wait(800);
   const code = (await find('recovery-code')).name;
