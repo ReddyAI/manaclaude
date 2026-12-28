@@ -23,6 +23,7 @@ describe('worker status', () => {
       now: '2026-12-07T09:00:00.000Z',
       nightly: { day: null, phase: null, running: false },
       rates: { newestDate: null, asOf: null },
+      backup: null,
     });
   });
 

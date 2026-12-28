@@ -1,6 +1,7 @@
 import type { WorkerStatusResponse } from '@manaclaude/shared';
 import type { Env } from '../env';
 import { nowIso } from '../util/ids';
+import { lastBackup } from './backups';
 
 /**
  * GET /v1/status: the commit the Worker runs and how its scheduled work is
@@ -11,7 +12,8 @@ export async function workerStatus(
   env: Env,
   now: Date = new Date(),
 ): Promise<WorkerStatusResponse> {
-  const [nightly, rates] = await Promise.all([
+  const [backup, nightly, rates] = await Promise.all([
+    lastBackup(env.DB),
     env.DB.prepare('SELECT state, lease_until FROM nightly_state WHERE id = 1').first<{
       state: string;
       lease_until: number;
@@ -37,5 +39,6 @@ export async function workerStatus(
     now: nowIso(now),
     nightly: { day, phase, running: (nightly?.lease_until ?? 0) > now.getTime() },
     rates: { newestDate: rates?.newest ?? null, asOf: rates?.as_of ?? null },
+    backup,
   };
 }

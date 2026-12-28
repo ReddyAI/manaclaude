@@ -1,5 +1,11 @@
 # Production backup: GitHub buttons only
 
+> Since December 28, 2026 a backup also runs every Sunday, works while main is ahead of
+> the released Worker, keeps its file for 90 days, and gives saving back by itself when it
+> stops (releases still don't). A backup can be put back into production with "Restore
+> production from a backup". [setup.md](../setup.md), step 13, has the steps. What this page
+> says about seven days, about the exact main commit and about a failed backup is older.
+
 These workflows are prepared and tested locally. Codex has **not** run them against
 production. After this PR is reviewed and merged, use the steps below. No terminal,
 local CLI tools, API keys on your computer, or encrypted disk setup is needed.

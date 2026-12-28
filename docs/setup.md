@@ -46,28 +46,28 @@ Find your Account ID on the Cloudflare dashboard home page: open your account's 
 
 In GitHub open the repository, then Settings, then Secrets and variables, then Actions, then New repository secret. Add one secret per row. Only the first three are needed to deploy. The rest can be added whenever you have them; after you add one, run the deploy again (step 6).
 
-| Secret name            | What goes in it                                                                                                                                                                                                                                                | Needed for                    |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| CLOUDFLARE_API_TOKEN   | The token from step 2                                                                                                                                                                                                                                          | Everything                    |
-| CLOUDFLARE_ACCOUNT_ID  | The account ID from step 2                                                                                                                                                                                                                                     | Everything                    |
-| BACKUP_PASSPHRASE      | A password you invent, at least 20 characters (use your password manager's generator) and kept in your password manager. Every release first makes an encrypted backup of the database and files with it. Without it you can't read a backup.                  | Every release and backup      |
-| APP_API_TOKEN          | A long random string you invent (40 or more characters, from your password manager's generator). The app sends it with every request.                                                                                                                          | The app talking to the Worker |
-| MCP_OWNER_PASSWORD     | A password you invent. You type it on the sign-in page when you connect Claude or Perplexity.                                                                                                                                                                  | MCP                           |
-| CREDENTIALS_SECRET     | A second long random string (40 or more characters). It encrypts the saved bank logins in the database. Save a copy in your password manager. Do not change it later: every saved login would become unreadable and you would have to link the accounts again. | Linking accounts and syncing  |
-| OXR_APP_ID             | The Open Exchange Rates app ID (see below)                                                                                                                                                                                                                     | Hourly exchange rates         |
-| PLAID_CLIENT_ID        | Your Plaid client ID                                                                                                                                                                                                                                           | Plaid                         |
-| PLAID_SECRET           | The Plaid secret for the same environment                                                                                                                                                                                                                      | Plaid                         |
-| PLAID_ENV              | The word sandbox or production                                                                                                                                                                                                                                 | Plaid                         |
-| SNAPTRADE_CLIENT_ID    | Your SnapTrade client ID                                                                                                                                                                                                                                       | SnapTrade                     |
-| SNAPTRADE_CONSUMER_KEY | Your SnapTrade consumer key                                                                                                                                                                                                                                    | SnapTrade                     |
-| SOPHTRON_USER_ID       | Your Sophtron user ID                                                                                                                                                                                                                                          | Sophtron                      |
-| SOPHTRON_ACCESS_KEY    | Your Sophtron access key                                                                                                                                                                                                                                       | Sophtron                      |
-| KITE_API_KEY           | The API key of your Kite Connect app                                                                                                                                                                                                                           | Zerodha direct                |
-| KITE_API_SECRET        | The API secret of the same app                                                                                                                                                                                                                                 | Zerodha direct                |
-| TWELVEDATA_API_KEY     | Optional. A Twelve Data API key, for closing prices when Yahoo Finance doesn't answer                                                                                                                                                                          | Prices                        |
-| TIINGO_API_TOKEN       | Optional. A Tiingo API token, for the same (US listings and crypto)                                                                                                                                                                                            | Prices                        |
-| EODHD_API_KEY          | Optional. An EODHD API key, for the same                                                                                                                                                                                                                       | Prices                        |
-| ANTHROPIC_API_KEY      | An Anthropic API key. Optional, and easier to paste in the app (Settings, AI), where the keys for ChatGPT, Gemini and other services go too. Passbook's AI uses Cloudflare Workers AI until you pick another one. It bills per use.                            | Claude as the AI provider     |
+| Secret name            | What goes in it                                                                                                                                                                                                                                                                                                                 | Needed for                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| CLOUDFLARE_API_TOKEN   | The token from step 2                                                                                                                                                                                                                                                                                                           | Everything                    |
+| CLOUDFLARE_ACCOUNT_ID  | The account ID from step 2                                                                                                                                                                                                                                                                                                      | Everything                    |
+| BACKUP_PASSPHRASE      | A password from your password manager's generator, 40 or more random characters, kept in your password manager. Every backup is locked with it, and everybody who is signed in to GitHub can download the locked file, because the repository is public. So it has to be too long to guess. Without it you can't read a backup. | Every release and backup      |
+| APP_API_TOKEN          | A long random string you invent (40 or more characters, from your password manager's generator). The app sends it with every request.                                                                                                                                                                                           | The app talking to the Worker |
+| MCP_OWNER_PASSWORD     | A password you invent. You type it on the sign-in page when you connect Claude or Perplexity.                                                                                                                                                                                                                                   | MCP                           |
+| CREDENTIALS_SECRET     | A second long random string (40 or more characters). It encrypts the saved bank logins in the database. Save a copy in your password manager. Do not change it later: every saved login would become unreadable and you would have to link the accounts again.                                                                  | Linking accounts and syncing  |
+| OXR_APP_ID             | The Open Exchange Rates app ID (see below)                                                                                                                                                                                                                                                                                      | Hourly exchange rates         |
+| PLAID_CLIENT_ID        | Your Plaid client ID                                                                                                                                                                                                                                                                                                            | Plaid                         |
+| PLAID_SECRET           | The Plaid secret for the same environment                                                                                                                                                                                                                                                                                       | Plaid                         |
+| PLAID_ENV              | The word sandbox or production                                                                                                                                                                                                                                                                                                  | Plaid                         |
+| SNAPTRADE_CLIENT_ID    | Your SnapTrade client ID                                                                                                                                                                                                                                                                                                        | SnapTrade                     |
+| SNAPTRADE_CONSUMER_KEY | Your SnapTrade consumer key                                                                                                                                                                                                                                                                                                     | SnapTrade                     |
+| SOPHTRON_USER_ID       | Your Sophtron user ID                                                                                                                                                                                                                                                                                                           | Sophtron                      |
+| SOPHTRON_ACCESS_KEY    | Your Sophtron access key                                                                                                                                                                                                                                                                                                        | Sophtron                      |
+| KITE_API_KEY           | The API key of your Kite Connect app                                                                                                                                                                                                                                                                                            | Zerodha direct                |
+| KITE_API_SECRET        | The API secret of the same app                                                                                                                                                                                                                                                                                                  | Zerodha direct                |
+| TWELVEDATA_API_KEY     | Optional. A Twelve Data API key, for closing prices when Yahoo Finance doesn't answer                                                                                                                                                                                                                                           | Prices                        |
+| TIINGO_API_TOKEN       | Optional. A Tiingo API token, for the same (US listings and crypto)                                                                                                                                                                                                                                                             | Prices                        |
+| EODHD_API_KEY          | Optional. An EODHD API key, for the same                                                                                                                                                                                                                                                                                        | Prices                        |
+| ANTHROPIC_API_KEY      | An Anthropic API key. Optional, and easier to paste in the app (Settings, AI), where the keys for ChatGPT, Gemini and other services go too. Passbook's AI uses Cloudflare Workers AI until you pick another one. It bills per use.                                                                                             | Claude as the AI provider     |
 
 A secret that is not set is skipped. A Worker secret that already exists in Cloudflare is left alone when the GitHub secret is missing, so removing a GitHub secret does not remove it from the Worker. To remove one for good, delete it in the Cloudflare dashboard under Workers & Pages, manaclaude-api, Settings, Variables and Secrets.
 
@@ -108,7 +108,7 @@ The workflow is called "Deploy to Cloudflare" (file .github/workflows/deploy-wor
 4. Open the run. When it shows "Review deployments" (or "Waiting for review"), press it, tick production-migrations and press Approve and deploy.
 5. It installs the switch that pauses writes, with writes paused, and applies no database change. If main has database changes your Worker doesn't have yet (migrations merged since your last release), it installs the switch on the newest version of main that matches your database and lists the changes that wait; otherwise it deploys main. It ends green with maintenance on: the app can read but can't save anything until the next step finishes.
 6. Right away, run "Deploy to Cloudflare" again on main, this time with install_maintenance left unticked. Merge nothing into main between step 3 and this run, and don't run "Back up production (encrypted)" in between. On this first run the first job waits about 21 minutes before it starts (time for anything the old Worker was still doing to finish). It then backs up, checks the backup by restoring it into a throwaway copy and waits for you: press Review deployments, tick production-migrations, Approve and deploy. It applies the waiting database changes, deploys the Worker from main, turns writes back on and deploys the web app.
-7. On that run's Summary page, under Artifacts, download passbook-backup-encrypted within seven days. It is a ZIP holding one file, backup.enc; keep it somewhere you control. Only your BACKUP_PASSPHRASE can open it.
+7. On that run's Summary page, under Artifacts, download passbook-backup-encrypted within 90 days. It is a ZIP holding one file, backup.enc; keep it somewhere you control. Only your BACKUP_PASSPHRASE can open it.
 8. Optional but worth doing once: run "Restore encrypted backup locally" with the backup run's number (the digits at the end of its address, after /actions/runs/) in backup_run_id. It ends with "Restore drill passed; disposable copy deleted." It never touches Cloudflare.
 
 docs/handoff/production-backup-rollout.md has the same steps with more detail on each message.
@@ -116,7 +116,7 @@ docs/handoff/production-backup-rollout.md has the same steps with more detail on
 ### Every release after that
 
 1. Actions, "Deploy to Cloudflare", Run workflow, branch main, leave install_maintenance unticked, press the green button.
-2. The first job pauses writes, waits for anything in progress to finish, makes an encrypted backup, checks it and keeps it for seven days (download it from the run's Summary if you want a copy).
+2. The first job pauses writes, waits for anything in progress to finish, makes an encrypted backup, checks it and keeps it for 90 days (download it from the run's Summary if you want a copy).
 3. The run then waits for you: press Review deployments, tick production-migrations, Approve and deploy.
 4. It applies any new database migrations, deploys the Worker from main, copies the secrets, checks the Worker answers from the new code, turns writes back on and deploys the web app to Cloudflare Pages. The run summary lists the addresses.
 
@@ -124,11 +124,11 @@ While a release or a backup runs, the app shows your data but can't save: a chan
 
 Run a release whenever you add or change a GitHub secret, because that is when the values are copied into the Worker, and whenever you want the web app or the Worker to pick up merged changes. The phone APK doesn't need a release: every push to main builds it (Actions, "Android APK", the run for the merge, Artifacts, passbook-android-apk; kept 30 days). It installs over the previous one.
 
-"Back up production (encrypted)" on its own works only while the Worker on Cloudflare came from the newest commit on main. After merging anything, run "Deploy to Cloudflare" instead; it makes its own backup first.
+"Back up production (encrypted)" runs by itself every Sunday, also when main is ahead of the Worker on Cloudflare. Step 13 has more about it.
 
-### If a release or backup stops
+### If a release stops
 
-Any failure after the pause leaves writes paused on purpose. Open Actions, "Maintenance", Run workflow, mode status: "maintenance: 1, activeWriters: 0, drained: 1" means paused and quiet. Read the error in the failed run first. Only when you know why it stopped and nothing needs repair, run Maintenance with mode off; it prints "maintenance: 0".
+A backup that stops turns saving on again by itself, because it changed nothing. A release that stops after the pause leaves writes paused on purpose. Open Actions, "Maintenance", Run workflow, mode status: "maintenance: 1, activeWriters: 0, drained: 1" means paused and quiet. Read the error in the failed run first. Only when you know why it stopped and nothing needs repair, run Maintenance with mode off; it prints "maintenance: 0".
 
 Check 3d prints how many History sources settings, bank reviews and archived holdings your Worker has. Once you use History sources it says "3d reported" instead of "3d passed"; that is normal and doesn't stop the run. (Until December 6, 2026 any of those stopped every backup and release with "3d failed". If a run built from an older main stops that way, the encrypted backup was still uploaded: download it, turn maintenance off as above, and run the release again from the current main.)
 
@@ -410,12 +410,56 @@ When the authenticator app and the backup codes are both gone, and no device is 
 
 It signs every device out and forgets the authenticator key and the backup codes. Turn two-step sign-in on again afterwards; delete the old Passbook entry in the authenticator app first.
 
+## 13. Backups
+
+Every Sunday morning (4:23 or 5:23 in New York) GitHub makes a backup of the database and of every file, checks it by restoring it into a throwaway copy, locks it with your BACKUP_PASSPHRASE and keeps it for 90 days. Every release makes one too. Saving is paused for a few minutes meanwhile, and you can read as usual.
+
+- You set nothing up for it. It uses the secrets a release uses, and begins with the first release that has it.
+- In Passbook, Settings, "Status and updates", Backups says when the last one was made. After ten days without one an alert comes.
+- By hand: in GitHub open Actions, "Back up production (encrypted)", Run workflow.
+- The repository is public, so anyone who is signed in to GitHub can download the locked file. Only the passphrase protects it. If yours isn't long and random, make a new one with your password manager's generator (40 characters or more) and replace the secret. Keep the old one for the backups it locked.
+- GitHub stops scheduled runs of a public repository after 60 days without any change in it, and says so in a mail. Open Actions, the backup, and press "Enable workflow". The alert in Passbook covers this as well.
+- Want a copy of your own? Open the run, download passbook-backup-encrypted under Artifacts, unzip it and keep backup.enc.
+
+### Put a backup back
+
+This replaces everything in Passbook with what the backup has. What you saved after it is gone from the app, but not lost: the run first makes a backup of what is there now.
+
+1. Find the backup's run in GitHub under Actions. Copy the digits at the end of its address, after /actions/runs/.
+2. Open Actions, "Restore production from a backup", Run workflow. Paste the digits, type `replace my data` in the last field and press the green button. For a file you kept yourself, leave the digits out: draft a release on GitHub, attach backup.enc, press Save draft (not Publish), and type the draft's tag in the second field.
+3. The first part opens the backup and tries it out on GitHub's computer. Nothing of yours is touched yet.
+4. Then it waits for you: press Review deployments, tick production-migrations, Approve and deploy.
+5. It pauses saving, backs up what is there now, puts the files and the rows back, reads all of it again and compares it with the backup. Then saving is on again. Reload Passbook on each device.
+
+To take a restore back, run the same workflow again with the number of the restore's own run.
+
+These stay as they are now, whatever the backup has: two-step sign-in with its devices and codes, the list of backups, the record of changes, and the newer key of a bank login that is in both. A bank login that you added after the backup has to be linked again. Files that came after the backup stay in storage, and nothing points at them.
+
+If it stops before it replaced anything, saving comes back by itself. If it stops while it replaces the rows, saving stays paused, and the run says which number to start it again with.
+
+This was built and tried on a computer only, with invented data. Nobody has run it on Cloudflare yet.
+
+### Turn only the database back, by up to 7 days
+
+Cloudflare keeps every minute of the database for 7 days, also on the free plan (Time Travel). It is quicker than a backup, and it is the way when a restore can't read the database any more. It leaves out files, and it turns back everything in the database, two-step sign-in too. Don't go back past your last release: the Worker needs the tables that release made.
+
+1. On a computer install Node.js from nodejs.org, then open PowerShell (Windows) or Terminal (Mac).
+2. Paste `npx wrangler@4 login` and press Enter. A browser page asks you to sign in to Cloudflare and to allow it.
+3. Paste this line with your own day and time. The end, `-05:00`, is New York's time in winter; it is `-04:00` in summer.
+
+   ```
+   npx wrangler@4 d1 time-travel restore manaclaude --timestamp=2027-01-05T08:00:00-05:00
+   ```
+
+4. It asks whether you are sure and then prints a bookmark. Keep it: `npx wrangler@4 d1 time-travel restore manaclaude --bookmark=` followed by it takes the step back.
+5. Reload Passbook.
+
 ## What can go wrong
 
 - "R2 is not turned on": do step 1.
 - A 403 or "Authentication error" from Cloudflare: the token is missing a permission row from step 2, or it is limited to a different account. Fix the token, then run the workflow again.
 - The app says the API token is wrong: APP_API_TOKEN in GitHub and the value typed into the app differ. Copy it again from your password manager. After changing it in GitHub, run the deploy again.
 - Linked bank logins stopped working after you changed CREDENTIALS_SECRET: put the old value back, or link the accounts again. With two-step sign-in on, connected devices go on, and a new one needs a backup code; turn it off with one and on again.
-- The app says "Maintenance is on" or that your Worker is paused for a backup or an update: a release or a backup is running, or one stopped and left writes paused on purpose. See "If a release or backup stops" in step 6.
+- The app says "Maintenance is on" or that your Worker is paused for a backup or an update: a release or a backup is running, or a release stopped and left writes paused on purpose. See "If a release stops" in step 6.
 - The app shows "The backend can't be reached": check the phone's connection and the Worker URL in Settings, Backend. Your last loaded data stays on screen meanwhile.
 - A link screen says a connector "is not set up yet": the GitHub secrets it names are missing. Add them and run the deploy again.

@@ -90,6 +90,7 @@ const TABLES = [
   'two_step',
   'two_step_codes',
   'devices',
+  'backups',
 ];
 
 /** Migrated, empty database with the default categories. */

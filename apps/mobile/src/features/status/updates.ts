@@ -13,6 +13,9 @@ export const REPOSITORY = 'ReddyAI/manaclaude';
 const API = `https://api.github.com/repos/${REPOSITORY}`;
 const PAGES = `https://github.com/${REPOSITORY}`;
 
+/** The page of one run of a workflow, where its files are. */
+export const runPage = (run: string) => `${PAGES}/actions/runs/${run}`;
+
 /** The commit this build was made from: baked in by the Android and Deploy workflows. */
 export const BUILD_COMMIT = (process.env.EXPO_PUBLIC_BUILD_COMMIT ?? '').trim();
 

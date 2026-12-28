@@ -3,13 +3,13 @@ import { ListRow } from '../../../design/components/ListRow';
 import { isBackendReady, useBackendConfig } from '../../../data/backend/config';
 import { goTo } from '../../../navigation/navigate';
 
-/** The row that opens Status and updates: versions, a newer APK or Worker release, scheduled work. */
+/** The row that opens Status and updates: versions, a newer APK or Worker release, the last backup, scheduled work. */
 export function StatusRow() {
   const ready = isBackendReady(useBackendConfig());
   return (
     <ListRow
       title="Status and updates"
-      subtitle={ready ? 'Versions, updates, night jobs and rates' : 'Needs the backend'}
+      subtitle={ready ? 'Versions, updates, backups and night jobs' : 'Needs the backend'}
       leading={<IconBadge icon="refresh-cw" color="c3" />}
       onPress={() => goTo('/status')}
       showChevron

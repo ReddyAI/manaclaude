@@ -4,7 +4,13 @@ type Control = (
   mode: string,
   env: Record<string, string>,
   transport: typeof fetch,
-) => Promise<{ maintenance: number; activeWriters: number; drained: number }>;
+) => Promise<{
+  maintenance?: number;
+  activeWriters?: number;
+  drained?: number;
+  ready?: boolean;
+  older?: boolean;
+}>;
 const control: Control = (await import(new URL('../control.mjs', import.meta.url).href)).control;
 const env = {
   GITHUB_REF: 'refs/heads/main',
@@ -90,5 +96,63 @@ describe('dependency-free GitHub pause control', () => {
     await expect(control('pause', env, transport as typeof fetch)).rejects.toThrow(
       'Invalid maintenance state',
     );
+  });
+
+  /** A Worker with this state, and what it was asked to change. */
+  const worker = (state: object) => {
+    const asked: string[] = [];
+    const transport = vi.fn(async (url: unknown, init?: RequestInit) => {
+      if (String(url).endsWith('/workers/subdomain'))
+        return Response.json({ success: true, result: { subdomain: 'invented' } });
+      if (init?.body) asked.push(String(init.body));
+      return Response.json({
+        ...{ protocol: 1, generation: 4, on: false, active: 0, drained: false, timedHolds: true },
+        ...state,
+        ...(init?.body ? { on: false } : {}),
+      });
+    });
+    return { asked, transport: transport as typeof fetch };
+  };
+  const sunday = { ...env, GITHUB_EVENT_NAME: 'schedule' };
+
+  it('says whether a backup can start, by hand or on a Sunday, and pauses nothing for it', async () => {
+    for (const [state, answer] of [
+      [{}, { ready: true, older: false }],
+      // A release stopped, or somebody paused it.
+      [
+        { on: true, drained: true },
+        { ready: false, older: false },
+      ],
+      // The Worker that ran before weekly backups were built.
+      [{ timedHolds: undefined }, { ready: false, older: true }],
+      [
+        { timedHolds: undefined, on: true },
+        { ready: false, older: true },
+      ],
+    ] as const) {
+      const { asked, transport } = worker(state);
+      expect(await control('ready', sunday, transport)).toEqual(answer);
+      expect(await control('ready', env, transport)).toEqual(answer);
+      expect(asked).toEqual([]);
+    }
+  });
+  it("ends a backup's own pause, also over an unfinished save, and no other", async () => {
+    const backup = worker({ on: true, until: Date.now() + 60_000, active: 1 });
+    expect(await control('end-backup', sunday, backup.transport)).toEqual({ maintenance: 0 });
+    expect(backup.asked).toEqual(['{"on":false,"generation":4}']);
+    for (const [state, maintenance] of [
+      [{ on: true }, 1],
+      [{}, 0],
+    ] as const) {
+      const other = worker(state);
+      expect(await control('end-backup', sunday, other.transport)).toEqual({ maintenance });
+      expect(other.asked).toEqual([]);
+    }
+  });
+  it('lets a schedule do nothing but that', async () => {
+    const { asked, transport } = worker({});
+    for (const mode of ['pause', 'on', 'off', 'status'])
+      await expect(control(mode, sunday, transport)).rejects.toThrow('Use main');
+    expect(asked).toEqual([]);
   });
 });
