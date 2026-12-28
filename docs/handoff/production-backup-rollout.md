@@ -43,8 +43,13 @@ The first release adds the switch that older Workers did not have. Its initial
 quarantine covers Cloudflare's documented 20-minute runtime-update retirement grace
 and 15-minute cron limit; it does not retroactively instrument old invocations or
 prove the earlier #35/#36/#38 windows were harmless. All later instrumented writers
-are tracked durably and **never expire out of the drain count**. A stuck writer
-blocks the operation and needs investigation; there is no force-drain button.
+are tracked durably. One that still runs says so every 5 minutes and is **never
+dropped from the drain count**, however long it takes. One that Cloudflare cut off
+half-way is forgotten 21 minutes after it was last heard of (longer than any run or
+retirement above), so it delays a release and can't block it for good. There is no
+force-drain button. Workers released before December 28, 2026 keep a dead writer for
+ever; a release therefore looks for one before it pauses, and stops with nothing
+paused.
 
 ## Take a backup
 
@@ -125,8 +130,7 @@ original-file downloads still work; writes return **503 maintenance**, and all f
 cron triggers exit without provider calls or jobs. **mode: on** pauses and waits
 for drain. **mode: off** resumes only when the coordinator confirms drain; never
 use it to bypass a failed migration or unexplained data check. On success it prints
-**maintenance: 0**. A stale ledger entry needs a separately reviewed investigation,
-not an automatic timeout/reset. No financial repair runs automatically.
+**maintenance: 0**. No financial repair runs automatically.
 
 Only send counts and checksums back to Codex. Do not send backup contents, original
 names, object keys, logs, revision tokens, passwords or API tokens. Production

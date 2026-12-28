@@ -87,6 +87,25 @@ export class OperatorClient implements BucketSource {
       : { on, generation: (await this.status()).generation };
     return (await (await this.request('maintenance', body)).json()) as Status;
   }
+  /**
+   * Pauses for a release, at a moment without a save on its way. The Worker that runs may be
+   * one released before December 28, 2026: there a save that died half-way counts as running
+   * for good, and a pause that waits for it can't be ended either. Found first, it stops the
+   * release with nothing paused.
+   */
+  async pauseForRelease(maxMs = 22 * 60_000, delayMs = 5_000) {
+    const end = Date.now() + maxMs;
+    for (;;) {
+      const { on, active } = await this.status();
+      // A release that stopped under its pause goes on under it.
+      if (on || active === 0) return this.maintenance(true);
+      if (Date.now() >= end)
+        throw new RecoveryError(
+          "A save that began more than 20 minutes ago never finished. Nothing was paused or changed, and saving works as before. Don't turn maintenance on by hand: tell Claude first.",
+        );
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
   async drain(maxMs = 30 * 60_000, delayMs = 5_000) {
     const end = Date.now() + maxMs;
     for (;;) {
@@ -516,6 +535,7 @@ async function outputs(values: Record<string, string>) {
         .join(''),
     );
 }
+const BEFORE_PAUSE = 'wait for saves to finish';
 let phase = 'preflight';
 export async function run(action: string) {
   process.umask(0o077);
@@ -802,7 +822,8 @@ export async function run(action: string) {
       throw new RecoveryError(
         'Maintenance control could not be confirmed; no migration is permitted.',
       );
-    await client.maintenance(true);
+    phase = BEFORE_PAUSE;
+    await client.pauseForRelease();
     await outputs({
       ready: 'true',
       worker_url: values.origin,
@@ -1031,6 +1052,7 @@ export function failure(action: string, at: string, reason: string) {
     return `Nothing was restored (${at}). ${reason} Nothing was changed.`;
   if (action === 'restore-apply')
     return `The restore stopped (${at}). ${reason} The step "Say how things stand" says what to do now.`;
+  if (at === BEFORE_PAUSE) return `The release did not begin (${at}). ${reason}`;
   return `Recovery failed during ${at}. ${reason} Maintenance is not automatically resumed. Use Maintenance status; do not assume writers are enabled or drained.`;
 }
 

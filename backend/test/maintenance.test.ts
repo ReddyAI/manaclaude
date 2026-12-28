@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createExecutionContext,
+  runInDurableObject,
+  waitOnExecutionContext,
+} from 'cloudflare:test';
 import { coordinator, readRequest, tracked } from '../src/maintenance';
 import { createWorker } from '../src/worker';
 import { client } from './worker';
@@ -24,10 +28,12 @@ const off = async () => {
   const current = (await (await coordinator(testEnv, 'status')).json()) as { generation: number };
   return coordinator(testEnv, 'off', { generation: current.generation });
 };
+const later = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000);
 beforeEach(async () => {
   await freshDb();
   await off();
 });
+afterEach(() => vi.useRealTimers());
 
 describe('maintenance admission and drain', () => {
   it('refuses every mutation verb, GET callbacks/polling and OAuth mutations before provider work', async () => {
@@ -131,21 +137,73 @@ describe('maintenance admission and drain', () => {
       await db.prepare("SELECT value FROM settings WHERE key='invented-background'").first('value'),
     ).toBe('done');
   });
-  it('never expires a crashed writer or accepts a proof/resume before drain', async () => {
+  it('takes no crashed writer for a finished one, and no proof or resume before drain', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     await coordinator(testEnv, 'admit', { token: 'invented-crashed-writer' });
     await coordinator(testEnv, 'on');
-    expect(
-      (
-        await coordinator(testEnv, 'proof', {
-          proof: 'a'.repeat(64),
-          generation: (await status()).generation,
-        })
-      ).status,
-    ).toBe(503);
-    expect((await off()).status).toBe(503);
-    expect((await status()).drained).toBe(false);
-    // Internal test cleanup only; there is intentionally no public force-release route.
+    // Longer than the 15 minutes a run may take: until then it could still be saving.
+    for (const minutes of [0, 5, 15]) {
+      later(minutes);
+      expect(
+        (
+          await coordinator(testEnv, 'proof', {
+            proof: 'a'.repeat(64),
+            generation: (await status()).generation,
+          })
+        ).status,
+      ).toBe(503);
+      expect((await off()).status).toBe(503);
+      expect(await status()).toMatchObject({ active: 1, drained: false });
+    }
     await coordinator(testEnv, 'finish', { token: 'invented-crashed-writer' });
+  });
+  it('forgets a writer that has given no sign of life for longer than any run may take', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    await coordinator(testEnv, 'admit', { token: 'invented-crashed-writer' });
+    await coordinator(testEnv, 'on');
+    later(22);
+    // A release that waits for it goes on, and saving can be turned on again.
+    expect(await status()).toMatchObject({ on: true, active: 0, drained: true });
+    expect((await off()).status).toBe(200);
+    expect((await client({}, operatorEnv).api('PATCH', '/v1/settings', {})).status).toBe(200);
+  });
+  it('forgets one of an older Worker too, counted from when it first sees it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { MAINTENANCE } = testEnv;
+    const ledger = MAINTENANCE!.get(MAINTENANCE!.idFromName('production'));
+    await runInDurableObject(ledger, (_, { storage }) => storage.put('writer:older', true));
+    await coordinator(testEnv, 'on');
+    later(20);
+    expect(await status()).toMatchObject({ active: 1, drained: false });
+    later(2);
+    expect(await status()).toMatchObject({ active: 0, drained: true });
+  });
+  it('waits for a writer that still runs, however long it takes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    let finish!: () => void;
+    const saving = tracked(
+      testEnv,
+      createExecutionContext(),
+      () => new Promise<Response>((done) => (finish = () => done(new Response('saved')))),
+    );
+    await vi.waitFor(async () => expect((await status()).active).toBe(1));
+    await coordinator(testEnv, 'on');
+    for (let minutes = 0; minutes < 120; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60_000);
+      await vi.waitFor(async () => expect((await status()).active).toBe(1));
+      expect((await off()).status).toBe(503);
+    }
+    finish();
+    await saving;
+    expect(await status()).toMatchObject({ active: 0, drained: true });
+    // Nothing goes on saying that it runs.
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('does not take up a writer again that has finished', async () => {
+    await coordinator(testEnv, 'admit', { token: 'invented-writer' });
+    await coordinator(testEnv, 'finish', { token: 'invented-writer' });
+    expect((await coordinator(testEnv, 'alive', { token: 'invented-writer' })).status).toBe(200);
+    expect((await status()).active).toBe(0);
   });
   it('retains a timed-out nightly AI completion until its deferred work actually finishes', async () => {
     await updateSettings(db, { aiEnabled: true });
