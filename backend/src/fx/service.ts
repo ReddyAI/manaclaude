@@ -1,5 +1,4 @@
 import {
-  DEFAULT_FX_QUOTES,
   findRate,
   parseFrankfurter,
   type CurrencyCode,
@@ -11,7 +10,7 @@ import { bulkInsertSpecs, runSpecs } from '../db/bulk';
 import { selectAll } from '../db/table';
 import { fxRatesTable } from '../db/tables';
 
-import { FRANKFURTER_URL } from './backfill';
+import { FRANKFURTER_URL, nextQuote } from './backfill';
 import { latestQuotes, rateBody, RatesUnavailable, validDay, validRateTable } from './responses';
 import { ApiError, badRequest } from '../util/errors';
 
@@ -20,26 +19,12 @@ export { backfillMissingHistory, FRANKFURTER_URL } from './backfill';
 
 type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
-/**
- * Currencies to store: the default plus that of every account and entry. The
- * entries' ones are looked up one by one in their index, never by reading it all.
- */
+/** Currencies to store: the default, and that of everything that has an amount. */
 export async function quoteCurrencies(db: D1Database): Promise<CurrencyCode[]> {
-  const res = await db
-    .prepare(
-      `WITH RECURSIVE entries(currency) AS (
-         SELECT min(currency) FROM transactions
-         UNION ALL
-         SELECT (SELECT min(t.currency) FROM transactions t WHERE t.currency > entries.currency)
-         FROM entries WHERE entries.currency IS NOT NULL
-       )
-       SELECT currency FROM entries WHERE currency IS NOT NULL
-       UNION SELECT currency FROM accounts`,
-    )
-    .all<{ currency: string }>();
-  return [...new Set([...DEFAULT_FX_QUOTES, ...res.results.map((r) => r.currency)])].filter(
-    (c) => c !== 'USD',
-  );
+  const quotes: CurrencyCode[] = [];
+  for (let quote = await nextQuote(db, ''); quote; quote = await nextQuote(db, quote))
+    if (quote !== 'USD') quotes.push(quote);
+  return quotes;
 }
 
 /** Upserts rates with multi-row statements: two years of daily rates is a handful of D1 queries. */

@@ -17,7 +17,7 @@ import {
   waitOnExecutionContext,
 } from 'cloudflare:test';
 import { createWorker } from '../src/worker';
-import { addAccount, addTxn, freshDb, testEnv } from './helpers';
+import { addAccount, addTxn, db, freshDb, testEnv } from './helpers';
 import { client } from './worker';
 import { nextQuote } from '../src/fx/backfill';
 import { fetchScheduledLatest } from '../src/fx/latest';
@@ -220,6 +220,45 @@ it('keeps rates for rupees, and for every currency an account or an entry is in'
   // The one the nightly history takes next follows the same accounts and entries.
   expect(await nextQuote(testEnv.DB, 'EUR')).toBe('INR');
   expect(await nextQuote(testEnv.DB, 'INR')).toBe('THB');
+});
+
+it('keeps rates for whatever else has an amount: what you hold, gift cards, goals, bills', async () => {
+  const broker = await addAccount({ type: 'brokerage' });
+  await db.batch([
+    db.prepare(
+      `INSERT INTO securities (id, symbol, name, type, currency, asset_class)
+       VALUES ('sec_1', 'KITE', 'Invented kites', 'stock', 'JPY', 'stock')`,
+    ),
+    db
+      .prepare(
+        `INSERT INTO holdings (id, account_id, security_id, quantity, price, price_as_of, market_value, currency, source)
+         VALUES ('hol_1', ?, 'sec_1', '1', '10', '2026-12-28T00:00:00Z', 1000, 'JPY', 'manual')`,
+      )
+      .bind(broker.id),
+    ...['GBP', null].map((currency, i) =>
+      db
+        .prepare(
+          `INSERT INTO passes (id, kind, name, currency, starting_balance, created_at, updated_at)
+           VALUES (?1, iif(?2 IS NULL, 'membership', 'gift_card'), 'Invented', ?2, iif(?2 IS NULL, NULL, 500), '', '')`,
+        )
+        .bind(`pass_${i}`, currency),
+    ),
+    db.prepare(
+      `INSERT INTO goals (id, name, kind, target_amount, currency, color)
+       VALUES ('goal_1', 'Invented trip', 'save_up', 100, 'CHF', 'c1')`,
+    ),
+    db.prepare(
+      `INSERT INTO recurring_items (id, name, kind, frequency, expected_amount, currency, status, detected_by)
+       VALUES ('rec_1', 'Invented club', 'bill', 'monthly', 100, 'SEK', 'active', 'user')`,
+    ),
+  ]);
+  const all = ['CHF', 'GBP', 'INR', 'JPY', 'SEK'];
+  expect((await quoteCurrencies(testEnv.DB)).sort()).toEqual(all);
+  // The hourly rates and the nightly history take one after the other.
+  const turns: (string | null)[] = [];
+  for (let after = ''; turns.length < 7; after = turns.at(-1) ?? '')
+    turns.push(await nextQuote(testEnv.DB, after));
+  expect(turns).toEqual([...all, 'USD', null]);
 });
 
 it('distinguishes missing keys, unchanged rates and partial failure without exposing provider errors', async () => {
