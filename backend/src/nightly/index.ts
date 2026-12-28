@@ -1,5 +1,6 @@
 import { clearOldChanges, hasOldChanges, noteNight } from '../changes/list';
 import { actorOf, NOT_NEW } from '../changes/record';
+import { clearOldProblems } from '../problems/store';
 import { cleanImportPreviews } from '../imports/cleanup';
 import {
   addDays,
@@ -241,7 +242,10 @@ export async function runNightlyStep(
       }
       case 'clear_changes':
         if (await hasOldChanges(db, now())) writes.push(clearOldChanges(db, now()));
-        else next();
+        else {
+          writes.push(clearOldProblems(db, now()));
+          next();
+        }
         break;
       case 'done':
         await cleanImportPreviews(env, scheduled);

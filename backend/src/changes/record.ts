@@ -39,7 +39,7 @@ type WithActor = D1Database & { [ACTOR]?: Actor };
 type Wrapped = D1PreparedStatement & { [REAL]?: { stmt: D1PreparedStatement; writes: boolean } };
 
 /** The app's own housekeeping: no trigger is on these tables, so nobody asks who wrote them. */
-export const UNRECORDED = /^(?:fx_|nightly_)|^(?:ai_usage|prices|devices|backups)$/;
+export const UNRECORDED = /^(?:fx_|nightly_)|^(?:ai_usage|prices|devices|backups|problem_reports)$/;
 
 /** True for SQL that changes rows which may end up in the record. */
 export function isWrite(sql: string): boolean {

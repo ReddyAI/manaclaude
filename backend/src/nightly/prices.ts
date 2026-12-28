@@ -108,7 +108,7 @@ export async function pricesStep(
       if (a.outcome !== 'error' && a.outcome !== 'key_rejected') continue;
       // One that is down or turns us away is left alone for the rest of the step.
       left = left.filter((p) => p.id !== a.provider);
-      console.error('Prices unavailable', a.provider, a.outcome, a.message);
+      console.error('Prices unavailable', a.provider, a.outcome);
     }
     return value ?? [];
   };

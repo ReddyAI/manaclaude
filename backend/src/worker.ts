@@ -1,4 +1,4 @@
-import { addDays } from '@manaclaude/shared';
+import { addDays, safePath } from '@manaclaude/shared';
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { createApp, type AppDeps } from './api/app';
 import type { Env } from './env';
@@ -11,6 +11,7 @@ import type { McpAuthProps } from './mcp/tools';
 import { syncDueConnections } from './sync/run';
 import { recordDb, type Actor } from './changes/record';
 import { operator, readRequest, tracked, maintenanceResponse } from './maintenance';
+import { noteProblem, watched } from './problems/own';
 
 /**
  * Connector syncs run on their own cron, a few connections per invocation, so
@@ -85,7 +86,7 @@ export function createWorker(deps: AppDeps = {}) {
     return provider;
   };
 
-  return {
+  const handler = {
     async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
       const decorate = (response: Response) => {
         if (response.status === 503 && new URL(request.url).pathname.startsWith('/v1/')) {
@@ -137,7 +138,8 @@ export function createWorker(deps: AppDeps = {}) {
               getProvider(env).fetch(request as never, env, trackedCtx) as Promise<Response>,
           ),
         );
-      } catch {
+      } catch (e) {
+        await noteProblem(e, `${request.method} ${safePath(new URL(request.url).pathname)}`);
         return decorate(maintenanceResponse());
       }
     },
@@ -153,7 +155,7 @@ export function createWorker(deps: AppDeps = {}) {
           const f = deps.fetch ?? fetch;
           if (controller.cron === NIGHTLY_CRON) {
             await runNightlyStep(env, new Date(controller.scheduledTime), deps, trackedCtx).catch(
-              (e) => console.error('Nightly step failed', String(e)),
+              (e) => noteProblem(e, 'the night jobs'),
             );
             return;
           }
@@ -161,7 +163,7 @@ export function createWorker(deps: AppDeps = {}) {
             await syncDueConnections(env, {
               fetch: deps.fetch,
               now: () => new Date(controller.scheduledTime),
-            }).catch((e) => console.error('Connector syncs failed', String(e)));
+            }).catch((e) => noteProblem(e, 'the bank syncs'));
             return;
           }
           const today = new Date(controller.scheduledTime).toISOString().slice(0, 10);
@@ -169,14 +171,14 @@ export function createWorker(deps: AppDeps = {}) {
             backfillMissingHistory(env, f, {
               now: deps.now,
               through: addDays(today, -1),
-            }).catch((e) => console.error('FX backfill failed', String(e)));
+            }).catch((e) => noteProblem(e, 'the past exchange rates'));
           if (controller.cron === '0 * * * *') {
             await fetchScheduledLatest(
               env,
               'openexchangerates',
               f,
               deps.now?.() ?? new Date(controller.scheduledTime),
-            ).catch((e) => console.error('OXR fetch failed', String(e)));
+            ).catch((e) => noteProblem(e, 'the exchange rates of Open Exchange Rates'));
             await backfill();
             return;
           }
@@ -185,12 +187,18 @@ export function createWorker(deps: AppDeps = {}) {
             'frankfurter_ecb',
             f,
             deps.now?.() ?? new Date(controller.scheduledTime),
-          ).catch((e) => console.error('Frankfurter fetch failed', String(e)));
+          ).catch((e) => noteProblem(e, 'the exchange rates of Frankfurter'));
           await backfill();
         });
       } catch {
         console.error('Scheduled admission unavailable; no new work admitted.');
       }
     },
+  };
+  return {
+    fetch: (request: Request, env: Env, ctx: ExecutionContext) =>
+      watched(env, ctx, () => handler.fetch(request, env, ctx)),
+    scheduled: (controller: ScheduledController, env: Env, ctx: ExecutionContext) =>
+      watched(env, ctx, () => handler.scheduled(controller, env, ctx)),
   };
 }
