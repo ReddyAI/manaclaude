@@ -200,13 +200,13 @@ export const PLACES: readonly Place[] = [
   page(
     'status',
     '/status',
-    ['Status and updates', 'status', 'updates'],
-    'sync, backups, new builds',
+    ['Status and updates', 'status', 'updates', 'version', 'problems', 'crash reports', 'backups'],
+    'versions and new builds, the last backup, problems, crashes and errors, night jobs, scrolling',
   ),
   page(
     'activity',
     '/activity',
-    ['Activity', 'record of changes', 'what changed'],
+    ['Activity', 'record of changes', 'what changed', 'change history'],
     'who changed what, and what it was before: you, the assistant, syncs, night jobs, imports',
   ),
   page('ask', '/ask', ['Ask AI', 'questions'], 'answers questions about spending in words'),

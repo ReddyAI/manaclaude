@@ -26,6 +26,7 @@ const LINKED = [
   'shared',
   'history',
   'bank-reviews',
+  'activity',
   'status',
   'assistants',
   'planning',
