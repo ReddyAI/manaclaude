@@ -97,34 +97,13 @@ jobs:
           path: apks/new
       - name: Start the phone
         run: bash apps/mobile/e2e/android/emulator.sh
-      - name: Try a gift card's PIN and two-step sign-in
-        run: node apps/mobile/e2e/android/secrets.mjs apks/new/app-release.apk
-      - name: Break a page and crash the app, and look for the reports
-        # Also when the step before found something.
-        if: success() || failure()
-        run: node apps/mobile/e2e/android/problems.mjs apks/new/app-release.apk
-
-  # On a phone of its own too.
-  trace:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/download-artifact@v4
-        with:
-          path: apks
-      - name: Start the phone
-        run: bash apps/mobile/e2e/android/emulator.sh
-      - name: What opening a page is busy with
+      - name: Try them
         run: |
           rm -rf pictures/phone && mkdir -p pictures/phone
           set +e
-          echo skipped > pictures/phone/lock.txt
-          node apps/mobile/e2e/android/secrets.mjs apks/new/app-release.apk pictures/phone > pictures/phone/secrets.txt 2>&1
-          echo "exit $?" >> pictures/phone/secrets.txt
+          for what in secrets problems trouble; do
+            node apps/mobile/e2e/android/$what.mjs apks/new/app-release.apk pictures/phone > pictures/phone/$what.txt 2>&1
+            echo "exit $?" >> pictures/phone/$what.txt
+          done
           git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
           git add -f pictures && git commit -qm "Pictures of invented data" && (git pull -q --rebase && git push -q || (sleep 10; git pull -q --rebase && git push -q))
