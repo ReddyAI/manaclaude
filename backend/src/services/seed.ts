@@ -1,5 +1,6 @@
 import type { FinanceDataset } from '@manaclaude/shared';
 import { SAMPLE_CATEGORIES, SAMPLE_CATEGORY_GROUPS, SAMPLE_TAGS } from '@manaclaude/shared/sample';
+import { actingAs, actorOf, NOT_NEW } from '../changes/record';
 import { batchInChunks, insertStatement } from '../db/table';
 import {
   accountsTable,
@@ -33,17 +34,20 @@ import { updateSettings } from './settings';
 export async function ensureDefaultCategories(db: D1Database): Promise<boolean> {
   const row = await db.prepare('SELECT count(*) AS n FROM categories').first<{ n: number }>();
   if ((row?.n ?? 0) > 0) return false;
-  await batchInChunks(db, [
+  const statements = [
     ...SAMPLE_CATEGORY_GROUPS.map((g) => insertStatement(db, categoryGroupsTable, g, 'ignore')),
     ...SAMPLE_CATEGORIES.map((c) => insertStatement(db, categoriesTable, c, 'ignore')),
     ...SAMPLE_TAGS.map((t) => insertStatement(db, tagsTable, t, 'ignore')),
-  ]);
+  ];
+  await actingAs(db, { skip: NOT_NEW }, () => batchInChunks(db, statements));
   return true;
 }
 
 /** Loads a whole dataset (the invented sample data) into an empty database. Local dev only. */
 export async function loadDatasetIntoDb(db: D1Database, data: FinanceDataset): Promise<void> {
   const s = (statements: D1PreparedStatement[]) => statements;
+  const actor = actorOf(db);
+  if (actor) actor.skip = ['added', 'changed'];
   await batchInChunks(db, [
     ...s(data.categoryGroups.map((x) => insertStatement(db, categoryGroupsTable, x, 'upsert'))),
     ...s(data.categories.map((x) => insertStatement(db, categoriesTable, x, 'upsert'))),

@@ -1,5 +1,6 @@
 import type { AiTrouble } from '@manaclaude/shared';
 import { useSyncExternalStore } from 'react';
+import { tellAssistantAtWork } from '../../data/backend/client';
 
 /** What the assistant is up to, for the bar and the pointer that stay in front of the app. */
 
@@ -77,3 +78,6 @@ export const isOver = (phase: AssistantPhase): boolean =>
 /** It presses and types by itself right now, so a touch means "wait". */
 export const isAtWork = (phase: AssistantPhase): boolean =>
   phase === 'thinking' || phase === 'acting';
+
+// While you have the app, or press a button that is yours, a change is yours.
+tellAssistantAtWork(() => (state && isAtWork(state.phase) ? state.goal : null));

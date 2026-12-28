@@ -13,6 +13,7 @@ import {
   shouldRefreshValuation,
   supportsBankHistory,
 } from '@manaclaude/connectors';
+import { actingAs, actorOf, NOT_NEW } from '../changes/record';
 import type { Env } from '../env';
 import { fromRow, selectAll } from '../db/table';
 import { connectionsTable } from '../db/tables';
@@ -106,10 +107,30 @@ export function skipReason(
  * else can fail), then applies the plans to D1. Never throws for provider
  * trouble; the report says what happened. Throws only for an unknown id.
  */
-export async function syncConnection(
+export function syncConnection(
   env: Env,
   connectionId: string,
   opts: SyncOptions = {},
+): Promise<ConnectionSyncReport> {
+  // Whoever started it, what it changes comes from the bank.
+  return actingAs(
+    env.DB,
+    {
+      who: 'sync',
+      name: null,
+      device: null,
+      detail: null,
+      request: crypto.randomUUID(),
+      skip: NOT_NEW,
+    },
+    () => syncOne(env, connectionId, opts),
+  );
+}
+
+async function syncOne(
+  env: Env,
+  connectionId: string,
+  opts: SyncOptions,
 ): Promise<ConnectionSyncReport> {
   const meter = opts.meter ?? meterDb(env.DB);
   const budget = new QueryBudget(meter, opts.maxQueries ?? SYNC_QUERY_BUDGET);
@@ -119,6 +140,8 @@ export async function syncConnection(
     .first<Record<string, unknown>>();
   if (!row) throw notFound('Connection not found.');
   const connection = fromRow(connectionsTable, row);
+  const actor = actorOf(env.DB);
+  if (actor) actor.name = connection.institutionName;
   const base = { connectionId, connectorId: connection.connectorId };
   // Stop before reading credentials or touching the connection's state.
   if (!connectorEnabled(env, connection.connectorId)) {

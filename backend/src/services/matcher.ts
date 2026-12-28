@@ -249,12 +249,12 @@ export async function matchTransfers(db: D1Database): Promise<
       ...existingLinkSpecs(autoLinks),
       linkIdsSpec(autoLinks, now),
     ]);
-    linked = results.slice(0, -1).reduce((n, r) => n + (r.meta.changes ?? 0), 0);
+    linked = results.slice(0, -1).reduce((n, r) => n + r.results.length, 0);
   }
   let suggested = 0;
   if (suggestedLinks.length > 0) {
     const results = await runSpecs(db, existingLinkSpecs(suggestedLinks));
-    suggested = results.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
+    suggested = results.reduce((n, r) => n + r.results.length, 0);
   }
   const paired = new Set(autoLinks.flatMap((l) => [l.outTransactionId, l.inTransactionId]));
   return {
@@ -268,7 +268,10 @@ export async function matchTransfers(db: D1Database): Promise<
   };
 }
 
-/** Do not recreate links whose endpoints were deleted after the matching read. */
+/**
+ * Do not recreate links whose endpoints were deleted after the matching read.
+ * Answers with the ids it saved: the changes D1 counts include those of triggers.
+ */
 export function existingLinkSpecs(links: TransferLink[]): StatementSpec[] {
   const fields = Object.keys(transferLinksTable.columns);
   const out = fields.indexOf('outTransactionId');
@@ -284,7 +287,8 @@ export function existingLinkSpecs(links: TransferLink[]): StatementSpec[] {
       AND is_split_parent = 0 AND split_parent_id IS NULL AND transfer_link_id IS NULL)
       AND EXISTS (SELECT 1 FROM transactions
       WHERE id = json_extract(value, '$[${into}]') AND amount = json_extract(value, '$[${inAmount}]')
-      AND is_split_parent = 0 AND split_parent_id IS NULL AND transfer_link_id IS NULL)`,
+      AND is_split_parent = 0 AND split_parent_id IS NULL AND transfer_link_id IS NULL)
+      RETURNING id`,
     ),
   }));
 }

@@ -23,6 +23,7 @@ import { lockPhone } from '../lock/phone';
 import { twoStep } from '../two-step/twoStepApi';
 import { aiInUse } from './ai/choice';
 import { SettingsSearch } from './find/SettingsSearch';
+import { ActivityRow } from './sections/ActivitySection';
 import { AiSection } from './sections/AiSection';
 import { AppearanceSection } from './sections/AppearanceSection';
 import { AssistantsSection } from './sections/AssistantsSection';
@@ -195,6 +196,7 @@ function SettingsList({
       <Section title="Your data">
         <OrganizeRows />
         <HistoryRows />
+        <ActivityRow />
         {row('export', 'A spreadsheet, or everything in one file', 'download', 'c8')}
       </Section>
       <Section

@@ -1,4 +1,5 @@
 import { AuthorizationError } from '@cloudflare/workers-oauth-provider';
+import { noteStatement } from '../changes/record';
 import type { Env } from '../env';
 import { checkCode, isTwoStepOn } from '../services/two-step';
 import { ApiError } from '../util/errors';
@@ -151,7 +152,7 @@ async function consentResponse(request: Request, env: Env): Promise<Response> {
   }
   if (asksCode) {
     try {
-      await checkCode(env, String(form.get('code') ?? ''), new Date());
+      await checkCode(env, String(form.get('code') ?? ''), new Date(), consent.clientName);
     } catch (e) {
       if (e instanceof ApiError) return again(e.message, e.status === 429 ? 429 : 401);
       throw e;
@@ -163,8 +164,9 @@ async function consentResponse(request: Request, env: Env): Promise<Response> {
     userId: 'owner',
     metadata: { label: consent.clientName },
     scope: granted,
-    props: { userId: 'owner', scopes: granted },
+    props: { userId: 'owner', scopes: granted, client: consent.clientName },
   });
+  await noteStatement(env.DB, { what: 'added', kind: 'key', title: consent.clientName }).run();
   const headers = new Headers(approved.headers);
   headers.set('location', redirectTo);
   return new Response(null, { status: 302, headers });

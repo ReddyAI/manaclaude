@@ -1583,6 +1583,7 @@ export interface WorkerStatusResponse {
 export * from './link';
 export * from './passes';
 export * from './two-step';
+export * from './changes';
 
 // ---------------------------------------------------------------------------
 // Zerodha Console tradebook (POST /v1/accounts/:id/zerodha-tradebook/...)

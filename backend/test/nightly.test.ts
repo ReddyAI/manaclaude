@@ -3,6 +3,7 @@ import { addDays, DEFAULT_FX_QUOTES, type Recap } from '@manaclaude/shared';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { NIGHTLY_CRON, runNightlyStep, type NightlyState } from '../src/nightly';
 import { LEASE_MS } from '../src/nightly/store';
+import { recordDb } from '../src/changes/record';
 import { meterDb } from '../src/db/meter';
 import { bulkInsertSpecs, runSpecs } from '../src/db/bulk';
 import {
@@ -44,7 +45,9 @@ async function step(
   scheduled = NOW,
 ) {
   const meter = meterDb(database);
-  await runNightlyStep({ ...testEnv, DB: meter.db }, scheduled, { fetch: noFetch, now, ...deps });
+  // As the Worker does it: noting who writes is one more statement for each batch.
+  const noted = recordDb(meter.db, { who: 'night', request: 'a night' });
+  await runNightlyStep({ ...testEnv, DB: noted }, scheduled, { fetch: noFetch, now, ...deps });
   expect(meter.used()).toBeLessThanOrEqual(38);
   return meter.used();
 }

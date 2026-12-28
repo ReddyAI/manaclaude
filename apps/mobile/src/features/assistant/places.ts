@@ -203,6 +203,12 @@ export const PLACES: readonly Place[] = [
     ['Status and updates', 'status', 'updates'],
     'sync, backups, new builds',
   ),
+  page(
+    'activity',
+    '/activity',
+    ['Activity', 'record of changes', 'what changed'],
+    'who changed what, and what it was before: you, the assistant, syncs, night jobs, imports',
+  ),
   page('ask', '/ask', ['Ask AI', 'questions'], 'answers questions about spending in words'),
   page('settings', '/settings', ['Settings'], 'every setting', { via: 'tab-settings' }),
   setting(

@@ -233,12 +233,14 @@ async function existing(api: CloudflareApi) {
  * API token opens the backend again and every device connects with that.
  */
 export async function turnOffTwoStep(api: CloudflareApi, database: string): Promise<boolean> {
-  const tables = await query(
-    api,
-    database,
-    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'two_step'",
-  );
-  if (tables.length !== 1)
+  const tables = (
+    await query(
+      api,
+      database,
+      "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('two_step', 'change_log')",
+    )
+  ).map((t) => t.name);
+  if (!tables.includes('two_step'))
     throw new RecoveryError('This backend is from before two-step sign-in, so there is none.');
   const count = async () =>
     Number((await query(api, database, 'SELECT COUNT(*) AS n FROM two_step'))[0]?.n);
@@ -247,6 +249,14 @@ export async function turnOffTwoStep(api: CloudflareApi, database: string): Prom
     api,
     database,
     [
+      // This goes round the backend, so it writes its own row in the record of changes.
+      ...(tables.includes('change_log')
+        ? [
+            `INSERT INTO change_log (at, who, by_name, what, kind, fields)
+             SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'outside', 'GitHub', 'turned_off', 'sign_in', '{}'
+             FROM two_step`,
+          ]
+        : []),
       'DELETE FROM two_step',
       'DELETE FROM two_step_codes',
       'DELETE FROM devices',
@@ -972,6 +982,7 @@ async function openBundle(root: string) {
     image,
     bucket: manifest.bucket,
     migrations: manifest.schemaMigrations,
+    madeAt: manifest.createdAt,
   };
 }
 

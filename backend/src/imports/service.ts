@@ -30,6 +30,7 @@ import {
   type ImportPreviewRow,
   type ImportRecord,
 } from '@manaclaude/shared';
+import { actingAs, counted, NOT_NEW, noteSpec, noteStatement } from '../changes/record';
 import type { Env } from '../env';
 import { AiDisabledError, getAi, type AiDeps } from '../ai/provider';
 import { bulkInsertSpecs, type StatementSpec } from '../db/bulk';
@@ -844,8 +845,11 @@ export async function commitImport(
     .bind(now, importId, staleBefore)
     .run();
   if ((lock.meta.changes ?? 0) !== 1) throw conflict('This import is already being saved.');
+  const { preview } = record;
   try {
-    return await commitLocked(env, importId, record.preview, options, now);
+    return await actingAs(db, { who: 'import', skip: NOT_NEW }, () =>
+      commitLocked(env, importId, preview, options, now),
+    );
   } catch (e) {
     await db
       .prepare(
@@ -1326,7 +1330,23 @@ async function commitLocked(
   }
   // Leave room for reads and post-processing on Workers Free. Do not split the
   // transaction into independently committed batches to fit an oversized file.
-  if (specs.length + 1 > 20)
+  specs.push(
+    noteSpec({
+      what: 'ran',
+      kind: 'run',
+      item: importId,
+      title: preview.fileName,
+      detail: {
+        counts: counted({
+          accounts: created.length,
+          added: parents.length + parts.length,
+          copied: metadataPlan.length + named.length,
+          skipped,
+        }),
+      },
+    }),
+  );
+  if (specs.length + 1 > 21)
     throw badRequest(
       'This import is too large to save safely in one request. Choose a shorter date period.',
     );
@@ -1491,6 +1511,15 @@ export async function undoImport(db: D1Database, importId: Id): Promise<ImportUn
   const record = await loadRecord(db, importId);
   if (record.status === 'undone') return { removed: 0 };
   if (record.status !== 'committed') throw conflict('Only a saved import can be undone.');
+  // Its entries came from a file you still have: they are counted, not listed.
+  return actingAs(db, { skip: ['deleted'] }, () => undoCommitted(db, importId, record));
+}
+
+async function undoCommitted(
+  db: D1Database,
+  importId: Id,
+  record: Awaited<ReturnType<typeof loadRecord>>,
+): Promise<ImportUndoResult> {
   const now = nowIso();
   const metadata =
     record.preview?.mergedRows?.length || record.preview?.rows.some((r) => r.bankLine)
@@ -1505,6 +1534,13 @@ export async function undoImport(db: D1Database, importId: Id): Promise<ImportUn
         )
         .bind(now, importId),
       ...metadata,
+      noteStatement(db, {
+        what: 'undone',
+        kind: 'run',
+        item: importId,
+        title: record.fileName,
+        detail: { counts: counted({ removed: record.rowsAdded }) },
+      }),
       // A bank sync can adopt a matching CSV row. It now has an independent
       // provider identity, so keep it and its split, links and receipt intact.
       db

@@ -2,6 +2,7 @@ import { fetchBankHistory, planTransactionSync, supportsBankHistory } from '@man
 import { addDays, applyRules, daysBetween } from '@manaclaude/shared';
 import { z } from 'zod';
 import { bulkInsertSpecs } from '../db/bulk';
+import { actingAs, counted, NOT_NEW, noteSpec } from '../changes/record';
 import { selectAll, selectOne } from '../db/table';
 import { accountsTable, connectionsTable, rulesTable, transactionsTable } from '../db/tables';
 import type { Env } from '../env';
@@ -165,7 +166,7 @@ export async function backfillBankMonth(
       'backfill_too_large',
     );
   const [guard, release] = historyGuards(state.version, snapshot);
-  await writeHistory(db, [
+  const writes = [
     guard,
     {
       sql: `INSERT INTO history_write_guard (token, valid) SELECT ?, 0 WHERE NOT EXISTS
@@ -174,7 +175,18 @@ export async function backfillBankMonth(
       rows: 1,
     },
     ...specs,
+    noteSpec({
+      what: 'ran',
+      kind: 'run',
+      item: connection.id,
+      title: `${account.name} ${input.month}`,
+      detail: { counts: counted({ added: inserts.length }) },
+    }),
     release,
-  ]);
+  ];
+  // A month from the bank is counted, like a sync's.
+  await actingAs(db, { who: 'sync', name: connection.institutionName, skip: NOT_NEW }, () =>
+    writeHistory(db, writes),
+  );
   return { ...result, added: inserts.length };
 }

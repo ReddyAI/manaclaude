@@ -224,7 +224,8 @@ describe('manual account retry and atomicity', () => {
     const meter = meterDb(db);
     const { api } = client({ now: clock }, { ...testEnv, DB: meter.db });
     expect((await api('POST', path, request())).status).toBe(201);
-    expect(meter.used()).toBeLessThanOrEqual(TOKEN_CHECK + 5);
+    // One of them notes who writes, for the record of changes.
+    expect(meter.used()).toBeLessThanOrEqual(TOKEN_CHECK + 6);
     const before = meter.used();
     expect((await api('GET', '/v1/accounts')).status).toBe(200);
     expect(meter.used() - before).toBe(TOKEN_CHECK + 1);

@@ -46,6 +46,7 @@ import { MoneyBackButton, MoneyBackSection } from './MoneyBackSection';
 import { LOW_CONFIDENCE } from './reviewQueue';
 import { ReceiptSection } from './ReceiptSection';
 import { SplitSheet } from './SplitSheet';
+import { ItemHistory } from '../activity/ItemHistory';
 import { OrderItemsSection } from '../orders/OrderItemsSection';
 import { BillPickSheet } from '../recurring/BillPickSheet';
 import { billOf } from '../recurring/pickBill';
@@ -580,6 +581,8 @@ export function TransactionDetailSheet({
                 </Text>
               ) : null}
             </VStack>
+
+            <ItemHistory key={`history-${current.id}`} item={current.id} />
           </VStack>
         ) : null}
       </BottomSheet>
