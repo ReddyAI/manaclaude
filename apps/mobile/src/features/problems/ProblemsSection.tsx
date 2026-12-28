@@ -13,7 +13,7 @@ import { Text } from '../../design/components/Text';
 import { api, BackendError, errorText, isSuperseded } from '../../data/backend/client';
 import { copyText } from '../assistants/copy';
 import { textForClaude, titleOf, whenOf } from './problemText';
-import { sendProblems, useProblems } from './problems';
+import { backendTakesThem, sendProblems, useProblems } from './problems';
 
 const FIRST = 5;
 
@@ -70,7 +70,9 @@ function Row({
  * days. First the ones that still wait on this phone.
  */
 export function ProblemsSection({ ready, request }: { ready: boolean; request: string }) {
-  const { waiting, older } = useProblems();
+  const { waiting, older, numbers } = useProblems();
+  // One that was just sent belongs in the list too.
+  const sent = Object.keys(numbers).length;
   const [loaded, setLoaded] = useState<{
     request: string;
     problems?: ProblemLine[];
@@ -86,7 +88,10 @@ export function ProblemsSection({ ready, request }: { ready: boolean; request: s
     void sendProblems()
       .then(() => api<ProblemsResponse>('GET', '/v1/problems'))
       .then(
-        ({ problems }) => live && setLoaded({ request, problems }),
+        ({ problems }) => {
+          backendTakesThem();
+          if (live) setLoaded({ request, problems });
+        },
         (e: unknown) => {
           if (!live || isSuperseded(e)) return;
           const old = e instanceof BackendError && e.status === 404;
@@ -96,7 +101,7 @@ export function ProblemsSection({ ready, request }: { ready: boolean; request: s
     return () => {
       live = false;
     };
-  }, [ready, request]);
+  }, [ready, request, sent]);
 
   const now = loaded?.request === request ? loaded : null;
   const problems = now?.problems ?? [];

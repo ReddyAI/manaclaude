@@ -166,6 +166,18 @@ describe('Problems in Status', () => {
     );
     await press(`problem-${id}-copy`);
     expect(copyText).toHaveBeenCalledWith(textForClaude(getProblems().waiting[0]!));
+    // The backend was updated meanwhile, and "Check again" is pressed.
+    backend.restore();
+    backend = fakeBackend({
+      'GET /v1/problems': () =>
+        json(200, { problems: backend.sent('POST /v1/problems').length ? [problem] : [] }),
+      'POST /v1/problems': () => json(201, { number: 1 }),
+    });
+    await screen.rerender(<ProblemsSection ready request="2" />);
+    await act(() => settle());
+    expect(getProblems()).toMatchObject({ waiting: [], older: false, numbers: { [id]: 1 } });
+    expect(screen.queryByTestId('problems-older')).toBeNull();
+    expect(screen.getByTestId('problem-12')).toBeTruthy();
   });
 
   it('shows five first, and what went wrong with the list', async () => {

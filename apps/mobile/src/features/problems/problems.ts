@@ -172,6 +172,14 @@ export async function sendProblems(): Promise<void> {
   }
 }
 
+/** The backend answered with its list, so it was updated meanwhile. */
+export function backendTakesThem(): void {
+  if (!state.older) return;
+  notBefore = 0;
+  set({ older: false });
+  void sendProblems();
+}
+
 /** The steps are on the phone's storage soon after each: a crash leaves no time to save them. */
 const STEPS_MS = 250;
 let timer: ReturnType<typeof setTimeout> | null = null;

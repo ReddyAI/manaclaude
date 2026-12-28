@@ -151,7 +151,8 @@ export async function scrollTo(what) {
     // One that stays where it is after a drag is as high as it gets.
     if (node && (node.y < height * 0.7 || node.y === before)) break;
     before = node?.y;
-    drag(0.67, 0.37, 300);
+    // From above the keyboard, where a finger would write something.
+    drag(0.5, 0.2, 300);
     await wait(500);
   }
   return still(what, 2);

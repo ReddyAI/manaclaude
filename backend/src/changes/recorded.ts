@@ -128,7 +128,7 @@ const SETTINGS_KEY = 'app';
 
 const column = (field: string) => `"${snake(field)}"`;
 
-/** D1 takes 32 arguments for one function: sixteen names with their values. */
+/** Names with their values at a time, well under the 127 arguments D1 takes for one function. */
 const PER_OBJECT = 15;
 
 function chunks<T>(list: readonly T[], size: number): T[][] {
