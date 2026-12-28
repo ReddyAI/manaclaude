@@ -56,3 +56,13 @@ id = "00000000000000000000000000000000"
 # Workers AI (runs on Cloudflare even in `wrangler dev`, so it needs a login there).
 [ai]
 binding = "AI"
+
+# Cloudflare keeps what the Worker logs for 3 days (free plan). The Worker logs
+# an error by name and place only. A line for every request stays off: it would
+# hold addresses with what was searched for.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false

@@ -1,5 +1,12 @@
-import { BY_HEADER, RECORD_HEADER, SAID_HEADER, type AiTrouble } from '@manaclaude/shared';
+import {
+  BY_HEADER,
+  RECORD_HEADER,
+  safePath,
+  SAID_HEADER,
+  type AiTrouble,
+} from '@manaclaude/shared';
 import { countKept } from '../kept';
+import { noteStep } from '../steps';
 import {
   bearer,
   getBackendConfig,
@@ -114,7 +121,7 @@ function message(status: number, code: string, fallback: string): string {
 
 /** Calls that keep nothing, though they aren't a GET. A change of the settings counts where it is made. */
 const KEEPS_NOTHING =
-  /^\/v1\/(assistant\/step|ai\/(ask|try|plan\/start)|fx\/refresh|two-step\/setup|link\/(plaid\/link-token|sophtron\/institutions)|settings$)|\/preview$/;
+  /^\/v1\/(assistant\/step|ai\/(ask|try|plan\/start)|fx\/refresh|two-step\/setup|link\/(plaid\/link-token|sophtron\/institutions)|settings$|problems$)|\/preview$/;
 
 /** The sentence the app's assistant is carrying out right now, or null when it isn't pressing anything. */
 let assistantAtWork: () => string | null = () => null;
@@ -131,6 +138,11 @@ function byAssistant(method: string, scope: string): Record<string, string> {
   const said = assistantAtWork();
   if (said === null) return {};
   return { [BY_HEADER]: 'assistant', [SAID_HEADER]: encodeURIComponent(said.slice(0, 300)) };
+}
+
+/** A step for a crash report, but for the requests that carry one. */
+function asked(method: string, path: string, status: number): void {
+  if (!path.startsWith('/v1/problems')) noteStep('asked', `${method} ${safePath(path)}`, status);
 }
 
 interface ApiOptions {
@@ -191,6 +203,7 @@ async function call<T>(method: string, path: string, body: unknown, opts: ApiOpt
     });
     text = await res.text().catch(() => '');
   } catch {
+    asked(method, path, 0);
     if (stale()) throw supersededError();
     if (late)
       throw new BackendError(
@@ -207,6 +220,7 @@ async function call<T>(method: string, path: string, body: unknown, opts: ApiOpt
     if (timer) clearTimeout(timer);
     if (controller) pending.delete(controller);
   }
+  asked(method, path, res.status);
   if (stale()) throw supersededError();
   if (scoped && res.headers?.get?.(RECORD_HEADER)) keepsRecord.add(cfg.scope);
   let parsed: unknown = null;
@@ -283,6 +297,7 @@ export async function fetchImageData(
     if (res.ok) bytes = await res.arrayBuffer();
     else text = await res.text().catch(() => '');
   } catch {
+    asked('GET', path, 0);
     if (stale()) throw supersededError();
     throw new BackendError(
       0,
@@ -293,6 +308,7 @@ export async function fetchImageData(
     if (timer) clearTimeout(timer);
     if (controller) pending.delete(controller);
   }
+  asked('GET', path, res.status);
   if (stale()) throw supersededError();
   if (!res.ok || !bytes) {
     let err: { error?: string; message?: string } = {};

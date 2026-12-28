@@ -17,6 +17,7 @@ import { actingAs, actorOf, NOT_NEW } from '../changes/record';
 import type { Env } from '../env';
 import { fromRow, selectAll } from '../db/table';
 import { connectionsTable } from '../db/tables';
+import { noteProblem } from '../problems/own';
 import { badRequest, notFound } from '../util/errors';
 import { nowIso } from '../util/ids';
 import { meterDb, QueryBudget, type MeteredDb } from '../db/meter';
@@ -297,7 +298,7 @@ export async function syncAllConnections(
     try {
       reports.push(await syncConnection(env, c.id, { ...opts, meter, maxQueries: total }));
     } catch (e) {
-      console.error('Sync failed', c.connectorId, e instanceof Error ? e.message : String(e));
+      await noteProblem(e, `the sync of ${c.connectorId}`);
     }
   }
   return reports;

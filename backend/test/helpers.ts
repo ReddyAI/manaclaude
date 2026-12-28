@@ -94,6 +94,7 @@ const TABLES = [
   'change_context',
   // Last: deleting from the others writes here.
   'change_log',
+  'problem_reports',
 ];
 
 /** Migrated, empty database with the default categories. */
