@@ -18,8 +18,8 @@ import { newTotpKey, stepOfCode, totpUri } from './totp';
  * (mcp/authorize.ts).
  *
  * The way out when the phone and the codes are both lost is the GitHub workflow
- * "Turn off two-step sign-in" (backend/recovery/two-step.ts), which empties the
- * same tables.
+ * "Turn off two-step sign-in" (turnOffTwoStep in backend/recovery/operations.ts),
+ * which empties the same tables.
  */
 
 /** Rows of connection_credentials: the key in use, and the one being set up. */
