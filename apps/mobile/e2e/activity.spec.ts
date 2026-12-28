@@ -60,9 +60,12 @@ test('an amount that changed is said in its currency, and found the way it is sh
   await open(page, '/activity', 'screen-activity');
   const list = page.getByTestId('screen-activity');
   const line = list.getByText('Amount: $512.50, before $400.00');
+  // The row of when it was added holds only the first amount.
+  const added = list.getByText('Amount: $400.00', { exact: true });
   await expect(line).toBeVisible();
+  await expect(added).toBeVisible();
   await page.getByTestId('activity-search').fill('$512.50');
-  await expect(page.getByTestId('activity-empty')).toHaveCount(0);
+  await expect(added).toHaveCount(0);
   await expect(line).toBeVisible();
   await picture(page, 'activity-amount');
   await api.send('DELETE', `/v1/budgets/${month}/cat_groceries`);
