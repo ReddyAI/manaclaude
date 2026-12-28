@@ -1,11 +1,11 @@
 # What comes next
 
-All three chunks of [plan-2026-12-27.md](plan-2026-12-27.md) are built. Chunks 1 and 3 are on main. Chunk 2 is the last, on the branch `claude/update-chunk-2`, and Sankar merges its pull request. Read this page and the newest entries of [claude-log.md](claude-log.md) before you go on.
+All three chunks of [plan-2026-12-27.md](plan-2026-12-27.md) are on main. A review of them found eight bugs. Their fixes are on the branch `claude/fix-review-bugs`, and Sankar merges its pull request. Read this page and the newest entries of [claude-log.md](claude-log.md) before you go on.
 
 ## How it goes
 
-1. Sankar merges the pull request of chunk 2, once its checks are green.
-2. Sankar releases the backend once ("Deploy to Cloudflare" on main, step 6 in [setup.md](../setup.md)). That brings the migrations 0028 to 0032 and everything of the three chunks that says "Your backend needs an update first" until then. Nothing should be merged into main while it runs.
+1. Sankar merges the pull request with the eight fixes, once its checks are green.
+2. Sankar releases the backend once ("Deploy to Cloudflare" on main, step 6 in [setup.md](../setup.md)). That brings the migrations 0028 to 0032 and everything of the three chunks that says "Your backend needs an update first" until then. Nothing should be merged into main while it runs. If it says "The release did not begin", nothing was paused: ask Claude.
 3. Sankar installs the APK that "Android APK" built from main. The order of the two doesn't matter for the app: each works with the other's older version.
 4. What to try is below. Look at "Problems" in Status first when something goes wrong: "Copy for Claude" has what a session needs to find it.
 5. For anything new: write tests with it, and look at each new screen at 412 and 1280 px (`picture()` in the browser tests keeps pictures, see apps/mobile/e2e/README.md). Keep the docs and the log up to date. Migrations go on at 0033.
@@ -30,7 +30,8 @@ All three chunks of [plan-2026-12-27.md](plan-2026-12-27.md) are built. Chunks 1
 ## After the backend release: chunk 2
 
 - Rename a transaction, then open "Activity" and its "History": both show the old name and the new one.
-- Tell the assistant to change something, and look in "Activity" for the sentence you said.
+- Tell the assistant to change something, and look in "Activity" for the sentence you said. With a gift card it shows none, because its number or PIN could be in it.
+- Change what a budget or a goal is for. "Activity" says both amounts, and finds them by searching for one, such as 512.50.
 - Ask Claude to add a tag or a category, and look for its name there.
 - On the Monday after the first Sunday, look at Backups in Status. It should say Sunday.
 - Once, on a computer: open that backup's run in GitHub and look that passbook-backup-encrypted is under Artifacts.
@@ -53,7 +54,7 @@ All three chunks of [plan-2026-12-27.md](plan-2026-12-27.md) are built. Chunks 1
 
 - Gift cards and passes, add one, "Use a screenshot": a real picture of a gift card, and one with two codes on it.
 - The gear at the top right and the AI above the "+": say whether they are in the way, and whether the two round buttons can be mixed up.
-- Settings, search: words you would use yourself. Say which ones find nothing.
+- Settings, search: words you would use yourself, such as activity or problems. Say which ones find nothing.
 - Settings, Display: the rate and Refresh. Settings, Status says so if a past rate is missing.
 - Accounts, Connections: whether each login says what you need, and nothing more.
 - Settings, Status, "Count the frames": switch it on, scroll through Settings, Transactions and Home, and send what it says. It should be under 2%, and the longest gap tells whether the first stop on Settings is real on the phone. Do it once right after installing and once a day later, when Status says that Android has prepared this version. If every picture is in time and it still feels unlike the phone's own lists, the next step is another glide behind a switch.
